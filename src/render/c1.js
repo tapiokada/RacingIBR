@@ -196,14 +196,16 @@ export class C1World {
     const HF = (i) => C.hw[ci(i)] + 0.75; // 路面の半幅（車線＋路肩）
     const WL = (i) => HF(i) + 0.15; // 防護柵の位置
     const other0 = (i, lat) => this.onOther(C, P(C, i, lat, 0)); // 別の車線の路面の上（合流・分岐部）には壁を作らない
-    // 合流・分岐で並ぶ別の車線（路面の端どうしのすき間 4m 以内・高さの差 1.5m 以内）がある側：
-    // 向かい合う側の壁・外側線は作らず、路面をすき間まで広げてつなぐ（壁が途切れ途切れに残ったり、白線が交差したりしないように）
+    // 合流・分岐で並ぶ別の車線が路面の端どうしで接している（すき間 0.8m 以内・高さの差 1.5m 以内）側：
+    // 向かい合う側の壁・外側線は作らず、路面をすき間まで広げてつなぐ。離れ始めたら（走れないすき間ができたら）両側に壁を立てる
+    // （以前は 4m 離れるまで壁を作らず路面を広げていたため、分岐の先で道の端が分からず、見えない壁に当たった）
+    const JOIN = 0.8;
     const gapRaw = [new Float32Array(N).fill(-1), new Float32Array(N).fill(-1)];
     for (let i = 0; i < N; i++) for (const [k, side] of [[0, -1], [1, 1]]) {
-      for (let d = 0; d <= 4; d += 0.5) if (this.onPartner(C, P(C, i, side * (C.hw[i] + 0.75 + d), 0), 1.5)) { gapRaw[k][i] = d; break; }
+      for (let d = 0; d <= JOIN + 1e-6; d += 0.4) if (this.onPartner(C, P(C, i, side * (C.hw[i] + 0.75 + d), 0), 1.5)) { gapRaw[k][i] = d; break; }
     }
-    // 前後3点（約6m）に広げて、細切れの壁が残らないようにする
-    const gap = gapRaw.map((g) => g.map((_, i) => { let m = -1; for (let k = -3; k <= 3; k++) { const v = g[ci(i + k)]; if (v >= 0) m = Math.max(m, v); } return m; }));
+    // 前後1点に広げて、細切れの壁が残らないようにする
+    const gap = gapRaw.map((g) => g.map((_, i) => { let m = -1; for (let k = -1; k <= 1; k++) { const v = g[ci(i + k)]; if (v >= 0) m = Math.max(m, v); } return m; }));
     const open = (i, side) => gap[side < 0 ? 0 : 1][ci(i)] >= 0;
     const ext = (i, side) => (open(i, side) ? gap[side < 0 ? 0 : 1][ci(i)] + 0.3 : 0);
     const other = (i, lat) => other0(i, lat) || open(i, Math.sign(lat));
@@ -230,6 +232,20 @@ export class C1World {
     }
     const conc = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#9a9c9e'; g.fillRect(0, 0, w, h); g.fillStyle = '#7c7e80'; g.fillRect(0, 0, 2, h); const r = rng(3); for (let k = 0; k < 300; k++) { g.fillStyle = `rgba(60,60,60,${r() * 0.2})`; g.fillRect(r() * w, r() * h, 2, 2); } });
     S.add(barrier.mesh(new THREE.MeshLambertMaterial({ map: conc })));
+    // 分岐の分かれ目（壁が始まる所）に黄色と黒の衝撃吸収材
+    const cush = new Builder();
+    for (const side of [-1, 1]) for (let i = 1; i < N; i++) {
+      if (!(open(i - 1, side) && !open(i, side))) continue;
+      // 壁がこの先しばらく（約20m）続き、手前もしばらく（約10m）つながっていた所だけ（細切れの所には置かない）
+      let ok = true; for (let k = 0; k < 10 && ok; k++) if (open(i + k, side)) ok = false; for (let k = 1; k <= 5 && ok; k++) if (!open(i - k, side)) ok = false;
+      if (!ok) continue;
+      const p = P(C, i, side * (WL(i) + 0.4), 0);
+      cush.box(p.x, p.y, p.z, 0.9, 1.0, 2.4, Math.atan2(p.tx, p.tz));
+    }
+    if (cush.pos.length) {
+      const stripe = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#f2c230'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; for (let k = -2; k < 4; k++) { g.beginPath(); g.moveTo(k * 24, 0); g.lineTo(k * 24 + 12, 0); g.lineTo(k * 24 + 12 + h, h); g.lineTo(k * 24 + h, h); g.fill(); } });
+      S.add(cush.mesh(new THREE.MeshLambertMaterial({ map: stripe, emissive: 0x302400 })));
+    }
     // 視線誘導の反射材（壁の上端の連続した帯）
     const refl = new Builder();
     for (const side of [-1, 1]) refl.strip(C, (i) => { if (isT(i) || other(i, side * WL(i))) return null; const a = P(C, i, side * (WL(i) - 0.02), 0.85), b = P(C, i, side * (WL(i) - 0.02), 0.95); return { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z] }; });

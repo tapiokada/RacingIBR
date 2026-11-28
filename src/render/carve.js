@@ -20,6 +20,23 @@ export function carveTerrain(T, lanes) {
     if (C.kind[i] === 2) continue;
     each(C, i, CARVE_R, (k) => { if (H[k] > C.y[i] - 1.0) H[k] = C.y[i] - 1.0; });
   }
+  // ③ ②で下げた地面の斜面（20m格子の三角形）がトンネルの中（路面〜天井）を通る所は、そのトンネルの周りの地面を路面より下げる
+  //    （掘割や連絡路がトンネルの横を通る JCT 付近。トンネルの外側の箱は描いているので、上から見えても穴にはならない）
+  for (let pass = 0; pass < 6; pass++) {
+    let fixed = 0;
+    for (const C of lanes) for (let i = 0; i < C.n; i++) {
+      if (C.kind[i] !== 2) continue;
+      const nx = C.tz[i], nz = -C.tx[i];
+      let inside = false;
+      for (const lat of [0, -(C.hw[i] + 1.5), C.hw[i] + 1.5]) {
+        const h = meshHeight(T, H, C.x[i] + nx * lat, C.z[i] + nz * lat);
+        if (h > C.y[i] - 0.3 && h < C.y[i] + 6.0) { inside = true; break; }
+      }
+      if (!inside) continue;
+      each(C, i, CARVE_R, (k) => { if (H[k] > C.y[i] - 1.0) { H[k] = C.y[i] - 1.0; fixed++; } });
+    }
+    if (!fixed) break;
+  }
   return H;
 }
 // 地形メッシュ（各格子を a-c-b / b-c-d の2つの三角形に分割）の (x,z) での高さ
