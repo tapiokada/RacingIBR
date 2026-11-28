@@ -1,4 +1,5 @@
 // AIドライバー（レース用 / 街流し用）
+import { steerLimit } from './physics/vehicle.js';
 import { NODES, townRoadBetween, laneOffset, roadPolyline } from './data/map.js';
 
 const polyCache = new Map();
@@ -16,7 +17,7 @@ function steerToward(car, tx, tz) {
   let delta = Math.atan(car.L * kappa);
   if (u < 0) delta = Math.sign(v || 1) * car.spec.steerLock;
   const speed = car.speed;
-  const lim = Math.max(0.06, Math.min(car.spec.steerLock, (car.L * car.spec.mu * 9.81) / Math.max(speed * speed, 1) + (car.spec.steerRef || car.spec.peakAngle) * 1.25));
+  const lim = steerLimit(car.spec, car.L, speed);
   return clamp(delta / lim, -1, 1);
 }
 

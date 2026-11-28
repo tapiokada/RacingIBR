@@ -162,8 +162,8 @@ export const PARTS = [
 
   // ---------------- サスペンション ----------------
   P({ id: 'sus_stock', cat: 'suspension', name: '純正サスペンション', rank: 1, price: 30000, weight: 0, desc: '乗り心地重視', grip: 1.0, cgDrop: 0, tau: 0.12, rollFront: 0 }),
-  P({ id: 'sus_street', cat: 'suspension', name: 'ストリート車高調', rank: 2, price: 150000, weight: -2, desc: '車高-20mm。グリップ+3%、応答向上', grip: 1.015, cgDrop: 0.02, tau: 0.085, rollFront: -0.02 }),
-  P({ id: 'sus_circuit', cat: 'suspension', name: 'サーキット車高調', rank: 4, price: null, weight: -3, desc: '車高-35mm。グリップ+6%、鋭い応答', grip: 1.03, cgDrop: 0.035, tau: 0.06, rollFront: -0.04 }),
+  P({ id: 'sus_street', cat: 'suspension', name: 'ストリート車高調', rank: 2, price: 150000, weight: -2, desc: '車高-20mm。グリップ+3%、応答向上', grip: 1.015, cgDrop: 0.02, tau: 0.085, rollFront: 0 }),
+  P({ id: 'sus_circuit', cat: 'suspension', name: 'サーキット車高調', rank: 4, price: null, weight: -3, desc: '車高-35mm。グリップ+6%、鋭い応答', grip: 1.03, cgDrop: 0.035, tau: 0.06, rollFront: 0 }),
   P({ id: 'sus_full', cat: 'suspension', name: 'フルカスタマイズ車高調', rank: 5, price: 680000, weight: -3, desc: '車高・固有振動数・スタビ・減衰・キャンバー・トーを自由に調整（ポーズメニューのセッティング）', grip: 1.03, cgDrop: 0.035, tau: 0.06, rollFront: -0.04, custom: true }),
 
   // ---------------- ブレーキ ----------------

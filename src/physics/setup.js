@@ -70,7 +70,7 @@ export function defaultSetup(carId) {
   return {
     rideF: ride, rideR: ride + 3,
     freqF: 2.6, freqR: 2.8,
-    arbF: 5, arbR: 5,
+    ...defaultArb(car),
     dampCF: 35, dampCR: 35, dampEF: 50, dampER: 50,
     camberF: 2.5, camberR: 2.0,
     toeF: 0, toeR: 0.2,
@@ -83,6 +83,20 @@ export function defaultSetup(carId) {
     // ドライバーアシスト・操作（車ごと）
     tcsLevel: null, absLevel: null, partialThrottle: 50, partialBrake: 40,
   };
+}
+
+// フルカスタマイズ車高調のスタビ初期値：前のロール剛性の割合が純正（car.rollFront）に近く、合計がおよそ 5+5 になる組み合わせ
+function defaultArb(car) {
+  const w = (f) => (2 * Math.PI * f) ** 2;
+  const mF = car.mass * car.frontWeight / 2, mR = car.mass * (1 - car.frontWeight) / 2;
+  const sF = mF * car.trackF ** 2 / 2, sR = mR * car.trackR ** 2 / 2;
+  let best = null;
+  for (let f = 1; f <= 10; f++) for (let r = 1; r <= 10; r++) {
+    const KF = sF * (w(2.6) + 0.16 * w(2.0) * f), KR = sR * (w(2.8) + 0.16 * w(2.0) * r);
+    const e = Math.abs(KF / (KF + KR) - car.rollFront) + 0.004 * Math.abs(f + r - 10);
+    if (!best || e < best.e) best = { e, arbF: f, arbR: r };
+  }
+  return { arbF: best.arbF, arbR: best.arbR };
 }
 
 export function rideRange(carId) {
@@ -184,6 +198,8 @@ export function applyChassis(spec, setup) {
     const rf = spec.rollFront;
     KaF = Math.max(0.2 * unitF, Ktot * rf - KsF);
     KaR = Math.max(0.2 * unitR, Ktot * (1 - rf) - KsR);
+    // 後ろのばねだけで目標の配分を越える（後ろのスタビが下限）ときは、前のスタビを足して前後配分を目標にそろえる
+    KaF = Math.max(KaF, (rf / (1 - rf)) * (KsR + KaR) - KsF);
     susp.arbF = KaF / unitF; susp.arbR = KaR / unitR;
   }
   susp.arbLinF = KaF / (tF * tF); susp.arbLinR = KaR / (tR * tR);

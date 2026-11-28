@@ -18,6 +18,19 @@ function levelOf(v, def) {
   return def;
 }
 const RHO = 1.2;
+
+// 速度感応ステアリング（プレイヤー・AI 共通）
+// 低速：グリップで曲がれる角度＋コンプライアンスステアの分＋タイヤのピーク角×1.25。高速ほどピーク角に掛ける係数を下げ（160km/h以上で0.3）、
+// キーを押した瞬間に前輪がグリップの限界を大きく越えないようにする
+export const STEER = { kLow: 1.25, kHigh: 0.3, v0: 60, v1: 160, tLow: 0.08, tHigh: 0.3, tV1: 180, cs: 1.0, csBase: 0.5,
+  // コンプライアンスステア[deg/g]：横力でステアリング系がたわみ前輪の切れ角が減る（cf）、後輪は横力で旋回方向へトーが付く（cr）。
+  // どちらも弱アンダーステア側。高速で舵に対する回頭の反応が過大にならず、ヨーの揺れが収まりやすくなる
+  cf: 1.5, cr: 1.0 };
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+export function steerLimit(spec, L, speed) {
+  const kmh = speed * 3.6, k = STEER.kLow + (STEER.kHigh - STEER.kLow) * clamp01((kmh - STEER.v0) / (STEER.v1 - STEER.v0));
+  return Math.max(0.06, Math.min(spec.steerLock, (L * spec.mu * G) / Math.max(speed * speed, 1) + (STEER.cf + STEER.cr) * (Math.PI / 180) * spec.mu + (spec.steerRef || spec.peakAngle) * k));
+}
 const TIRE_B = 2.08, TIRE_C = 1.4; // s=1でピーク、滑走域でピークの約80%
 
 function tireCurve(s) {
@@ -27,6 +40,7 @@ function tireCurve(s) {
 export class Vehicle {
   constructor(spec, opts = {}) {
     this.om = new Float64Array(4); // 各輪の角速度
+    this.fyAx = new Float64Array(2); // 前後軸の横力（コンプライアンスステア用）
     this.ground = opts.ground || null; // 路面高さ { h(x,z) }（null=平地）
     this.setSpec(spec);
     this.x = 0; this.z = 0; this.h = 0;
@@ -159,6 +173,7 @@ export class Vehicle {
     this.axF = this.ayF = 0;
     this.settle();
     this.fresh = true; // 次の1ステップは路面速度が不明なのでダンパーを効かせない
+    this.fyAx.fill(0);
   }
   get speed() { return Math.hypot(this.vu, this.vv); }
   get kmh() { return this.vu * 3.6; }
@@ -286,12 +301,17 @@ export class Vehicle {
     // ---- ステアリング（速度感応・カウンター許容） ----
     const target = this.input.steer;
     const beta = Math.atan2(this.vv, Math.max(Math.abs(this.vu), 2));
-    let lim = Math.min(s.steerLock, (this.L * s.mu * G) / Math.max(speed * speed, 1) + (s.steerRef || s.peakAngle) * 1.25);
-    lim = Math.max(lim, 0.06);
+    const lim = steerLimit(s, this.L, speed);
     let desired = target * lim;
-    // カウンターステア：滑っている方向へは車体スリップ角分まで追加で切れる
-    if (target !== 0 && Math.sign(target) === Math.sign(beta)) desired = target * Math.min(s.steerLock, lim + Math.abs(beta) * 1.1);
-    const rate = (target === 0 ? 3.2 : 2.4) * dt;
+    // カウンターステア：滑っている方向へは、前輪を進行方向にそろえる角度（車体スリップ角）＋上限の半分まで切れる
+    const counter = target !== 0 && Math.sign(target) === Math.sign(beta);
+    if (counter) desired = target * Math.min(s.steerLock, Math.max(lim, lim * STEER.csBase + Math.abs(beta) * STEER.cs));
+    // 切る速さ：上限まで切れるのにかかる時間を、低速0.08秒→高速（180km/h）0.3秒へ。戻す・カウンターは速いまま
+    let rate;
+    if (target === 0) rate = 3.2;
+    else if (counter || Math.sign(desired - this.steer) !== Math.sign(target)) rate = 2.4;
+    else rate = Math.min(2.4, lim / (STEER.tLow + (STEER.tHigh - STEER.tLow) * clamp01((speed * 3.6 - STEER.v0) / (STEER.tV1 - STEER.v0))));
+    rate *= dt;
     this.steer += Math.max(-rate, Math.min(rate, desired - this.steer));
     const delta = this.steer;
 
@@ -422,6 +442,11 @@ export class Vehicle {
     let Fu = 0, Fv = 0, Tz = 0;
     const Fx = [0, 0, 0, 0], ks = [0, 0, 0, 0];
     let slipMax = 0, slipLong = 0, FuT = 0, FvT = 0;
+    // コンプライアンスステア（前のステップの前後軸の横力から。軸荷重比[g]×係数）
+    const fyAx = this.fyAx, DEG = Math.PI / 180;
+    const compF = STEER.cf * DEG * fyAx[0] / (this.m * G * this.b / this.L);
+    const compR = STEER.cr * DEG * fyAx[1] / (this.m * G * this.a / this.L);
+    let fyF = 0, fyR = 0;
     const kp = s.peakRatio, ap = s.peakAngle;
     // 路面に対するロール角（右下がり正）→キャンバー変化
     const relRollDeg = (this.ph - this.gr) * 57.3;
@@ -430,7 +455,7 @@ export class Vehicle {
       const wh = this.wheels[i];
       const vuw = this.vu - this.w * wh.pv;
       const vvw = this.vv + this.w * wh.pu;
-      const dl = (wh.front ? delta : 0) + wh.toe;
+      const dl = (wh.front ? delta - compF : compR) + wh.toe;
       const cdl = Math.cos(dl), sdl = Math.sin(dl);
       const vl = vuw * cdl + vvw * sdl, vt = -vuw * sdl + vvw * cdl;
       this.vl[i] = vl;
@@ -465,8 +490,10 @@ export class Vehicle {
       const fu = fx * cdl - fy * sdl, fv = fx * sdl + fy * cdl;
       Fx[i] = fx; ks[i] = (slope * R) / vden;
       Fu += fu; Fv += fv;
+      if (wh.front) fyF += fv; else fyR += fv;
       Tz += wh.pu * fv - wh.pv * fu;
     }
+    fyAx[0] = fyF; fyAx[1] = fyR;
     FuT = Fu; FvT = Fv;
     this.slip = slipMax;
     this.slipLong = slipLong;
