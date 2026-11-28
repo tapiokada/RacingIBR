@@ -1,20 +1,20 @@
-// Practice FREE RUN：尼崎タウン（全道路）。JR尼崎駅北口〜潮江〜上坂部・塚口・次屋の幅員5.5m以上の道路と4コースを自由に走行
+// Practice FREE RUN：尼崎タウン。JR尼崎駅北口〜潮江〜上坂部・塚口の幅員5.5m以上の道路（基盤地図情報の道路縁から実測した道幅・跨線橋）を自由に走行
 import { DriveSession } from '../session.js';
 import { Hud } from '../ui/hud.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { pauseMenu } from './common.js';
 import { openSetup } from '../ui/setup.js';
 import { savePracticeSetup } from '../save.js';
-import { CIRCUITS, lanePose } from '../physics/circuit.js';
-import { amagasakiMapLines, AMA_PLACES } from '../render/amagasaki.js';
+import { amagasakiMapLines, amaNearestRoad, AMA_PLACES } from '../render/amagasaki.js';
 import { TitleMode } from './title.js';
 
-// 主な出発地点（コースの決まった位置）
+// 主な出発地点（その地点に一番近い道路の上。向きは道路に沿って flip で反転）
 export const AMA_SPOTS = [
-  { label: 'JR尼崎駅 北口', sub: '駅前の通り（SHIOE ショートのスタート）', lane: 'ama_shioe_short_f', s: 2 },
-  { label: '潮江の大通り', sub: 'SHIOE ハイスピードのスタート', lane: 'ama_shioe_hs_f', s: 2 },
-  { label: '駅前の大通り（JR神戸線沿い）', sub: 'SHIOE CIRCUIT のスタート', lane: 'ama_shioe_circuit_f', s: 2 },
-  { label: '上坂部の北の通り', sub: 'SAKABE CIRCUIT のスタート（塚口駅の高架の先）', lane: 'ama_sakabe_f', s: 2 },
+  { label: 'JR尼崎駅 北口', sub: '駅前の通り', x: 237, z: 840 },
+  { label: '潮江（病院前の通り）', sub: '潮江の大通り', x: 382, z: 669 },
+  { label: '山手幹線', sub: '東西の幹線道路', x: 900, z: -330 },
+  { label: '近松公園', sub: '上坂部の南', x: 156, z: -806 },
+  { label: '塚口の跨線橋', sub: 'JR福知山線をまたぐ跨線橋のふもと', x: -560, z: -918 },
 ];
 
 export class AmaFreeMode {
@@ -29,8 +29,8 @@ export class AmaFreeMode {
     this.session = new DriveSession(g, { corridor: g.world.corridor });
     this.P = this.session.addCar({ carId: o.carId, equipped: o.equipped, setup: o.setup || null, color: o.color, isPlayer: true });
     const sp = AMA_SPOTS[o.spot || 0];
-    const p = lanePose(CIRCUITS[sp.lane], sp.s);
-    this.P.car.place(p.x, p.z, p.h, 0);
+    const p = amaNearestRoad(sp.x, sp.z);
+    this.P.car.place(p.x, p.z, p.h + (sp.flip ? Math.PI : 0), 0);
     g.mirrorModel = this.P.model;
     if (g.rig.mode === 'gallery') g.rig.mode = 'chase';
     g.rig.reset();

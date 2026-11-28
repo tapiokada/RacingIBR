@@ -59,18 +59,159 @@ for (const [id, P] of Object.entries(SRC.courses)) {
   courses[id] = P.map(([x, z], i) => [r1(x), r1(z), r1(hb[i])]);
   for (const [x, z] of P) { X0 = Math.min(X0, x); X1 = Math.max(X1, x); Z0 = Math.min(Z0, z); Z1 = Math.max(Z1, z); }
 }
-// 範囲：コースの外側 250m
-const M = 250; X0 -= M; X1 += M; Z0 -= M; Z1 += M;
+// 範囲：JR尼崎駅北口〜潮江〜上坂部・塚口・次屋（最初のコース一式の外側 250m で決めた範囲に固定）
+[X0, Z0, X1, Z1] = [-977, -1416.5, 1298.4, 1087.1];
 const inBox = (x, z, m = 0) => x >= X0 - m && x <= X1 + m && z >= Z0 - m && z <= Z1 + m;
 
-// ---- フリーランの道路網：幅員 5.5m 以上の道路（細い生活道路は除く。コースの道は courses で走れる）----
-const roads = [];
-for (const L of rdLines) {
-  if (!(L.hw >= 4.8)) continue;
-  const P = L.P.filter(([x, z]) => inBox(x, z, 40));
-  if (P.length < 2) continue;
-  roads.push({ hw: L.hw, p: P.map(([x, z]) => [r1(x), r1(z)]) });
+// ---- 基盤地図情報（縮尺 1/2500 の実測）の道路縁・歩道・分離帯 ----
+const EG = 5, egrid = new Map(); // 線分の格子
+const edgeSegs = []; // [ax, az, bx, bz, kind]  kind 0=道路縁 1=歩道（車道との境）2=分離帯
+const medianLines = [];
+for (const f of fs.readdirSync(path.join(dataDir, 'fgd18'))) {
+  let j; try { j = JSON.parse(fs.readFileSync(path.join(dataDir, 'fgd18', f))); } catch { continue; }
+  for (const ft of j.features) {
+    const p = ft.properties, g = ft.geometry;
+    const kind = p.class === 'RdEdg' ? 0 : p.class === 'RdCompt' && p.type === '歩道' ? 1 : p.class === 'RdCompt' && p.type === '分離帯' ? 2 : -1;
+    if (kind < 0) continue;
+    const ls = g.type === 'LineString' ? [g.coordinates] : g.coordinates;
+    for (const l of ls) {
+      const P = l.map(toXZ);
+      if (!P.some(([x, z]) => inBox(x, z, 60))) continue;
+      if (kind === 2) medianLines.push(P.map(([x, z]) => [r1(x), r1(z)]));
+      for (let i = 0; i < P.length - 1; i++) {
+        const si = edgeSegs.push([P[i][0], P[i][1], P[i + 1][0], P[i + 1][1], kind]) - 1;
+        const [ax, az, bx, bz] = edgeSegs[si];
+        for (let gx = Math.floor(Math.min(ax, bx) / EG); gx <= Math.floor(Math.max(ax, bx) / EG); gx++) for (let gz = Math.floor(Math.min(az, bz) / EG); gz <= Math.floor(Math.max(az, bz) / EG); gz++) {
+          const k = gx * 7919 + gz; (egrid.get(k) || egrid.set(k, []).get(k)).push(si);
+        }
+      }
+    }
+  }
 }
+// 点 (x,z) から向き (dx,dz) へ maxD まで進む光線が最初に当たる線（kinds の種類だけ）までの距離
+function rayHit(x, z, dx, dz, maxD, kinds) {
+  let best = Infinity; const seen = new Set();
+  for (let t = 0; t <= maxD + EG; t += EG * 0.5) {
+    const k = Math.floor((x + dx * t) / EG) * 7919 + Math.floor((z + dz * t) / EG);
+    for (const si of egrid.get(k) || []) {
+      if (seen.has(si)) continue; seen.add(si);
+      const [ax, az, bx, bz, kind] = edgeSegs[si];
+      if (!kinds.includes(kind)) continue;
+      const ex = bx - ax, ez = bz - az, den = dx * ez - dz * ex;
+      if (Math.abs(den) < 1e-9) continue;
+      const u = ((ax - x) * ez - (az - z) * ex) / den, v = ((ax - x) * dz - (az - z) * dx) / den;
+      if (u > 0.3 && u < best && v >= 0 && v <= 1) best = u;
+    }
+    if (best < t) break;
+  }
+  return best <= maxD ? best : null;
+}
+const resample = (P, step) => {
+  const out = [P[0]];
+  let acc = 0;
+  for (let i = 0; i < P.length - 1; i++) {
+    const [ax, az] = P[i], [bx, bz] = P[i + 1], l = Math.hypot(bx - ax, bz - az);
+    let d = step - acc;
+    while (d < l) { out.push([ax + ((bx - ax) * d) / l, az + ((bz - az) * d) / l]); d += step; }
+    acc = l - (d - step);
+  }
+  if (Math.hypot(out.at(-1)[0] - P.at(-1)[0], out.at(-1)[1] - P.at(-1)[1]) > 0.5) out.push(P.at(-1));
+  return out;
+};
+// 前後 ±win の有効な値の下側の分位（交差点では横の道へ光線が抜けて大きい値になるので、小さい側を採る）
+const robust = (A, win, q) => A.map((_, i) => {
+  const w = []; for (let k = -win; k <= win; k++) { const v = A[i + k]; if (v != null) w.push(v); }
+  if (w.length < 2) return null; w.sort((a, b) => a - b); return w[Math.min(w.length - 1, Math.floor(w.length * q))];
+});
+const HWMAX = { '3m未満': 3.5, '3m-5.5m未満': 4.5, '不明': 4.5, '5.5m-13m未満': 7.5, '13m-19.5m未満': 10.5, '19.5m以上': 16 };
+// 追加で走れるようにする狭い道（幅員 5.5m 未満）：tools/amagasaki/extra_roads.json の { roads: [{ name, pts: [[緯度, 経度], ...] }] }
+// 折れ線から 8m 以内にある道路中心線を入れる
+const extraFile = path.join(path.dirname(courseFile), 'extra_roads.json');
+const EXTRA = fs.existsSync(extraFile) ? JSON.parse(fs.readFileSync(extraFile, 'utf8')).roads || [] : [];
+const extraLines = EXTRA.map((e) => e.pts.map(([la, lo]) => toXZ([lo, la])));
+const nearExtra = (x, z) => extraLines.some((P) => P.some((q, i) => i < P.length - 1 && (() => { const [ax, az] = q, [bx, bz] = P[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); return Math.hypot(x - ax - dx * t, z - az - dz * t) < 8; })()));
+
+// ---- フリーランの道路網：幅員 5.5m 以上の道路。中心と幅は基盤地図情報の道路縁・歩道の線から実測 ----
+const roads = [];
+let measured = 0, total = 0;
+for (const L of rdLines) {
+  if (!(L.hw >= 4.8) && !(extraLines.length && L.P.every(([x, z]) => nearExtra(x, z)))) continue;
+  const P0 = L.P.filter(([x, z]) => inBox(x, z, 40));
+  if (P0.length < 2) continue;
+  const P = resample(P0, 3), n = P.length;
+  const maxD = HWMAX[L.w] + 6;
+  const dL = [], dR = [], oL = [], oR = [];
+  for (let i = 0; i < n; i++) {
+    const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l, nx = -tz, nz = tx; // 右手方向 = (−tz, tx)
+    const [x, z] = P[i];
+    dR.push(rayHit(x, z, nx, nz, maxD, [0, 1])); dL.push(rayHit(x, z, -nx, -nz, maxD, [0, 1]));
+    oR.push(rayHit(x, z, nx, nz, maxD + 6, [0])); oL.push(rayHit(x, z, -nx, -nz, maxD + 6, [0]));
+  }
+  const sL = robust(dL, 6, 0.3), sR = robust(dR, 6, 0.3), qL = robust(oL, 6, 0.3), qR = robust(oR, 6, 0.3);
+  const lenS = (i) => i * 3, Ltot = (n - 1) * 3;
+  const pts = [], OFF = [], HWS = [];
+  for (let i = 0; i < n; i++) {
+    total++;
+    let l = sL[i], r = sR[i];
+    if (l == null || r == null || l + r < 4.5 || l + r > 2 * HWMAX[L.w]) { l = r = L.hw; } else measured++;
+    OFF.push((r - l) / 2); HWS.push((l + r) / 2);
+  }
+  // 前後 ±12m の三角窓でなめらかに（区画線が波打たないよう）
+  const smooth = (A) => A.map((_, i) => { let s = 0, w = 0; for (let k = -4; k <= 4; k++) { const j = i + k; if (j < 0 || j >= n) continue; const wt = 5 - Math.abs(k); s += A[j] * wt; w += wt; } return s / w; });
+  const OFFs = smooth(OFF), HWs = smooth(HWS);
+  for (let i = 0; i < n; i++) {
+    const l = HWs[i] - OFFs[i], r = HWs[i] + OFFs[i];
+    let off = OFFs[i], hw = HWs[i];
+    // 道路の両端（交差点のノード）では元の中心線に戻して、隣の道路とつながったままにする（ずれた分は幅で覆う）
+    const taper = Math.min(1, lenS(i) / 8, (Ltot - lenS(i)) / 8);
+    const offT = off * taper; hw += Math.abs(off - offT);
+    const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], ll = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const nx = -(b[1] - a[1]) / ll, nz = (b[0] - a[0]) / ll;
+    // 歩道：道路縁（外側）までの幅。なければ車道の外 2m
+    const wl = qL[i] != null && qL[i] > l ? qL[i] - l : 2, wr = qR[i] != null && qR[i] > r ? qR[i] - r : 2;
+    pts.push([r1(P[i][0] + nx * offT), r1(P[i][1] + nz * offT), r1(Math.max(2.6, hw)), r1(Math.min(6, (wl + wr) / 2))]);
+  }
+  roads.push({ w: L.w, lv: L.lv, p: pts });
+}
+// ---- 立体交差（道路中心線の階層 lvOrder=1：鉄道をまたぐ跨線橋）：端から勾配 6% で上がり、最高 7.5m ----
+const OVER_H = 7.5, OVER_G = 0.06;
+for (const R of roads) for (const q of R.p) q.push(0);
+{
+  const up = roads.filter((R) => R.lv >= 1);
+  // 跨線橋の点のグラフ（同じ道の隣どうし＋別の跨線橋の端どうし）
+  const nodes = []; up.forEach((R) => R.p.forEach((q, i) => nodes.push({ R, i, q })));
+  const key = (n) => n.R.p.indexOf(n.q);
+  const adj = nodes.map(() => []);
+  const idx = new Map(nodes.map((n, k) => [n.q, k]));
+  for (const R of up) for (let i = 0; i < R.p.length - 1; i++) { const a = idx.get(R.p[i]), b = idx.get(R.p[i + 1]); const d = Math.hypot(R.p[i][0] - R.p[i + 1][0], R.p[i][1] - R.p[i + 1][1]); adj[a].push([b, d]); adj[b].push([a, d]); }
+  const endsUp = nodes.filter((n) => n.i === 0 || n.i === n.R.p.length - 1);
+  for (const a of endsUp) for (const b of endsUp) if (a !== b && Math.hypot(a.q[0] - b.q[0], a.q[1] - b.q[1]) < 2) adj[idx.get(a.q)].push([idx.get(b.q), 0]);
+  // 端（ほかの跨線橋の端とつながっていない端）＝地上の道路とつながる所
+  const terminals = endsUp.filter((a) => !endsUp.some((b) => b !== a && Math.hypot(a.q[0] - b.q[0], a.q[1] - b.q[1]) < 2));
+  const dist = new Float64Array(nodes.length).fill(Infinity);
+  const queue = terminals.map((n) => idx.get(n.q)); for (const k of queue) dist[k] = 0;
+  while (queue.length) { queue.sort((a, b) => dist[b] - dist[a]); const k = queue.pop(); for (const [j, d] of adj[k]) if (dist[k] + d < dist[j]) { dist[j] = dist[k] + d; queue.push(j); } }
+  nodes.forEach((n, k) => { n.q[4] = r1(Math.min(OVER_H, OVER_G * (isFinite(dist[k]) ? dist[k] : 0))); });
+  console.log('overpass points', nodes.length, 'terminals', terminals.length, 'max y', Math.max(...nodes.map((n) => n.q[4])));
+}
+// 交差点：3本以上の道路の端が集まる点（または道の途中に別の道の端が接する点）に、隅切りの分の丸い路面
+const ends = [];
+roads.forEach((R, ri) => { for (const q of [R.p[0], R.p.at(-1)]) ends.push({ x: q[0], z: q[1], hw: q[2], ri }); });
+const junctions = [];
+for (const e of ends) {
+  let deg = 0, hwMax = e.hw;
+  roads.forEach((R, ri) => {
+    if (ri === e.ri) return;
+    for (const q of R.p) if (Math.hypot(q[0] - e.x, q[1] - e.z) < Math.max(2.5, q[2] * 0.6)) { deg++; hwMax = Math.max(hwMax, q[2]); break; }
+  });
+  if (deg >= 1 && !junctions.some((j) => Math.hypot(j[0] - e.x, j[1] - e.z) < 3)) junctions.push([r1(e.x), r1(e.z), r1(Math.min(hwMax + 3, 14))]);
+}
+// 分離帯：名神高速（高架）の下のものと、道路網から離れたものは除き、ひと続きの線にまとめる
+const nearHwy = (x, z) => hwyLines.some((L) => L.P.some((q, i) => i < L.P.length - 1 && (() => { const [ax, az] = q, [bx, bz] = L.P[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); return Math.hypot(x - ax - dx * t, z - az - dz * t) < 18; })()));
+const onRoad = (x, z) => roads.some((R) => R.p.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + 1.5));
+const medians = joinRings(medianLines.map((P) => P.map(([x, z]) => [x, z]))).filter((P) => { const m = P[Math.floor(P.length / 2)]; return !nearHwy(m[0], m[1]) && onRoad(m[0], m[1]); });
+console.log('measured width at', measured, '/', total, 'points (' + ((measured / total) * 100).toFixed(0) + '%)');
 // ---- 名神高速（高架）----
 const expressway = hwyLines.filter((L) => L.P.some(([x, z]) => inBox(x, z, 300))).map((L) => L.P.map(([x, z]) => [r1(x), r1(z)]));
 
@@ -88,7 +229,7 @@ for (const f of fs.readdirSync(path.join(dataDir, 'fgd18'))) {
     for (const l of ls) { const key = JSON.stringify(l); if (e.seen.has(key)) continue; e.seen.add(key); e.segs.push(l.map(toXZ)); }
   }
 }
-const close = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05;
+function close(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05; }
 function joinRings(segs) {
   const rest = segs.map((s) => s.slice()), rings = [];
   while (rest.length) {
@@ -117,11 +258,11 @@ function simplify(P, eps) {
 }
 const area = (P) => { let s = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
 function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
-// 道路の空間（建物を置かない）：コースは路面＋壁の外 1.2m、道路網は路面＋歩道 1.0m
+// 道路の空間（建物を置かない）：実測の車道＋0.6m（歩道の上は基盤地図情報の建物がもともとない）
 const CG = 10, cgrid = new Map();
 const addC = (x, z, r) => { const k = Math.floor(x / CG) * 7919 + Math.floor(z / CG); (cgrid.get(k) || cgrid.set(k, []).get(k)).push([x, z, r]); };
-for (const P of Object.values(courses)) for (const [x, z, hw] of P) addC(x, z, hw + 0.75 + 1.2);
-for (const R of roads) for (let i = 0; i < R.p.length - 1; i++) { const [ax, az] = R.p[i], [bx, bz] = R.p[i + 1]; const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2)); for (let k = 0; k <= n; k++) addC(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, R.hw + 1.0); }
+// （コースの線は実際の道路からずれていたため、建物を消す範囲には使わない）
+for (const R of roads) for (let i = 0; i < R.p.length - 1; i++) { const [ax, az, ha] = R.p[i], [bx, bz, hb] = R.p[i + 1]; const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2)); for (let k = 0; k <= n; k++) addC(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, Math.max(ha, hb) + 0.6); }
 function hitsRoad(ring) {
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
   for (const [x, z] of ring) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
@@ -169,11 +310,11 @@ const arr = [];
 for (const b of bld) { arr.push(b.t, b.h, b.p.length); for (const [x, z] of b.p) arr.push(x, z); }
 const buf = Buffer.from(Int32Array.from(arr).buffer);
 const out = {
-  source: '国土地理院 ベクトルタイル（道路中心線・基盤地図情報 建築物の外周線・鉄道中心線）を加工して作成。コースの線形は Googleマップのスクリーンショットから',
+  source: '国土地理院 ベクトルタイル（道路中心線・基盤地図情報 道路縁・道路構成線・建築物の外周線・鉄道中心線）を加工して作成。コースの線形は Googleマップのスクリーンショットから',
   origin: SRC.origin, box: [r1(X0), r1(Z0), r1(X1), r1(Z1)],
-  courses, roads, expressway, rails, landmarks: SRC.landmarks,
+  courses, roads, junctions, medians, expressway, rails, landmarks: SRC.landmarks,
   buildings: { count: bld.length, data: buf.toString('base64') },
 };
-fs.writeFileSync(outFile, `// 自動生成（tools/amagasaki_data.mjs）。${out.source}\n// courses: { id: [[x, z, 路面の半幅], ...] }（2m間隔・順走の向き）/ roads: [{ hw, p: [[x, z], ...] }] / buildings: Int32（dm）[種別, 高さ, 点数, x0, z0, ...] の base64\nexport default ${JSON.stringify(out)};\n`);
+fs.writeFileSync(outFile, `// 自動生成（tools/amagasaki_data.mjs）。${out.source}\n// courses: { id: [[x, z, 路面の半幅], ...] }（2m間隔・順走の向き）/ roads: [{ w: 幅員区分, lv: 階層, p: [[x, z, 車道の半幅, 歩道の幅, 路面の高さ], ...] }]（3m間隔。中心と幅は基盤地図情報の道路縁・歩道の線から実測）/ medians: 分離帯の外周線 / buildings: Int32（dm）[種別, 高さ, 点数, x0, z0, ...] の base64\nexport default ${JSON.stringify(out)};\n`);
 console.log('courses', Object.entries(courses).map(([k, P]) => `${k}:${P.length}pts hw ${Math.min(...P.map((p) => p[2]))}-${Math.max(...P.map((p) => p[2]))}`).join(' '));
-console.log('roads', roads.length, 'expressway', expressway.length, 'rails', rails.length, 'buildings', bld.length, '(dropped near road', dropRoad + ')', (buf.length / 1024).toFixed(0) + 'KB', 'box', out.box.join(','));
+console.log('roads', roads.length, 'junctions', junctions.length, 'medians', medians.length, '/', medianLines.length, 'expressway', expressway.length, 'rails', rails.length, 'buildings', bld.length, '(dropped near road', dropRoad + ')', (buf.length / 1024).toFixed(0) + 'KB', 'box', out.box.join(','));

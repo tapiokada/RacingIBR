@@ -43,12 +43,22 @@ class Merge {
       if (k > 0) { const q = P[(k - 1) % N]; acc += Math.hypot(p[0] - q[0], p[1] - q[1]); }
       if (skip && skip(i, acc)) { prev = -1; continue; }
       const hw = typeof halfW === 'function' ? halfW(i) : halfW;
-      const c = typeof off === 'function' ? off(i) : off;
-      this.pos.push(p[0] + rx * (c - hw), y, p[1] + rz * (c - hw), p[0] + rx * (c + hw), y, p[1] + rz * (c + hw));
+      const c = typeof off === 'function' ? off(i) : off, yy = typeof y === 'function' ? y(i) : y;
+      this.pos.push(p[0] + rx * (c - hw), yy, p[1] + rz * (c - hw), p[0] + rx * (c + hw), yy, p[1] + rz * (c + hw));
       this.uv.push(0, acc * uvScale, 1, acc * uvScale);
       const v = this.pos.length / 3 - 2;
       if (prev >= 0) this.idx.push(prev, prev + 1, v, prev + 1, v + 1, v);
       prev = v;
+    }
+  }
+  // 折れ線に沿った縦の面（横へ off(i) ずらした位置、高さ y0(i)〜y1(i)）
+  wall(P, off, y0, y1) {
+    for (let i = 0; i < P.length - 1; i++) {
+      const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, rx = -(b[1] - a[1]) / l, rz = (b[0] - a[0]) / l;
+      const oa = off(i), ob = off(i + 1), v0 = this.pos.length / 3;
+      this.pos.push(a[0] + rx * oa, y0(i), a[1] + rz * oa, b[0] + rx * ob, y0(i + 1), b[1] + rz * ob, b[0] + rx * ob, y1(i + 1), b[1] + rz * ob, a[0] + rx * oa, y1(i), a[1] + rz * oa);
+      this.uv.push(0, 0, l * 0.1, 0, l * 0.1, 1, 0, 1);
+      this.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
     }
   }
   disc(x, z, r, y, seg = 20) {
@@ -75,20 +85,75 @@ class Merge {
   }
 }
 
-// 走行可能領域（フリーラン）：道路網＋4コース
+// 走行可能領域（フリーラン）：基盤地図情報の道路縁から実測した車道（幅員 5.5m 以上の道路）＋交差点の隅切り。
+// 跨線橋は路面の高さを持ち、車体の高さに近い路面だけを壁判定に使う（立体交差）。中央分離帯は障害物
 let corrCache = null;
+const elevated = (q) => q[4] > 0.05;
+// 中央分離帯の点の高さ（跨線橋の上の分離帯は橋の高さ）
+const roadY = (x, z) => { let best = 1e9, y = 0; for (const R of AMA.roads) for (const q of R.p) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < best) { best = d; y = q[4]; } } return y; };
+let medY = null, medP = null;
+// 跨線橋の上の分離帯は位置が路面の中心線とそろわないので使わない（地上の分離帯だけ）
+const medians = () => medP || (medP = AMA.medians.filter((P) => P.every(([x, z]) => roadY(x, z) < 0.05)));
+const medianYs = () => medY || (medY = medians().map((P) => P.map(() => 0)));
+const junctionDiscs = () => AMA.junctions.filter(([x, z]) => !AMA.roads.some((R) => R.p.some((q) => elevated(q) && Math.hypot(q[0] - x, q[1] - z) < 3)));
 export function amagasakiCorridor() {
   if (corrCache) return corrCache;
-  const segs = [];
-  for (const R of AMA.roads) for (let i = 0; i < R.p.length - 1; i++) segs.push({ ax: R.p[i][0], az: R.p[i][1], bx: R.p[i + 1][0], bz: R.p[i + 1][1], hw: R.hw + 0.5, road: 'ama' });
-  for (const P of Object.values(AMA.courses)) for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; segs.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], hw: Math.min(a[2], b[2]) + 0.6, road: 'course' }); }
-  // 道路の端（行き止まり）の転回場と、駅前のロータリー
-  segs.push({ ax: 230, az: 850, bx: 230, bz: 850, hw: 16, road: 'rotary' });
-  return (corrCache = new Corridor(segs, 24));
+  const segs = [], obs = [];
+  for (const R of AMA.roads) for (let i = 0; i < R.p.length - 1; i++) {
+    const a = R.p[i], b = R.p[i + 1];
+    segs.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], hw: Math.min(a[2], b[2]) + 0.6, y: (a[4] + b[4]) / 2, road: 'ama' });
+  }
+  for (const [x, z, r] of junctionDiscs()) segs.push({ ax: x, az: z, bx: x, bz: z, hw: r, y: 0, road: 'junction' });
+  const MY = medianYs();
+  medians().forEach((P, m) => { for (let i = 0; i < P.length - 1; i++) obs.push({ ax: P[i][0], az: P[i][1], bx: P[i + 1][0], bz: P[i + 1][1], hw: 0.35, y: (MY[m][i] + MY[m][i + 1]) / 2 }); });
+  const c = new Corridor(segs, 24, obs);
+  c.leveled = true; c.levelTol = 1.5;
+  return (corrCache = c);
+}
+// 跨線橋の路面の高さ（Vehicle の ground）。refY＝車体の高さに近い路面を選び、なければ地面（0）
+export class AmaGround {
+  constructor() {
+    this.refY = null; this.lastSurf = null; this.grid = new Map(); this.segs = [];
+    for (const R of AMA.roads) for (let i = 0; i < R.p.length - 1; i++) {
+      const a = R.p[i], b = R.p[i + 1];
+      if (!elevated(a) && !elevated(b)) continue;
+      const k = this.segs.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], ya: a[4], yb: b[4], hw: Math.max(a[2], b[2]) + 1.0 }) - 1;
+      for (let gx = Math.floor((Math.min(a[0], b[0]) - 12) / 20); gx <= Math.floor((Math.max(a[0], b[0]) + 12) / 20); gx++)
+        for (let gz = Math.floor((Math.min(a[1], b[1]) - 12) / 20); gz <= Math.floor((Math.max(a[1], b[1]) + 12) / 20); gz++) {
+          const key = gx * 7919 + gz; (this.grid.get(key) || this.grid.set(key, []).get(key)).push(k);
+        }
+    }
+  }
+  h(x, z) {
+    const arr = this.grid.get(Math.floor(x / 20) * 7919 + Math.floor(z / 20));
+    if (!arr) return 0;
+    const ref = this.refY;
+    let best = 0, bs = Infinity; // 橋・盛土の上なら、車体の高さに近い（2m以内の）路面。なければ地面
+    for (const k of arr) {
+      const s = this.segs[k], dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2));
+      const dist = Math.hypot(x - s.ax - dx * t, z - s.az - dz * t);
+      if (dist > s.hw) continue;
+      const y = s.ya + (s.yb - s.ya) * t;
+      if (ref == null || Math.abs(y - ref) > 2) continue; // 置き直し直後は地面を優先。高さの違う路面（橋の上・下）は選ばない
+      if (dist < bs) { bs = dist; best = y; } // 重なる区間のうち一番近い中心線の区間
+    }
+    return best;
+  }
 }
 // 道路網の折れ線（マップ表示用）
 export function amagasakiMapLines() {
-  return [...AMA.roads.map((R) => R.p), ...Object.values(AMA.courses).map((P) => [...P.map((p) => [p[0], p[1]]), [P[0][0], P[0][1]]])];
+  return AMA.roads.map((R) => R.p.map((q) => [q[0], q[1]]));
+}
+// 道路の一番近い点（地上の道路）と向き
+export function amaNearestRoad(x, z) {
+  let best = null;
+  for (const R of AMA.roads) for (let i = 0; i < R.p.length; i++) {
+    const q = R.p[i]; if (elevated(q)) continue;
+    const d = Math.hypot(q[0] - x, q[1] - z); if (!best || d < best.d) best = { d, R, i };
+  }
+  const { R, i } = best, a = R.p[Math.max(0, i - 2)], b = R.p[Math.min(R.p.length - 1, i + 2)];
+  return { d: best.d, x: R.p[i][0], z: R.p[i][1], hw: R.p[i][2], h: Math.atan2(b[0] - a[0], b[1] - a[1]) };
 }
 
 export class AmagasakiWorld {
@@ -101,7 +166,7 @@ export class AmagasakiWorld {
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.3;
     this.corridor = amagasakiCorridor();
-    this.ground = null; // 平坦
+    this.ground = new AmaGround(); // 平坦（尼崎の市街地は海抜0〜5m）＋跨線橋
     this.poiMarkers = [];
     this.gateMarkers = [];
     this.courseGroup = null;
@@ -125,31 +190,46 @@ export class AmagasakiWorld {
     this.buildStars();
   }
 
-  // ---- 道路：歩道（暗い灰色）・路面・区画線 ----
+  // ---- 道路：歩道（実測の道路縁まで）・車道・区画線、跨線橋の橋桁・高欄・橋脚、中央分離帯 ----
   buildRoads() {
-    const walk = new Merge(), road = new Merge(), white = new Merge(), yellow = new Merge();
+    const walk = new Merge(), road = new Merge(), white = new Merge(), yellow = new Merge(), bridge = new Merge(), rail = new Merge(), median = new Merge();
     for (const R of AMA.roads) {
-      walk.ribbon(R.p, R.hw + 3.0, 0.01);
-      road.ribbon(R.p, R.hw, 0.02);
-      walk.disc(R.p[0][0], R.p[0][1], R.hw + 3.0, 0.011); walk.disc(R.p.at(-1)[0], R.p.at(-1)[1], R.hw + 3.0, 0.011);
-      road.disc(R.p[0][0], R.p[0][1], R.hw, 0.021); road.disc(R.p.at(-1)[0], R.p.at(-1)[1], R.hw, 0.021);
-      // 中央線：片側2車線以上は黄色の実線、それ以外は白の破線
-      if (R.hw >= 7) yellow.ribbon(R.p, 0.08, 0.04, { off: -0.15 }), yellow.ribbon(R.p, 0.08, 0.04, { off: 0.15 });
-      else if (R.hw >= 4.8) white.ribbon(R.p, 0.08, 0.04, { skip: (i, s) => Math.floor(s / 5) % 2 === 1 });
+      const P = R.p, Y = (i) => P[i][4], HW = (i) => P[i][2];
+      walk.ribbon(P, (i) => HW(i) + P[i][3], (i) => Y(i) + 0.01);
+      road.ribbon(P, HW, (i) => Y(i) + 0.02);
+      for (const q of [P[0], P.at(-1)]) if (!elevated(q)) { walk.disc(q[0], q[1], q[2] + q[3], 0.011); road.disc(q[0], q[1], q[2], 0.021); }
+      // 中央線：車道の幅 12m 以上は黄色の実線2本、それ以外は白の破線。外側線
+      const wide = P.reduce((s, q) => s + q[2], 0) / P.length >= 6;
+      if (wide) yellow.ribbon(P, 0.08, (i) => Y(i) + 0.04, { off: -0.15 }), yellow.ribbon(P, 0.08, (i) => Y(i) + 0.04, { off: 0.15 });
+      else white.ribbon(P, 0.08, (i) => Y(i) + 0.04, { skip: (i, s) => Math.floor(s / 5) % 2 === 1 });
+      white.ribbon(P, 0.08, (i) => Y(i) + 0.04, { off: (i) => HW(i) - 0.3 }); white.ribbon(P, 0.08, (i) => Y(i) + 0.04, { off: (i) => -(HW(i) - 0.3) });
+      // 跨線橋：高欄（両側）と桁の側面／盛土の擁壁、高いところに橋脚
+      if (P.some(elevated)) {
+        const outer = (i) => HW(i) + P[i][3];
+        for (const sd of [-1, 1]) {
+          rail.wall(P, (i) => sd * (outer(i) + 0.1), (i) => Y(i), (i) => Y(i) + (Y(i) > 0.3 ? 1.1 : 0));
+          bridge.wall(P, (i) => sd * (outer(i) + 0.15), (i) => (Y(i) > 4 ? Y(i) - 1.3 : 0), (i) => Y(i));
+        }
+        bridge.ribbon(P, (i) => outer(i) + 0.15, (i) => (Y(i) > 4 ? Y(i) - 1.3 : 0.005));
+        let acc = 0;
+        for (let i = 0; i < P.length - 1; i++) {
+          acc += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
+          if (Y(i) > 4 && Math.floor(acc / 24) !== Math.floor((acc - 3) / 24)) bridge.box(P[i][0], 0, P[i][1], 1.6, Y(i) - 1.3, 1.6, Math.atan2(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]));
+        }
+      }
     }
-    for (const P0 of Object.values(AMA.courses)) {
-      const P = P0.map((p) => [p[0], p[1]]), H = (i) => P0[i][2];
-      walk.ribbon(P, (i) => H(i) + 3.2, 0.012, { closed: true });
-      road.ribbon(P, (i) => H(i) + 0.3, 0.022, { closed: true });
-      // 外側線（両側の白線）
-      white.ribbon(P, 0.1, 0.045, { closed: true, off: (i) => H(i) - 0.35 });
-      white.ribbon(P, 0.1, 0.045, { closed: true, off: (i) => -(H(i) - 0.35) });
-    }
+    for (const [x, z, r] of junctionDiscs()) { road.disc(x, z, r, 0.019, 24); walk.disc(x, z, r + 2.5, 0.009, 24); }
+    // 中央分離帯：縁石（高さ 0.2m）と植え込み
+    const MY = medianYs();
+    medians().forEach((P, m) => { const Y = (i) => MY[m][i]; median.ribbon(P, 0.35, (i) => Y(i) + 0.2); median.wall(P, () => 0.35, Y, (i) => Y(i) + 0.2); median.wall(P, () => -0.35, Y, (i) => Y(i) + 0.2); });
     const asp = asphaltTex();
     this.scene.add(walk.mesh(new THREE.MeshLambertMaterial({ color: 0x34373e })));
     this.scene.add(road.mesh(new THREE.MeshLambertMaterial({ map: asp, color: 0xc8ccd8 })));
     this.scene.add(white.mesh(new THREE.MeshBasicMaterial({ color: 0xcfd0c8 })));
     this.scene.add(yellow.mesh(new THREE.MeshBasicMaterial({ color: 0xd8b040 })));
+    this.scene.add(bridge.mesh(new THREE.MeshLambertMaterial({ color: 0x8a8d94 })));
+    this.scene.add(rail.mesh(new THREE.MeshLambertMaterial({ color: 0xb8bcc4, emissive: 0x1a1c20 })));
+    this.scene.add(median.mesh(new THREE.MeshLambertMaterial({ color: 0x4f6a48 })));
   }
 
   // ---- 公園（芝生・植え込みの木）：潮江公園・近松公園・上坂部西公園 ----
@@ -184,7 +264,6 @@ export class AmagasakiWorld {
 
   // ---- 鉄道（バラスト・レール）。福知山線の塚口付近（コースと交差する所）は高架 ----
   buildRails() {
-    const C = AMA.courses.sakabe;
     // コースと交差する線路の点の近く（±260m）を高架に
     const elevAt = (x, z) => {
       let best = 1e9;
@@ -192,7 +271,7 @@ export class AmagasakiWorld {
       return best < 140 ? 7.5 : best < 300 ? 7.5 * (1 - (best - 140) / 160) : 0;
     };
     this.railCross = [];
-    for (const R of AMA.rails) for (const [x, z] of R) for (let i = 0; i < C.length; i += 3) if (Math.hypot(C[i][0] - x, C[i][1] - z) < 10) { this.railCross.push([x, z]); break; }
+    // 鉄道は地上（道路の跨線橋が上を通る）
     const ballast = new Merge(), steel = new Merge(), deck = new Merge();
     for (const R of AMA.rails) {
       const P = R.map((p) => [p[0], p[1]]);
@@ -275,6 +354,8 @@ export class AmagasakiWorld {
       if (near(AMA_PLACES.hospital, 18)) h = 34;
       if (near(AMA_PLACES.piccolo, 18)) h = 16;
       if (near(AMA_PLACES.stella, 30)) h = 18;
+      // バッティングセンター（専用のモデル）と重なる建物は置かない
+      { const P = AMA_PLACES.shalom; if (pts.some(([x, z]) => Math.abs(x - P.x) < 17 && Math.abs(z - P.z) < 15)) continue; }
       const kind = t === 1 ? 'hi' : t === 2 || h < 7 ? 'shed' : 'lo';
       this.bldList.push({ cx, cz, h, pts });
       const c = getChunk(cx, cz, kind);
@@ -326,8 +407,7 @@ export class AmagasakiWorld {
         acc += len;
       }
     };
-    for (const R of AMA.roads) if (R.hw >= 4.8) along(R.p, () => R.hw, false);
-    for (const P of Object.values(AMA.courses)) along(P, (i) => P[i][2], true);
+    for (const R of AMA.roads) if (!R.p.some(elevated)) along(R.p, (i) => R.p[i][2] + R.p[i][3] - 1.2, false);
     const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.12, 8, 6).translate(0, 4, 0), new THREE.MeshLambertMaterial({ color: 0x5a5e66 }), spots.length);
     const head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.18, 1.2), new THREE.MeshBasicMaterial({ color: 0xffd9a0 }), spots.length);
     const pool = new THREE.InstancedMesh(new THREE.CircleGeometry(7, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff9f50, transparent: true, opacity: 0.09, depthWrite: false, blending: THREE.AdditiveBlending }), spots.length);
@@ -348,13 +428,8 @@ export class AmagasakiWorld {
     s.position.set(x, y, z); s.rotation.y = rot; this.scene.add(s);
     return s;
   }
-  // 一番近いコースの点と向き
-  nearCourse(x, z) {
-    let best = null;
-    for (const P of Object.values(AMA.courses)) for (let i = 0; i < P.length; i++) { const d = Math.hypot(P[i][0] - x, P[i][1] - z); if (!best || d < best.d) best = { d, P, i }; }
-    const { P, i } = best, a = P[(i - 2 + P.length) % P.length], b = P[(i + 2) % P.length];
-    return { ...best, x: P[i][0], z: P[i][1], hw: P[i][2], h: Math.atan2(b[0] - a[0], b[1] - a[1]) };
-  }
+  // 一番近い道路の点と向き
+  nearCourse(x, z) { return amaNearestRoad(x, z); }
 
   // ---- ランドマーク ----
   buildLandmarks() {
@@ -492,6 +567,15 @@ export class AmagasakiWorld {
     if (this.courseGroup) { this.scene.remove(this.courseGroup); this.courseGroup = null; }
     if (!path || !path.C) return;
     const C = path.C, g = new THREE.Group();
+    // コースの路面（TIME ATTACK のコースは道路網とは別の線なので、その上に重ねて描く）
+    {
+      const P = [], H = [];
+      for (let i = 0; i < C.n; i++) { P.push([C.x[i], C.z[i]]); H.push(C.hw[i]); }
+      const road = new Merge(), white = new Merge();
+      road.ribbon(P, (i) => H[i] + 0.3, 0.03, { closed: true });
+      white.ribbon(P, 0.1, 0.05, { closed: true, off: (i) => H[i] - 0.35 }); white.ribbon(P, 0.1, 0.05, { closed: true, off: (i) => -(H[i] - 0.35) });
+      g.add(road.mesh(new THREE.MeshLambertMaterial({ map: asphaltTex(), color: 0xc8ccd8 })), white.mesh(new THREE.MeshBasicMaterial({ color: 0xcfd0c8 })));
+    }
     const x = C.x[0], z = C.z[0], h = Math.atan2(C.tx[0], C.tz[0]), w = C.hw[0] * 2;
     const chk = canvasTex(256, 32, (c) => { for (let a = 0; a < 32; a++) for (let b = 0; b < 4; b++) { c.fillStyle = (a + b) % 2 ? '#111' : '#eee'; c.fillRect(a * 8, b * 8, 8, 8); } }, false);
     const line = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.2), new THREE.MeshBasicMaterial({ map: chk }));

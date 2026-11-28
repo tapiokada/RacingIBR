@@ -273,7 +273,9 @@ const AMA_COURSES = [
   ['shioe_circuit', 'SHIOE CIRCUIT', 2, '卸売市場・福知山線沿いから潮江公園（タコの滑り台が見える低速S字）、病院、駅前の大通りを巡る（約3.4km）'],
   ['sakabe', 'SAKABE CIRCUIT', 1, '名神高速の高架沿い、塚口駅の高架をくぐり、近松公園・山手幹線を巡るロングコース（約6.3km）'],
 ];
-for (const [id, name, laps, desc] of AMA_COURSES) for (const d of ['f', 'r']) {
+// 最初のコースは手描きの線から作ったため実際の道路からずれていた。実測の道路網で作り直すまで TIME ATTACK には出さない
+const AMA_TA_ENABLED = false;
+if (AMA_TA_ENABLED) for (const [id, name, laps, desc] of AMA_COURSES) for (const d of ['f', 'r']) {
   CIRCUIT_COURSES.push({ id: `ama_${id}_${d}`, area: 'amagasaki', name: `${name}（${d === 'f' ? '順走' : '逆走'}）`, laps, circuit: `ama_${id}_${d}`, practiceOnly: true, desc });
 }
 export const CIRCUIT_LAYOUTS = CIRCUIT_COURSES.map((c) => ({ key: c.id === 'tsukuba' ? 'tsukuba_2000' : c.practiceOnly ? c.id : `${c.id}_gp`, course: c, area: c.area, reverse: false, name: c.name }));

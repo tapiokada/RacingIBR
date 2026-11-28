@@ -57,7 +57,7 @@ export class Corridor {
     const lv = this.leveled ? this.levelY : null;
     for (const i of arr) {
       const s = this.segs[i];
-      if (lv != null && s.y != null && Math.abs(s.y - lv) > 3.5) continue; // 立体交差の別の高さの路面
+      if (lv != null && s.y != null && Math.abs(s.y - lv) > (this.levelTol || 3.5)) continue; // 立体交差の別の高さの路面
       const dx = s.bx - s.ax, dz = s.bz - s.az;
       const l2 = dx * dx + dz * dz;
       let t = l2 > 0 ? ((x - s.ax) * dx + (z - s.az) * dz) / l2 : 0;
@@ -76,6 +76,7 @@ export class Corridor {
     if (oarr) {
       for (const i of oarr) {
         const s = this.obs[i];
+        if (lv != null && s.y != null && Math.abs(s.y - lv) > (this.levelTol || 3.5)) continue;
         const dx = s.bx - s.ax, dz = s.bz - s.az;
         const l2 = dx * dx + dz * dz;
         let t = l2 > 0 ? ((x - s.ax) * dx + (z - s.az) * dz) / l2 : 0;

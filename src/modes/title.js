@@ -102,7 +102,7 @@ export class TitleMode {
     const town = kind === 'free' ? [
       { label: '西池袋タウン（全道路）', sub: '池袋駅西口・西口公園・西一番街を含む街全体を自由に走行', action: () => this.pickSetup('town', null, 'west') },
       { label: '東池袋タウン（全道路）', sub: '池袋駅東口・サンシャイン60通り・春日通り・首都高下を含む街全体を自由に走行', action: () => this.pickSetup('town', null, 'east') },
-      { label: '尼崎タウン（全道路）', sub: 'JR尼崎駅北口〜潮江〜上坂部・塚口・次屋の街を自由に走行（国土地理院データによる実寸の道路・建物）', action: () => this.pickSetup('town', null, 'amagasaki') },
+      { label: '尼崎タウン（全道路）', sub: 'JR尼崎駅北口〜潮江〜上坂部・塚口の街を自由に走行（国土地理院の実測データ：道路縁から測った道幅・跨線橋・建物）', action: () => this.pickSetup('town', null, 'amagasaki') },
       { label: '榛名山（峠道全線）', sub: 'ゆうすげ入口〜伊香保温泉石段街の約9kmを自由に走行（国土地理院データに基づく実寸・実標高）', action: () => this.pickSetup('town', null, 'haruna') },
     ] : [];
     this.setMenu([
