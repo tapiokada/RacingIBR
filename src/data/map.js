@@ -265,6 +265,17 @@ CIRCUIT_COURSES.push(
   { id: 'c1_outer', area: 'c1', name: '都心環状線 C1 外回り', laps: 1, circuit: 'c1_outer', practiceOnly: true, desc: '首都高速 都心環状線の外回り（時計回り・約13.8km）。江戸橋JCT付近から1周。高架・銀座の掘割・霞が関などのトンネルが続く（国土地理院データによる実寸・実標高）' },
   { id: 'c1_inner', area: 'c1', name: '都心環状線 C1 内回り', laps: 1, circuit: 'c1_inner', practiceOnly: true, desc: '首都高速 都心環状線の内回り（反時計回り・約13.7km）。江戸橋JCT付近から1周（国土地理院データによる実寸・実標高）' },
 );
+// 尼崎タウン（JR尼崎駅北口〜潮江〜上坂部・塚口・次屋）：PRACTICE（タイムアタック・フリーラン）。順走・逆走
+// 線形は Googleマップのスクリーンショットのコース線を国土地理院の道路中心線に位置合わせしたもの（実寸）
+const AMA_COURSES = [
+  ['shioe_short', 'SHIOE ショート', 3, 'JR尼崎駅北口から尼崎セントラル病院のまわりを抜ける、狭い路地の続くテクニカルコース（約1.3km）'],
+  ['shioe_hs', 'SHIOE ハイスピード', 2, '潮江の広い通りを大きく回る高速コース。駅前の通りと北の幹線を結ぶ（約2.4km）'],
+  ['shioe_circuit', 'SHIOE CIRCUIT', 2, '卸売市場・福知山線沿いから潮江公園（タコの滑り台が見える低速S字）、病院、駅前の大通りを巡る（約3.4km）'],
+  ['sakabe', 'SAKABE CIRCUIT', 1, '名神高速の高架沿い、塚口駅の高架をくぐり、近松公園・山手幹線を巡るロングコース（約6.3km）'],
+];
+for (const [id, name, laps, desc] of AMA_COURSES) for (const d of ['f', 'r']) {
+  CIRCUIT_COURSES.push({ id: `ama_${id}_${d}`, area: 'amagasaki', name: `${name}（${d === 'f' ? '順走' : '逆走'}）`, laps, circuit: `ama_${id}_${d}`, practiceOnly: true, desc });
+}
 export const CIRCUIT_LAYOUTS = CIRCUIT_COURSES.map((c) => ({ key: c.id === 'tsukuba' ? 'tsukuba_2000' : c.practiceOnly ? c.id : `${c.id}_gp`, course: c, area: c.area, reverse: false, name: c.name }));
 COURSES.push(...CIRCUIT_COURSES);
 LAYOUTS.push(...CIRCUIT_LAYOUTS);
@@ -359,6 +370,7 @@ AREAS.suzuka = { id: 'suzuka', name: '鈴鹿丘陵サーキット', roads: [], p
 AREAS.c1 = { id: 'c1', name: '首都高 都心環状線', roads: [], pois: [], circuit: 'c1_outer', highway: true, worldKey: 'shuto', hidden: true, start: null, gates: [] };
 // 首都高速5号池袋線（北池袋〜竹橋JCT）：西池袋の FREE RUN の高速入口から。C1 と同じシーンを使う
 AREAS.shuto5 = { id: 'shuto5', name: '首都高 5号池袋線', roads: [], pois: [], circuit: 'c1_outer', highway: true, worldKey: 'shuto', hidden: true, start: null, gates: [] };
+AREAS.amagasaki = { id: 'amagasaki', name: '尼崎', roads: [], pois: [], amagasaki: true, hidden: true, start: null, gates: [] };
 AREAS.fuji = { id: 'fuji', name: '富士山麓サーキット', roads: [], pois: [], circuit: 'fuji', hidden: true, start: null, gates: [] };
 
 export const ALL_ROADS = [...WEST_ROADS, ...EAST_ROADS, ...HARUNA_ROADS];

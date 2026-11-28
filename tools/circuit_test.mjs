@@ -28,7 +28,7 @@ for (const cr of CIRCUIT.crossings) {
   ground.refY = ya; const ha = ground.h(x, z); ground.refY = yb; const hb = ground.h(x, z); ground.refY = null;
   ok(Math.abs(ha - ya) < 0.5 && Math.abs(hb - yb) < 0.5 && Math.abs(ya - yb) > 6, `crossing levels ${ya.toFixed(1)}m / ${yb.toFixed(1)}m`);
 }
-const OFFICIAL = CIRCUIT.highway ? 14800 : CIRCUIT.data.official || 2045;
+const OFFICIAL = CIRCUIT.highway ? 14800 : CIRCUIT.street ? CIRCUIT.length : CIRCUIT.data.official || 2045;
 ok(Math.abs(path.length - OFFICIAL) / path.length < (CIRCUIT.highway ? 0.1 : 0.05), `length ${path.length.toFixed(0)}m（公表 ${OFFICIAL}m）`);
 const LAPS = CIRCUIT.highway ? 1 : 3;
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : ['86-GR', 'SWIFT-S', 'R34-GTR'];

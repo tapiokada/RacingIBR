@@ -322,6 +322,25 @@ PRACTICE の FREE RUN（西池袋タウン・C1）で、**西池袋の街から�
 - **リセット**：首都高では、今いる車線の進行方向に向けて置き直します（スピンして後ろを向いていても逆走にならない）。バトル中は10km/h以下のときだけ（10m後方へ）。
 - 確認：ブラウザで `tools/s_shuto_battle.cjs`（入口 → C1 → パッシング → ウィンドウ → 負け・勝ち → リセットの向き）、`tools/s_shuto_jct.cjs`（竹橋JCTで2台とも5号へ → 5号でバトル続行 → 出口で引き分け／別の方向へ分かれて引き分け）。
 
+## 尼崎タウン（`tools/amagasaki_data.mjs` → `src/data/amagasaki.js`、`src/render/amagasaki.js`、`src/modes/amafree.js`）
+
+兵庫県尼崎市の JR尼崎駅北口〜潮江〜上坂部・塚口の一帯を、国土地理院のデータから実寸で再現した街のエリアです。今は **PRACTICE の TIME ATTACK（4コース×順走・逆走）と FREE RUN（尼崎タウン全道路）**。ストーリーにはまだ入っていません。一般車は走っていません。
+
+| コース | 長さ | 周回 | 順走の向き | AI（86-GR ノーマル）|
+|---|---|---|---|---|
+| SHIOE ショート | 約1.30km | 3周 | — | 約1分12秒 |
+| SHIOE ハイスピード | 約2.28km | 2周 | — | 約1分48秒 |
+| SHIOE CIRCUIT | 約3.39km | 2周 | 地図の矢印の向き | 約2分34秒 |
+| SAKABE CIRCUIT | 約6.30km | 1周 | 時計回り | 約4分12秒 |
+
+- **コースの線**：ユーザー提供の地図画像（Google マップの画面）の赤いコース線を、国土地理院の道路中心線（ベクトルタイル experimental_rdcl）に合わせて位置合わせ（平均の誤差は約5m）し、線の色をたどる最短経路で抽出、2m間隔に整えて8m以内の道路中心線へ吸着しています（`tools/amagasaki/trace_course.py`・`register_url.py`・`register_phone.py` → `tools/amagasaki/courses.json`）。
+- **道幅**：道路中心線の幅員区分（3m〜5.5m／5.5m〜13m／13m〜19.5m／19.5m以上）から片側 3.6／4.8／7.0／9.0m（コースの外側に歩道・縁石）。区分の切り替わりは前後の中央値と平均でなめらかにし、半径12m未満のヘアピンは最大3.2m広げています。
+- **FREE RUN の範囲**：4コースのまわり250mの範囲の、幅員5.5m以上の道路（約800本）と4コースの道路。狭い住宅街の道は入れていません。ポーズメニューから4か所の出発地点へ移動できます。HUDの左上に近くのランドマーク名を表示。
+- **街並み**：基盤地図情報の建築物の外周線（約1万1千棟）を押し出し、高さは種別と建築面積から推定（道路にかかる建物は置かない）。JR神戸線・福知山線（塚口駅付近は高架）・阪急、名神高速の高架（高さ11m）、街灯、公園の木。
+- **ランドマーク（実在の施設・店は架空の名前）**：JR尼崎駅北口（駅舎・バスロータリー）、潮江中央市場（卸売市場）、尼崎セントラル病院、潮江公園の**タコの滑り台**（低速S字コーナーから見える）、潮江緑遊公園、アミーナ潮江・下坂部商店街（提灯・街灯と入口のゲート）、バッティングセンター シャロン（黄色い建物とネット）、ピッコラ劇場、JR塚口駅の高架、近松公園、山手幹線の案内標識、カレーハウス ココ十番、くるくる寿司、ステラモール尼崎。福知山線沿いの追悼の場所は、名前や看板を出さず緑地と木立だけにしています。ピッコラ劇場・くるくる寿司・ステラモールの位置は推定です。
+- **データの作り直し**：`node tools/amagasaki_data.mjs <データフォルダ> tools/amagasaki/courses.json src/data/amagasaki.js`（データフォルダには地理院タイルの `rdcl16/`（道路中心線 z16）と `fgd18/`（基盤地図情報 z18）を置く）。
+- 確認：`KEY=ama_shioe_hs_f node tools/circuit_test.mjs`（各コースのAI周回）、ブラウザで `tools/s_amagasaki.cjs`（FREE RUN の起動と主なランドマークの見え方）。
+
 ## データ保存
 
 ブラウザの localStorage（セーブ・設定・タイム記録・Practice用セッティング）と IndexedDB（リプレイ）に保存します。
@@ -339,7 +358,7 @@ src/render/            シーン・車モデル（実車GLBモデル glbCars.js�
 assets/models/         実車の3Dモデル（変換済みGLB。esbuildでバンドルに埋め込み、file://でも動作）
 src/modes/             タイトル / 街 / バトル / Practice / リプレイ / ガレージ（garage.js）/ サーキット走行会（trackday.js）
 src/ui/                HUD / ショップ / 設定 / セッティング（setup.js）/ パワー・トルク曲線（graph.js）/ メニュー
-tools/                 物理・AI・ブラウザのテストスクリプト、車両GLBの変換（car_model.mjs）・調査（glb_inspect.mjs）、榛名山データ生成（haruna_data.py）、つくば山麓サーキットのデータ生成（tsukuba_data.mjs）、鈴鹿・富士のデータ生成（circuit_data.mjs・circuits.json）、首都高C1のデータ生成（c1_data.mjs・c1_route.json・c1_buildings.mjs）、5号池袋線のデータ生成（shuto5_data.mjs）
+tools/                 物理・AI・ブラウザのテストスクリプト、車両GLBの変換（car_model.mjs）・調査（glb_inspect.mjs）、榛名山データ生成（haruna_data.py）、つくば山麓サーキットのデータ生成（tsukuba_data.mjs）、鈴鹿・富士のデータ生成（circuit_data.mjs・circuits.json）、首都高C1のデータ生成（c1_data.mjs・c1_route.json・c1_buildings.mjs）、5号池袋線のデータ生成（shuto5_data.mjs）、尼崎タウンのデータ生成（amagasaki_data.mjs・amagasaki/）
 ```
 
 テスト：`npm test`（加速・制動・旋回の性能確認と、全レイアウトをAIが完走できるか）。`node tools/setup_test.mjs`（セッティング・勾配・クレストの物理）、`node tools/touge_test.mjs`（峠8レイアウトのAI走行）、`node tools/circuit_test.mjs`（サーキットの路面判定とAIの周回）。

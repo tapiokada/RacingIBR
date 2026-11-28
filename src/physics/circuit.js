@@ -9,6 +9,7 @@ import SUZUKA from '../data/suzuka.js';
 import FUJI from '../data/fuji.js';
 import C1 from '../data/c1.js';
 import S5 from '../data/shuto5.js';
+import AMA from '../data/amagasaki.js';
 import { Corridor, CoursePath } from './track.js';
 import { TougePath } from './touge.js';
 
@@ -470,6 +471,14 @@ export const CIRCUITS = {
   tsukuba: buildCircuit('tsukuba', TSUKUBA), suzuka: buildCircuit('suzuka', SUZUKA), fuji: buildCircuit('fuji', FUJI),
   c1_outer: buildHighway('c1_outer', C1, 'outer'), c1_inner: buildHighway('c1_inner', C1, 'inner'),
 };
+// 尼崎タウンの街道コース（JR尼崎駅北口〜潮江〜上坂部）：順走（f）・逆走（r）。平坦・路面の半幅は実際の道路の幅員区分から
+for (const [id, P] of Object.entries(AMA.courses)) {
+  for (const d of ['f', 'r']) {
+    const Q = d === 'f' ? P : [P[0], ...P.slice(1).reverse()];
+    const key = `ama_${id}_${d}`;
+    CIRCUITS[key] = buildHighwayLane(key, Q.map(([x, z]) => [x, z, 0, 0, 0]), { hw: (i) => Q[i][2], run: 0.6, extra: { highway: false, street: true } });
+  }
+}
 
 // ---------------- 首都高速5号池袋線（北池袋〜竹橋JCT）と竹橋JCTの連絡路 ----------------
 // 座標は C1 と同じ。U：上り本線 / D：下り本線 / UO・UI：上り→C1外回り・内回り / DO・DI：C1外回り・内回り→下り

@@ -10,6 +10,7 @@ import { ReplayMode } from './replay.js';
 import { getReplay } from '../save.js';
 import { CARS, PLAYER, CAR_IDS, CAR_COLORS } from '../data/cars.js';
 import { ShutoFreeMode } from './shutofree.js';
+import { AmaFreeMode } from './amafree.js';
 import { getCoursePath } from '../physics/track.js';
 
 // PRACTICE のモード：首都高 C1 の FREE RUN は 5号・竹橋JCTへ行き来できる首都高専用のモード
@@ -101,6 +102,7 @@ export class TitleMode {
     const town = kind === 'free' ? [
       { label: '西池袋タウン（全道路）', sub: '池袋駅西口・西口公園・西一番街を含む街全体を自由に走行', action: () => this.pickSetup('town', null, 'west') },
       { label: '東池袋タウン（全道路）', sub: '池袋駅東口・サンシャイン60通り・春日通り・首都高下を含む街全体を自由に走行', action: () => this.pickSetup('town', null, 'east') },
+      { label: '尼崎タウン（全道路）', sub: 'JR尼崎駅北口〜潮江〜上坂部・塚口・次屋の街を自由に走行（国土地理院データによる実寸の道路・建物）', action: () => this.pickSetup('town', null, 'amagasaki') },
       { label: '榛名山（峠道全線）', sub: 'ゆうすげ入口〜伊香保温泉石段街の約9kmを自由に走行（国土地理院データに基づく実寸・実標高）', action: () => this.pickSetup('town', null, 'haruna') },
     ] : [];
     this.setMenu([
@@ -122,7 +124,7 @@ export class TitleMode {
       const setup = loadPracticeSetup(setupKey) || baseSetup;
       const o = { carId: car && setupKey === 'story' ? car.carId : PLAYER.car, equipped, color, setup, setupKey };
       g.transition(() => g.setMode(kind === 'town'
-        ? new TownFreeMode(g, { ...o, area })
+        ? (area === 'amagasaki' ? new AmaFreeMode(g, { ...o }) : new TownFreeMode(g, { ...o, area }))
         : practiceMode(g, o, L, kind)));
     };
     // ★5フルカスタマイズパーツを組んだ練習用の86-GR（フリーランのポーズメニューからセッティング可能）
@@ -140,7 +142,7 @@ export class TitleMode {
     const go = (id) => {
       const g = this.game;
       const o = { carId: id, equipped: { ...CARS[id].stock }, color: CAR_COLORS[id], setup: null, setupKey: null };
-      g.transition(() => g.setMode(kind === 'town' ? new TownFreeMode(g, { ...o, area }) : practiceMode(g, o, L, kind)));
+      g.transition(() => g.setMode(kind === 'town' ? (area === 'amagasaki' ? new AmaFreeMode(g, { ...o }) : new TownFreeMode(g, { ...o, area })) : practiceMode(g, o, L, kind)));
     };
     this.setMenu([
       ...CAR_IDS.map((id) => ({ label: CARS[id].name, sub: `${CARS[id].ref}　${CARS[id].driveName || CARS[id].drive}・${CARS[id].mass}kg`, action: () => go(id) })),
