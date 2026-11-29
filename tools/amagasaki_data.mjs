@@ -24,7 +24,7 @@ for (const f of fs.readdirSync(path.join(dataDir, 'rdcl16'))) {
     for (const l of ls) {
       const P = l.map(toXZ);
       if (p.rdCtg === '高速自動車国道等') hwyLines.push({ P, lv: p.lvOrder || 0, w: p.rnkWidth });
-      else rdLines.push({ P, hw: HW[p.rnkWidth] ?? 3.6, w: p.rnkWidth, lv: p.lvOrder || 0 });
+      else rdLines.push({ P, hw: HW[p.rnkWidth] ?? 3.6, w: p.rnkWidth, lv: p.lvOrder || 0, type: p.type });
     }
   }
 }
@@ -71,7 +71,7 @@ for (const f of fs.readdirSync(path.join(dataDir, 'fgd18'))) {
   let j; try { j = JSON.parse(fs.readFileSync(path.join(dataDir, 'fgd18', f))); } catch { continue; }
   for (const ft of j.features) {
     const p = ft.properties, g = ft.geometry;
-    const kind = p.class === 'RdEdg' ? 0 : p.class === 'RdCompt' && p.type === '歩道' ? 1 : p.class === 'RdCompt' && p.type === '分離帯' ? 2 : -1;
+    const kind = p.class === 'RdEdg' ? 0 : p.class === 'RdCompt' && p.type === '歩道' ? 1 : p.class === 'RdCompt' && p.type === '分離帯' ? 2 : p.class === 'BldL' ? 3 : p.class === 'RailCL' ? 4 : -1;
     if (kind < 0) continue;
     const ls = g.type === 'LineString' ? [g.coordinates] : g.coordinates;
     for (const l of ls) {
@@ -132,29 +132,96 @@ const extraLines = EXTRA.map((e) => e.pts.map(([la, lo]) => toXZ([lo, la])));
 const nearExtra = (x, z) => extraLines.some((P) => P.some((q, i) => i < P.length - 1 && (() => { const [ax, az] = q, [bx, bz] = P[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); return Math.hypot(x - ax - dx * t, z - az - dz * t) < 8; })()));
 
 // ---- フリーランの道路網：幅員 5.5m 以上の道路。中心と幅は基盤地図情報の道路縁・歩道の線から実測 ----
+const inArea = (L) => L.P.every(([x, z]) => inBox(x, z, 40));
+const inc = new Set(rdLines.filter((L) => (L.hw >= 4.8 || (extraLines.length && L.P.every(([x, z]) => nearExtra(x, z)))) && L.P.some(([x, z]) => inBox(x, z, 40))));
+// ---- 行き止まりの解消：幅員 5.5m 以上の道路の端がどこにもつながっていない所は、細い道（幅員 5.5m 未満）を最短でたどって道路網につなぐ ----
+{
+  const nk = ([x, z]) => Math.round(x * 2) + ',' + Math.round(z * 2);
+  const byNode = new Map();
+  rdLines.forEach((L, li) => { for (const e of [L.P[0], L.P.at(-1)]) { const k = nk(e); (byNode.get(k) || byNode.set(k, []).get(k)).push(li); } });
+  // 道の途中に接する所も「つながっている」とみなすための、含まれる道路の点の格子
+  const IG = 10, igrid = new Map();
+  const addInc = (L) => { for (const q of resample(L.P, 2)) { const k = Math.floor(q[0] / IG) * 7919 + Math.floor(q[1] / IG); (igrid.get(k) || igrid.set(k, []).get(k)).push([q[0], q[1], L]); } };
+  for (const L of inc) addInc(L);
+  const touchesInc = (x, z, self) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [qx, qz, L] of igrid.get((Math.floor(x / IG) + a) * 7919 + Math.floor(z / IG) + b) || []) if (L !== self && Math.hypot(qx - x, qz - z) < 3) return true; return false; };
+  const deadEnds = [];
+  for (const L of inc) for (const e of [L.P[0], L.P.at(-1)]) if (inBox(e[0], e[1], 0) && !touchesInc(e[0], e[1], L)) deadEnds.push([e, L]);
+  let linked = 0, linkLen = 0;
+  const unresolved = [];
+  for (const [e, L0] of deadEnds) {
+    if (touchesInc(e[0], e[1], L0)) continue; // 先に足した道でつながった
+    // ダイクストラ（ノード＝道路中心線の端）。通れるのは含まれていない一般道（庭園路は割高）、エリア内のみ、600m まで
+    const dist = new Map([[nk(e), 0]]), prev = new Map(), pos = new Map([[nk(e), e]]);
+    const pq = [[0, nk(e)]]; let goal = null;
+    // 端から 4m 以内にある細い道の端も出発点に（タイルの切れ目などで座標がわずかにずれている）
+    for (const L of rdLines) { if (inc.has(L) || !inArea(L)) continue; for (const q of [L.P[0], L.P.at(-1)]) { const d0 = Math.hypot(q[0] - e[0], q[1] - e[1]); if (d0 < 4 && d0 > 0) { const k = nk(q); if (d0 < (dist.get(k) ?? Infinity)) { dist.set(k, d0); pos.set(k, q); pq.push([d0, k]); } } } }
+    while (pq.length) {
+      pq.sort((a, b) => b[0] - a[0]); const [d, k] = pq.pop();
+      if (d > dist.get(k) || d > 600) continue;
+      const p = pos.get(k);
+      if (prev.has(k) && touchesInc(p[0], p[1], null)) { goal = k; break; }
+      for (const li of byNode.get(k) || []) {
+        const L = rdLines[li]; if (inc.has(L) || !inArea(L)) continue;
+        const other = nk(L.P[0]) === k ? L.P.at(-1) : L.P[0], ok = nk(other);
+        let len = 0; for (let i = 0; i < L.P.length - 1; i++) len += Math.hypot(L.P[i + 1][0] - L.P[i][0], L.P[i + 1][1] - L.P[i][1]);
+        const nd = d + len * (L.type === '庭園路' ? 2.5 : 1);
+        if (nd < (dist.get(ok) ?? Infinity)) { dist.set(ok, nd); prev.set(ok, [k, li]); pos.set(ok, other); pq.push([nd, ok]); }
+      }
+    }
+    if (!goal) { unresolved.push(e); continue; }
+    for (let k = goal; prev.has(k); k = prev.get(k)[0]) { const L = rdLines[prev.get(k)[1]]; if (!inc.has(L)) { inc.add(L); addInc(L); L.link = true; linked++; let len = 0; for (let i = 0; i < L.P.length - 1; i++) len += Math.hypot(L.P[i + 1][0] - L.P[i][0], L.P[i + 1][1] - L.P[i][1]); linkLen += len; } }
+  }
+  // 細い道でもつながらない行き止まり（道路中心線が敷地の手前で終わっている所など）：80m 以内の別の道路へ、
+  // 建物・線路を横切らない直線の連絡路（幅 約5m）でつなぐ。それもできなければ転回できる丸い路面（junctions に入れる）
+  const segHit = (ax, az, bx, bz, kinds) => {
+    const L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
+    const nx = -dz * 2.4, nz = dx * 2.4; // 幅 約5m の帯の中心と両端の3本
+    for (const [ox, oz] of [[0, 0], [nx, nz], [-nx, -nz]]) { const d = rayHit(ax + ox, az + oz, dx, dz, L, kinds); if (d != null && d < L - 1) return true; }
+    return false;
+  };
+  globalThis.AMA_CONNECTORS = []; globalThis.AMA_TURNS = [];
+  for (const e of unresolved) {
+    if (touchesInc(e[0], e[1], null) && false) continue;
+    let best = null;
+    for (const L of inc) {
+      if (L.P.some((q) => Math.hypot(q[0] - e[0], q[1] - e[1]) < 1)) continue; // 自分の道
+      for (const q of resample(L.P, 3)) { const d = Math.hypot(q[0] - e[0], q[1] - e[1]); if (d > 6 && d < 80 && (!best || d < best.d)) { if (!segHit(e[0], e[1], q[0], q[1], [3, 4])) best = { d, q }; } }
+    }
+    if (best) { AMA_CONNECTORS.push([e, best.q]); linkLen += best.d; }
+    else AMA_TURNS.push(e);
+  }
+  console.log('connectors', AMA_CONNECTORS.length, 'turnarounds', AMA_TURNS.length);
+  console.log('dead ends', deadEnds.length, '→ linked with', linked, 'narrow roads', Math.round(linkLen) + 'm', 'unresolved', unresolved.length, JSON.stringify(unresolved.map((e) => e.map(Math.round))));
+}
 const roads = [];
 let measured = 0, total = 0;
 for (const L of rdLines) {
-  if (!(L.hw >= 4.8) && !(extraLines.length && L.P.every(([x, z]) => nearExtra(x, z)))) continue;
+  if (!inc.has(L)) continue;
   const P0 = L.P.filter(([x, z]) => inBox(x, z, 40));
   if (P0.length < 2) continue;
   const P = resample(P0, 3), n = P.length;
-  const maxD = HWMAX[L.w] + 6;
-  const dL = [], dR = [], oL = [], oR = [];
+  const maxD = (HWMAX[L.w] || 4.5) + 6;
+  const dL = [], dR = [], oL = [], oR = [], wL = [], wR = [];
   for (let i = 0; i < n; i++) {
     const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     const tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l, nx = -tz, nz = tx; // 右手方向 = (−tz, tx)
     const [x, z] = P[i];
     dR.push(rayHit(x, z, nx, nz, maxD, [0, 1])); dL.push(rayHit(x, z, -nx, -nz, maxD, [0, 1]));
     oR.push(rayHit(x, z, nx, nz, maxD + 6, [0])); oL.push(rayHit(x, z, -nx, -nz, maxD + 6, [0]));
+    // 歩道があるか：車道の端が「歩道（車道との境）」の線
+    const sR = rayHit(x, z, nx, nz, maxD, [1]), sL = rayHit(x, z, -nx, -nz, maxD, [1]);
+    wR.push(sR != null && dR.at(-1) != null && Math.abs(sR - dR.at(-1)) < 0.3 ? 1 : 0); wL.push(sL != null && dL.at(-1) != null && Math.abs(sL - dL.at(-1)) < 0.3 ? 1 : 0);
   }
+  // 歩道の有無は前後 ±15m の多数決
+  const vote = (A) => A.map((_, i) => { let s = 0, c = 0; for (let k = -5; k <= 5; k++) { if (A[i + k] == null) continue; s += A[i + k]; c++; } return s / c >= 0.5 ? 1 : 0; });
+  const SWL = vote(wL), SWR = vote(wR);
   const sL = robust(dL, 6, 0.3), sR = robust(dR, 6, 0.3), qL = robust(oL, 6, 0.3), qR = robust(oR, 6, 0.3);
   const lenS = (i) => i * 3, Ltot = (n - 1) * 3;
   const pts = [], OFF = [], HWS = [];
   for (let i = 0; i < n; i++) {
     total++;
     let l = sL[i], r = sR[i];
-    if (l == null || r == null || l + r < 4.5 || l + r > 2 * HWMAX[L.w]) { l = r = L.hw; } else measured++;
+    if (l == null || r == null || l + r < (L.hw >= 4.8 ? 4.5 : 3.0) || l + r > 2 * (HWMAX[L.w] || 4.5)) { l = r = L.hw; } else measured++;
     OFF.push((r - l) / 2); HWS.push((l + r) / 2);
   }
   // 前後 ±12m の三角窓でなめらかに（区画線が波打たないよう）
@@ -170,13 +237,19 @@ for (const L of rdLines) {
     const nx = -(b[1] - a[1]) / ll, nz = (b[0] - a[0]) / ll;
     // 歩道：道路縁（外側）までの幅。なければ車道の外 2m
     const wl = qL[i] != null && qL[i] > l ? qL[i] - l : 2, wr = qR[i] != null && qR[i] > r ? qR[i] - r : 2;
-    pts.push([r1(P[i][0] + nx * offT), r1(P[i][1] + nz * offT), r1(Math.max(2.6, hw)), r1(Math.min(6, (wl + wr) / 2))]);
+    pts.push([r1(P[i][0] + nx * offT), r1(P[i][1] + nz * offT), r1(Math.max(L.hw >= 4.8 ? 2.6 : 2.2, hw)), r1(Math.min(6, (wl + wr) / 2))]);
   }
-  roads.push({ w: L.w, lv: L.lv, p: pts });
+  roads.push({ w: L.w, lv: L.lv, link: !!L.link, p: pts, sw: pts.map((_, i) => SWL[i] | (SWR[i] << 1)) });
+}
+// 直線の連絡路（幅 約5m・歩道なし）
+for (const [a, b] of globalThis.AMA_CONNECTORS) {
+  const P = resample([a, b], 3);
+  roads.push({ w: '連絡路', lv: 0, link: true, p: P.map(([x, z]) => [r1(x), r1(z), 2.5, 0.5]), sw: P.map(() => 0) });
 }
 // ---- 立体交差（道路中心線の階層 lvOrder=1：鉄道をまたぐ跨線橋）：端から勾配 6% で上がり、最高 7.5m ----
 const OVER_H = 7.5, OVER_G = 0.06;
-for (const R of roads) for (const q of R.p) q.push(0);
+const OVER_L = (1.5 * OVER_H) / OVER_G; // なめらかな坂（smoothstep）の長さ：最大勾配が 6% になる
+for (const R of roads) { R.p.forEach((q, i) => q.push(0, R.sw[i])); delete R.sw; }
 {
   const up = roads.filter((R) => R.lv >= 1);
   // 跨線橋の点のグラフ（同じ道の隣どうし＋別の跨線橋の端どうし）
@@ -192,7 +265,16 @@ for (const R of roads) for (const q of R.p) q.push(0);
   const dist = new Float64Array(nodes.length).fill(Infinity);
   const queue = terminals.map((n) => idx.get(n.q)); for (const k of queue) dist[k] = 0;
   while (queue.length) { queue.sort((a, b) => dist[b] - dist[a]); const k = queue.pop(); for (const [j, d] of adj[k]) if (dist[k] + d < dist[j]) { dist[j] = dist[k] + d; queue.push(j); } }
-  nodes.forEach((n, k) => { n.q[4] = r1(Math.min(OVER_H, OVER_G * (isFinite(dist[k]) ? dist[k] : 0))); });
+  // 端からの距離 d に対して y = H·smoothstep(d / L)：上り始めと頂上で勾配が 0 から連続して変わる（縦断曲線）。
+  // 短い橋で両側の坂が頂上でぶつかる所の折れ目も、まわり 20m のガウス平均でならす
+  const ss = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+  const base = nodes.map((n, k) => OVER_H * ss((isFinite(dist[k]) ? dist[k] : 0) / OVER_L));
+  nodes.forEach((n, k) => {
+    if (!(dist[k] > 1)) { n.q[4] = 0; return; }
+    let s = 0, w = 0;
+    nodes.forEach((m, j) => { const d = Math.hypot(m.q[0] - n.q[0], m.q[1] - n.q[1]); if (d < 45) { const wt = Math.exp(-((d / 20) ** 2)); s += base[j] * wt; w += wt; } });
+    n.q[4] = Math.round((s / w) * Math.min(1, dist[k] / 6) * 100) / 100;
+  });
   console.log('overpass points', nodes.length, 'terminals', terminals.length, 'max y', Math.max(...nodes.map((n) => n.q[4])));
 }
 // 交差点：3本以上の道路の端が集まる点（または道の途中に別の道の端が接する点）に、隅切りの分の丸い路面
@@ -207,6 +289,7 @@ for (const e of ends) {
   });
   if (deg >= 1 && !junctions.some((j) => Math.hypot(j[0] - e.x, j[1] - e.z) < 3)) junctions.push([r1(e.x), r1(e.z), r1(Math.min(hwMax + 3, 14))]);
 }
+for (const e of globalThis.AMA_TURNS) junctions.push([r1(e[0]), r1(e[1]), 9]);
 // 分離帯：名神高速（高架）の下のものと、道路網から離れたものは除き、ひと続きの線にまとめる
 const nearHwy = (x, z) => hwyLines.some((L) => L.P.some((q, i) => i < L.P.length - 1 && (() => { const [ax, az] = q, [bx, bz] = L.P[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); return Math.hypot(x - ax - dx * t, z - az - dz * t) < 18; })()));
 const onRoad = (x, z) => roads.some((R) => R.p.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + 1.5));
@@ -315,6 +398,6 @@ const out = {
   courses, roads, junctions, medians, expressway, rails, landmarks: SRC.landmarks,
   buildings: { count: bld.length, data: buf.toString('base64') },
 };
-fs.writeFileSync(outFile, `// 自動生成（tools/amagasaki_data.mjs）。${out.source}\n// courses: { id: [[x, z, 路面の半幅], ...] }（2m間隔・順走の向き）/ roads: [{ w: 幅員区分, lv: 階層, p: [[x, z, 車道の半幅, 歩道の幅, 路面の高さ], ...] }]（3m間隔。中心と幅は基盤地図情報の道路縁・歩道の線から実測）/ medians: 分離帯の外周線 / buildings: Int32（dm）[種別, 高さ, 点数, x0, z0, ...] の base64\nexport default ${JSON.stringify(out)};\n`);
+fs.writeFileSync(outFile, `// 自動生成（tools/amagasaki_data.mjs）。${out.source}\n// courses: { id: [[x, z, 路面の半幅], ...] }（2m間隔・順走の向き）/ roads: [{ w: 幅員区分, lv: 階層, link: 行き止まりをつなぐ細い道, p: [[x, z, 車道の半幅, 歩道の幅, 路面の高さ, 歩道の有無(1=左 2=右)], ...] }]（3m間隔。中心と幅は基盤地図情報の道路縁・歩道の線から実測）/ medians: 分離帯の外周線 / buildings: Int32（dm）[種別, 高さ, 点数, x0, z0, ...] の base64\nexport default ${JSON.stringify(out)};\n`);
 console.log('courses', Object.entries(courses).map(([k, P]) => `${k}:${P.length}pts hw ${Math.min(...P.map((p) => p[2]))}-${Math.max(...P.map((p) => p[2]))}`).join(' '));
 console.log('roads', roads.length, 'junctions', junctions.length, 'medians', medians.length, '/', medianLines.length, 'expressway', expressway.length, 'rails', rails.length, 'buildings', bld.length, '(dropped near road', dropRoad + ')', (buf.length / 1024).toFixed(0) + 'KB', 'box', out.box.join(','));
