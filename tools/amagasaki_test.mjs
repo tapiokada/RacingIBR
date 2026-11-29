@@ -13,21 +13,21 @@ function drive(P, kmh, label) {
   const car = new Vehicle(buildSpec('86-GR', stockEquip('86-GR')), { auto: true, ground: new AmaGround() });
   const h0 = Math.atan2(P[1][0] - P[0][0], P[1][1] - P[0][1]);
   car.place(P[0][0], P[0][1], h0, kmh / 3.6);
-  let k = 0, hits = 0, maxY = 0, t = 0, first = null;
+  let k = 0, hits = 0, maxY = 0, t = 0, first = null, air = 0;
   while (k < P.length - 3 && t < 120) {
     while (k < P.length - 1 && Math.hypot(P[k][0] - car.x, P[k][1] - car.z) < 7) k++;
     const dx = P[k][0] - car.x, dz = P[k][1] - car.z, f0 = Math.sin(car.h), f1 = Math.cos(car.h);
     const lat = dx * -f1 + dz * f0, fwd = dx * f0 + dz * f1;
     car.input.steer = Math.max(-0.8, Math.min(0.8, Math.atan2(lat, fwd) * 1.2));
-    // 先の曲がり（前方 25m の向きの変化）が大きければ減速
-    let turn = 0; for (let j = k; j < Math.min(P.length - 1, k + 8); j++) { const a = P[Math.max(0, j - 1)], b = P[j], c = P[j + 1]; turn += Math.abs(Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]))); }
+    // 先の曲がり（前方 25m〜、速いほど遠く）の向きの変化が大きければ減速
+    let turn = 0; for (let j = k; j < Math.min(P.length - 1, k + Math.max(8, Math.round(kmh / 5))); j++) { const a = P[Math.max(0, j - 1)], b = P[j], c = P[j + 1]; turn += Math.abs(Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]))); }
     const v = turn > 1.2 ? 12 : turn > 0.7 ? 20 : turn > 0.35 ? 32 : kmh;
     const err = v / 3.6 - car.vu; car.input.throttle = Math.max(0, Math.min(0.5, err * 0.25)); car.input.brake = Math.max(0, Math.min(1, -err * 0.3));
     car.step(dt); if (resolveWalls(car, corr) > 0) { hits++; if (!first) first = [Math.round(car.x), Math.round(car.z), +car.y.toFixed(1)]; }
-    maxY = Math.max(maxY, car.y); t += dt;
+    maxY = Math.max(maxY, car.y); air = Math.max(air, car.air); t += dt;
   }
-  const ok = k >= P.length - 3 && hits < 500; // 壁への接触は合計1秒未満
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}: ${k}/${P.length} pts  time ${t.toFixed(1)}s  maxY ${maxY.toFixed(1)}m  wallhits ${hits}${first ? '  最初の接触 ' + JSON.stringify(first) : ''}`);
+  const ok = k >= P.length - 3 && hits < 500 && air < 0.1; // 壁への接触は合計1秒未満・全輪が浮くのは0.1秒未満
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}: ${k}/${P.length} pts  time ${t.toFixed(1)}s  maxY ${maxY.toFixed(1)}m  wallhits ${hits}  浮いた時間 ${air.toFixed(2)}s${first ? '  最初の接触 ' + JSON.stringify(first) : ''}`);
   return ok;
 }
 let fail = 0;
@@ -55,6 +55,7 @@ for (const R of ups) {
   if (L < 150) continue;
   if (!drive(keepLeft(P), 60, `跨線橋 (${P[0].map(Math.round)})→(${P.at(-1).map(Math.round)}) ${L.toFixed(0)}m`)) fail++;
   if (!drive(keepLeft(P.slice().reverse()), 60, '  逆向き')) fail++;
+  for (const v of [100, 130]) { if (!drive(keepLeft(P), v, `  ${v}km/h`)) fail++; if (!drive(keepLeft(P.slice().reverse()), v, `  ${v}km/h 逆向き`)) fail++; }
 }
 // 長い地上の道路を何本か走る
 const ground = AMA.roads.filter((R) => !R.p.some((q) => q[4] > 0.05)).map((R) => ({ R, L: R.p.length * 3 })).sort((a, b) => b.L - a.L).slice(0, 12);

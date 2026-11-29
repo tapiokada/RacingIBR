@@ -52,8 +52,9 @@ class Merge {
     }
   }
   // 折れ線に沿った縦の面（横へ off(i) ずらした位置、高さ y0(i)〜y1(i)）
-  wall(P, off, y0, y1) {
+  wall(P, off, y0, y1, skip = null) {
     for (let i = 0; i < P.length - 1; i++) {
+      if (skip && (skip(i) || skip(i + 1))) continue;
       const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, rx = -(b[1] - a[1]) / l, rz = (b[0] - a[0]) / l;
       const oa = off(i), ob = off(i + 1), v0 = this.pos.length / 3;
       this.pos.push(a[0] + rx * oa, y0(i), a[1] + rz * oa, b[0] + rx * ob, y0(i + 1), b[1] + rz * ob, b[0] + rx * ob, y1(i + 1), b[1] + rz * ob, a[0] + rx * oa, y1(i), a[1] + rz * oa);
@@ -89,6 +90,8 @@ class Merge {
 // 跨線橋は路面の高さを持ち、車体の高さに近い路面だけを壁判定に使う（立体交差）。中央分離帯は障害物
 let corrCache = null;
 const elevated = (q) => q[4] > 0.05;
+const EDGE = 0.6; // 車道の半幅の外の路肩（走れる範囲の端）
+const RAMP_Y = 0.3; // これより高い所は橋（高欄）
 // 中央分離帯の点の高さ（跨線橋の上の分離帯は橋の高さ）
 const roadY = (x, z) => { let best = 1e9, y = 0; for (const R of AMA.roads) for (const q of R.p) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < best) { best = d; y = q[4]; } } return y; };
 let medY = null, medP = null;
@@ -195,9 +198,10 @@ export class AmagasakiWorld {
     const walk = new Merge(), road = new Merge(), white = new Merge(), yellow = new Merge(), bridge = new Merge(), rail = new Merge(), median = new Merge();
     for (const R of AMA.roads) {
       const P = R.p, Y = (i) => P[i][4], HW = (i) => P[i][2];
-      walk.ribbon(P, (i) => HW(i) + P[i][3], (i) => Y(i) + 0.01);
-      road.ribbon(P, HW, (i) => Y(i) + 0.02);
-      for (const q of [P[0], P.at(-1)]) if (!elevated(q)) { walk.disc(q[0], q[1], q[2] + q[3], 0.011); road.disc(q[0], q[1], q[2], 0.021); }
+      // 車道は走れる範囲（車道の半幅＋0.6m の路肩）まで描き、その端に縁石・歩道・ガードレール／塀を置く（見えない壁の位置と一致）
+      road.ribbon(P, (i) => HW(i) + EDGE, (i) => Y(i) + 0.02);
+      for (const q of [P[0], P.at(-1)]) if (!elevated(q)) road.disc(q[0], q[1], q[2] + EDGE, 0.021);
+      this.buildRoadside(R);
       // 中央線：車道の幅 12m 以上は黄色の実線2本、それ以外は白の破線。外側線
       const wide = P.reduce((s, q) => s + q[2], 0) / P.length >= 6;
       if (wide) yellow.ribbon(P, 0.08, (i) => Y(i) + 0.04, { off: -0.15 }), yellow.ribbon(P, 0.08, (i) => Y(i) + 0.04, { off: 0.15 });
@@ -205,9 +209,9 @@ export class AmagasakiWorld {
       white.ribbon(P, 0.08, (i) => Y(i) + 0.04, { off: (i) => HW(i) - 0.3 }); white.ribbon(P, 0.08, (i) => Y(i) + 0.04, { off: (i) => -(HW(i) - 0.3) });
       // 跨線橋：高欄（両側）と桁の側面／盛土の擁壁、高いところに橋脚
       if (P.some(elevated)) {
-        const outer = (i) => HW(i) + P[i][3];
+        const outer = (i) => HW(i) + EDGE;
         for (const sd of [-1, 1]) {
-          rail.wall(P, (i) => sd * (outer(i) + 0.1), (i) => Y(i), (i) => Y(i) + (Y(i) > 0.3 ? 1.1 : 0));
+          rail.wall(P, (i) => sd * (outer(i) + 0.1), (i) => Y(i), (i) => Y(i) + (Y(i) > RAMP_Y ? 1.1 : 0));
           bridge.wall(P, (i) => sd * (outer(i) + 0.15), (i) => (Y(i) > 4 ? Y(i) - 1.3 : 0), (i) => Y(i));
         }
         bridge.ribbon(P, (i) => outer(i) + 0.15, (i) => (Y(i) > 4 ? Y(i) - 1.3 : 0.005));
@@ -219,6 +223,7 @@ export class AmagasakiWorld {
       }
     }
     for (const [x, z, r] of junctionDiscs()) { road.disc(x, z, r, 0.019, 24); walk.disc(x, z, r + 2.5, 0.009, 24); }
+    this.finishRoadside();
     // 中央分離帯：縁石（高さ 0.2m）と植え込み
     const MY = medianYs();
     medians().forEach((P, m) => { const Y = (i) => MY[m][i]; median.ribbon(P, 0.35, (i) => Y(i) + 0.2); median.wall(P, () => 0.35, Y, (i) => Y(i) + 0.2); median.wall(P, () => -0.35, Y, (i) => Y(i) + 0.2); });
@@ -230,6 +235,69 @@ export class AmagasakiWorld {
     this.scene.add(bridge.mesh(new THREE.MeshLambertMaterial({ color: 0x8a8d94 })));
     this.scene.add(rail.mesh(new THREE.MeshLambertMaterial({ color: 0xb8bcc4, emissive: 0x1a1c20 })));
     this.scene.add(median.mesh(new THREE.MeshLambertMaterial({ color: 0x4f6a48 })));
+  }
+
+  // ---- 道路の縁：歩道のある側は縁石＋一段高い歩道＋白いガードレール（基盤地図情報の歩道の線がある所）、
+  //      歩道のない側は縁石＋ブロック塀。交差点・ほかの道路が接する所（外側も路面）は開ける。跨線橋の上は高欄 ----
+  buildRoadside(R) {
+    if (!this.rs) this.rs = { curb: new Merge(), side: new Merge(), rail: new Merge(), block: new Merge(), posts: [] };
+    const M = this.rs, P = R.p, N = P.length, HW = (i) => P[i][2], Y = (i) => P[i][4];
+    const c = this.corridor;
+    for (const sd of [-1, 1]) {
+      const bit = sd < 0 ? 1 : 2;
+      // 外側が別の道路・交差点の路面なら開口
+      const openRaw = P.map((q, i) => {
+        if (Y(i) > RAMP_Y) return true; // 橋の上は高欄
+        const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, rx = -(b[1] - a[1]) / l, rz = (b[0] - a[0]) / l;
+        c.levelY = Y(i);
+        for (const d of [1.0, 2.5]) { const o = sd * (HW(i) + EDGE + d); if (c.query(q[0] + rx * o, q[1] + rz * o).d < -0.2) return true; }
+        return false;
+      });
+      const open = openRaw.map((_, i) => openRaw[Math.max(0, i - 1)] || openRaw[i] || openRaw[Math.min(N - 1, i + 1)]);
+      const has = (i) => (P[i][5] & bit) !== 0, skipAll = (i) => open[i];
+      const e0 = (i) => sd * (HW(i) + EDGE), y = (i) => Y(i);
+      // 縁石（高さ 0.15m の立ち上がり）
+      M.curb.wall(P, e0, y, (i) => y(i) + 0.15, skipAll);
+      // 歩道（一段高い面）と外側の縁
+      const wW = (i) => Math.max(1.2, Math.min(5, P[i][3]));
+      M.side.ribbon(P, (i) => wW(i) / 2, (i) => y(i) + 0.15, { off: (i) => sd * (HW(i) + EDGE + wW(i) / 2), skip: (i) => open[i] || !has(i) });
+      // 歩道のある側：ガードレール（歩道の車道側 0.3m に、高さ 0.6m と 0.85m の2本のパイプ）と支柱（約5m間隔）
+      const g0 = (i) => sd * (HW(i) + EDGE + 0.3), noRail = (i) => open[i] || !has(i);
+      M.rail.wall(P, g0, (i) => y(i) + 0.15 + 0.55, (i) => y(i) + 0.15 + 0.62, noRail);
+      M.rail.wall(P, g0, (i) => y(i) + 0.15 + 0.8, (i) => y(i) + 0.15 + 0.87, noRail);
+      // 歩道のない側：ブロック塀（縁石のすぐ外、高さ 1.2m）
+      const b0 = (i) => sd * (HW(i) + EDGE + 0.25), noBlock = (i) => open[i] || has(i);
+      M.block.wall(P, b0, y, (i) => y(i) + 1.35, noBlock);
+      M.block.wall(P, (i) => sd * (HW(i) + EDGE + 0.4), y, (i) => y(i) + 1.35, noBlock);
+      M.block.ribbon(P, 0.08, (i) => y(i) + 1.35, { off: (i) => sd * (HW(i) + EDGE + 0.32), skip: noBlock });
+      let acc = 0;
+      for (let i = 0; i < N - 1; i++) {
+        const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (Math.floor((acc + l) / 5) > Math.floor(acc / 5) && !noRail(i)) {
+          const rx = -(b[1] - a[1]) / (l || 1), rz = (b[0] - a[0]) / (l || 1), o = g0(i);
+          M.posts.push([a[0] + rx * o, y(i) + 0.15, a[1] + rz * o]);
+        }
+        acc += l;
+      }
+    }
+  }
+  finishRoadside() {
+    const M = this.rs; if (!M) return;
+    const S = this.scene;
+    S.add(M.curb.mesh(new THREE.MeshLambertMaterial({ color: 0xb4b6ba, emissive: 0x1c1d20 })));
+    const tile = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#6c6a66'; g.fillRect(0, 0, w, h); g.strokeStyle = '#55534f'; g.lineWidth = 2; for (let k = 0; k <= w; k += 16) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, h); g.moveTo(0, k); g.lineTo(w, k); g.stroke(); } });
+    tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
+    S.add(M.side.mesh(new THREE.MeshLambertMaterial({ map: tile, color: 0xd8d4cc, emissive: 0x141414 })));
+    S.add(M.rail.mesh(new THREE.MeshLambertMaterial({ color: 0xf2f2f0, emissive: 0x3a3a3a })));
+    const blk = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#a49e92'; g.fillRect(0, 0, w, h); g.strokeStyle = '#8a8478'; g.lineWidth = 2; for (let y = 0; y <= h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let x = (y / 16) % 2 ? 0 : 16; x <= w; x += 32) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 16); g.stroke(); } } });
+    blk.wrapS = blk.wrapT = THREE.RepeatWrapping;
+    S.add(M.block.mesh(new THREE.MeshLambertMaterial({ map: blk, color: 0xd0cabe, emissive: 0x1a1814 })));
+    const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 6).translate(0, 0.45, 0), new THREE.MeshLambertMaterial({ color: 0xf2f2f0, emissive: 0x3a3a3a }), M.posts.length);
+    const m = new THREE.Matrix4();
+    M.posts.forEach(([x, y, z], i) => { m.makeTranslation(x, y, z); post.setMatrixAt(i, m); });
+    S.add(post);
+    this.roadsideCount = { posts: M.posts.length };
+    this.rs = null;
   }
 
   // ---- 公園（芝生・植え込みの木）：潮江公園・近松公園・上坂部西公園 ----
