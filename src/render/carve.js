@@ -46,3 +46,40 @@ export function meshHeight(T, H, x, z) {
   const u = fx - i, v = fz - j, a = H[j * T.nx + i], b = H[j * T.nx + i + 1], c = H[(j + 1) * T.nx + i], d = H[(j + 1) * T.nx + i + 1];
   return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
 }
+
+// トンネルの点の格子（建物の下端の制限用）
+export function tunnelIndex(lanes, cell = 20) {
+  const grid = new Map();
+  for (const C of lanes) for (let i = 0; i < C.n; i++) {
+    if (C.kind[i] !== 2) continue;
+    const k = Math.floor(C.x[i] / cell) * 7919 + Math.floor(C.z[i] / cell);
+    (grid.get(k) || grid.set(k, []).get(k)).push([C.x[i], C.z[i], C.y[i], C.hw[i] + 0.75]);
+  }
+  return { grid, cell };
+}
+// 建物の下端の高さ：掘割の周りでは削った地面まで延ばす（建物が浮いて見えないように）。
+// ただし建物の下（外周から 2.5m 以内）をトンネルが通る所は、トンネルの天井（路面＋6m）より下には延ばさない
+// （トンネルの周りの地面を下げた所で、建物の壁がトンネルの中まで下りていた）
+export function buildingBase(T, H, tidx, pts, top) {
+  let gy = top;
+  for (const p of pts) gy = Math.min(gy, meshHeight(T, H, p[0], p[1]) - 0.2);
+  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+  for (const [x, z] of pts) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+  const c = tidx.cell, m = 12;
+  let floor = -1e9;
+  for (let gx = Math.floor((x0 - m) / c); gx <= Math.floor((x1 + m) / c); gx++) for (let gz = Math.floor((z0 - m) / c); gz <= Math.floor((z1 + m) / c); gz++) {
+    for (const [tx, tz, ty, thw] of tidx.grid.get(gx * 7919 + gz) || []) {
+      if (tx < x0 - thw - 2.5 || tx > x1 + thw + 2.5 || tz < z0 - thw - 2.5 || tz > z1 + thw + 2.5) continue;
+      // 外周からの距離（中なら 0）
+      let inside = false, dmin = 1e9;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [ax, az] = pts[i], [bx, bz] = pts[j];
+        if ((az > tz) !== (bz > tz) && tx < ((bx - ax) * (tz - az)) / (bz - az) + ax) inside = !inside;
+        const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((tx - ax) * dx + (tz - az) * dz) / l2));
+        dmin = Math.min(dmin, Math.hypot(tx - ax - dx * t, tz - az - dz * t));
+      }
+      if (inside || dmin < thw + 2.5) floor = Math.max(floor, ty + 6.0);
+    }
+  }
+  return Math.max(gy, Math.min(floor, top - 0.5));
+}

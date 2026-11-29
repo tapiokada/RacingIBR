@@ -3,7 +3,7 @@
 // 剛性防護柵（コンクリート壁）、遮音壁、道路照明、JCTの案内標識・速度標識、
 // 沿線の建物（国土地理院 基盤地図情報の外形から押し出し。高さは推定）、東京タワーのような電波塔（名称なし）
 import * as THREE from 'three';
-import { carveTerrain, meshHeight } from './carve.js';
+import { carveTerrain, meshHeight, tunnelIndex, buildingBase } from './carve.js';
 import { AREAS } from '../data/map.js';
 import { CIRCUITS, SHUTO5, CircuitGround, circuitCorridor, makeNet, terrainAt } from '../physics/circuit.js';
 import BLD from '../data/c1_buildings.js';
@@ -369,6 +369,7 @@ export class C1World {
     const chunks = new Map();
     const getChunk = (x, z, t) => { const key = `${Math.floor(x / 400)},${Math.floor(z / 400)},${t === 1 ? 1 : 0}`; let c = chunks.get(key); if (!c) chunks.set(key, (c = { pos: [], uv: [], idx: [], roof: [] })); return c; };
     const T = this.C.terrain, T0 = this.terrain;
+    const tidx = tunnelIndex(this.lanes);
     let k = 0;
     while (k < n) {
       const t = I[k], h = I[k + 1] / 10, m = I[k + 2]; k += 3;
@@ -377,7 +378,7 @@ export class C1World {
       let cx = 0, cz = 0; for (const p of pts) { cx += p[0]; cz += p[1]; } cx /= m; cz /= m;
       const top = this.terrainY(cx, cz) - 0.3;
       // 下端は削った地面（掘割の周り）まで延ばす（建物が浮いて見えないように）。屋根の高さは元の地面から
-      let gy = top; for (const p of pts) gy = Math.min(gy, meshHeight(T0, this.carvedH, p[0], p[1]) - 0.2);
+      const gy = buildingBase(T0, this.carvedH, tidx, pts, top);
       const hh = h + (top - gy);
       const c = getChunk(cx, cz, t);
       // 側面（u：周長[m]／v：高さ[m]、窓1つ＝約3m）
