@@ -635,14 +635,29 @@ export class AmagasakiWorld {
     if (this.courseGroup) { this.scene.remove(this.courseGroup); this.courseGroup = null; }
     if (!path || !path.C) return;
     const C = path.C, g = new THREE.Group();
-    // コースの路面（TIME ATTACK のコースは道路網とは別の線なので、その上に重ねて描く）
+    // コースの外へ出る脇道・交差点の入口（道路網の上では開いている所）に、赤白のバリア（見えない壁の位置に合わせる）
     {
-      const P = [], H = [];
-      for (let i = 0; i < C.n; i++) { P.push([C.x[i], C.z[i]]); H.push(C.hw[i]); }
-      const road = new Merge(), white = new Merge();
-      road.ribbon(P, (i) => H[i] + 0.3, 0.03, { closed: true });
-      white.ribbon(P, 0.1, 0.05, { closed: true, off: (i) => H[i] - 0.35 }); white.ribbon(P, 0.1, 0.05, { closed: true, off: (i) => -(H[i] - 0.35) });
-      g.add(road.mesh(new THREE.MeshLambertMaterial({ map: asphaltTex(), color: 0xc8ccd8 })), white.mesh(new THREE.MeshBasicMaterial({ color: 0xcfd0c8 })));
+      const corr = this.corridor, bar = new Merge(), N = C.n, posts = [];
+      for (const sd of [-1, 1]) {
+        const open = [];
+        for (let i = 0; i < N; i++) {
+          const nx = C.tz[i] * sd, nz = -C.tx[i] * sd, o = C.hw[i] + 0.15; // 右手方向 = (tz, -tx)
+          corr.levelY = 0;
+          open.push(corr.query(C.x[i] + nx * (o + 1.2), C.z[i] + nz * (o + 1.2)).d < -0.3);
+        }
+        for (let i = 0; i < N; i++) {
+          if (!open[i] || !open[(i + 1) % N]) continue;
+          const j = (i + 1) % N, o = sd * (C.hw[i] + 0.15), oj = sd * (C.hw[j] + 0.15);
+          const ax = C.x[i] + C.tz[i] * o, az = C.z[i] - C.tx[i] * o, bx = C.x[j] + C.tz[j] * oj, bz = C.z[j] - C.tx[j] * oj;
+          const v0 = bar.pos.length / 3, l = Math.hypot(bx - ax, bz - az);
+          bar.pos.push(ax, 0, az, bx, 0, bz, bx, 0.9, bz, ax, 0.9, az); bar.uv.push(0, 0, l / 2, 0, l / 2, 1, 0, 1); bar.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
+        }
+      }
+      if (bar.pos.length) {
+        const stripe = canvasTex(64, 32, (g, w, h) => { for (let k = 0; k < 2; k++) { g.fillStyle = k ? '#f4f4f4' : '#d8282a'; g.fillRect(k * 32, 0, 32, h); } }, false);
+        stripe.wrapS = THREE.RepeatWrapping;
+        g.add(bar.mesh(new THREE.MeshLambertMaterial({ map: stripe, emissive: 0x301010 })));
+      }
     }
     const x = C.x[0], z = C.z[0], h = Math.atan2(C.tx[0], C.tz[0]), w = C.hw[0] * 2;
     const chk = canvasTex(256, 32, (c) => { for (let a = 0; a < 32; a++) for (let b = 0; b < 4; b++) { c.fillStyle = (a + b) % 2 ? '#111' : '#eee'; c.fillRect(a * 8, b * 8, 8, 8); } }, false);

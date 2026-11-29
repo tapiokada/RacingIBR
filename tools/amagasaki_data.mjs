@@ -46,7 +46,10 @@ function nearestRoad(x, z) {
 // ---- コース：中心線と路面の半幅（近くの道路中心線の幅員区分から。交差点で横の道を拾わないよう前後の中央値）----
 const courses = {};
 let X0 = 1e9, X1 = -1e9, Z0 = 1e9, Z1 = -1e9;
+// 実測の道路網の上で作り直したコース（道幅は道路網の実測の車道＋路肩から。下の「コースの道幅（実測）」で計算）
+const MEASURED_COURSES = new Set(['shioe_short']);
 for (const [id, P] of Object.entries(SRC.courses)) {
+  if (MEASURED_COURSES.has(id)) continue;
   const N = P.length;
   const raw = P.map(([x, z]) => { const q = nearestRoad(x, z); return q.d < 9 && q.road ? q.road.hw : 3.6; });
   const hw = raw.map((_, i) => { const w = []; for (let k = -12; k <= 12; k++) w.push(raw[(i + k + N) % N]); w.sort((a, b) => a - b); return w[12]; });
@@ -290,6 +293,22 @@ for (const e of ends) {
   if (deg >= 1 && !junctions.some((j) => Math.hypot(j[0] - e.x, j[1] - e.z) < 3)) junctions.push([r1(e.x), r1(e.z), r1(Math.min(hwMax + 3, 14))]);
 }
 for (const e of globalThis.AMA_TURNS) junctions.push([r1(e[0]), r1(e[1]), 9]);
+// ---- コースの道幅（実測）：近くの道路網の点（地上）の車道の半幅＋路肩 0.6m＋中心のずれ。前後の中央値でならし、小さな曲がり角は広げる ----
+for (const id of MEASURED_COURSES) {
+  let P = SRC.courses[id]; if (!P) continue;
+  const N = P.length;
+  // 交差点で折れ曲がる角を丸める（前後 ±6m の移動平均を3回。曲がり角が半径数mの弧になり、直線は変わらない）
+  for (let it = 0; it < 3; it++) P = P.map((_, i) => { let sx = 0, sz = 0; for (let k = -3; k <= 3; k++) { const q = P[(i + k + N) % N]; sx += q[0]; sz += q[1]; } return [sx / 7, sz / 7]; });
+  const RG = 10, rgrid = new Map();
+  for (const R of roads) for (const q of R.p) { if (q[4] > 0.05) continue; const k = Math.floor(q[0] / RG) * 7919 + Math.floor(q[1] / RG); (rgrid.get(k) || rgrid.set(k, []).get(k)).push(q); }
+  const raw = P.map(([x, z]) => { let b = null, bd = 1e9; for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) for (const q of rgrid.get((Math.floor(x / RG) + a) * 7919 + Math.floor(z / RG) + c) || []) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; b = q; } } return b && bd < 8 ? b[2] + 0.6 + bd * 0.8 : 3.6; });
+  const med = raw.map((_, i) => { const w = []; for (let k = -6; k <= 6; k++) w.push(raw[(i + k + N) % N]); w.sort((a, b) => a - b); return w[6]; });
+  const hs = med.map((_, i) => { let s = 0; for (let k = -4; k <= 4; k++) s += med[(i + k + N) % N]; return Math.max(3.2, s / 9); });
+  const Rr = P.map((_, i) => { const a = P[(i - 5 + N) % N], b = P[i], c = P[(i + 5) % N]; const ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1]; const ang = Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)); return ang > 1e-3 ? 10 / ang : 1e9; });
+  const boost = Rr.map((r) => (r < 12 ? Math.min(3.0, (12 - r) * 0.35) : 0));
+  const hb = hs.map((h, i) => { let b = 0; for (let k = -8; k <= 8; k++) b = Math.max(b, boost[(i + k + N) % N] * (1 - Math.abs(k) / 9)); return h + b; });
+  courses[id] = P.map(([x, z], i) => [r1(x), r1(z), r1(hb[i])]);
+}
 // 分離帯：名神高速（高架）の下のものと、道路網から離れたものは除き、ひと続きの線にまとめる
 const nearHwy = (x, z) => hwyLines.some((L) => L.P.some((q, i) => i < L.P.length - 1 && (() => { const [ax, az] = q, [bx, bz] = L.P[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); return Math.hypot(x - ax - dx * t, z - az - dz * t) < 18; })()));
 const onRoad = (x, z) => roads.some((R) => R.p.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + 1.5));
