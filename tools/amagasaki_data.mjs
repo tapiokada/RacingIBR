@@ -47,7 +47,7 @@ function nearestRoad(x, z) {
 const courses = {};
 let X0 = 1e9, X1 = -1e9, Z0 = 1e9, Z1 = -1e9;
 // 実測の道路網の上で作り直したコース（道幅は道路網の実測の車道＋路肩から。下の「コースの道幅（実測）」で計算）
-const MEASURED_COURSES = new Set(['shioe_short', 'shioe_long']);
+const MEASURED_COURSES = new Set(['shioe_short', 'shioe_long', 'sakabe']);
 for (const [id, P] of Object.entries(SRC.courses)) {
   if (MEASURED_COURSES.has(id)) continue;
   const N = P.length;
@@ -315,7 +315,13 @@ for (const id of MEASURED_COURSES) {
   const Rr = P.map((_, i) => { const a = P[(i - 5 + N) % N], b = P[i], c = P[(i + 5) % N]; const ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1]; const ang = Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)); return ang > 1e-3 ? 10 / ang : 1e9; });
   const boost = Rr.map((r) => (r < 12 ? Math.min(3.0, (12 - r) * 0.35) : 0));
   const hb = hs.map((h, i) => { let b = 0; for (let k = -8; k <= 8; k++) b = Math.max(b, boost[(i + k + N) % N] * (1 - Math.abs(k) / 9)); return h + b; });
-  courses[id] = P.map(([x, z], i) => [r1(x), r1(z), r1(hb[i])]);
+  // 路面の高さ（跨線橋）：近くの道路網の点の高さ。前後の中央値でならす
+  const RY = 6, ygrid = new Map();
+  for (const R of roads) for (const q of R.p) { const k = Math.floor(q[0] / RY) * 7919 + Math.floor(q[1] / RY); (ygrid.get(k) || ygrid.set(k, []).get(k)).push(q); }
+  const yRaw = P.map(([x, z]) => { let b = null, bd = 1e9; for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) for (const q of ygrid.get((Math.floor(x / RY) + a) * 7919 + Math.floor(z / RY) + c) || []) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; b = q; } } return b && bd < 6 ? b[4] : 0; });
+  const yMed = yRaw.map((_, i) => { const w = []; for (let k = -3; k <= 3; k++) w.push(yRaw[(i + k + N) % N]); w.sort((a, b) => a - b); return w[3]; });
+  const yS = yMed.map((_, i) => { let s = 0; for (let k = -3; k <= 3; k++) s += yMed[(i + k + N) % N]; return s / 7; });
+  courses[id] = P.map(([x, z], i) => (yS[i] > 0.02 ? [r1(x), r1(z), r1(hb[i]), Math.round(yS[i] * 100) / 100] : [r1(x), r1(z), r1(hb[i])]));
 }
 // 分離帯：名神高速（高架）の下のものと、道路網から離れたものは除き、ひと続きの線にまとめる
 const nearHwy = (x, z) => hwyLines.some((L) => L.P.some((q, i) => i < L.P.length - 1 && (() => { const [ax, az] = q, [bx, bz] = L.P[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); return Math.hypot(x - ax - dx * t, z - az - dz * t) < 18; })()));

@@ -642,8 +642,8 @@ export class AmagasakiWorld {
         const open = [];
         for (let i = 0; i < N; i++) {
           const nx = C.tz[i] * sd, nz = -C.tx[i] * sd, o = C.hw[i] + 0.15; // 右手方向 = (tz, -tx)
-          corr.levelY = 0;
-          open.push(corr.query(C.x[i] + nx * (o + 1.2), C.z[i] + nz * (o + 1.2)).d < -0.3);
+          corr.levelY = C.y[i];
+          open.push(C.y[i] < 0.3 && corr.query(C.x[i] + nx * (o + 1.2), C.z[i] + nz * (o + 1.2)).d < -0.3); // 橋の上は高欄があるので置かない
         }
         for (let i = 0; i < N; i++) {
           if (!open[i] || !open[(i + 1) % N]) continue;
@@ -662,7 +662,7 @@ export class AmagasakiWorld {
     const x = C.x[0], z = C.z[0], h = Math.atan2(C.tx[0], C.tz[0]), w = C.hw[0] * 2;
     const chk = canvasTex(256, 32, (c) => { for (let a = 0; a < 32; a++) for (let b = 0; b < 4; b++) { c.fillStyle = (a + b) % 2 ? '#111' : '#eee'; c.fillRect(a * 8, b * 8, 8, 8); } }, false);
     const line = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.2), new THREE.MeshBasicMaterial({ map: chk }));
-    line.rotation.x = -Math.PI / 2; line.rotation.z = h; line.position.set(x, 0.06, z); g.add(line);
+    line.rotation.x = -Math.PI / 2; line.rotation.z = h; line.position.set(x, C.y[0] + 0.06, z); g.add(line);
     const board = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(8, w), 1.2), new THREE.MeshBasicMaterial({ map: textSprite('START / FINISH', '#fff', 'rgba(0,0,0,0.9)', 100, '#33e1ff'), side: THREE.DoubleSide }));
     board.position.set(x, 5.6, z); board.rotation.y = h + Math.PI; g.add(board);
     const post = new THREE.MeshLambertMaterial({ color: 0x888c94 });

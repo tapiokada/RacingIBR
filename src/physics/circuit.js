@@ -476,7 +476,7 @@ for (const [id, P] of Object.entries(AMA.courses)) {
   for (const d of ['f', 'r']) {
     const Q = d === 'f' ? P : [P[0], ...P.slice(1).reverse()];
     const key = `ama_${id}_${d}`;
-    CIRCUITS[key] = buildHighwayLane(key, Q.map(([x, z]) => [x, z, 0, 0, 0]), { hw: (i) => Q[i][2], run: 0.6, extra: { highway: false, street: true } });
+    CIRCUITS[key] = buildHighwayLane(key, Q.map(([x, z, , y]) => [x, z, y || 0, 0, 0]), { hw: (i) => Q[i][2], run: 0.6, extra: { highway: false, street: true } }); // y：跨線橋の上の路面の高さ
   }
 }
 

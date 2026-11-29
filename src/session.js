@@ -98,7 +98,7 @@ export class DriveSession {
     else if (this.path) {
       const pr = this.path.project(car.x, car.z, -1);
       const p = this.path.posAt(pr.s + back, 0);
-      x = p.x; z = p.z; h = p.h;
+      x = p.x; z = p.z; h = p.h; y = p.y ?? null; // 路面の高さ（尼崎の跨線橋など）
     } else {
       let best = null, bd = 1e18;
       for (const sg of this.corridor.segs) {
