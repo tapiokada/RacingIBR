@@ -47,7 +47,7 @@ function nearestRoad(x, z) {
 const courses = {};
 let X0 = 1e9, X1 = -1e9, Z0 = 1e9, Z1 = -1e9;
 // 実測の道路網の上で作り直したコース（道幅は道路網の実測の車道＋路肩から。下の「コースの道幅（実測）」で計算）
-const MEASURED_COURSES = new Set(['shioe_short']);
+const MEASURED_COURSES = new Set(['shioe_short', 'shioe_long']);
 for (const [id, P] of Object.entries(SRC.courses)) {
   if (MEASURED_COURSES.has(id)) continue;
   const N = P.length;
@@ -244,6 +244,14 @@ for (const L of rdLines) {
   }
   roads.push({ w: L.w, lv: L.lv, link: !!L.link, p: pts, sw: pts.map((_, i) => SWL[i] | (SWR[i] << 1)) });
 }
+// 道路中心線のデータがない所に新しく補う道（extra_roads.json の newRoads：幅 6m・両側に歩道とガードレール）
+const NEWROADS = fs.existsSync(extraFile) ? JSON.parse(fs.readFileSync(extraFile, 'utf8')).newRoads || [] : [];
+for (const N of NEWROADS) {
+  const P = resample(N.pts.map(([la, lo]) => toXZ([lo, la])), 3);
+  if (P.length < 2) continue;
+  roads.push({ w: '新設', lv: 0, link: true, p: P.map(([x, z]) => [r1(x), r1(z), 3.0, 2.0]), sw: P.map(() => 3) });
+}
+console.log('new roads', NEWROADS.length, NEWROADS.map((N) => N.pts.length).join('/'));
 // 直線の連絡路（幅 約5m・歩道なし）
 for (const [a, b] of globalThis.AMA_CONNECTORS) {
   const P = resample([a, b], 3);

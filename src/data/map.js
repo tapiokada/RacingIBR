@@ -271,10 +271,11 @@ const AMA_COURSES = [
   ['shioe_short', 'SHIOE ショート', 3, 'JR尼崎駅北口のロータリーから、尼崎セントラル病院のまわりの路地を巡るテクニカルコース（約1.4km）'],
   ['shioe_hs', 'SHIOE ハイスピード', 2, '潮江の広い通りを大きく回る高速コース。駅前の通りと北の幹線を結ぶ（約2.4km）'],
   ['shioe_circuit', 'SHIOE CIRCUIT', 2, '卸売市場・福知山線沿いから潮江公園（タコの滑り台が見える低速S字）、病院、駅前の大通りを巡る（約3.4km）'],
+  ['shioe_long', 'SHIOE LONG', 2, '久々知の北の通りから塚口の方へ下り、潮江緑遊公園とJR神戸線沿いの道を東へ、潮江の団地・病院の東から北へ戻る外周コース（約3.7km）'],
   ['sakabe', 'SAKABE CIRCUIT', 1, '名神高速の高架沿い、塚口駅の高架をくぐり、近松公園・山手幹線を巡るロングコース（約6.3km）'],
 ];
 // 最初のコースは手描きの線から作ったため実際の道路からずれていた。実測の道路網の上で作り直したものだけ TIME ATTACK に出す
-const AMA_TA_ENABLED = new Set(['shioe_short']);
+const AMA_TA_ENABLED = new Set(['shioe_short', 'shioe_long']);
 for (const [id, name, laps, desc] of AMA_COURSES) if (AMA_TA_ENABLED.has(id)) for (const d of ['f', 'r']) {
   CIRCUIT_COURSES.push({ id: `ama_${id}_${d}`, area: 'amagasaki', name: `${name}（${d === 'f' ? '順走' : '逆走'}）`, laps, circuit: `ama_${id}_${d}`, practiceOnly: true, desc });
 }
