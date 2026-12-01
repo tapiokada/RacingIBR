@@ -265,6 +265,11 @@ CIRCUIT_COURSES.push(
   { id: 'c1_outer', area: 'c1', name: '都心環状線 C1 外回り', laps: 1, circuit: 'c1_outer', practiceOnly: true, desc: '首都高速 都心環状線の外回り（時計回り・約13.8km）。江戸橋JCT付近から1周。高架・銀座の掘割・霞が関などのトンネルが続く（国土地理院データによる実寸・実標高）' },
   { id: 'c1_inner', area: 'c1', name: '都心環状線 C1 内回り', laps: 1, circuit: 'c1_inner', practiceOnly: true, desc: '首都高速 都心環状線の内回り（反時計回り・約13.7km）。江戸橋JCT付近から1周（国土地理院データによる実寸・実標高）' },
 );
+// ニュルブルク山地サーキット（実在のニュルブルクリンク。ドイツ・ニュルブルク。施設名は架空）：PRACTICE（タイムアタック・フリーラン）。OpenStreetMap ＋ AWS Terrain Tiles による実寸・実標高
+CIRCUIT_COURSES.push(
+  { id: 'nring_ns', area: 'nring_ns', name: 'ニュルブルク山地サーキット 北コース', laps: 1, circuit: 'nring_ns', practiceOnly: true, desc: 'ドイツ・アイフェル山地の森の中を走る旧コース（実在のニュルブルクリンク北コースの実寸・実標高。約20.8km・高低差約290m・最大勾配約18%）。T13 から1周。フルークプラッツ、アデナウアー・フォルスト、カルッセル、ブリュンヒェン、デッティンガー・ヘーエ' },
+  { id: 'nring_24h', area: 'nring_24h', name: 'ニュルブルク山地サーキット 24時間耐久コース', laps: 1, circuit: 'nring_24h', practiceOnly: true, desc: '実在のニュルブルクリンク24時間レースのコース（約25.4km）。GP コース（奥のアリーナ区間を通らない24時間レース用の短縮版）と北コースをつなぐ。GP のピットストレートから1周' },
+);
 // 尼崎タウン（JR尼崎駅北口〜潮江〜上坂部・塚口・次屋）：PRACTICE（タイムアタック・フリーラン）。順走・逆走
 // 線形は Googleマップのスクリーンショットのコース線を国土地理院の道路中心線に位置合わせしたもの（実寸）
 const AMA_COURSES = [
@@ -375,6 +380,8 @@ AREAS.c1 = { id: 'c1', name: '首都高 都心環状線', roads: [], pois: [], c
 AREAS.shuto5 = { id: 'shuto5', name: '首都高 5号池袋線', roads: [], pois: [], circuit: 'c1_outer', highway: true, worldKey: 'shuto', hidden: true, start: null, gates: [] };
 AREAS.amagasaki = { id: 'amagasaki', name: '尼崎', roads: [], pois: [], amagasaki: true, hidden: true, start: null, gates: [] };
 AREAS.fuji = { id: 'fuji', name: '富士山麓サーキット', roads: [], pois: [], circuit: 'fuji', hidden: true, start: null, gates: [] };
+AREAS.nring_ns = { id: 'nring_ns', name: 'ニュルブルク山地サーキット 北コース', roads: [], pois: [], circuit: 'nring_ns', hidden: true, start: null, gates: [] };
+AREAS.nring_24h = { id: 'nring_24h', name: 'ニュルブルク山地サーキット 24時間耐久コース', roads: [], pois: [], circuit: 'nring_24h', hidden: true, start: null, gates: [] };
 
 export const ALL_ROADS = [...WEST_ROADS, ...EAST_ROADS, ...HARUNA_ROADS];
 export function areaOfLayout(L) { return L.area || L.course?.area || 'west'; }

@@ -3,6 +3,8 @@
 //   suzuka ：鈴鹿丘陵サーキット 国際レーシングコース（鈴鹿サーキット 国際レーシングコース。立体交差あり）
 //   fuji   ：富士山麓サーキット レーシングコース（富士スピードウェイ レーシングコース）
 //   （鈴鹿・富士は tools/circuit_data.mjs → src/data/suzuka.js / fuji.js）
+//   nring_ns ：ニュルブルクリンク 北コース（Nordschleife、T13 から1周）／nring_24h：24時間耐久コース（GP コース＋北コース）
+//   （OpenStreetMap ＋ AWS Terrain Tiles。tools/nring_data.py → src/data/nring.js。区間1＝北コース：狭い芝とガードレール）
 // 走行方向は時計回り。s=0 がコントロールライン。
 import TSUKUBA from '../data/tsukuba.js';
 import SUZUKA from '../data/suzuka.js';
@@ -10,6 +12,7 @@ import FUJI from '../data/fuji.js';
 import C1 from '../data/c1.js';
 import S5 from '../data/shuto5.js';
 import AMA from '../data/amagasaki.js';
+import NRING from '../data/nring.js';
 import { Corridor, CoursePath } from './track.js';
 import { TougePath } from './touge.js';
 
@@ -24,7 +27,7 @@ export const SURF = {
 
 export function buildCircuit(id, D) {
   const RAW = D.road, N = RAW.length;
-  const PIT_WALL = id === 'tsukuba' ? [D.length - 150, 120] : [D.length + D.pit[0], D.pit[1]];
+  const PIT_WALL = id === 'tsukuba' ? [D.length - 150, 120] : D.pit ? [D.length + D.pit[0], D.pit[1]] : [Infinity, -Infinity];
   const C = {
     id, data: D,
     n: N, x: new Float64Array(N), z: new Float64Array(N), y: new Float64Array(N), hw: new Float64Array(N), s: new Float64Array(N),
@@ -33,10 +36,11 @@ export function buildCircuit(id, D) {
     kerbL: new Uint8Array(N), kerbR: new Uint8Array(N), // 縁石の有無
     gravelL: new Uint8Array(N), gravelR: new Uint8Array(N), // グラベル（なければ芝／舗装）
     pavedL: new Uint8Array(N), pavedR: new Uint8Array(N),
+    zone: new Uint8Array(N), // 1＝北コース（ニュルブルクリンク Nordschleife）：狭い芝の路肩とすぐ外のガードレール
   };
   let acc = 0;
   for (let i = 0; i < N; i++) {
-    C.x[i] = RAW[i][0]; C.z[i] = RAW[i][1]; C.y[i] = RAW[i][2]; C.hw[i] = RAW[i][3];
+    C.x[i] = RAW[i][0]; C.z[i] = RAW[i][1]; C.y[i] = RAW[i][2]; C.hw[i] = RAW[i][3]; C.zone[i] = RAW[i][4] || 0;
     if (i > 0) acc += Math.hypot(C.x[i] - C.x[i - 1], C.z[i] - C.z[i - 1]);
     C.s[i] = acc;
   }
@@ -81,6 +85,13 @@ export function buildCircuit(id, D) {
     const outSide = k > 0 ? -1 : 1; // 右コーナーの外側は左(-1)
     const rx = -C.tz[i], rz = C.tx[i];
     for (const side of [-1, 1]) {
+      // 北コース：芝の路肩 2〜4m（コーナーの外側は少し広い）のすぐ外にガードレール。縁石はきついコーナーだけ、グラベルなし
+      if (C.zone[i] === 1) {
+        const run = 2.2 + (side === outSide ? outer * 1.8 : 0);
+        if (side < 0) C.runL[i] = run; else C.runR[i] = run;
+        (side < 0 ? C.kerbL : C.kerbR)[i] = R < 110 ? 1 : 0;
+        continue;
+      }
       let want = 7 + (side === outSide ? outer * 14 : 0);
       // 別区間との間：両側から近づくので、隙間の半分弱まで
       let lim = want;
@@ -112,7 +123,7 @@ export function buildCircuit(id, D) {
     if (s > PIT_WALL[0] || s < PIT_WALL[1]) { C.runR[i] = Math.min(C.runR[i], 1.6); C.pavedR[i] = 1; C.gravelL[i] = C.gravelR[i] = 0; C.kerbR[i] = 0; }
   }
   C.pitWall = PIT_WALL;
-  C.stand = id === 'tsukuba' ? [-70, 90] : D.stand;
+  C.stand = id === 'tsukuba' ? [-70, 90] : D.stand || null;
   C.crossings = (D.crossings || []).map(([i, j]) => ({ i, j, s: [C.s[i], C.s[j]] }));
   C.terrain = decodeTerrain(D.terrain);
   buildCorners(C);
@@ -470,6 +481,8 @@ export function makeNet(id, lanes) {
 export const CIRCUITS = {
   tsukuba: buildCircuit('tsukuba', TSUKUBA), suzuka: buildCircuit('suzuka', SUZUKA), fuji: buildCircuit('fuji', FUJI),
   c1_outer: buildHighway('c1_outer', C1, 'outer'), c1_inner: buildHighway('c1_inner', C1, 'inner'),
+  nring_ns: buildCircuit('nring_ns', { ...NRING.ns, terrain: NRING.terrain }),
+  nring_24h: buildCircuit('nring_24h', { ...NRING.h24, terrain: NRING.terrain }),
 };
 // 尼崎タウンの街道コース（JR尼崎駅北口〜潮江〜上坂部）：順走（f）・逆走（r）。平坦・路面の半幅は実際の道路の幅員区分から
 for (const [id, P] of Object.entries(AMA.courses)) {

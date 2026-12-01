@@ -16,6 +16,8 @@ const SIGN_TEXT = {
   tsukuba: ['TSUKUBA SANROKU CIRCUIT', 'つくば山麓サーキット'],
   suzuka: ['SUZUKA KYURYO CIRCUIT', '鈴鹿丘陵サーキット'],
   fuji: ['FUJI SANROKU CIRCUIT', '富士山麓サーキット'],
+  nring_24h: ['NURBURG EIFEL CIRCUIT', 'ニュルブルク山地サーキット'],
+  nring_ns: ['NURBURG EIFEL CIRCUIT', 'ニュルブルク山地サーキット'],
 };
 
 // 中心線から lat（右正）の点
@@ -96,7 +98,8 @@ export class CircuitWorld {
     this.area = area;
     this.areaDef = AREAS[area];
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(0x2a2440, 200, area === 'tsukuba' ? 1100 : 1900);
+    this.ring = /^nring/.test(AREAS[area].circuit); // ニュルブルクリンク：広い・森の中
+    this.scene.fog = new THREE.Fog(0x2a2440, 200, area === 'tsukuba' ? 1100 : this.ring ? 2600 : 1900);
     const pm = new THREE.PMREMGenerator(renderer);
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.45;
@@ -116,8 +119,8 @@ export class CircuitWorld {
     this.buildGround();
     this.buildTrack();
     this.buildBarriers();
-    this.buildPit();
-    this.buildGrandstand();
+    if (C.data.pit) this.buildPit(); // 北コース単体（T13 スタート）にはピットビルなし
+    if (C.stand) this.buildGrandstand();
     this.noTree = [];
     if (C.id === 'tsukuba') { this.buildBridge(); this.buildOtherCourses(); }
     this.buildOverpass();
@@ -160,7 +163,7 @@ export class CircuitWorld {
   // 地面（芝）：コース周辺は路面より少し低く、外は地形
   buildGround() {
     const T = C.terrain;
-    const x0 = T.x0 + 8, z0 = T.z0 + 8, x1 = T.x0 + (T.nx - 2) * T.cell, z1 = T.z0 + (T.nz - 2) * T.cell, cell = C.id === 'tsukuba' ? 4 : 5;
+    const x0 = T.x0 + 8, z0 = T.z0 + 8, x1 = T.x0 + (T.nx - 2) * T.cell, z1 = T.z0 + (T.nz - 2) * T.cell, cell = C.id === 'tsukuba' ? 4 : this.ring ? 12 : 5; // ニュルは約7km四方なので粗く
     const nx = Math.round((x1 - x0) / cell) + 1, nz = Math.round((z1 - z0) / cell) + 1;
     const pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3);
     const r = rng(21);
@@ -494,6 +497,7 @@ export class CircuitWorld {
   }
 
   buildTrees() {
+    if (this.ring) return this.buildForest();
     const r = rng(8);
     const trunks = [], crowns = [];
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
@@ -520,6 +524,41 @@ export class CircuitWorld {
   }
 
   // 照明塔（灯具は発光、光源は数を絞る）
+  // ニュルブルクリンク：コースの両側の森（路肩とガードレールの外 4〜140m。コースの近くほど密）
+  buildForest() {
+    const r = rng(8);
+    const trunks = [], crowns = [], firs = [];
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+    const T = C.terrain;
+    for (let i = 0; i < N && crowns.length + firs.length < 30000; i += 2) {
+      for (const side of [-1, 1]) {
+        if (C.zone[i] !== 1 && r() < 0.7) continue; // GP の周りは疎ら
+        for (let k = 0; k < 2; k++) {
+          const d = C.hw[i] + (side < 0 ? C.runL[i] : C.runR[i]) + 4 + Math.pow(r(), 1.6) * 140;
+          const x = C.x[i] - C.tz[i] * side * d + (r() - 0.5) * 4, z = C.z[i] + C.tx[i] * side * d + (r() - 0.5) * 4;
+          if (x < T.x0 + 20 || z < T.z0 + 20 || x > T.x0 + (T.nx - 2) * T.cell || z > T.z0 + (T.nz - 2) * T.cell) continue;
+          const nq = this.ground.nearest(x, z, null);
+          if (nq && nq.d < C.hw[nq.i] + Math.max(C.runL[nq.i], C.runR[nq.i]) + 3.5) continue; // 別の区間のコースの上
+          const y = this.ground.groundY(x, z);
+          const h = 12 + r() * 14;
+          if (r() < 0.55) { // トウヒ（円錐）
+            m4.compose(p.set(x, y + h * 0.5, z), q, sc.set(2.2 + r(), h, 2.2 + r())); firs.push(m4.clone());
+          } else { // 広葉樹（ブナ）
+            m4.compose(p.set(x, y + h * 0.25, z), q, sc.set(1, h * 0.5, 1)); trunks.push(m4.clone());
+            m4.compose(p.set(x, y + h * 0.66, z), q, sc.set(3.5 + r() * 2.5, 3.5 + r() * 3, 3.5 + r() * 2.5)); crowns.push(m4.clone());
+          }
+        }
+      }
+    }
+    const inst = (geo, mat, list) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)); list.forEach((x, k) => m.setMatrixAt(k, x)); m.count = list.length; return m; };
+    this.scene.add(
+      inst(new THREE.CylinderGeometry(0.15, 0.25, 1, 5), new THREE.MeshLambertMaterial({ color: 0x2a2018 }), trunks),
+      inst(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0x3d5a2c, emissive: 0x0c1408, flatShading: true }), crowns),
+      inst(new THREE.ConeGeometry(1, 1, 6), new THREE.MeshLambertMaterial({ color: 0x24402a, emissive: 0x08100a, flatShading: true }), firs),
+    );
+    this.treeCount = trunks.length + firs.length;
+  }
+
   buildLights() {
     const g = new THREE.Group();
     const poleM = new THREE.MeshLambertMaterial({ color: 0x777c84 });
@@ -527,6 +566,7 @@ export class CircuitWorld {
     let n = 0;
     for (let s = 40; s < L; s += 150) {
       const i = idxAt(s);
+      if (this.ring && (C.zone[i] === 1 || n >= 12)) continue; // ニュル：北コースには照明塔なし（GP の区間だけ・光源は6つまで）
       const side = C.runL[i] > C.runR[i] ? -1 : 1;
       const lat = side * (C.hw[i] + (side < 0 ? C.runL[i] : C.runR[i]) + 4);
       const p = pt(i, lat);
