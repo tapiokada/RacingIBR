@@ -108,7 +108,7 @@ export class AudioSys {
   }
 
   updateEngine(e, car, vol = 1, panV = 0) {
-    if (!e || !this.ctx) return;
+    if (!e || !this.ctx || this.enginesPaused) return;
     const t = this.ctx.currentTime;
     const s = e.spec;
     const fire = (car.rpm / 60) * (s.cylinders / 2);
@@ -125,6 +125,15 @@ export class AudioSys {
     e.tbg.gain.setTargetAtTime(vol * Math.min(0.025, car.boost * 0.02), t, 0.05);
     e.wg.gain.setTargetAtTime(vol * Math.min(0.12, car.speed * car.speed * 0.00006), t, 0.1);
     if (e.pan) e.pan.pan.setTargetAtTime(panV, t, 0.05);
+  }
+
+  // ポーズ中はエンジン音（スキール・ターボ・風切りも）を消す。再開すると次の updateEngine で戻る
+  setEnginesPaused(on) {
+    if (!this.ctx || this.enginesPaused === on) return;
+    this.enginesPaused = on;
+    if (!on) return;
+    const t = this.ctx.currentTime;
+    for (const e of this.engines) for (const g of [e.out, e.sqg, e.tbg, e.wg]) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.03); }
   }
 
   destroyEngine(e) {

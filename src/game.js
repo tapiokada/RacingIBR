@@ -71,6 +71,7 @@ export class Game {
 
   setMode(m) {
     if (this.mode && this.mode.exit) this.mode.exit();
+    this.audio.setEnginesPaused(false);
     this.ui.innerHTML = '';
     this.input.pressed.clear();
     this.mirrorOn = false;
@@ -94,6 +95,7 @@ export class Game {
     this.t += dt;
     try {
       if (this.mode && this.mode.update) this.mode.update(dt);
+      this.audio.setEnginesPaused(!!this.mode?.paused); // ポーズ中・セッティング画面ではエンジン音を止める
       this.world.update(this.t);
       this.render();
     } catch (e) {
