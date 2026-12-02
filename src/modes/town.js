@@ -22,7 +22,7 @@ import { openRanking } from '../ui/ranking.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { BattleMode } from './battle.js';
 import { TitleMode } from './title.js';
-import { ShutoFreeMode, lanePose, LINK_SPEED } from './shutofree.js';
+import { ShutoFreeMode, lanePose, LINK_SPEED, c1StartPose, c1Visited } from './shutofree.js';
 import { SHUTO5 } from '../physics/circuit.js';
 
 export function coursePath(layout) {
@@ -416,6 +416,16 @@ export class TownMode {
           action: () => { menu.destroy(); dlg.remove(); this.paused = false; this.changeArea(a.id, areaStart(a.id)); },
         };
       }),
+      // 首都高 C1：一度行ったあとはここから移動できる
+      ...['c1_outer', 'c1_inner'].map((lane) => ({
+        label: `エリア切り替え：首都高 C1 ${lane === 'c1_outer' ? '外回り' : '内回り'}へ`, disabled: !c1Visited(st),
+        sub: c1Visited(st) ? 'C1 のスタート地点（江戸橋JCT付近）へ移動します。ライバルの後ろでパッシングしてバトル' : `一度 C1 に行くと選べます（西池袋の北池袋入口から5号上り → 竹橋JCT${st.wins < SHUTO_UNLOCK_WINS ? `。首都高は${SHUTO_UNLOCK_WINS}勝で解放` : ''}）`,
+        action: () => {
+          menu.destroy(); dlg.remove(); this.paused = false;
+          this.leaving = true; this.session.controlsEnabled = false;
+          g.transition(() => g.setMode(new ShutoFreeMode(g, { story: true, area: 'c1', lane, pose: c1StartPose(lane), speed: 0 })), 300);
+        },
+      })),
       {
         label: 'サーキットレース（8台出走）', sub: '筑波・鈴鹿・富士でクラス別のレース。プラクティス・予選・決勝。順位に応じて賞金',
         action: () => {

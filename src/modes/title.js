@@ -2,7 +2,15 @@
 import { el, Menu, panel } from '../ui/ui.js';
 import { openSettings } from '../ui/settings.js';
 import { hasSave, loadGame, newGameState, fmtMoney, loadRecords, fmtTime, loadPracticeSetup } from '../save.js';
-import { LAYOUTS, AREAS, areaOfLayout } from '../data/map.js';
+import { LAYOUTS, AREAS, PRACTICE_GROUPS, groupOfLayout } from '../data/map.js';
+
+// FREE RUN：エリアの全道路
+const TOWN_SUB = {
+  west: '池袋駅西口・西口公園・西一番街を含む街全体を自由に走行（北池袋入口から首都高5号・C1 へも行ける）',
+  east: '池袋駅東口・サンシャイン60通り・春日通り・首都高下を含む街全体を自由に走行',
+  amagasaki: 'JR尼崎駅北口〜潮江〜上坂部・塚口の街を自由に走行（国土地理院の実測データ：道路縁から測った道幅・跨線橋・建物）',
+  haruna: 'ゆうすげ入口〜伊香保温泉石段街の約9kmを自由に走行（国土地理院データに基づく実寸・実標高）',
+};
 import { TownMode } from './town.js';
 import { PracticeMode } from './practice.js';
 import { TownFreeMode } from './townfree.js';
@@ -44,11 +52,11 @@ export class TitleMode {
     else this.showMain();
   }
 
-  setMenu(items, onBack, title) {
+  setMenu(items, onBack, title, index = null) {
     if (this.menu) this.menu.destroy();
     this.menuWrap.innerHTML = '';
     if (title) this.menuWrap.appendChild(el('div', { class: 'menu-title' }, title));
-    this.menu = new Menu(this.game, items, { onBack });
+    this.menu = new Menu(this.game, items, { onBack, index });
     this.menuWrap.appendChild(this.menu.root);
   }
 
@@ -97,23 +105,51 @@ export class TitleMode {
     ], () => this.showMain(), 'PRACTICE');
   }
 
-  pickLayout(kind) {
+  // コース選択：エリア → レイアウト → 向き（順走・逆走など）
+  kindTitle(kind) { return kind === 'ta' ? 'TIME ATTACK' : kind === 'free' ? 'FREE RUN' : 'RECORDS'; }
+
+  pickLayout(kind, selId = null) {
+    this.back = () => this.pickLayout(kind, selId);
+    const groups = PRACTICE_GROUPS.map((G) => ({ G, layouts: LAYOUTS.filter((L) => groupOfLayout(L) === G.id) }))
+      .filter(({ G, layouts }) => layouts.length || (kind === 'free' && G.town));
+    this.setMenu([
+      ...groups.map(({ G, layouts }) => {
+        const n = new Set(layouts.map((L) => L.base)).size;
+        return { label: G.name, sub: `${G.sub}　｜　${n}レイアウト${kind === 'free' && G.town ? '＋全道路' : ''}`, action: () => this.pickBase(kind, G) };
+      }),
+      { label: '戻る', action: () => this.showPractice() },
+    ], () => this.showPractice(), `${this.kindTitle(kind)} — エリア選択`, selId ? groups.findIndex(({ G }) => G.id === selId) : null);
+  }
+
+  pickBase(kind, G, selBase = null) {
+    this.back = () => this.pickBase(kind, G, selBase);
     const recs = loadRecords();
-    const town = kind === 'free' ? [
-      { label: '西池袋タウン（全道路）', sub: '池袋駅西口・西口公園・西一番街を含む街全体を自由に走行', action: () => this.pickSetup('town', null, 'west') },
-      { label: '東池袋タウン（全道路）', sub: '池袋駅東口・サンシャイン60通り・春日通り・首都高下を含む街全体を自由に走行', action: () => this.pickSetup('town', null, 'east') },
-      { label: '尼崎タウン（全道路）', sub: 'JR尼崎駅北口〜潮江〜上坂部・塚口の街を自由に走行（国土地理院の実測データ：道路縁から測った道幅・跨線橋・建物）', action: () => this.pickSetup('town', null, 'amagasaki') },
-      { label: '榛名山（峠道全線）', sub: 'ゆうすげ入口〜伊香保温泉石段街の約9kmを自由に走行（国土地理院データに基づく実寸・実標高）', action: () => this.pickSetup('town', null, 'haruna') },
-    ] : [];
+    const layouts = LAYOUTS.filter((L) => groupOfLayout(L) === G.id);
+    const bases = [...new Set(layouts.map((L) => L.base))].map((b) => layouts.filter((L) => L.base === b));
+    const bestOf = (Ls) => { const t = Ls.map((L) => recs[L.key]?.[0]?.best).filter((x) => x != null); return t.length ? Math.min(...t) : null; };
+    const go = (L) => (kind === 'rec' ? this.showRecords(L) : this.pickSetup(kind, L));
+    const town = kind === 'free' && G.town ? [{ label: `${G.name}（全道路）`, sub: TOWN_SUB[G.town], action: () => this.pickSetup('town', null, G.town) }] : [];
     this.setMenu([
       ...town,
-      ...LAYOUTS.map((L) => ({
-        label: L.name,
-        sub: `【${AREAS[areaOfLayout(L)].name}】${L.course.desc}　BEST ${fmtTime(recs[L.key]?.[0]?.best)}`,
+      ...bases.map((Ls) => ({
+        label: Ls[0].baseName,
+        sub: `${Ls[0].course.desc}　${Ls.length > 1 ? `（${Ls.map((L) => L.dirName).join('／')}）` : ''}BEST ${fmtTime(bestOf(Ls))}`,
+        action: () => { this.back = () => this.pickBase(kind, G, Ls[0].base); if (Ls.length > 1) this.pickDir(kind, G, Ls); else go(Ls[0]); },
+      })),
+      { label: '戻る', action: () => this.pickLayout(kind, G.id) },
+    ], () => this.pickLayout(kind, G.id), `${this.kindTitle(kind)} — ${G.name} — レイアウト選択`, selBase ? town.length + bases.findIndex((Ls) => Ls[0].base === selBase) : null);
+  }
+
+  pickDir(kind, G, Ls) {
+    this.back = () => this.pickDir(kind, G, Ls);
+    const recs = loadRecords();
+    this.setMenu([
+      ...Ls.map((L) => ({
+        label: L.dirName, sub: `BEST ${fmtTime(recs[L.key]?.[0]?.best)}`,
         action: () => (kind === 'rec' ? this.showRecords(L) : this.pickSetup(kind, L)),
       })),
-      { label: '戻る', action: () => this.showPractice() },
-    ], () => this.showPractice(), kind === 'ta' ? 'TIME ATTACK — コース選択' : kind === 'free' ? 'FREE RUN — コース選択' : 'RECORDS — コース選択');
+      { label: '戻る', action: () => this.pickBase(kind, G, Ls[0].base) },
+    ], () => this.pickBase(kind, G, Ls[0].base), `${this.kindTitle(kind)} — ${Ls[0].baseName} — 向き`);
   }
 
   pickSetup(kind, L, area = 'west') {
@@ -134,9 +170,11 @@ export class TitleMode {
       { label: 'ノーマル 86-GR', sub: CARS[PLAYER.car].ref + ' 相当', action: () => start({ ...CARS[PLAYER.car].stock }, PLAYER.color, 'stock') },
       { label: 'ノーマル車（車種を選ぶ）', sub: '全10車種の純正状態から選んで走行', action: () => this.pickStockCar(kind, L, area) },
       { label: 'フルカスタム 86-GR', sub: '★5フルカスタマイズ車高調・ブレーキ・ミッション＋GTウイング。FREE RUNのポーズメニューでセッティング可能', action: () => start(fullEquip, PLAYER.color, 'full86') },
-      { label: '戻る', action: () => this.pickLayout(kind === 'town' ? 'free' : kind) },
-    ], () => this.pickLayout(kind === 'town' ? 'free' : kind), `${L ? L.name : AREAS[area].name + 'タウン'} — マシン選択`);
+      { label: '戻る', action: () => this.goBack(kind) },
+    ], () => this.goBack(kind), `${L ? L.name : AREAS[area].name + '（全道路）'} — マシン選択`);
   }
+
+  goBack(kind) { if (this.back) this.back(); else this.pickLayout(kind === 'town' ? 'free' : kind); }
 
   pickStockCar(kind, L, area) {
     const go = (id) => {
@@ -169,8 +207,8 @@ export class TitleMode {
       table.appendChild(el('tr', {}, el('td', {}, String(i + 1)), el('td', { class: 'hl' }, fmtTime(r.best)), el('td', {}, fmtTime(sec[0])), el('td', {}, fmtTime(sec[1])), el('td', {}, fmtTime(sec[2])), el('td', {}, fmtTime(r.total)), el('td', {}, new Date(r.date).toLocaleString('ja-JP')), el('td', {}, btn)));
     });
     const back = el('button', { class: 'menu-item small' }, '戻る');
-    back.onclick = () => { off(); this.pickLayout('rec'); };
-    const off = this.game.input.onKey((e) => { if (e.code === 'Escape') { off(); this.pickLayout('rec'); } });
+    back.onclick = () => { off(); this.goBack('rec'); };
+    const off = this.game.input.onKey((e) => { if (e.code === 'Escape') { off(); this.goBack('rec'); } });
     this.menu = { destroy: () => off() };
     this.menuWrap.appendChild(panel(`${L.name} — 記録`, list.length ? table : el('div', { class: 'hint' }, 'まだ記録がありません'), back));
   }

@@ -234,8 +234,8 @@ for (const c of COURSES) c.area ||= 'west';
 
 // 順走/逆走を含めたレイアウト（西6・東6）
 export const LAYOUTS = COURSES.flatMap((c) => [
-  { key: `${c.id}_f`, course: c, area: c.area, reverse: false, name: `${c.name}（順走）` },
-  { key: `${c.id}_r`, course: c, area: c.area, reverse: true, name: `${c.name}（逆走）` },
+  { key: `${c.id}_f`, course: c, area: c.area, reverse: false, name: `${c.name}（順走）`, base: c.id, baseName: c.name, dirName: '順走' },
+  { key: `${c.id}_r`, course: c, area: c.area, reverse: true, name: `${c.name}（逆走）`, base: c.id, baseName: c.name, dirName: '逆走' },
 ]);
 
 // 榛名山の峠コース（3セクター＋フルコース × 下り/上り ＝ 8レイアウト）
@@ -247,8 +247,8 @@ export const TOUGE_COURSES = [
   { id: 'haruna_s3', area: 'haruna', name: '榛名山 セクター3（伊香保区間）', laps: 1, touge: { part: 3 }, desc: '伊香保温泉街へ向かう下りの区間。終盤は勾配がきつい' },
 ];
 export const TOUGE_LAYOUTS = TOUGE_COURSES.flatMap((c) => [
-  { key: `${c.id}_d`, course: c, area: 'haruna', reverse: false, dir: 'down', name: `${c.name}（下り）` },
-  { key: `${c.id}_u`, course: c, area: 'haruna', reverse: true, dir: 'up', name: `${c.name}（上り）` },
+  { key: `${c.id}_d`, course: c, area: 'haruna', reverse: false, dir: 'down', name: `${c.name}（下り）`, base: c.id, baseName: c.name, dirName: '下り' },
+  { key: `${c.id}_u`, course: c, area: 'haruna', reverse: true, dir: 'up', name: `${c.name}（上り）`, base: c.id, baseName: c.name, dirName: '上り' },
 ]);
 COURSES.push(...TOUGE_COURSES);
 LAYOUTS.push(...TOUGE_LAYOUTS);
@@ -262,13 +262,15 @@ export const CIRCUIT_COURSES = [
 ];
 // 首都高速 都心環状線（C1）：PRACTICE（タイムアタック・フリーラン）のみ。外回り・内回りはそれぞれ一方通行（逆走なし）
 CIRCUIT_COURSES.push(
-  { id: 'c1_outer', area: 'c1', name: '都心環状線 C1 外回り', laps: 1, circuit: 'c1_outer', practiceOnly: true, desc: '首都高速 都心環状線の外回り（時計回り・約13.8km）。江戸橋JCT付近から1周。高架・銀座の掘割・霞が関などのトンネルが続く（国土地理院データによる実寸・実標高）' },
-  { id: 'c1_inner', area: 'c1', name: '都心環状線 C1 内回り', laps: 1, circuit: 'c1_inner', practiceOnly: true, desc: '首都高速 都心環状線の内回り（反時計回り・約13.7km）。江戸橋JCT付近から1周（国土地理院データによる実寸・実標高）' },
+  { id: 'c1_outer', area: 'c1', name: '都心環状線 C1 外回り', laps: 1, circuit: 'c1_outer', practiceOnly: true, base: 'c1', baseName: '都心環状線 C1', dirName: '外回り', desc: '首都高速 都心環状線の外回り（時計回り・約13.8km）。江戸橋JCT付近から1周。高架・銀座の掘割・霞が関などのトンネルが続く（国土地理院データによる実寸・実標高）' },
+  { id: 'c1_inner', area: 'c1', name: '都心環状線 C1 内回り', laps: 1, circuit: 'c1_inner', practiceOnly: true, base: 'c1', baseName: '都心環状線 C1', dirName: '内回り', desc: '首都高速 都心環状線の内回り（反時計回り・約13.7km）。江戸橋JCT付近から1周（国土地理院データによる実寸・実標高）' },
 );
-// ニュルブルク山地サーキット（実在のニュルブルクリンク。ドイツ・ニュルブルク。施設名は架空）：PRACTICE（タイムアタック・フリーラン）。OpenStreetMap ＋ AWS Terrain Tiles による実寸・実標高
+// ニュルブルクリンク（ドイツ・ニュルブルク）：PRACTICE（タイムアタック・フリーラン）。OpenStreetMap ＋ AWS Terrain Tiles による実寸・実標高
 CIRCUIT_COURSES.push(
-  { id: 'nring_ns', area: 'nring_ns', name: 'ニュルブルク山地サーキット 北コース', laps: 1, circuit: 'nring_ns', practiceOnly: true, desc: 'ドイツ・アイフェル山地の森の中を走る旧コース（実在のニュルブルクリンク北コースの実寸・実標高。約20.8km・高低差約290m・最大勾配約18%）。T13 から1周。フルークプラッツ、アデナウアー・フォルスト、カルッセル、ブリュンヒェン、デッティンガー・ヘーエ' },
-  { id: 'nring_24h', area: 'nring_24h', name: 'ニュルブルク山地サーキット 24時間耐久コース', laps: 1, circuit: 'nring_24h', practiceOnly: true, desc: '実在のニュルブルクリンク24時間レースのコース（約25.4km）。GP コース（奥のアリーナ区間を通らない24時間レース用の短縮版）と北コースをつなぐ。GP のピットストレートから1周' },
+  { id: 'nring_ns', area: 'nring_ns', baseName: '北コース', name: 'ニュルブルクリンク 北コース', laps: 1, circuit: 'nring_ns', practiceOnly: true, desc: 'ドイツ・アイフェル山地の森の中を走る旧コース（ノルトシュライフェ。実寸・実標高。約20.8km・高低差約290m・最大勾配約18%）。T13 から1周。フルークプラッツ、アデナウアー・フォルスト、カルッセル、ブリュンヒェン、デッティンガー・ヘーエ' },
+  { id: 'nring_24h', area: 'nring_24h', baseName: '24時間耐久コース', name: 'ニュルブルクリンク 24時間耐久コース', laps: 1, circuit: 'nring_24h', practiceOnly: true, desc: '24時間レースのコース（約25.4km）。GP コース（奥のアリーナ区間を通らない24時間レース用の短縮版）と北コースをつなぐ。GP のピットストレートから1周' },
+  { id: 'nring_24ha', area: 'nring_24ha', baseName: '24時間耐久コース（アリーナ経由）', name: 'ニュルブルクリンク 24時間耐久コース（アリーナ経由）', laps: 1, circuit: 'nring_24ha', practiceOnly: true, desc: 'GP コースの奥のアリーナ区間を通る形で北コースとつなぐ長いレイアウト（約25.8km）。GP のピットストレートから1周' },
+  { id: 'nring_gp', area: 'nring_gp', baseName: 'GPコース', name: 'ニュルブルクリンク GPコース', laps: 2, circuit: 'nring_gp', practiceOnly: true, desc: 'F1 も走った近代的な GP コース単体（約5.1km）。1コーナーの S字、アリーナ区間、ヘアピン、高速の下りから上り返して最後のシケインへ' },
 );
 // 尼崎タウン（JR尼崎駅北口〜潮江〜上坂部・塚口・次屋）：PRACTICE（タイムアタック・フリーラン）。順走・逆走
 // 線形は Googleマップのスクリーンショットのコース線を国土地理院の道路中心線に位置合わせしたもの（実寸）
@@ -282,9 +284,9 @@ const AMA_COURSES = [
 // 最初のコースは手描きの線から作ったため実際の道路からずれていた。実測の道路網の上で作り直したものだけ TIME ATTACK に出す
 const AMA_TA_ENABLED = new Set(['shioe_short', 'shioe_long', 'sakabe']);
 for (const [id, name, laps, desc] of AMA_COURSES) if (AMA_TA_ENABLED.has(id)) for (const d of ['f', 'r']) {
-  CIRCUIT_COURSES.push({ id: `ama_${id}_${d}`, area: 'amagasaki', name: `${name}（${d === 'f' ? '順走' : '逆走'}）`, laps, circuit: `ama_${id}_${d}`, practiceOnly: true, desc });
+  CIRCUIT_COURSES.push({ id: `ama_${id}_${d}`, area: 'amagasaki', name: `${name}（${d === 'f' ? '順走' : '逆走'}）`, laps, circuit: `ama_${id}_${d}`, practiceOnly: true, desc, base: `ama_${id}`, baseName: name, dirName: d === 'f' ? '順走' : '逆走' });
 }
-export const CIRCUIT_LAYOUTS = CIRCUIT_COURSES.map((c) => ({ key: c.id === 'tsukuba' ? 'tsukuba_2000' : c.practiceOnly ? c.id : `${c.id}_gp`, course: c, area: c.area, reverse: false, name: c.name }));
+export const CIRCUIT_LAYOUTS = CIRCUIT_COURSES.map((c) => ({ key: c.id === 'tsukuba' ? 'tsukuba_2000' : c.practiceOnly ? c.id : `${c.id}_gp`, course: c, area: c.area, reverse: false, name: c.name, base: c.base || c.id, baseName: c.baseName || c.name, dirName: c.dirName || null }));
 COURSES.push(...CIRCUIT_COURSES);
 LAYOUTS.push(...CIRCUIT_LAYOUTS);
 // ストーリー（走行会・サーキットレース）で使うサーキット（C1 などの PRACTICE 専用は除く）
@@ -380,8 +382,24 @@ AREAS.c1 = { id: 'c1', name: '首都高 都心環状線', roads: [], pois: [], c
 AREAS.shuto5 = { id: 'shuto5', name: '首都高 5号池袋線', roads: [], pois: [], circuit: 'c1_outer', highway: true, worldKey: 'shuto', hidden: true, start: null, gates: [] };
 AREAS.amagasaki = { id: 'amagasaki', name: '尼崎', roads: [], pois: [], amagasaki: true, hidden: true, start: null, gates: [] };
 AREAS.fuji = { id: 'fuji', name: '富士山麓サーキット', roads: [], pois: [], circuit: 'fuji', hidden: true, start: null, gates: [] };
-AREAS.nring_ns = { id: 'nring_ns', name: 'ニュルブルク山地サーキット 北コース', roads: [], pois: [], circuit: 'nring_ns', hidden: true, start: null, gates: [] };
-AREAS.nring_24h = { id: 'nring_24h', name: 'ニュルブルク山地サーキット 24時間耐久コース', roads: [], pois: [], circuit: 'nring_24h', hidden: true, start: null, gates: [] };
+// ニュルブルクリンク：レイアウトごとにコース脇（ガードレール・縁石・森）が違うので、エリア（シーン）もレイアウトごと
+for (const [id, name] of [['nring_ns', '北コース'], ['nring_24h', '24時間耐久コース'], ['nring_24ha', '24時間耐久コース（アリーナ経由）'], ['nring_gp', 'GPコース']]) {
+  AREAS[id] = { id, name: `ニュルブルクリンク ${name}`, group: 'nring', roads: [], pois: [], circuit: id, hidden: true, start: null, gates: [] };
+}
+
+// PRACTICE のコース選択：エリア → レイアウト → 向き（順走・逆走など）。town：FREE RUN でそのエリアの全道路を走れる
+export const PRACTICE_GROUPS = [
+  { id: 'west', name: '西池袋', town: 'west', sub: '池袋駅西口・立教通り・要町通り（街のコース）' },
+  { id: 'east', name: '東池袋', town: 'east', sub: '池袋駅東口・サンシャイン60通り・春日通り（街のコース）' },
+  { id: 'haruna', name: '榛名山', town: 'haruna', sub: '県道33号の峠道（約9km・標高差約440m）' },
+  { id: 'amagasaki', name: '尼崎', town: 'amagasaki', sub: 'JR尼崎駅北口〜潮江〜上坂部・塚口（国土地理院の実測データ）' },
+  { id: 'c1', name: '首都高 都心環状線', sub: 'C1 外回り・内回り（FREE RUN は5号池袋線・竹橋JCTへも行ける）' },
+  { id: 'tsukuba', name: 'つくば山麓サーキット', sub: '茨城県下妻市' },
+  { id: 'suzuka', name: '鈴鹿丘陵サーキット', sub: '三重県鈴鹿市' },
+  { id: 'fuji', name: '富士山麓サーキット', sub: '静岡県小山町' },
+  { id: 'nring', name: 'ニュルブルクリンク', sub: 'ドイツ・アイフェル山地。北コース・24時間耐久コース・GPコース' },
+];
+export function groupOfLayout(L) { const a = areaOfLayout(L); return AREAS[a].group || a; }
 
 export const ALL_ROADS = [...WEST_ROADS, ...EAST_ROADS, ...HARUNA_ROADS];
 export function areaOfLayout(L) { return L.area || L.course?.area || 'west'; }

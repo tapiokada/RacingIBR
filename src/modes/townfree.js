@@ -7,7 +7,8 @@ import { pauseMenu } from './common.js';
 import { TitleMode } from './title.js';
 import { openSetup } from '../ui/setup.js';
 import { savePracticeSetup } from '../save.js';
-import { ShutoFreeMode, lanePose, LINK_SPEED } from './shutofree.js';
+import { ShutoFreeMode, lanePose, LINK_SPEED, c1StartPose } from './shutofree.js';
+import { practiceC1Visited } from '../save.js';
 import { SHUTO5 } from '../physics/circuit.js';
 
 export class TownFreeMode {
@@ -66,6 +67,7 @@ export class TownFreeMode {
       { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整とパワー/トルク曲線', action: () => this.openSetting() },
       { label: 'スタート地点へ戻る', action: () => g.transition(() => g.setMode(new TownFreeMode(g, { ...this.opts, pos: null }))) },
       ...Object.values(AREAS).filter((a) => a.id !== this.area && !a.hidden).map((a) => ({ label: `エリア切り替え：${a.name}へ`, action: () => this.changeArea(a.id, areaStart(a.id)) })),
+      ...(practiceC1Visited() ? ['c1_outer', 'c1_inner'].map((lane) => ({ label: `エリア切り替え：首都高 C1 ${lane === 'c1_outer' ? '外回り' : '内回り'}へ`, sub: 'スタート地点（江戸橋JCT付近）', action: () => this.toC1(lane) })) : []),
       { label: 'PRACTICEメニューへ', action: () => g.transition(() => g.setMode(new TitleMode(g, 'practice'))) },
     ], () => { this.paused = false; });
   }
@@ -84,6 +86,13 @@ export class TownFreeMode {
     const g = this.game, o = this.opts;
     this.leaving = true;
     g.transition(() => g.setMode(new ShutoFreeMode(g, { carId: o.carId, equipped: o.equipped, color: o.color, setup: o.setup, setupKey: o.setupKey, area: 'shuto5', pose: lanePose(SHUTO5.U, 12), speed: LINK_SPEED })), 300);
+  }
+
+  // 首都高 C1 のスタート地点へ（一度 C1 に行ったあと）
+  toC1(lane) {
+    const g = this.game, o = this.opts;
+    this.leaving = true;
+    g.transition(() => g.setMode(new ShutoFreeMode(g, { carId: o.carId, equipped: o.equipped, color: o.color, setup: o.setup, setupKey: o.setupKey, area: 'c1', lane, pose: c1StartPose(lane), speed: 0 })), 300);
   }
 
   changeArea(to, pos) {

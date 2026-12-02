@@ -17,7 +17,8 @@ import { Hud } from '../ui/hud.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { pauseMenu, LapTracker, Countdown } from './common.js';
 import { openSetup } from '../ui/setup.js';
-import { savePracticeSetup, fmtTime } from '../save.js';
+import { savePracticeSetup, fmtTime, markPracticeC1Visited } from '../save.js';
+import { AREAS, areaStart } from '../data/map.js';
 import { LAYOUTS, shutoExitSpot } from '../data/map.js';
 import { getCoursePath } from '../physics/track.js';
 import { CIRCUITS, SHUTO5, shuto5Net, c1Net, C1_LINK_LEN, lanePose, LanePath } from '../physics/circuit.js';
@@ -26,6 +27,10 @@ import { TownFreeMode } from './townfree.js';
 import { TitleMode } from './title.js';
 
 export const LINK_SPEED = 40 / 3.6; // 切り替え後の速度
+// C1 のスタート地点（外回り・内回りのスタートラインの 8m 手前）
+export function c1StartPose(lane) { return lanePose(getCoursePath(LAYOUTS.find((l) => l.key === lane)).C, -8); }
+// 首都高 C1 に一度行ったか（ストーリーはセーブデータ、PRACTICE はブラウザに記録）。行ったあとは街のポーズメニューから C1 へ移動できる
+export function c1Visited(st) { return !!st?.visited?.c1; }
 // ---- 首都高バトル（ストーリー・C1） ----
 export const AUTO_V = 80 / 3.6; // パッシング後の自動走行（並走）の速度
 const MAX_HWY_RIVALS = 3; // 同時に流しているライバルの数
@@ -90,6 +95,7 @@ export class ShutoFreeMode {
     g.ui.appendChild(this.labels);
     this.bt = null; this.dialog = null; this.spawnT = 0;
     if (o.battle) this.continueBattle(o.battle); // 竹橋JCTで2台とも 5号へ：バトルの続き
+    if (this.area === 'c1') { if (o.story) g.story.visited = { ...(g.story.visited || {}), c1: true }; else markPracticeC1Visited(); }
     if (o.story && this.area === 'c1') for (let i = 0; i < MAX_HWY_RIVALS; i++) this.spawnRival(true);
     this.t = 0;
     this.laneName = '';
@@ -547,12 +553,20 @@ export class ShutoFreeMode {
         { label: '再開', action: () => { this.paused = false; } },
         ...(inRace ? [{ label: 'リタイア', sub: '敗北扱い', action: () => { this.paused = false; this.endBattle('lose'); } }] : []),
         { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整とパワー/トルク曲線', action: () => this.openSetting() },
-        ...(inRace ? [] : [{ label: '北池袋出口から西池袋へ', sub: '首都高を降りて川越街道へ（GSでセーブできます）', action: () => go(() => this.toWest(0)) }]),
+        ...(inRace ? [] : [
+          ...(this.area === 'c1' ? [this.opts.lane === 'c1_outer' ? 'c1_inner' : 'c1_outer'] : ['c1_outer', 'c1_inner']).map((lane) => ({
+            label: `${LANE_NAME[lane]}へ`, sub: 'スタート地点（江戸橋JCT付近）へ移動', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'c1', lane, pose: c1StartPose(lane), speed: 0 })),
+          })),
+          { label: '北池袋出口から西池袋へ', sub: '首都高を降りて川越街道へ（GSでセーブできます）', action: () => go(() => this.toWest(0)) },
+          ...Object.values(AREAS).filter((a) => a.id !== 'west' && !a.hidden && (a.unlockWins || 0) <= st.wins).map((a) => ({
+            label: `エリア切り替え：${a.name}へ`, sub: `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id) })),
+          })),
+        ]),
         { label: 'タイトルへ戻る', sub: `未セーブの進行は失われます　（所持金 ${fmtMoney(st.money)}　${st.wins}勝${st.losses}敗）`, action: () => go(() => new TitleMode(g)) },
       ], () => { this.paused = false; });
       return;
     }
-    const c1Start = (lane) => lanePose(getCoursePath(LAYOUTS.find((l) => l.key === lane)).C, -8);
+    const c1Start = c1StartPose;
     pauseMenu(g, 'PAUSE', [
       { label: '再開', action: () => { this.paused = false; } },
       { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整とパワー/トルク曲線', action: () => this.openSetting() },

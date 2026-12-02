@@ -71,6 +71,11 @@ export function savePracticeSetup(key, setup) {
 }
 
 // ---------------- タイムアタック記録 ----------------
+// PRACTICE：首都高 C1 に一度行ったか（FREE RUN の街のポーズメニューから C1 へ移動できるようになる）
+const C1_KEY = 'ibr_c1_visited';
+export function practiceC1Visited() { try { return localStorage.getItem(C1_KEY) === '1'; } catch (e) { return false; } }
+export function markPracticeC1Visited() { try { localStorage.setItem(C1_KEY, '1'); } catch (e) { /* */ } }
+
 export function loadRecords() {
   try { return JSON.parse(localStorage.getItem(REC_KEY) || '{}'); } catch (e) { return {}; }
 }

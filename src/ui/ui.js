@@ -21,7 +21,7 @@ export class Menu {
   constructor(game, items, opts = {}) {
     this.game = game;
     this.items = items;
-    this.index = Math.max(0, items.findIndex((i) => !i.disabled));
+    this.index = opts.index != null && items[opts.index] && !items[opts.index].disabled ? opts.index : Math.max(0, items.findIndex((i) => !i.disabled));
     this.onBack = opts.onBack;
     this.root = el('div', { class: 'menu ' + (opts.className || '') });
     this.render();
@@ -42,6 +42,7 @@ export class Menu {
 
   highlight() {
     [...this.root.children].forEach((c, i) => c.classList.toggle('sel', i === this.index));
+    this.root.children[this.index]?.scrollIntoView?.({ block: 'nearest' }); // スクロールする一覧でも選択中の項目が見えるように
   }
 
   move(d) {

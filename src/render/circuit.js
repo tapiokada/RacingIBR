@@ -16,8 +16,10 @@ const SIGN_TEXT = {
   tsukuba: ['TSUKUBA SANROKU CIRCUIT', 'つくば山麓サーキット'],
   suzuka: ['SUZUKA KYURYO CIRCUIT', '鈴鹿丘陵サーキット'],
   fuji: ['FUJI SANROKU CIRCUIT', '富士山麓サーキット'],
-  nring_24h: ['NURBURG EIFEL CIRCUIT', 'ニュルブルク山地サーキット'],
-  nring_ns: ['NURBURG EIFEL CIRCUIT', 'ニュルブルク山地サーキット'],
+  nring_24h: ['NURBURGRING', 'ニュルブルクリンク'],
+  nring_24ha: ['NURBURGRING', 'ニュルブルクリンク'],
+  nring_gp: ['NURBURGRING', 'ニュルブルクリンク'],
+  nring_ns: ['NURBURGRING NORDSCHLEIFE', 'ニュルブルクリンク 北コース'],
 };
 
 // 中心線から lat（右正）の点

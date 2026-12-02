@@ -1,5 +1,5 @@
-# ニュルブルク山地サーキット（実在のニュルブルクリンク）北コース（Nordschleife）と 24時間耐久コース（Nordschleife ＋ GP コース）のデータを作る
-# 施設名は架空（ニュルブルク山地サーキット）。コーナー名は地名のものだけ（スポンサー名・人名のコーナーは一般的な呼び名に）
+# ニュルブルクリンクの北コース（Nordschleife）、24時間耐久コース（Nordschleife ＋ GP コース。アリーナ区間を通らない形／通る形）、GP コース単体のデータを作る
+# コーナー名は地名のものだけ（スポンサー名・人名のコーナーは一般的な呼び名に）
 # usage: python3 tools/nring_data.py <dataDir> src/data/nring.js
 #   dataDir/de-20832.geojson : Nordschleife の中心線（OpenStreetMap relation 38566 の raceway 53本を時計回りにつないだもの。
 #                              区間ごとの OSM width タグ付き。GitHub prozac0401/WebSim の data/osm から）
@@ -75,6 +75,22 @@ while True:
     gp_part.append(GP[i])
     if i == i_out: break
     i = (i + 1) % len(GP)
+def gp_lap(i0, i1, var24):  # GP コースを i0 から i1 まで（var24：アリーナ区間を通らない 24h バリアント、F1 シケインは常に通る）
+    out, i = [], i0
+    while True:
+        if var24 and i == v0: out += VAR24; i = v1 + 1; continue
+        if i == f0:
+            out += F1S
+            if i1 == f1: break
+            i = f1 + 1; continue
+        out.append(GP[i])
+        if i == i1: break
+        i = (i + 1) % len(GP)
+    return out
+gp_arena = gp_lap(i_in, i_out, False)
+gp_full = gp_lap(f1 + 1, f1, False)  # GP コース単体（一周。F1 シケインの出口から始めて F1 シケインを通って閉じる）
+GPC = [(p, 13.5, 0) for p in gp_full]
+H24A = [(p, 13.5, 0) for p in gp_arena] + [(p, 10.0, 0) for p in A_OUT[1:]] + [(NS_RAW[k], NS_W[k], 1) for k in range(j_out, j_in + 1)] + [(p, 10.0, 0) for p in A_IN[1:-1]]
 H24 = [(p, 13.5, 0) for p in gp_part] + [(p, 10.0, 0) for p in A_OUT[1:]] + [(NS_RAW[k], NS_W[k], 1) for k in range(j_out, j_in + 1)] + [(p, 10.0, 0) for p in A_IN[1:-1]]
 NS = [(NS_RAW[k], NS_W[k], 1) for k in range(len(NS_RAW))]
 
@@ -171,6 +187,20 @@ for nm, s_ns in ns['corners']:
     k = int(np.argmin(np.hypot(H24P[:, 0] - NSP[i, 0], H24P[:, 1] - NSP[i, 1])))
     if math.hypot(H24P[k, 0] - NSP[i, 0], H24P[k, 1] - NSP[i, 1]) < 5: h24['corners'].append([nm, round(k * h24['step'])])
 h24['corners'].sort(key=lambda c: c[1])
+GP_NAMES = [('1コーナー（S字）', 0.35, True), ('アリーナ', 0.9, True), ('ヘアピン', 2.5, True), ('シケイン', (F1S[len(F1S) // 2][0], F1S[len(F1S) // 2][1]), False), ('最終コーナー', (GP[i_out][0], GP[i_out][1]), False)]
+print('gp')
+gp, GPP = course(GPC, pit_mid, GP_NAMES[:4] + [('最終コーナー', 4.95, True)])
+print('24h arena')
+h24a, H24AP = course(H24A, pit_mid, GP_NAMES)
+for nm, s_ns in ns['corners']:
+    i = int(round(s_ns / ns['step'])) % len(NSP)
+    k = int(np.argmin(np.hypot(H24AP[:, 0] - NSP[i, 0], H24AP[:, 1] - NSP[i, 1])))
+    if math.hypot(H24AP[k, 0] - NSP[i, 0], H24AP[k, 1] - NSP[i, 1]) < 5: h24a['corners'].append([nm, round(k * h24a['step'])])
+h24a['corners'].sort(key=lambda c: c[1])
+gp['official'], h24a['official'] = 5148, None
+gp['pit'], gp['stand'] = [-250, 260], [-200, 200]
+h24a['pit'], h24a['stand'] = [-250, 260], [-200, 200]
+gp['crossings'] = h24a['crossings'] = []
 ns['official'], h24['official'] = 20832, 25378
 ns['pit'], ns['stand'] = None, None
 h24['pit'], h24['stand'] = [-250, 260], [-200, 200]
@@ -187,6 +217,6 @@ terrain = {'x0': x0, 'z0': z0, 'cell': 20, 'nx': nx, 'nz': nz, 'hmin': round(hmi
 print(f'terrain {nx}x{nz}  {hmin:.0f}〜{hmax:.0f}m')
 
 src = '地図データ © OpenStreetMap contributors（ODbL）：Nordschleife relation 38566・GP コース周辺の raceway。標高：AWS Terrain Tiles（terrarium）を加工して作成'
-out = {'source': src, 'origin': list(ORIGIN), 'terrain': terrain, 'ns': ns, 'h24': h24}
+out = {'source': src, 'origin': list(ORIGIN), 'terrain': terrain, 'ns': ns, 'h24': h24, 'gp': gp, 'h24a': h24a}
 open(out_file, 'w').write(f'// 自動生成（tools/nring_data.py）。{src}\n// road: [x, z, 路面の標高, 半幅, 区間（1＝北コース 0＝GP・連絡路）]\nexport default {json.dumps(out, ensure_ascii=False, separators=(",", ":"))};\n')
 print('written', out_file)

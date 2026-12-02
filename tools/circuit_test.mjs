@@ -28,7 +28,7 @@ for (const cr of CIRCUIT.crossings) {
   ground.refY = ya; const ha = ground.h(x, z); ground.refY = yb; const hb = ground.h(x, z); ground.refY = null;
   ok(Math.abs(ha - ya) < 0.5 && Math.abs(hb - yb) < 0.5 && Math.abs(ya - yb) > 6, `crossing levels ${ya.toFixed(1)}m / ${yb.toFixed(1)}m`);
 }
-const OFFICIAL = CIRCUIT.highway ? 14800 : CIRCUIT.street ? CIRCUIT.length : CIRCUIT.data.official || 2045;
+const OFFICIAL = CIRCUIT.highway ? 14800 : CIRCUIT.street || CIRCUIT.data.official === null ? CIRCUIT.length : CIRCUIT.data.official || 2045; // null＝公表値なし
 ok(Math.abs(path.length - OFFICIAL) / path.length < (CIRCUIT.highway ? 0.1 : 0.05), `length ${path.length.toFixed(0)}m（公表 ${OFFICIAL}m）`);
 const LAPS = CIRCUIT.highway || CIRCUIT.length > 10000 ? 1 : 3; // 長いコース（ニュルブルクリンクなど）は1周
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : ['86-GR', 'SWIFT-S', 'R34-GTR'];
@@ -38,7 +38,7 @@ for (const id of ids) {
   const ai = new RaceAI(car, path, +(process.env.SKILL || 1.0), { mistakes: false });
   let t = 0, dist = -30, hint = -1, prevS = null, laps = [], lapT = null, hits = 0, maxOff = 0, offT = 0, vmax = 0;
   while (t < (CIRCUIT.length > 10000 ? 1500 : 900) && laps.length < LAPS) {
-    ai.update(dt); car.step(dt); if (resolveWalls(car, path.corridor) > 0) hits++; t += dt;
+    ai.update(dt); car.step(dt); if (resolveWalls(car, path.corridor) > 0) { hits++; if (process.env.WHERE && hits % 10 === 1) console.log('  wall at s', path.project(car.x, car.z, hint).s.toFixed(0), (car.speed * 3.6).toFixed(0) + 'km/h'); } t += dt;
     const pr = path.project(car.x, car.z, hint); hint = pr.i;
     if (prevS != null) { let ds = pr.s - prevS; if (ds < -path.length / 2) ds += path.length; if (ds > path.length / 2) ds -= path.length; if (Math.abs(ds) < 30) dist += ds; }
     prevS = pr.s;

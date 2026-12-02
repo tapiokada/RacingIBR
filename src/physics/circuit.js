@@ -3,7 +3,7 @@
 //   suzuka ：鈴鹿丘陵サーキット 国際レーシングコース（鈴鹿サーキット 国際レーシングコース。立体交差あり）
 //   fuji   ：富士山麓サーキット レーシングコース（富士スピードウェイ レーシングコース）
 //   （鈴鹿・富士は tools/circuit_data.mjs → src/data/suzuka.js / fuji.js）
-//   nring_ns ：ニュルブルクリンク 北コース（Nordschleife、T13 から1周）／nring_24h：24時間耐久コース（GP コース＋北コース）
+//   nring_ns ：ニュルブルクリンク 北コース（Nordschleife、T13 から1周）／nring_24h：24時間耐久コース（GP コース＋北コース）／nring_24ha：同・アリーナ経由／nring_gp：GP コース単体
 //   （OpenStreetMap ＋ AWS Terrain Tiles。tools/nring_data.py → src/data/nring.js。区間1＝北コース：狭い芝とガードレール）
 // 走行方向は時計回り。s=0 がコントロールライン。
 import TSUKUBA from '../data/tsukuba.js';
@@ -332,7 +332,6 @@ export class CircuitPath {
     for (let i = 0; i < v.length; i++) v[i] *= VK;
     // 縦断の凸（クレスト）では荷重が抜けて横グリップが落ちる：有効な重力 g + v²κv（κv<0）
     const n = this.n, mu = spec.mu * (0.74 + 0.2 * skill) * VK * VK;
-    let changed = false;
     for (let i = 0; i < n; i++) {
       const a = (i - 10 + n) % n, b = (i + 10) % n;
       const sa = this.s[i] - this.s[a] || 20, sb = this.s[b] - this.s[i] || 20;
@@ -341,11 +340,17 @@ export class CircuitPath {
       if (kv >= 0) continue;
       const k = Math.abs(this.curv[i]);
       const vmax = Math.sqrt((mu * 9.81) / Math.max(1e-5, k + mu * -kv));
-      if (vmax < v[i]) { v[i] = vmax; changed = true; }
+      if (vmax < v[i]) v[i] = vmax;
     }
-    if (changed) {
-      const brakeA = mu * 9.81 * (0.62 + 0.25 * skill) * Math.min(1.25, (spec.brakeTorque * CIRCUIT_BRAKE_K) / (spec.mass * 3.4));
-      for (let pass = 0; pass < 2; pass++) for (let k = n - 1; k >= 0; k--) { const j = (k + 1) % n; v[k] = Math.min(v[k], Math.sqrt(v[j] * v[j] + 2 * brakeA * (this.lseg[k] || 2))); }
+    // 制動距離：下り坂では重力の分だけ減速度が落ちる（ニュルの下りのコーナーで止まりきれずに外へはらむのを防ぐ）
+    const brakeA = mu * 9.81 * (0.62 + 0.25 * skill) * Math.min(1.25, (spec.brakeTorque * CIRCUIT_BRAKE_K) / (spec.mass * 3.4));
+    for (let pass = 0; pass < 2; pass++) for (let k = n - 1; k >= 0; k--) {
+      const j = (k + 1) % n, ds = this.lseg[k] || 2;
+      const gr = (this.y[j] - this.y[k]) / ds;
+      let a = Math.max(0.4 * brakeA, brakeA + 9.81 * Math.min(0, gr));
+      // 下りでコーナーに向かって曲がりながらのブレーキは、横グリップに使う分だけ減速度を落とす（摩擦円。後輪が軽くなって巻き込むのを防ぐ）
+      if (gr < -0.03) { const u = Math.min(0.9, (v[j] * v[j] * Math.abs(this.curv[k])) / (mu * 9.81)); a *= Math.sqrt(1 - u * u); }
+      v[k] = Math.min(v[k], Math.sqrt(v[j] * v[j] + 2 * a * ds));
     }
     return v;
   }
@@ -483,6 +488,8 @@ export const CIRCUITS = {
   c1_outer: buildHighway('c1_outer', C1, 'outer'), c1_inner: buildHighway('c1_inner', C1, 'inner'),
   nring_ns: buildCircuit('nring_ns', { ...NRING.ns, terrain: NRING.terrain }),
   nring_24h: buildCircuit('nring_24h', { ...NRING.h24, terrain: NRING.terrain }),
+  nring_24ha: buildCircuit('nring_24ha', { ...NRING.h24a, terrain: NRING.terrain }),
+  nring_gp: buildCircuit('nring_gp', { ...NRING.gp, terrain: NRING.terrain }),
 };
 // 尼崎タウンの街道コース（JR尼崎駅北口〜潮江〜上坂部）：順走（f）・逆走（r）。平坦・路面の半幅は実際の道路の幅員区分から
 for (const [id, P] of Object.entries(AMA.courses)) {
