@@ -5,7 +5,11 @@ export const VIEW_NAMES = { chase: '後方視点', near: '後方視点（近）'
 
 const tmp = new THREE.Vector3();
 // 後方視点：車の中心から後ろへの距離[m]・高さ[m]・画角[°]・向きの追従の速さ[1/s]
-export const CHASE = { back: 5.2, height: 1.95, nearBack: 3.0, nearHeight: 1.55, fov: 60, yawRate: 7 };
+// 速さは画角で表す：fov = fov + min(fovMax, 速度[m/s] × fovPerMs)。画角が広がった分だけカメラを車へ寄せて、車の見える大きさは変えない
+export const CHASE = { back: 5.2, height: 1.95, nearBack: 3.0, nearHeight: 1.55, fov: 60, fovPerMs: 0.2, fovMax: 16, yawRate: 7 };
+export function chaseFov(speed) { return CHASE.fov + Math.min(CHASE.fovMax, Math.max(0, speed) * CHASE.fovPerMs); }
+// 画角 fov のときの距離・高さの倍率（車の見える大きさを画角 CHASE.fov のときと同じにする）
+export function chaseScale(fov) { return Math.tan((CHASE.fov * Math.PI) / 360) / Math.tan((fov * Math.PI) / 360); }
 
 export class CameraRig {
   constructor(aspect) {
@@ -86,7 +90,11 @@ export class CameraRig {
     // chase（near：車の約3m後方の近いカメラ）
     // 車からの距離は速度・加減速によらず一定。向き（ヨー）と高さだけを遅れて追う（位置を遅れて追うと、加速で遠く・減速で近くなるため）
     const near = this.mode === 'near';
-    const back = near ? CHASE.nearBack : CHASE.back;
+    // 画角（速さ）：急な変化は少しならす
+    const fovT = chaseFov(car.speed);
+    this.fov = this.init && this.fov ? this.fov + (fovT - this.fov) * (1 - Math.exp(-dt * 4)) : fovT;
+    const sc = chaseScale(this.fov);
+    const back = (near ? CHASE.nearBack : CHASE.back) * sc;
     const gy = car.gy || 0;
     if (!this.init) { this.yaw = car.h; this.camY = null; }
     else {
@@ -95,14 +103,14 @@ export class CameraRig {
     }
     const g0 = Math.sin(this.yaw), g1 = Math.cos(this.yaw);
     const tx = car.x - g0 * back, tz = car.z - g1 * back;
-    let ty = gy + (near ? CHASE.nearHeight : CHASE.height);
+    let ty = gy + (near ? CHASE.nearHeight : CHASE.height) * sc;
     if (car.groundAt) ty = Math.max(ty, car.groundAt(tx, tz) + (near ? 1.3 : 1.6)); // 坂道で後方の路面に潜らない
     this.camY = this.camY == null ? ty : this.camY + (ty - this.camY) * (1 - Math.exp(-dt * 10));
-    const la = near ? 4 : 3, lx = car.x + g0 * la, lz = car.z + g1 * la, ly = gy + (near ? 1.05 : 1.0) + Math.sin(car.gp || 0) * la;
+    const la = (near ? 4 : 3) * sc, lx = car.x + g0 * la, lz = car.z + g1 * la, ly = gy + (near ? 1.05 : 1.0) + Math.sin(car.gp || 0) * la;
     this.pos.set(tx, this.camY, tz); this.look.set(lx, ly, lz); this.init = true;
     cam.position.copy(this.pos);
     cam.lookAt(this.look);
-    cam.fov = CHASE.fov; // 速度で画角を広げない（車が遠く小さく見えるため）
+    cam.fov = this.fov;
     cam.updateProjectionMatrix();
   }
 
