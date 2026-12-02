@@ -4,6 +4,8 @@ import * as THREE from 'three';
 export const VIEW_NAMES = { chase: '後方視点', near: '後方視点（近）', cockpit: '運転席視点', hood: 'ボンネット視点', gallery: 'ギャラリー視点' };
 
 const tmp = new THREE.Vector3();
+// 後方視点：車の中心から後ろへの距離[m]・高さ[m]・画角[°]・向きの追従の速さ[1/s]
+export const CHASE = { back: 5.2, height: 1.95, nearBack: 3.0, nearHeight: 1.55, fov: 60, yawRate: 7 };
 
 export class CameraRig {
   constructor(aspect) {
@@ -82,25 +84,25 @@ export class CameraRig {
       return;
     }
     // chase（near：車の約3m後方の近いカメラ）
-    const speed = car.speed;
+    // 車からの距離は速度・加減速によらず一定。向き（ヨー）と高さだけを遅れて追う（位置を遅れて追うと、加速で遠く・減速で近くなるため）
     const near = this.mode === 'near';
-    const back = near ? 3.0 + Math.min(0.6, speed * 0.008) : 5.8 + Math.min(1.5, speed * 0.02);
+    const back = near ? CHASE.nearBack : CHASE.back;
     const gy = car.gy || 0;
-    const tx = car.x - f0 * back, tz = car.z - f1 * back;
-    let ty = gy + (near ? 1.55 : 2.1);
-    if (car.groundAt) ty = Math.max(ty, car.groundAt(tx, tz) + (near ? 1.3 : 1.7)); // 坂道で後方の路面に潜らない
-    const la = near ? 4 : 3, lx = car.x + f0 * la, lz = car.z + f1 * la, ly = gy + (near ? 1.05 : 1.0) + Math.sin(car.gp || 0) * la;
-    if (!this.init) {
-      this.pos.set(tx, ty, tz); this.look.set(lx, ly, lz); this.init = true;
-    } else {
-      const k = 1 - Math.exp(-dt * 9);
-      this.pos.x += (tx - this.pos.x) * k; this.pos.y += (ty - this.pos.y) * k; this.pos.z += (tz - this.pos.z) * k;
-      const k2 = 1 - Math.exp(-dt * 14);
-      this.look.x += (lx - this.look.x) * k2; this.look.y += (ly - this.look.y) * k2; this.look.z += (lz - this.look.z) * k2;
+    if (!this.init) { this.yaw = car.h; this.camY = null; }
+    else {
+      let d = car.h - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.yaw += d * (1 - Math.exp(-dt * CHASE.yawRate));
     }
+    const g0 = Math.sin(this.yaw), g1 = Math.cos(this.yaw);
+    const tx = car.x - g0 * back, tz = car.z - g1 * back;
+    let ty = gy + (near ? CHASE.nearHeight : CHASE.height);
+    if (car.groundAt) ty = Math.max(ty, car.groundAt(tx, tz) + (near ? 1.3 : 1.6)); // 坂道で後方の路面に潜らない
+    this.camY = this.camY == null ? ty : this.camY + (ty - this.camY) * (1 - Math.exp(-dt * 10));
+    const la = near ? 4 : 3, lx = car.x + g0 * la, lz = car.z + g1 * la, ly = gy + (near ? 1.05 : 1.0) + Math.sin(car.gp || 0) * la;
+    this.pos.set(tx, this.camY, tz); this.look.set(lx, ly, lz); this.init = true;
     cam.position.copy(this.pos);
     cam.lookAt(this.look);
-    cam.fov = 60 + Math.min(10, speed * 0.12);
+    cam.fov = CHASE.fov; // 速度で画角を広げない（車が遠く小さく見えるため）
     cam.updateProjectionMatrix();
   }
 
