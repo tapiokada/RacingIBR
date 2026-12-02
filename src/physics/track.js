@@ -381,6 +381,7 @@ export class CoursePath {
         if (si >= c.s0 - 8 && si <= c.s1 + 8) { fixed[i] = 1; off[i] = sign * Math.max(0, this.hw[i] - 2.5); }
       }
     }
+    if (this.forceOff) for (let i = 0; i < n; i++) if (!Number.isNaN(this.forceOff[i])) { fixed[i] = 1; off[i] = this.forceOff[i]; } // 決まった線（カルッセルのバンクなど）
     for (const span of [12, 6, 3]) {
       for (let it = 0; it < 120; it++) {
         for (let i = 0; i < n; i++) {

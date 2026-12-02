@@ -4,7 +4,7 @@
 // 筑波のブリッジ・隣接コース、鈴鹿の観覧車、富士の富士山など（施設名はすべて架空）
 import * as THREE from 'three';
 import { AREAS } from '../data/map.js';
-import { CIRCUITS, CircuitGround, circuitCorridor, terrainAt as terrainAtC } from '../physics/circuit.js';
+import { CIRCUITS, CircuitGround, circuitCorridor, terrainAt as terrainAtC, dishDy, DISH } from '../physics/circuit.js';
 import { canvasTex, asphaltTex, textSprite, rng } from './world.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
@@ -26,14 +26,15 @@ const SIGN_TEXT = {
 function pt(i, lat, yOff = 0) {
   i = W(i);
   const rx = -C.tz[i], rz = C.tx[i];
-  return { x: C.x[i] + rx * lat, y: C.y[i] + yOff, z: C.z[i] + rz * lat, rx, rz, tx: C.tx[i], tz: C.tz[i] };
+  return { x: C.x[i] + rx * lat, y: C.y[i] + yOff + (C.dish ? dishDy(C, i, lat) : 0), z: C.z[i] + rz * lat, rx, rz, tx: C.tx[i], tz: C.tz[i] }; // カルッセルのバンクの高さも
 }
 // 距離 s の位置（補間なし・最寄りの点）
 const idxAt = (s) => { s = ((s % L) + L) % L; let lo = 0, hi = N - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (C.s[m] <= s) lo = m; else hi = m - 1; } return lo; };
 const inRange = (s, a, b) => (a <= b ? s >= a && s <= b : s >= a || s <= b);
 
 // コースに沿った帯。lat0/lat1 は i の関数か数値。mask(i) が偽の区間は作らない
-function band(lat0, lat1, yOff, mat, { mask = null, uvLen = 0.1, uAcross = 1 } = {}) {
+function band(lat0, lat1, yOff, mat, { mask = null, uvLen = 0.1, uAcross = 1, cols = 1 } = {}) {
+  if (cols > 1) return bandCols(lat0, lat1, yOff, mat, { mask, uvLen, uAcross, cols });
   const pos = [], uv = [], idx = [];
   const f = (v, i) => (typeof v === 'function' ? v(i) : v);
   let prev = -1;
@@ -47,6 +48,30 @@ function band(lat0, lat1, yOff, mat, { mask = null, uvLen = 0.1, uAcross = 1 } =
     uv.push(0, s * uvLen, uAcross, s * uvLen);
     const v = pos.length / 3 - 2;
     if (prev >= 0) idx.push(prev, v, prev + 1, prev + 1, v, v + 1);
+    prev = v;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  mat.side = THREE.DoubleSide;
+  return new THREE.Mesh(g, mat);
+}
+
+// 横に cols 分割した帯（カルッセルのバンクのように横断が曲がっている所）
+function bandCols(lat0, lat1, yOff, mat, { mask, uvLen, uAcross, cols }) {
+  const pos = [], uv = [], idx = [];
+  const f = (v, i) => (typeof v === 'function' ? v(i) : v);
+  let prev = -1;
+  for (let k = 0; k <= N; k++) {
+    const i = W(k);
+    const on = !mask || mask(i) || (k > 0 && mask(W(k - 1)));
+    if (!on) { prev = -1; continue; }
+    const a0 = f(lat0, i), a1 = f(lat1, i), s = k === N ? L : C.s[i];
+    const v = pos.length / 3;
+    for (let c = 0; c <= cols; c++) { const p = pt(i, a0 + ((a1 - a0) * c) / cols, yOff); pos.push(p.x, p.y, p.z); uv.push((uAcross * c) / cols, s * uvLen); }
+    if (prev >= 0) for (let c = 0; c < cols; c++) idx.push(prev + c, v + c, prev + c + 1, prev + c + 1, v + c, v + c + 1);
     prev = v;
   }
   const g = new THREE.BufferGeometry();
@@ -196,10 +221,14 @@ export class CircuitWorld {
   buildTrack() {
     const S = this.scene;
     const asp = asphaltTex(); asp.repeat.set(1, 1);
-    S.add(band((i) => -C.hw[i], (i) => C.hw[i], 0.02, new THREE.MeshStandardMaterial({ map: asp, color: 0x8a8d96, roughness: 0.92, metalness: 0 }), { uvLen: 0.08, uAcross: 2 }));
+    // カルッセル：イン側の DISH.w はコンクリートのバンク（アスファルトはその外側から）
+    const inDish = (i) => C.dish && C.dish[i] > 0;
+    const aspIn = (i) => (inDish(i) ? -(C.hw[i] - DISH.w) : -C.hw[i]);
+    S.add(band(aspIn, (i) => C.hw[i], 0.02, new THREE.MeshStandardMaterial({ map: asp, color: 0x8a8d96, roughness: 0.92, metalness: 0 }), { uvLen: 0.08, uAcross: 2 }));
+    if (C.dish) this.buildDish(inDish);
     // 白線（コース両端）
     const white = new THREE.MeshBasicMaterial({ color: 0xd8d8d8 });
-    S.add(band((i) => -C.hw[i] + 0.1, (i) => -C.hw[i] + 0.32, 0.03, white));
+    S.add(band((i) => -C.hw[i] + 0.1, (i) => -C.hw[i] + 0.32, 0.03, white, { mask: (i) => !inDish(i) }));
     S.add(band((i) => C.hw[i] - 0.32, (i) => C.hw[i] - 0.1, 0.03, white.clone()));
     // 縁石（赤白）
     const kerbTex = canvasTex(32, 64, (g, w, h) => { g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, w, h / 2); g.fillStyle = '#c4161c'; g.fillRect(0, h / 2, w, h / 2); });
@@ -241,6 +270,23 @@ export class CircuitWorld {
       m.position.set(p.x, p.y, p.z);
       S.add(m);
     }
+  }
+
+  // カルッセルのコンクリートのバンク（継ぎ目のある板）とイン側の芝の縁
+  buildDish(inDish) {
+    const S = this.scene;
+    const conc = canvasTex(64, 128, (g, w, h) => {
+      g.fillStyle = '#8d8b85'; g.fillRect(0, 0, w, h);
+      const r = rng(17); for (let k = 0; k < 900; k++) { const v = 110 + r() * 60; g.fillStyle = `rgba(${v},${v},${v * 0.95},0.35)`; g.fillRect(r() * w, r() * h, 2, 2); }
+      g.fillStyle = '#4a4946'; g.fillRect(0, 0, w, 3); g.fillRect(0, h / 2, w, 2); // 板の継ぎ目（横）
+      g.fillRect(w / 2 - 1, 0, 2, h); // 縦の継ぎ目
+      g.fillStyle = 'rgba(30,30,30,0.35)'; g.fillRect(0, h * 0.2, w * 0.3, 4); // タイヤ痕
+    });
+    S.add(band((i) => -C.hw[i], (i) => -(C.hw[i] - DISH.w), 0.02, new THREE.MeshStandardMaterial({ map: conc, color: 0xb8b6b0, roughness: 0.95 }), { mask: inDish, uvLen: 0.12, uAcross: 1, cols: 8 }));
+    // 境目の目地（アスファルトとの間）
+    S.add(band((i) => -(C.hw[i] - DISH.w) - 0.08, (i) => -(C.hw[i] - DISH.w) + 0.04, 0.03, new THREE.MeshBasicMaterial({ color: 0x3a3a3c }), { mask: inDish }));
+    // イン側の縁（芝）：バンクの底から少し上がって、ガードレールまで
+    S.add(band((i) => -C.hw[i] - C.runL[i] - 0.6, (i) => -C.hw[i], -0.02, new THREE.MeshLambertMaterial({ color: 0x2c4422 }), { mask: inDish, cols: 4 }));
   }
 
   // バリア：コーナー外側（グラベルの奥）はタイヤバリア、その他はガードレール、ホームストレートのイン側はピットウォール

@@ -21,6 +21,7 @@ export const SURF = {
   asphalt: { mu: 1.0, rr: 0 },
   kerb: { mu: 0.9, rr: 0.004 },
   paved: { mu: 0.95, rr: 0 }, // 舗装されたランオフ
+  concrete: { mu: 0.95, rr: 0.006 }, // カルッセルのコンクリートのバンク（継ぎ目でガタガタする）
   grass: { mu: 0.55, rr: 0.05 },
   gravel: { mu: 0.45, rr: 0.15 },
 };
@@ -126,8 +127,51 @@ export function buildCircuit(id, D) {
   C.stand = id === 'tsukuba' ? [-70, 90] : D.stand || null;
   C.crossings = (D.crossings || []).map(([i, j]) => ({ i, j, s: [C.s[i], C.s[j]] }));
   C.terrain = decodeTerrain(D.terrain);
+  buildDish(C);
   buildCorners(C);
   return C;
+}
+
+// ---- カルッセル（ニュルブルクリンク北コース）：コーナーのイン側のコンクリートのバンク ----
+// 元は排水溝だった所をコンクリートで固めた、すり鉢状の車線。アスファルトの縁から内側へ下り（平均約18°・最も急な所で約26°）、
+// イン側の端の手前が底、その外に低い縁（芝）。OSM の道幅（約11m）にこの車線が含まれているので、道幅の内側 DISH.w を使う
+export const DISH = { w: 3.6, depth: 1.0, flat: 0.5, lip: 0.35, lipW: 0.6, ramp: 14 };
+const smooth01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+// イン側の端からの距離 u（0〜w）での深さ
+export function dishDepth(u) { return DISH.depth * (1 - smooth01((u - DISH.flat) / (DISH.w - DISH.flat))); }
+function buildDish(C) {
+  C.dish = null;
+  if (!/^nring/.test(C.id)) return;
+  const N = C.n, w = (i) => ((i % N) + N) % N;
+  // 半径 45m より小さい左コーナーで、向きが 180°以上変わる所（＝カルッセル。北コースでほかにない）
+  const tight = (i) => C.curv[i] < -1 / 45;
+  const dish = new Float64Array(N);
+  let found = false;
+  for (let i = 0; i < N; i++) {
+    if (!tight(i) || tight(w(i - 1))) continue;
+    let j = i, turn = 0;
+    while (tight(w(j + 1)) && j - i < N) { j++; turn += -C.curv[w(j)] * (C.s[w(j)] - C.s[w(j - 1)] || 2); }
+    if (turn < Math.PI) continue;
+    found = true;
+    const s0 = C.s[i], s1 = C.s[w(j)];
+    for (let k = i - 40; k <= j + 40; k++) {
+      const m = w(k), sm = C.s[m];
+      const d = k < i ? s0 - sm : k > j ? sm - s1 : 0;
+      if (k < i && d < 0) continue;
+      dish[m] = Math.max(dish[m], smooth01(1 - d / DISH.ramp));
+    }
+  }
+  if (!found) return;
+  C.dish = dish;
+  C.dishSide = -1; // 左コーナーのイン側
+  for (let i = 0; i < N; i++) if (dish[i] > 0) { C.kerbL[i] = 0; C.runL[i] = Math.max(C.runL[i], 2.2); }
+}
+// バンクによる高さの差（lat：右正、wt：その位置のバンクの重み 0〜1）
+export function dishDy(C, i, lat, wt = C.dish ? C.dish[i] : 0) {
+  if (!wt || lat * C.dishSide <= 0) return 0;
+  const a = Math.abs(lat), hw = C.hw[i];
+  if (a <= hw) { const u = hw - a; return u < DISH.w ? -wt * dishDepth(u) : 0; }
+  return -wt * (DISH.depth - DISH.lip * smooth01((a - hw) / DISH.lipW)); // イン側の縁（芝）
 }
 
 function decodeTerrain(T) {
@@ -205,7 +249,16 @@ export class CircuitGround {
     const C = this.C;
     const q = this.nearest(x, z);
     if (!q) { this.lastSurf = SURF.grass; return terrainAt(C, x, z); }
-    const y = this.blendY(x, z, q);
+    let y = this.blendY(x, z, q);
+    if (C.dish) { // カルッセルのバンク
+      const j = this.nx(q.i), wt = C.dish[q.i] + (C.dish[j] - C.dish[q.i]) * q.t;
+      if (wt > 0 && q.lat * C.dishSide > 0) {
+        const a = Math.abs(q.lat), hw = C.hw[q.i];
+        y += dishDy(C, q.i, q.lat, wt);
+        if (a <= hw && hw - a < DISH.w) { this.lastSurf = SURF.concrete; return y; }
+        if (a > hw) { this.lastSurf = SURF.grass; return y; }
+      }
+    }
     const sf = this.surfAt(q.i, q.lat);
     this.lastSurf = sf;
     if (sf === SURF.asphalt || sf === SURF.paved) return y;
@@ -264,7 +317,12 @@ export class CircuitGround {
       ymin = C.y[q.i];
     }
     const k = Math.max(0, Math.min(1, 1 - (dmin - 24) / 30));
-    return T * (1 - k) + (ymin - 0.12) * k;
+    let yg = T * (1 - k) + (ymin - 0.12) * k;
+    if (C.dish) { // カルッセルのイン側：バンクの底より下へ（地面がバンクを覆わないように）
+      const q = this.nearest(x, z, null);
+      if (q && C.dish[q.i] > 0 && q.lat * C.dishSide > 0 && Math.abs(q.lat) > C.hw[q.i] - DISH.w - 1) yg = Math.min(yg, C.y[q.i] - C.dish[q.i] * (DISH.depth + 0.25) * Math.min(1, (Math.abs(q.lat) - C.hw[q.i] + DISH.w + 1) / 2) - 0.12);
+    }
+    return yg;
   }
 }
 
@@ -321,6 +379,8 @@ export class CircuitPath {
     this.corridor = circuitCorridor(C);
     this.sectorBounds = C.sectorBounds;
     this.sectors = [0, ...this.sectorBounds];
+    // カルッセル：イン側の車輪をバンクの底に落とす線（車の中心がイン側の端から 1.6m）
+    if (C.dish) { this.forceOff = new Float32Array(N).fill(NaN); for (let i = 0; i < N; i++) if (C.dish[i] > 0.5) this.forceOff[i] = C.dishSide * (C.hw[i] - 1.6); }
     this.buildRacingLine();
   }
 
@@ -341,6 +401,16 @@ export class CircuitPath {
       const k = Math.abs(this.curv[i]);
       const vmax = Math.sqrt((mu * 9.81) / Math.max(1e-5, k + mu * -kv));
       if (vmax < v[i]) v[i] = vmax;
+    }
+    // カルッセル：バンクの傾き t（走行線の左右の車輪の高さの差）の分だけ速く回れる
+    if (this.C.dish) for (let i = 0; i < n; i++) {
+      const wt = this.C.dish[i];
+      if (wt <= 0) continue;
+      const lat = this.lineOff[i], tw = 0.9;
+      const t = Math.abs(dishDy(this.C, i, lat - tw) - dishDy(this.C, i, lat + tw)) / (2 * tw);
+      const k = Math.abs(this.curv[i]);
+      if (t <= 0 || k < 1e-4) continue;
+      v[i] = Math.max(v[i], Math.min(90, Math.sqrt((9.81 / k) * (mu + 0.8 * t)))); // 控えめに（理論上は (μ+t)/(1−μt)。ハンドルの切れ角の制限もある）
     }
     // 制動距離：下り坂では重力の分だけ減速度が落ちる（ニュルの下りのコーナーで止まりきれずに外へはらむのを防ぐ）
     const brakeA = mu * 9.81 * (0.62 + 0.25 * skill) * Math.min(1.25, (spec.brakeTorque * CIRCUIT_BRAKE_K) / (spec.mass * 3.4));

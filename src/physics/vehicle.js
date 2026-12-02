@@ -598,7 +598,8 @@ export class Vehicle {
     // ---- ばね上の上下・ピッチ・ロール ----
     // タイヤ力は接地面（重心より cgHeight 下）に働くのでピッチ・ロールモーメントを生む
     const hcg = s.cgHeight;
-    let Fy = -W + bump;
+    // 横断勾配（バンク）：路面に沿った横向きのタイヤ力の上下成分。下り側へ向く力は車を路面へ押しつける（バンクで荷重が増える）
+    let Fy = -W + bump + FvT * sV;
     let Mp = -dfF * this.a + dfR * this.b + FuT * hcg;
     let Mr = -FvT * hcg;
     Fy -= dfF + dfR;
