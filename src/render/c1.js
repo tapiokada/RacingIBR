@@ -281,7 +281,8 @@ export class C1World {
     // 区画線：外側線（実線）・車線境界線（破線）
     const lines = new CBuilder();
     for (const sd of [-1, 1]) lines.strip(C, (i) => { if (open(i, sd)) return null; const lat = sd * (HF(i) - 0.65); const a = P(C, i, lat - 0.08, 0.04), b = P(C, i, lat + 0.08, 0.04); return { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z] }; });
-    lines.strip(C, (i) => { if (Math.floor(C.s[i] / 6) % 3 !== 0 || C.hw[i] < 3) return null; const a = P(C, i, -0.08, 0.04), b = P(C, i, 0.08, 0.04); return { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z] }; });
+    // 車線境界線：2車線は中央に1本、3車線（B湾岸線：半幅 4.6m 以上）は半幅の ±1/3 に2本
+    for (const b of [-1, 0, 1]) lines.strip(C, (i) => { const hw = C.hw[i]; if (Math.floor(C.s[i] / 6) % 3 !== 0 || hw < 3 || (b === 0) !== (hw < 4.6)) return null; const o = (b * hw) / 3; const a = P(C, i, o - 0.08, 0.04), c = P(C, i, o + 0.08, 0.04); return { a: [a.x, a.y, a.z], b: [c.x, c.y, c.z] }; });
     S.add(lines.mesh(new THREE.MeshBasicMaterial({ color: 0xd8d8d0 })));
     // 照明の光だまり（路面に薄いオレンジ）
     const pool = canvasTex(64, 128, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, h / 2); gr.addColorStop(0, 'rgba(255,190,110,0.55)'); gr.addColorStop(1, 'rgba(255,170,90,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }, false);
@@ -323,7 +324,7 @@ export class C1World {
       if (h < 2) continue;
       if (this.underRoad(C, p.x, p.z, p.y, 5.5)) continue; // 下を別の車線（連絡路）がくぐる所には橋脚を立てない
       deck.box(p.x, gy - 0.5, p.z, 2.2, h + 0.5, 2.0, Math.atan2(p.tx, p.tz));
-      deck.box(p.x, p.y - DECK - 1.2, p.z, 9.6, 1.2, 1.8, Math.atan2(p.tx, p.tz)); // 横梁
+      deck.box(p.x, p.y - DECK - 1.2, p.z, 2 * HF(i) + 1.6, 1.2, 1.8, Math.atan2(p.tx, p.tz)); // 横梁
     }
     S.add(deck.mesh(new THREE.MeshLambertMaterial({ color: 0x8e9196 })));
     // 遮音壁（高架の外側＝左側）：半透明の板

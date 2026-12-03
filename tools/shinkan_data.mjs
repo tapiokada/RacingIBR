@@ -36,6 +36,12 @@ function nearSeg(x, z, r = 10) {
   for (let a = gx0; a <= gx1; a++) for (let b = gz0; b <= gz1; b++) for (const k of sgrid.get(a * 100003 + b) || []) { const d = segDist(SEGS[k], x, z); if (d < bd) { bd = d; bf = SEGS[k][4]; } }
   return { d: bd, feat: bf };
 }
+// 本線の経路に使わない中心線（本線と交差する出入口のランプなど）：tools/shinkan_route.json の exclude の各点に一番近い線を除く
+{
+  const EX = new Set((CFG.exclude || []).map(([x, z]) => nearSeg(x, z, 5).feat).filter((f) => f >= 0));
+  for (const [k, list] of sgrid) sgrid.set(k, list.filter((q) => !EX.has(SEGS[q][4])));
+  if (EX.size) console.log('excluded features', EX.size);
+}
 const onLine = (x, z) => nearSeg(x, z, 1).d < 0.75;
 
 // ---- 区間ごとのラスタと最小コスト経路 ----
@@ -107,10 +113,28 @@ function separate(A, B, sep) {
   const G = 20, grid = new Map();
   B.forEach((p, i) => { const k = Math.floor(p[0] / G) * 100003 + Math.floor(p[1] / G); (grid.get(k) || grid.set(k, []).get(k)).push(i); });
   const near = (x, z) => { let bd = 1e9; const gx = Math.floor(x / G), gz = Math.floor(z / G); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of grid.get((gx + a) * 100003 + gz + b) || []) bd = Math.min(bd, Math.hypot(B[i][0] - x, B[i][1] - z)); return bd; };
-  return A.map((p, i) => { if (i < 3 || i > A.length - 4) return p; const d = near(p[0], p[1]); if (d >= sep) return p; const [tx, tz] = tang(A, i), o = (sep - d) / 2; return [p[0] + tz * o, p[1] - tx * o]; });
+  return A.map((p, i) => { if (i < 3 || i > A.length - 4) return p; const d = near(p[0], p[1]), sp = typeof sep === 'number' ? sep : sep[i]; if (d >= sp) return p; const o = (sp - d) / 2, [tx, tz] = tang(A, i); return [p[0] + tz * o, p[1] - tx * o]; });
 }
 const turn = (P, i, k) => { const n = P.length, a = P[Math.max(0, i - k)], b = P[i], c = P[Math.min(n - 1, i + k)]; let d = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]); while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return Math.abs(d); };
 const dewiggle = (P) => { for (let it = 0; it < 25; it++) { const big = smooth(P, 8); P = resample(P.map((p, i) => (turn(P, i, 20) < 0.5 && turn(P, i, 5) > 0.1 ? [(p[0] + big[i][0]) / 2, (p[1] + big[i][1]) / 2] : p)), 2); } return P; };
+
+// JCT・名所（看板・地図）
+const PLACES = [
+  ['浜崎橋JCT', 470, 2150], ['芝浦JCT', 0, 3340], ['大師JCT', -2600, 16900], ['生麦JCT', -7529, 19906], ['金港JCT', -11786, 22589], ['本牧JCT', -7904, 25896],
+  ['横浜ベイブリッジ', -7262, 24028], ['大黒JCT', -6560, 22950], ['大黒PA', -6700, 23230], ['鶴見つばさ橋', -4928, 21494], ['東京港トンネル', 1100, 5700], ['有明JCT', 3165, 4036],
+  ['辰巳JCT', 5180, 2800], ['箱崎JCT', 2918, -1024], ['江戸橋JCT', 2150, -1300],
+];
+const placeXZ = (n) => PLACES.find((p) => p[0] === n).slice(1);
+const nearestI = (P, [x, z]) => { let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p[0] - x) ** 2 + (p[1] - z) ** 2; if (d < bd) { bd = d; bi = i; } }); return bi; };
+// 本線の片側の半幅：B湾岸線（本牧JCT〜辰巳JCT）は3車線（3.5m×3）、ほかは2車線（3.25m×2）。JCT から 200m で幅を変える
+const HW2 = 3.25, HW3 = 5.25;
+function mainHw(P, first, last) {
+  const a = nearestI(P, placeXZ(first)), b = nearestI(P, placeXZ(last)), T = 100;
+  return P.map((_, i) => { const t = Math.max(0, Math.min(1, Math.min(i - a, b - i) / T)); return HW2 + (HW3 - HW2) * t * t * (3 - 2 * t); });
+}
+const hwCW = (P) => mainHw(P, '本牧JCT', '辰巳JCT'), hwCCW = (P) => mainHw(P, '辰巳JCT', '本牧JCT');
+// 上下線の中心線の間隔：路肩 0.75m×2＋中央分離帯（2車線 1.5m、3車線 2m）
+const sepOf = (H) => H.map((h) => 2 * h + 3 + (h - HW2) * 0.25);
 
 // ---- 本線（反時計回り＝CW の逆順） ----
 const t0 = Date.now();
@@ -119,10 +143,11 @@ let CCW = openRoute([...CFG.anchorsCW].reverse());
 console.log('route', CW.length, CCW.length, ((Date.now() - t0) / 1000).toFixed(1) + 's');
 const prep = (P, r = 6) => resample(smooth(resample(P, 2), r), 2);
 CW = prep(CW); CCW = prep(CCW);
-for (let it = 0; it < 3; it++) { const a = separate(CW, CCW, 9.5), b = separate(CCW, CW, 9.5); CW = resample(smooth(a, 4), 2); CCW = resample(smooth(b, 4), 2); }
+for (let it = 0; it < 3; it++) { const a = separate(CW, CCW, sepOf(hwCW(CW))), b = separate(CCW, CW, sepOf(hwCCW(CCW))); CW = resample(smooth(a, 4), 2); CCW = resample(smooth(b, 4), 2); }
 CW = dewiggle(CW); CCW = dewiggle(CCW);
 // 本線の両端は JCT の分かれ目より手前で終える（連絡路が向きを変える余地をつくる）
 CW = CW.slice(25, -25); CCW = CCW.slice(25, -25);
+const HWM = { CW: hwCW(CW), CCW: hwCCW(CCW) };
 console.log('CW', lenOf(CW).toFixed(0), 'CCW', lenOf(CCW).toFixed(0));
 
 // ---- 曲線（通過点をなめらかに通る Catmull-Rom） ----
@@ -221,6 +246,9 @@ let RING;
 // 本線のうち、PA の長手方向の位置 u に一番近い点
 const atU = (M, u) => { let bi = 0, bd = 1e18; M.forEach((p, i) => { const [pu, pv] = paUV(...p); const d = (pu - u) ** 2 + (Math.abs(pv) > 400 ? 1e12 : 0); if (d < bd) { bd = d; bi = i; } }); return bi; };
 const side = (M, i, o) => { const [tx, tz] = tang(M, i); return [M[i][0] - tz * o, M[i][1] + tx * o]; }; // o>0：進行方向の右
+// 3車線の本線から分かれる／合流するランプは、その側の車線に寄せる（2車線のときの位置から 半幅の差 だけ横へ）
+const lside = (M, key, i, sg) => side(M, i, sg * (HWM[key][i] - HW2));
+const shift = (M, key, a, b, sg) => { const o = []; for (let i = a; i < b; i++) o.push(lside(M, key, i, sg)); return o; };
 const [HL, HW] = PA.half;
 const PAR = {};
 {
@@ -229,17 +257,19 @@ const PAR = {};
   // circ：PA の座標 (u,v) の円（中心 cu,cv・半径 r）を角度 th0→th1[°] でたどる点（v は南東向き）
   const circ = (cu, cv, r, th0, th1, step = 15) => { const out = [], n = Math.ceil(Math.abs(th1 - th0) / step); for (let k = 0; k <= n; k++) { const t = ((th0 + ((th1 - th0) * k) / n) * Math.PI) / 180; out.push(paXZ(cu + r * Math.cos(t), cv + r * Math.sin(t))); } return out; };
   const i0 = atU(CW, -HL - 420);
-  PAR.PI1 = { P: [...CW.slice(i0 - 30, i0 + 1), ...spline([CW[i0], side(CW, i0 + 60, 3), side(CW, i0 + 110, 14), paXZ(-330, -5), ...circ(-240, 50, 42, 180, -270), paXZ(-180, 90), paXZ(-125, 66), paXZ(-HL + PA.r, HW), paXZ(-HL + PA.r + 40, HW)]).slice(1)], from: 'CW', to: 'PA', fromI: i0 - 30 };
+  const d1 = HWM.CW[i0] - HW2;
+  PAR.PI1 = { P: [...shift(CW, 'CW', i0 - 30, i0 + 1, 1), ...spline([lside(CW, 'CW', i0, 1), side(CW, i0 + 60, 3 + d1), side(CW, i0 + 110, 14 + d1), paXZ(-330, -5), ...circ(-240, 50, 42, 180, -270), paXZ(-180, 90), paXZ(-125, 66), paXZ(-HL + PA.r, HW), paXZ(-HL + PA.r + 40, HW)]).slice(1)], from: 'CW', to: 'PA', fromI: i0 - 30 };
   // 入口：CCW（南西行き）は左へ分かれて、周回路の北西側（南西向き）へ
   const offMain = (M, u, o) => side(M, atU(M, u), o);
   const j0 = atU(CCW, HL + 520);
-  PAR.PI2 = { P: [...CCW.slice(j0 - 30, j0 + 1), ...spline([CCW[j0], side(CCW, j0 + 40, -3), side(CCW, j0 + 80, -10), offMain(CCW, HL + 230, -20), offMain(CCW, HL + 60, -24), paXZ(HL - PA.r, -HW), paXZ(HL - PA.r - 40, -HW)]).slice(1)], from: 'CCW', to: 'PA', fromI: j0 - 30 };
+  const d2 = HWM.CCW[j0] - HW2;
+  PAR.PI2 = { P: [...shift(CCW, 'CCW', j0 - 30, j0 + 1, -1), ...spline([lside(CCW, 'CCW', j0, -1), side(CCW, j0 + 40, -3 - d2), side(CCW, j0 + 80, -10 - d2), offMain(CCW, HL + 230, -20), offMain(CCW, HL + 60, -24), paXZ(HL - PA.r, -HW), paXZ(HL - PA.r - 40, -HW)]).slice(1)], from: 'CCW', to: 'PA', fromI: j0 - 30 };
   // 出口：周回路の南東側の北東の端から北東へ（PI2 より先）で上下線の下をくぐり、CW へ左から合流
   const k0 = atU(CW, HL + 1100);
-  PAR.PO1 = { P: [...spline([paXZ(HL - PA.r - 60, HW), paXZ(HL - PA.r - 20, HW), paXZ(200, 40), paXZ(420, 15), paXZ(640, 25), paXZ(770, 18), offMain(CW, 900, -45), side(CW, k0 - 110, -14), side(CW, k0 - 55, -3), CW[k0]]), ...CW.slice(k0 + 1, k0 + 31)], from: 'PA', to: 'CW', toI: k0 + 30 };
+  PAR.PO1 = { P: [...spline([paXZ(HL - PA.r - 60, HW), paXZ(HL - PA.r - 20, HW), paXZ(200, 40), paXZ(420, 15), paXZ(640, 25), paXZ(770, 18), offMain(CW, 900, -45), side(CW, k0 - 110, -14 - HWM.CW[k0] + HW2), side(CW, k0 - 55, -3 - HWM.CW[k0] + HW2), lside(CW, 'CW', k0, -1)]), ...shift(CW, 'CW', k0 + 1, k0 + 31, -1)], from: 'PA', to: 'CW', toI: k0 + 30 };
   // 出口：周回路の北西側の南西の端から CCW へ（左から合流）
   const m0 = atU(CCW, -HL - 500);
-  PAR.PO2 = { P: [...spline([paXZ(-HL + PA.r + 60, -HW), paXZ(-HL + PA.r + 20, -HW), paXZ(-200, -38), paXZ(-330, 20), paXZ(-380, 33), ...circ(-420, 75, 42, -90, -810), paXZ(-470, 34), side(CCW, m0 - 60, -10), side(CCW, m0 - 30, -3), CCW[m0]]), ...CCW.slice(m0 + 1, m0 + 31)], from: 'PA', to: 'CCW', toI: m0 + 30 };
+  PAR.PO2 = { P: [...spline([paXZ(-HL + PA.r + 60, -HW), paXZ(-HL + PA.r + 20, -HW), paXZ(-200, -38), paXZ(-330, 20), paXZ(-380, 33), ...circ(-420, 75, 42, -90, -810), paXZ(-470, 34), side(CCW, m0 - 60, -10 - HWM.CCW[m0] + HW2), side(CCW, m0 - 30, -3 - HWM.CCW[m0] + HW2), lside(CCW, 'CCW', m0, -1)]), ...shift(CCW, 'CCW', m0 + 1, m0 + 31, -1)], from: 'PA', to: 'CCW', toI: m0 + 30 };
   for (const k of ['PI1', 'PI2']) { const m = mergeInto(resample(PAR[k].P, 2), RING); PAR[k].P = m.P; PAR[k].attach = m.attach; }
   for (const k of ['PO1', 'PO2']) { const d = divergeFrom(resample(PAR[k].P, 2), RING); PAR[k].P = d.P; PAR[k].attach = d.attach; }
 }
@@ -274,7 +304,7 @@ function gradeLimit(y, grade, fixed = []) {
     for (const [k, v] of fixed) y[k] = v;
   }
 }
-function profile(P, { y0 = null, y1 = null, grade = 0.06, win = 30 } = {}) {
+function profile(P, { y0 = null, y1 = null, grade = 0.06, win = 30, main = false } = {}) {
   const N = P.length;
   const S = P.map(([x, z]) => structAt(x, z));
   const kinds = S.map((_, i) => { const c = {}; for (let k = -10; k <= 10; k++) { const s = S[Math.max(0, Math.min(N - 1, i + k))].kind; c[s] = (c[s] || 0) + 1; } return Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]; });
@@ -282,7 +312,30 @@ function profile(P, { y0 = null, y1 = null, grade = 0.06, win = 30 } = {}) {
   // 海底トンネル（地盤 < 2m）は −22m、陸のトンネルは地盤 −11m、高架は 8.5m＋層ごとに 6m。
   // 「通常部」は埋立地の盛土・平面の区間なので地盤 + 0.6m（両側は擁壁と同じ低い壁）
   let y = P.map((_, i) => (kinds[i] === 'tunnel' ? (gr[i] < 2 ? -22 : gr[i] - 11) : kinds[i] === 'trench' ? gr[i] + 0.6 : gr[i] + 8.5 + 6 * (S[i].lv - 1)));
-  for (let pass = 0; pass < 3; pass++) y = avg(y, win);
+  if (main) {
+    // 本線：実際の高架はほぼ一定の高さでゆるやかに上り下りする。データの層（lvOrder）や地盤の細かい凹凸で
+    // 数百m ごとに 3〜5m 上下しないよう、高架の区間は前後 300m の最大の高さ（包絡線）にしてから長い窓でならす
+    const runs = []; for (let a = 0, i = 1; i <= N; i++) if (i === N || kinds[i] !== kinds[a]) { runs.push([a, i - 1, kinds[a]]); a = i; }
+    // 陸の短いトンネル（600m 未満：道路や公園の下をくぐる所）と、その間の短い（500m 未満）通常部は、
+    // 一続きの掘割（横浜・関内の旧運河の跡など）として地盤 −7m の平らな高さに
+    const cut = new Uint8Array(N), mean = (a, b) => { let t = 0; for (let i = a; i <= b; i++) t += gr[i]; return t / (b - a + 1); };
+    runs.forEach(([a, b, k]) => { if (k === 'tunnel' && (b - a) * 2 < 600 && mean(a, b) >= 2) for (let i = a; i <= b; i++) cut[i] = 1; });
+    runs.forEach(([a, b, k], r) => { if (k === 'trench' && (b - a) * 2 < 500 && r > 0 && r < runs.length - 1 && cut[runs[r - 1][1]] && cut[runs[r + 1][0]]) for (let i = a; i <= b; i++) { cut[i] = 1; kinds[i] = 'trench'; } });
+    for (let i = 0; i < N; i++) if (cut[i]) y[i] = gr[i] - 7;
+    // 掘割の区間（tools/shinkan_route.json の cuts：折れ線から半径 r 以内の高架以外）は路面を一定の高さ y に
+    for (const C of CFG.cuts || []) for (let i = 0; i < N; i++) {
+      if (kinds[i] === 'viaduct') continue;
+      const [x, z] = P[i]; let d = Infinity;
+      for (let k = 0; k + 1 < C.pts.length; k++) { const [ax, az] = C.pts[k], [bx, bz] = C.pts[k + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); }
+      if (d < C.r) { y[i] = C.y; if (kinds[i] !== 'tunnel') kinds[i] = 'trench'; }
+    }
+    if (process.env.DBGRUNS) { const c = cum(P); console.log(runs.filter(([a]) => c[a] > +process.env.DBGRUNS && c[a] < +process.env.DBGRUNS + 2500).map(([a, b, k]) => `${c[a].toFixed(0)}-${c[b].toFixed(0)}${k[0]}${cut[a]}g${mean(a, b).toFixed(1)}`).join(' ')); }
+    const R = 150, env = y.slice();
+    const E0 = 750; // C1 側の両端 1.5km（浜崎橋・芝浦／江戸橋・箱崎の JCT が続く所）は、連絡路の高さに合うよう元の高さのまま
+    for (let i = E0; i < N - E0; i++) if (kinds[i] === 'viaduct') { let m = -1e9; for (let j = Math.max(0, i - R); j <= Math.min(N - 1, i + R); j++) if (kinds[j] === 'viaduct') m = Math.max(m, y[j]); env[i] = m; }
+    y = env;
+    for (let pass = 0; pass < 3; pass++) y = avg(y, 60);
+  } else for (let pass = 0; pass < 3; pass++) y = avg(y, win);
   if (y0 != null || y1 != null) { const a = y0 != null ? y0 - y[0] : 0, b = y1 != null ? y1 - y[N - 1] : 0; y = y.map((v, i) => v + a + ((b - a) * i) / (N - 1)); }
   const fx = []; if (y0 != null) fx.push([0, y0]); if (y1 != null) fx.push([N - 1, y1]);
   gradeLimit(y, grade, fx);
@@ -298,7 +351,7 @@ function applyLifts(P, prof) {
   for (let i = 0; i < N; i++) if (F[i] > prof.y[i]) { prof.y[i] = F[i]; prof.kinds[i] = 'viaduct'; }
 }
 const K = { viaduct: 0, trench: 1, tunnel: 2 };
-const pCW = profile(CW), pCCW = profile(CCW);
+const pCW = profile(CW, { main: true }), pCCW = profile(CCW, { main: true });
 applyLifts(CW, pCW); applyLifts(CCW, pCCW);
 // 上下線の高さをそろえる（並んでいる区間は平均）
 {
@@ -359,20 +412,21 @@ const CLEAR_Y = 6.0, HW_MAIN = 3.25, HW_RAMP = 1.75;
 const LANES = [
   { k: 'c1_outer', P: OUTER, y: OUTER.map((p) => p[2]), hw: HW_MAIN, fixed: true, conn: ['HO', 'UO', 'EO', 'XO'] },
   { k: 'c1_inner', P: INNER, y: INNER.map((p) => p[2]), hw: HW_MAIN, fixed: true, conn: ['HI', 'UI', 'EI', 'XI'] },
-  { k: 'CW', P: CW, y: pCW.y, hw: HW_MAIN, conn: ['HO', 'HI', 'EO', 'EI', 'PI1', 'PO1'], head: 3, tail: 3, grade: 0.06 },
-  { k: 'CCW', P: CCW, y: pCCW.y, hw: HW_MAIN, conn: ['XO', 'XI', 'UO', 'UI', 'PI2', 'PO2'], head: 3, tail: 3, grade: 0.06 },
+  { k: 'CW', P: CW, y: pCW.y, hw: HWM.CW, conn: ['HO', 'HI', 'EO', 'EI', 'PI1', 'PO1'], head: 3, tail: 3, grade: 0.06 },
+  { k: 'CCW', P: CCW, y: pCCW.y, hw: HWM.CCW, conn: ['XO', 'XI', 'UO', 'UI', 'PI2', 'PO2'], head: 3, tail: 3, grade: 0.06 },
   ...Object.keys(RAMPS).map((k) => { const r = RAMPS[k]; return { k, P: r.P, y: PROF[k].y, hw: HW_RAMP, conn: [r.from, r.to], hk: r.from, tk: r.to, head: C1L[r.from] ? 31 : 3, tail: C1L[r.to] ? 31 : 3 }; }),
   { k: 'RING', P: RING, y: pRING.y, hw: HW_RAMP + 1.5, fixed: true, conn: ['PI1', 'PI2', 'PO1', 'PO2'] },
   ...Object.keys(PAR).map((k) => { const r = PAR[k], hk = r.from === 'PA' ? 'RING' : r.from, tk = r.to === 'PA' ? 'RING' : r.to; return { k, P: r.P, y: PROF[k].y, hw: HW_RAMP, conn: [hk, tk], hk, tk, head: 31, tail: 31, under: true, grade: 0.08 }; }),
 ];
 for (const A of LANES) { A.grid = new Map(); A.P.forEach((p, i) => { const kk = Math.floor(p[0] / 20) * 100003 + Math.floor(p[1] / 20); (A.grid.get(kk) || A.grid.set(kk, []).get(kk)).push(i); }); }
+const hwAt = (A, i) => (typeof A.hw === 'number' ? A.hw : A.hw[i]);
 const linked = (A, B) => A.conn.includes(B.k) || B.conn.includes(A.k);
 const tan2 = (P, i) => tang(P, Math.max(2, Math.min(P.length - 3, i)));
 function crossings(A, B) {
   // A の各点で、B の路面と重なり、向きが違う（交差している）点 → [i, j]
   const out = [];
   for (let i = 0; i < A.P.length; i++) {
-    const p = A.P[i]; let bj = -1, bd = A.hw + B.hw + 2.4;
+    const p = A.P[i], hb = typeof B.hw === 'number' ? B.hw : HW3; let bj = -1, bd = hwAt(A, i) + hb + 2.4;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of B.grid.get((Math.floor(p[0] / 20) + a) * 100003 + Math.floor(p[1] / 20) + b) || []) { const d = Math.hypot(B.P[j][0] - p[0], B.P[j][1] - p[1]); if (d < bd) { bd = d; bj = j; } }
     if (bj < 0) continue;
     const ta = tan2(A.P, i), tb = tan2(B.P, bj);
@@ -426,7 +480,7 @@ for (let it = 0; it < 4; it++) {
       if (M === R || !linked(R, M)) continue;
       const c = C.get(R.k);
       for (let i = 0; i < R.P.length; i++) {
-        const p = R.P[i]; let bj = -1, bd = R.hw + M.hw + 0.5;
+        const p = R.P[i], hb = typeof M.hw === 'number' ? M.hw : HW3; let bj = -1, bd = hwAt(R, i) + hb + 0.5;
         for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of M.grid.get((Math.floor(p[0] / 20) + a) * 100003 + Math.floor(p[1] / 20) + b) || []) { const d = Math.hypot(M.P[j][0] - p[0], M.P[j][1] - p[1]); if (d < bd) { bd = d; bj = j; } }
         if (bj < 0 || Math.abs(R.y[i] - M.y[bj]) > 4) continue; // 上下に離れた所（ループの上の段など）は別
         c.ceil[i] = Math.min(c.ceil[i], M.y[bj] + 0.3); c.floor[i] = Math.max(c.floor[i], M.y[bj] - 0.3);
@@ -445,7 +499,15 @@ for (let it = 0; it < 4; it++) {
     for (let i = N - 2; i >= 0; i--) { U[i] = Math.min(U[i], U[i + 1] + lim); Lo[i] = Math.max(Lo[i], Lo[i + 1] - lim); }
     for (let i = A.head; i < N - A.tail; i++) y[i] = Math.max(Lo[i], Math.min(y[i], U[i]));
     for (let s = 0; s < 6; s++) for (let i = Math.max(1, A.head); i < N - Math.max(1, A.tail); i++) y[i] = Math.max(Lo[i], Math.min(U[i], (y[i - 1] + 2 * y[i] + y[i + 1]) / 4));
+    // 本線は長い窓でもならす（交差の制約の中で。最後の回は連絡路が本線の高さに合わせられるよう動かさない）
+    if ((A.k === 'CW' || A.k === 'CCW') && it < 3) for (let pass = 0; pass < 3; pass++) { const m = avg(Array.from(y), 40); for (let i = A.head; i < N - A.tail; i++) y[i] = Math.max(Lo[i], Math.min(U[i], m[i])); }
   }
+}
+// 本線から分かれる／本線へ合流する PA の連絡路：本線をならした後の高さに継ぎ直す（重なる 30 点は本線の高さ、その先 40 点で差を配る）
+for (const [k, r] of Object.entries(PAR)) {
+  const pr = PROF[k];
+  if (r.from === 'CW' || r.from === 'CCW') { const pm = mainOf[r.from][1]; glueStart(pr, (i) => pm.y[Math.min(pm.y.length - 1, i)], r.fromI); }
+  if (r.to === 'CW' || r.to === 'CCW') { const pm = mainOf[r.to][1]; glueEnd(pr, (i) => pm.y[Math.max(0, Math.min(pm.y.length - 1, i))], r.toI - 30); }
 }
 if (process.env.DBG) { const A = LANES.find((l) => l.k === process.env.DBG); console.log("final", A.y.slice(205, 222).map((v) => v.toFixed(2)).join(" ")); }
 // 確認：交差の最小の高さの差
@@ -459,7 +521,7 @@ if (process.env.DBG) { const A = LANES.find((l) => l.k === process.env.DBG); con
 }
 
 // ---- 書き出し ----
-const pack = (P, prof, extra = {}) => ({ length: +lenOf(P).toFixed(1), road: P.map((p, i) => [+p[0].toFixed(2), +p[1].toFixed(2), +prof.y[i].toFixed(2), K[prof.kinds[i]], +prof.ground[i].toFixed(1)]), ...extra });
+const pack = (P, prof, extra = {}, H = null) => ({ length: +lenOf(P).toFixed(1), road: P.map((p, i) => { const r = [+p[0].toFixed(2), +p[1].toFixed(2), +prof.y[i].toFixed(2), K[prof.kinds[i]], +prof.ground[i].toFixed(1)]; if (H) r.push(+H[i].toFixed(2)); return r; }), ...extra });
 // 地形（50m格子）：経路の周り。海は 0m
 const T = { x0: -12600, z0: -2200, cell: 50 };
 T.nx = Math.round((6200 - T.x0) / T.cell) + 1; T.nz = Math.round((28200 - T.z0) / T.cell) + 1;
@@ -472,7 +534,7 @@ const ringCum = cum([...RING, RING[0]]);
 const out = {
   source: '国土地理院 ベクトルタイル（道路中心線）・標高タイル（DEM5A）を加工して作成',
   origin: C1.origin,
-  CW: pack(CW, pCW), CCW: pack(CCW, pCCW),
+  CW: pack(CW, pCW, {}, HWM.CW), CCW: pack(CCW, pCCW, {}, HWM.CCW),
   RING: pack(RING, pRING, { closed: true }),
   pa: CFG.pa,
   terrain: { ...T, hmin: +hmin.toFixed(3), scale, data: tbuf.toString('base64') },
@@ -493,12 +555,8 @@ for (const [k, r] of Object.entries(PAR)) {
   out[k] = pack(r.P, PROF[k], ex);
 }
 // JCT・名所（看板・地図）
-out.places = [
-  ['浜崎橋JCT', 470, 2150], ['芝浦JCT', 0, 3340], ['大師JCT', -2600, 16900], ['生麦JCT', -7529, 19906], ['金港JCT', -11786, 22589], ['本牧JCT', -7904, 25896],
-  ['横浜ベイブリッジ', -7262, 24028], ['大黒JCT', -6560, 22950], ['大黒PA', -6700, 23230], ['鶴見つばさ橋', -4928, 21494], ['東京港トンネル', 1100, 5700], ['有明JCT', 3165, 4036],
-  ['辰巳JCT', 5180, 2800], ['箱崎JCT', 2918, -1024], ['江戸橋JCT', 2150, -1300],
-];
-fs.writeFileSync(outFile, `// 自動生成（tools/shinkan_data.mjs）。${out.source}\n// road: [x, z, 路面の高さ, 構造(0高架 1掘割 2トンネル), 地盤の高さ]。CW：浜崎橋→1号→K1→本牧→B湾岸→辰巳→9号→江戸橋、CCW：その逆\nexport default ${JSON.stringify(out)};\n`);
+out.places = PLACES;
+fs.writeFileSync(outFile, `// 自動生成（tools/shinkan_data.mjs）。${out.source}\n// road: [x, z, 路面の高さ, 構造(0高架 1掘割 2トンネル), 地盤の高さ(, 本線は片側の半幅)]。CW：浜崎橋→1号→K1→本牧→B湾岸→辰巳→9号→江戸橋、CCW：その逆\nexport default ${JSON.stringify(out)};\n`);
 for (const k of Object.keys(out)) if (out[k]?.road) { const r = out[k].road; console.log(k, out[k].length + 'm', 'y', r.reduce((a, p) => Math.min(a, p[2]), 1e9).toFixed(1), '〜', r.reduce((a, p) => Math.max(a, p[2]), -1e9).toFixed(1), out[k].from || '', out[k].fromS ?? '', '→', out[k].to || '', out[k].toS ?? ''); }
 console.log('size', (fs.statSync(outFile).size / 1e6).toFixed(2), 'MB');
 if (dbgFile) fs.writeFileSync(dbgFile, JSON.stringify({ CW, CCW, RING, ...Object.fromEntries(Object.entries({ ...RAMPS, ...PAR }).map(([k, v]) => [k, v.P])) }));

@@ -611,7 +611,8 @@ export const SK_RAMPS = ['HO', 'HI', 'UO', 'UI', 'EO', 'EI', 'XO', 'XI'];
 export const SK_PA_RAMPS = ['PI1', 'PI2', 'PO1', 'PO2'];
 export const SHINKAN = {
   terrain: SKT, places: SK.places, pa: SK.pa,
-  CW: skLane('CW'), CCW: skLane('CCW'),
+  // 本線の半幅：road[i][5]（B湾岸線は3車線 5.25m、ほかは2車線 3.25m）
+  CW: skLane('CW', { hw: (i) => SK.CW.road[i][5] ?? 3.25 }), CCW: skLane('CCW', { hw: (i) => SK.CCW.road[i][5] ?? 3.25 }),
   RING: buildHighwayLane('sk_RING', SK.RING.road, { open: false, hw: 3.6, terrain: SKT, extra: { lane: 'skRING', pa: true } }),
 };
 for (const k of [...SK_RAMPS, ...SK_PA_RAMPS]) SHINKAN[k] = skLane(k, { hw: rampHw, extra: { ramp: true } });
@@ -636,7 +637,7 @@ for (const [k, side, board] of [['HO', 'c1_outer', '1号羽田線　羽田・横
 function skLoop(id, main, toC1, c1side, fromC1) {
   const C1L = CIRCUITS[c1side], road = [], hws = [];
   const add = (r, hw) => { for (const p of r) { const q = road[road.length - 1]; if (q && Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.8) continue; road.push(p); hws.push(hw); } };
-  add(SK[main].road, 3.25);
+  for (const p of SK[main].road) add([p], p[5] ?? 3.25); // 本線の半幅（B湾岸線は3車線）
   const a = SK[toC1].road; a.forEach((p, i) => add([p], rampHw(i, a.length)));
   const s0 = SK[toC1].toS, s1 = SK[fromC1].fromS, L = C1L.length;
   let start = 0; for (let i = 0; i < C1L.n; i++) if (C1L.s[i] > s0) { start = i; break; }
