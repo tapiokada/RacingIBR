@@ -15,7 +15,7 @@ import path from 'path';
 import { robustSmooth } from './profile_smooth.mjs';
 
 const [name, dataDir, outFile] = process.argv.slice(2);
-const CFG = JSON.parse(fs.readFileSync(new URL('./circuits.json', import.meta.url)))[name];
+const CFG = JSON.parse(fs.readFileSync(process.env.CIRCUITS || new URL('./circuits.json', import.meta.url)))[name]; // CIRCUITS=別の設定ファイル（試行用）
 const [LAT0, LON0] = CFG.origin;
 const KX = Math.cos((LAT0 * Math.PI) / 180) * 111320, KZ = 110574;
 const toLL = (x, z) => [LON0 + x / KX, LAT0 - z / KZ];
