@@ -44,17 +44,44 @@ for (let k = 0; k < W * H; k++) if (edge[k]) dist[k] = 0;
   for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) { const k = y * W + x; let v = dist[k]; if (x < W - 1) v = Math.min(v, dist[k + 1] + a); if (y < H - 1) { v = Math.min(v, dist[k + W] + a); if (x < W - 1) v = Math.min(v, dist[k + W + 1] + b); if (x > 0) v = Math.min(v, dist[k + W - 1] + b); } dist[k] = v; }
   for (let k = 0; k < W * H; k++) dist[k] *= RES;
 }
+// 道の内側の判定（設定 inside＝道幅の上限[m]）：縦・横・斜め2方向のどれかで、両側の縁までの距離の和が上限以下なら道の内側。
+// 片側にしか縁の線がない広い場所（パドック・芝・ランオフ）を「道の外」として経路を高くする
+let inside = null;
+if (CFG.inside) {
+  const lim = CFG.inside / RES, run = (sx, sy, dx, dy) => { // 縁の線までの距離（画素）を一方向に走査
+    const out = new Float32Array(W * H).fill(1e6);
+    const ys = dy > 0 ? [...Array(H).keys()] : dy < 0 ? [...Array(H).keys()].reverse() : [...Array(H).keys()];
+    const xs = dx > 0 ? [...Array(W).keys()] : dx < 0 ? [...Array(W).keys()].reverse() : [...Array(W).keys()];
+    for (const y of ys) for (const x of xs) { const k = y * W + x; if (edge[k]) { out[k] = 0; continue; } const px = x - dx, py = y - dy; if (px >= 0 && py >= 0 && px < W && py < H) out[k] = out[py * W + px] + Math.hypot(dx, dy); }
+    return out;
+  };
+  inside = new Uint8Array(W * H);
+  for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+    const a = run(0, 0, dx, dy), b = run(0, 0, -dx, -dy);
+    for (let k = 0; k < W * H; k++) if (a[k] + b[k] <= lim) inside[k] = 1;
+  }
+}
 const isE = (x, z) => { const px = Math.round((x - X0) / RES), py = Math.round((z - Z0) / RES); return px >= 0 && py >= 0 && px < W && py < H && edge[py * W + px]; };
 
 // ---- 2. ウェイポイント間の最小コスト経路 ----
-const HW = 6;
-const cost = (d) => (d < 1.2 ? 30 : d < HW ? 1 + 4.5 * ((d - HW) / 2.5) ** 2 : 1 + ((d - HW) / 12) ** 2);
+// HW：道の縁からこの距離あたり（≒半幅）を通るほど安い。
+// far（設定）：縁からこれ以上離れた所（道の外の広い場所＝パドック・芝・ランオフ・林など）を高くする。
+// これがないと、曲がった道を外れて広場や芝の上を近道してしまう（袖ヶ浦：パドック・インフィールドの芝を横切った）
+const HW = CFG.hw || 6, FAR = CFG.far || null;
+const cost = (d) => (d < 1.2 ? 30 : d < HW ? 1 + 4.5 * ((d - HW) / 2.5) ** 2 : 1 + ((d - HW) / 12) ** 2 + (FAR && d > FAR ? 3 * ((d - FAR) / 1.5) ** 2 : 0));
+// アンカーを道の中央寄りへ寄せる。縁の線を越えた先（道の外の芝など）へは寄せない（アンカーから縁を越えずに行ける範囲だけ探す）
 const snap = ([x, z]) => {
   const cx = Math.round((x - X0) / RES), cy = Math.round((z - Z0) / RES), r = Math.round(12 / RES);
   let best = [cx, cy], bv = -1;
-  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-    const px = cx + dx, py = cy + dy; if (px < 0 || py < 0 || px >= W || py >= H) continue;
-    const v = Math.min(dist[py * W + px], 9) - Math.hypot(dx, dy) * RES * 0.15; if (v > bv) { bv = v; best = [px, py]; }
+  const seen = new Set([cy * W + cx]), q = [[cx, cy]];
+  while (q.length) {
+    const [px, py] = q.pop();
+    const v = Math.min(dist[py * W + px], 9) - Math.hypot(px - cx, py - cy) * RES * 0.15; if (v > bv) { bv = v; best = [px, py]; }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = px + dx, ny = py + dy, k = ny * W + nx;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen.has(k) || Math.hypot(nx - cx, ny - cy) > r || edge[k]) continue;
+      seen.add(k); q.push([nx, ny]);
+    }
   }
   return best;
 };
@@ -77,7 +104,7 @@ function route(s, t) {
     const x = (k % bw) + bx0, y = ((k / bw) | 0) + by0;
     for (const [dx, dy, l] of N8) {
       const nx = x + dx, ny = y + dy; if (nx < bx0 || ny < by0 || nx > bx1 || ny > by1) continue;
-      const nk = id(nx, ny), nc = c + l * RES * cost(dist[ny * W + nx]);
+      const nk = id(nx, ny), nc = c + l * RES * (cost(dist[ny * W + nx]) + (inside && !inside[ny * W + nx] ? 6 : 0));
       if (nc < g[nk]) { g[nk] = nc; prev[nk] = k; h.push(nc, nk); }
     }
   }
@@ -145,6 +172,13 @@ for (let it = 0; it < 4; it++) {
     const big = smooth(P, 8);
     P = resample(P.map((p, i) => { if (nearCorner(p)) return p; const t40 = headingTurn(P, i, 20), t10 = headingTurn(P, i, 5); return t40 < 0.5 && t10 > 0.12 ? [(p[0] + big[i][0]) / 2, (p[1] + big[i][1]) / 2] : p; }), 2);
   }
+}
+// 最後にもう一度、左右の縁の中央へ寄せる（直線化・段差消しの移動平均で、ゆるいカーブでは中心線が内側へずれるため）。
+// 両側の縁が見つかり、幅が設定の範囲内の所だけ。前後の均しは小さく（±4m）
+if (CFG.recenter) for (let it = 0; it < 6; it++) {
+  const [w0, w1] = CFG.recenter;
+  const Q = P.map((p, i) => { const [dl, dr, nx, nz] = edgesAt(P, i, w1); if (dl !== null && dr !== null && dl + dr > w0 && dl + dr < w1) { const o = ((dl - dr) / 2) * 0.8; return [p[0] + nx * o, p[1] + nz * o]; } return p; });
+  P = resample(smooth(Q, 2), 2);
 }
 // 始点をコントロールラインへ
 { let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p[0] - CFG.control[0]) ** 2 + (p[1] - CFG.control[1]) ** 2; if (d < bd) { bd = d; bi = i; } }); P = [...P.slice(bi), ...P.slice(0, bi)]; }
