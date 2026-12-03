@@ -46,11 +46,13 @@ const nearest = (P, x, z) => { let bi = 0, bd = 1e18; P.forEach((p, i) => { cons
 
 // ---- 0. guides で区間を置き換える ----
 let P = D.road.map((r) => [r[0], r[1]]);
-let gflag = P.map(() => false);
+let gflag = P.map(() => null); // ガイドで置き換えた点はそのガイドの gcf（横ずらしの上限[m]）、それ以外は null
 // 通過点の列は角を丸めてから使う（Chaikin 法2回。読み取りの誤差で尖った所ができないように）
 const chaikin = (g) => { let q = g; for (let it = 0; it < 2; it++) { const o = [q[0]]; for (let k = 0; k < q.length - 1; k++) { const [a, b] = [q[k], q[k + 1]]; o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } o.push(q[q.length - 1]); q = o; } return q; };
-for (const g0 of CFG.guides || []) {
-  const g = chaikin(g0);
+// ガイドは通過点の配列、または { "gcf": 横ずらしの上限[m], "pts": 通過点 }（写真から正確に読んだ区間は gcf 0 でそのまま使う）
+for (const g1 of CFG.guides || []) {
+  const gc = Array.isArray(g1) ? GCF : g1.gcf ?? GCF;
+  const g = chaikin(Array.isArray(g1) ? g1 : g1.pts);
   const a = nearest(P, ...g[0]), b = nearest(P, ...g[g.length - 1]);
   const n = P.length, seg = [];
   for (let k = 0; k < g.length - 1; k++) { const [x0, z0] = g[k], [x1, z1] = g[k + 1], m = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 2)); for (let t = 0; t < m; t++) seg.push([x0 + ((x1 - x0) * t) / m, z0 + ((z1 - z0) * t) / m]); }
@@ -58,7 +60,7 @@ for (const g0 of CFG.guides || []) {
   const keep = [], kf = [];
   for (let i = b; i !== a; i = ring(i + 1, n)) { keep.push(P[i]); kf.push(gflag[i]); }
   P = [...seg, ...keep];
-  gflag = [...seg.map(() => true), ...kf];
+  gflag = [...seg.map(() => gc), ...kf];
 }
 // 置き換えた区間の点の印（gflag）は、2m間隔に取り直すたびに番号の比で引き継ぐ（取り直しは始点と順番を保つ）
 const regrid = (Q) => { const f = gflag; gflag = Q.map((_, i) => f[Math.min(f.length - 1, Math.round((i * f.length) / Q.length))]); return Q; };
@@ -89,7 +91,7 @@ const project = (P) => {
   const map = new Int32Array(P.length);
   let last = nearest(old, ...P[0]);
   for (let i = 0; i < P.length; i++) {
-    if (gflag[i]) { map[i] = -1; continue; }
+    if (gflag[i] !== null) { map[i] = -1; continue; }
     let b = last, best = 1e18;
     for (let k = -10; k <= 60; k++) { const j = ring(last + k, NO), d = (old[j][0] - P[i][0]) ** 2 + (old[j][1] - P[i][1]) ** 2; if (d < best) { best = d; b = j; } }
     if (best > 40 * 40) b = nearest(old, ...P[i]);
@@ -121,7 +123,7 @@ for (let it = 0; it < 3; it++) {
   // 2. ビタビ。状態 0 =「候補なし」（中央位置は直前の値を持ち越す）、1.. = 候補
   // 今の線からの距離：cf[m]までは安く、それより遠い候補（並走する道・芝の帯の向こう）は急に高く。guides の区間は gcf
   const A = it === 0 ? A0 : A1;
-  const AC = (c, i) => A * Math.abs(c) + 0.5 * Math.max(0, Math.abs(c) - (map[i] < 0 ? GCF : CF));
+  const AC = (c, i) => A * Math.abs(c) + 0.5 * Math.max(0, Math.abs(c) - (map[i] < 0 ? gflag[i] : CF));
   const own = (q, i) => AC(q.c, i) + CW * Math.abs(q.w - wAt(map, i)) + MP * (q.m - 1);
   let prev = [{ cost: NONE, c: 0, from: -1 }, ...cand[0].map((q) => ({ cost: own(q, 0), c: q.c, from: -1 }))];
   const back = [prev];
@@ -151,7 +153,7 @@ for (let it = 0; it < 3; it++) {
   const med = fill.map((_, i) => { const a = []; for (let q = -3; q <= 3; q++) a.push(fill[ring(i + q, N)]); a.sort((x, y) => x - y); return a[3]; });
   const sm = med.map((_, i) => { let s = 0; for (let q = -SR; q <= SR; q++) s += med[ring(i + q, N)]; return s / (2 * SR + 1); });
   // guides の区間は横ずらしを ±gcf[m] までに抑える（読み取った位置を信じる）
-  for (let i = 0; i < N; i++) if (map[i] < 0) sm[i] = Math.max(-GCF, Math.min(GCF, sm[i]));
+  for (let i = 0; i < N; i++) if (map[i] < 0) sm[i] = Math.max(-gflag[i], Math.min(gflag[i], sm[i])); // 1回あたり ±gcf（3回繰り返すので合計は最大3倍）
   // 抑えた所の段差をもう一度均す（±10点）
   { const c = sm.slice(); for (let i = 0; i < N; i++) { if (map[i] >= 0 && map[ring(i - 10, N)] >= 0 && map[ring(i + 10, N)] >= 0) continue; let s = 0; for (let q = -10; q <= 10; q++) s += c[ring(i + q, N)]; sm[i] = s / 21; } }
   P = regrid(resample(P.map((p, i) => { const [nx, nz] = nrm(P, i); return [p[0] + nx * sm[i], p[1] + nz * sm[i]]; }), 2));
