@@ -6,7 +6,7 @@ export const VIEW_NAMES = { chase: '後方視点', near: '後方視点（近）'
 const tmp = new THREE.Vector3();
 // 後方視点：車の中心から後ろへの距離[m]・高さ[m]・画角[°]・向きの追従の速さ[1/s]
 // 速さは画角で表す：fov = fov + min(fovMax, 速度[m/s] × fovPerMs)。画角が広がった分だけカメラを車へ寄せて、車の見える大きさは変えない
-export const CHASE = { back: 5.2, height: 1.95, nearBack: 3.0, nearHeight: 1.55, fov: 60, fovPerMs: 0.2, fovMax: 16, yawRate: 7, maxPitch: 45 };
+export const CHASE = { back: 6.7, height: 2.5, nearBack: 3.0, nearHeight: 1.55, fov: 60, fovPerMs: 0.2, fovMax: 16, yawRate: 7, maxPitch: 45 };
 export function chaseFov(speed) { return CHASE.fov + Math.min(CHASE.fovMax, Math.max(0, speed) * CHASE.fovPerMs); }
 // 画角 fov のときの距離・高さの倍率（車の見える大きさを画角 CHASE.fov のときと同じにする）
 export function chaseScale(fov) { return Math.tan((CHASE.fov * Math.PI) / 360) / Math.tan((fov * Math.PI) / 360); }
