@@ -38,7 +38,8 @@ const resample = (P, step) => {
   const n = P.length, cum = [0];
   for (let i = 1; i <= n; i++) { const a = P[i - 1], b = P[i % n]; cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
   const L = cum[n], m = Math.round(L / step), out = []; let j = 0;
-  for (let k = 0; k < m; k++) { const s = (k * L) / m; while (cum[j + 1] < s) j++; const t = (s - cum[j]) / (cum[j + 1] - cum[j] || 1), a = P[j], b = P[(j + 1) % n]; out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+  resample.src = []; // 新しい各点が元のどの点の近くか（gflag の引き継ぎ用）
+  for (let k = 0; k < m; k++) { const s = (k * L) / m; while (cum[j + 1] < s) j++; const t = (s - cum[j]) / (cum[j + 1] - cum[j] || 1), a = P[j], b = P[(j + 1) % n]; out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); resample.src.push(t < 0.5 ? j : (j + 1) % n); }
   return out;
 };
 const nrm = (P, i) => { const n = P.length, a = P[ring(i - 2, n)], b = P[ring(i + 2, n)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
@@ -62,8 +63,8 @@ for (const g1 of CFG.guides || []) {
   P = [...seg, ...keep];
   gflag = [...seg.map(() => gc), ...kf];
 }
-// 置き換えた区間の点の印（gflag）は、2m間隔に取り直すたびに番号の比で引き継ぐ（取り直しは始点と順番を保つ）
-const regrid = (Q) => { const f = gflag; gflag = Q.map((_, i) => f[Math.min(f.length - 1, Math.round((i * f.length) / Q.length))]); return Q; };
+// 置き換えた区間の点の印（gflag）は、2m間隔に取り直すたびに、取り直す前の一番近い点（道のりで）から引き継ぐ
+const regrid = (Q) => { const f = gflag; gflag = resample.src.map((j) => f[j]); return Q; };
 
 // ---- 道路縁のラスタ ----
 let bx0 = 1e9, bz0 = 1e9, bx1 = -1e9, bz1 = -1e9;
