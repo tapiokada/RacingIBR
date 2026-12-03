@@ -260,6 +260,7 @@ export const CIRCUIT_COURSES = [
   { id: 'suzuka', area: 'suzuka', name: '鈴鹿丘陵サーキット 国際レーシングコース', laps: 2, circuit: 'suzuka', fee: 50000, desc: '三重県鈴鹿市の国際サーキット（実在コースの実寸・実標高）。立体交差の8の字レイアウト、S字・デグナー・ヘアピン・スプーン・130R・シケイン' },
   { id: 'fuji', area: 'fuji', name: '富士山麓サーキット レーシングコース', laps: 2, circuit: 'fuji', fee: 45000, desc: '静岡県小山町の国際サーキット（実在コースの実寸・実標高）。約1.5kmのホームストレートと、上りの続くテクニカルな最終セクター' },
   { id: 'sodegaura', area: 'sodegaura', name: '袖ヶ浦の森サーキット レーシングコース', laps: 3, circuit: 'sodegaura', fee: 25000, desc: '千葉県袖ケ浦市の森に囲まれた常設サーキット（実在コースの実寸・実標高）。約400mのホームストレートから外周を回り、池のあるインフィールドへ。2つのヘアピンと上り下りが続くテクニカルコース（約2.4km・高低差約14m）' },
+  { id: 'motegi', area: 'motegi', name: '茂木高原サーキット ロードコース', laps: 2, circuit: 'motegi', fee: 40000, desc: '栃木県茂木町の山あいの国際サーキット（実在コースの実寸・実標高）。オーバルと共用のホームストレートから、インフィールドの2つのヘアピン、オーバルの下をくぐってS字・V字・ヘアピンへ上り、長いダウンヒルストレートを下って90度コーナー・ビクトリーコーナーへ。ブレーキに厳しいストップ＆ゴー（約4.8km・高低差約30m）' },
 ];
 // 首都高速 都心環状線（C1）：PRACTICE（タイムアタック・フリーラン）のみ。外回り・内回りはそれぞれ一方通行（逆走なし）
 CIRCUIT_COURSES.push(
@@ -383,6 +384,7 @@ AREAS.c1 = { id: 'c1', name: '首都高 都心環状線', roads: [], pois: [], c
 AREAS.shuto5 = { id: 'shuto5', name: '首都高 5号池袋線', roads: [], pois: [], circuit: 'c1_outer', highway: true, worldKey: 'shuto', hidden: true, start: null, gates: [] };
 AREAS.amagasaki = { id: 'amagasaki', name: '尼崎', roads: [], pois: [], amagasaki: true, hidden: true, start: null, gates: [] };
 AREAS.fuji = { id: 'fuji', name: '富士山麓サーキット', roads: [], pois: [], circuit: 'fuji', hidden: true, start: null, gates: [] };
+AREAS.motegi = { id: 'motegi', name: '茂木高原サーキット', roads: [], pois: [], circuit: 'motegi', hidden: true, start: null, gates: [] };
 AREAS.sodegaura = { id: 'sodegaura', name: '袖ヶ浦の森サーキット', roads: [], pois: [], circuit: 'sodegaura', hidden: true, start: null, gates: [] };
 // ニュルブルクリンク：レイアウトごとにコース脇（ガードレール・縁石・森）が違うので、エリア（シーン）もレイアウトごと
 for (const [id, name] of [['nring_ns', '北コース'], ['nring_24h', '24時間耐久コース'], ['nring_24ha', '24時間耐久コース（アリーナ経由）'], ['nring_gp', 'GPコース']]) {
@@ -400,6 +402,7 @@ export const PRACTICE_GROUPS = [
   { id: 'suzuka', name: '鈴鹿丘陵サーキット', sub: '三重県鈴鹿市' },
   { id: 'fuji', name: '富士山麓サーキット', sub: '静岡県小山町' },
   { id: 'sodegaura', name: '袖ヶ浦の森サーキット', sub: '千葉県袖ケ浦市' },
+  { id: 'motegi', name: '茂木高原サーキット', sub: '栃木県茂木町' },
   { id: 'nring', name: 'ニュルブルクリンク', sub: 'ドイツ・アイフェル山地。北コース・24時間耐久コース・GPコース' },
 ];
 export function groupOfLayout(L) { const a = areaOfLayout(L); return AREAS[a].group || a; }

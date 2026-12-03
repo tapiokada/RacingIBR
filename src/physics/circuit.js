@@ -3,7 +3,8 @@
 //   suzuka ：鈴鹿丘陵サーキット 国際レーシングコース（鈴鹿サーキット 国際レーシングコース。立体交差あり）
 //   fuji   ：富士山麓サーキット レーシングコース（富士スピードウェイ レーシングコース）
 //   sodegaura：袖ヶ浦の森サーキット（袖ヶ浦フォレスト・レースウェイ。インフィールドを通る全長コース）
-//   （鈴鹿・富士・袖ヶ浦は tools/circuit_data.mjs → src/data/suzuka.js / fuji.js / sodegaura.js）
+//   motegi ：茂木高原サーキット ロードコース（モビリティリゾートもてぎ ロードコース。オーバルの下を2か所でくぐる）
+//   （鈴鹿・富士・袖ヶ浦・茂木は tools/circuit_data.mjs → src/data/suzuka.js / fuji.js / sodegaura.js / motegi.js）
 //   nring_ns ：ニュルブルクリンク 北コース（Nordschleife、T13 から1周）／nring_24h：24時間耐久コース（GP コース＋北コース）／nring_24ha：同・アリーナ経由／nring_gp：GP コース単体
 //   （OpenStreetMap ＋ AWS Terrain Tiles。tools/nring_data.py → src/data/nring.js。区間1＝北コース：狭い芝とガードレール）
 // 走行方向は時計回り。s=0 がコントロールライン。
@@ -11,6 +12,7 @@ import TSUKUBA from '../data/tsukuba.js';
 import SUZUKA from '../data/suzuka.js';
 import FUJI from '../data/fuji.js';
 import SODE from '../data/sodegaura.js';
+import MOTEGI from '../data/motegi.js';
 import C1 from '../data/c1.js';
 import S5 from '../data/shuto5.js';
 import AMA from '../data/amagasaki.js';
@@ -557,7 +559,7 @@ export function makeNet(id, lanes) {
 
 export const CIRCUITS = {
   tsukuba: buildCircuit('tsukuba', TSUKUBA), suzuka: buildCircuit('suzuka', SUZUKA), fuji: buildCircuit('fuji', FUJI),
-  sodegaura: buildCircuit('sodegaura', SODE),
+  sodegaura: buildCircuit('sodegaura', SODE), motegi: buildCircuit('motegi', MOTEGI),
   c1_outer: buildHighway('c1_outer', C1, 'outer'), c1_inner: buildHighway('c1_inner', C1, 'inner'),
   nring_ns: buildCircuit('nring_ns', { ...NRING.ns, terrain: NRING.terrain }),
   nring_24h: buildCircuit('nring_24h', { ...NRING.h24, terrain: NRING.terrain }),

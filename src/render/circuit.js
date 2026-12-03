@@ -17,6 +17,7 @@ const SIGN_TEXT = {
   suzuka: ['SUZUKA KYURYO CIRCUIT', '鈴鹿丘陵サーキット'],
   fuji: ['FUJI SANROKU CIRCUIT', '富士山麓サーキット'],
   sodegaura: ['SODEGAURA WOODLAND CIRCUIT', '袖ヶ浦の森サーキット'],
+  motegi: ['MOTEGI HIGHLAND CIRCUIT', '茂木高原サーキット'],
   nring_24h: ['NURBURGRING', 'ニュルブルクリンク'],
   nring_24ha: ['NURBURGRING', 'ニュルブルクリンク'],
   nring_gp: ['NURBURGRING', 'ニュルブルクリンク'],
@@ -157,6 +158,7 @@ export class CircuitWorld {
     if (C.id === 'suzuka') this.buildFerrisWheel();
     if (C.id === 'fuji') this.buildMtFuji();
     if (C.id === 'sodegaura') this.buildPond();
+    if (C.id === 'motegi') this.buildOvalBridges();
     this.buildTrees();
     this.buildLights();
   }
@@ -714,6 +716,28 @@ export class CircuitWorld {
     for (const sd of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.8, R + 8, 0.8), spokeM); leg.position.set(sd * 8, (R + 6) / 2, 0); leg.rotation.z = sd * 0.28; g.add(leg); }
     this.scene.add(g);
     this.noTree.push({ x, z, r: 40 });
+  }
+
+  // 茂木：コースがオーバル（走行はできない背景）の下をくぐる2か所の橋。位置・オーバルの向きは航空写真から
+  //   [x, z, オーバルの向き dx, dz, 幅]：5コーナーの先（バックストレッチの下）、90度コーナーの先（第3・4ターンの下）
+  buildOvalBridges() {
+    const conc = new THREE.MeshLambertMaterial({ color: 0xb4b6bb }), deckM = new THREE.MeshLambertMaterial({ color: 0x55575c });
+    const ad = textSprite('MOTEGI HIGHLAND  ★  SUPER OVAL', '#fff', 'rgba(20,40,120,0.95)', 84, '#8cf');
+    const g = new THREE.Group();
+    for (const [x, z, dx0, dz0, w] of [[-232, -395, 0.45, 0.89, 34], [24, 392, 0.97, 0.24, 34]]) {
+      const l = Math.hypot(dx0, dz0), dx = dx0 / l, dz = dz0 / l;
+      let bi = 0, bd = 1e18; for (let i = 0; i < N; i++) { const d = (C.x[i] - x) ** 2 + (C.z[i] - z) ** 2; if (d < bd) { bd = d; bi = i; } }
+      const y = C.y[bi], len = 76, h = 7.6;
+      const b = new THREE.Group(); b.position.set(C.x[bi], y, C.z[bi]); b.rotation.y = Math.atan2(-dz, dx);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(len, 1.6, w), deckM); deck.position.y = h; b.add(deck);
+      for (const sd of [-1, 1]) {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(len, 1.4, 0.5), conc); wall.position.set(0, h + 1.5, sd * (w / 2 - 0.25)); b.add(wall);
+        const pan = new THREE.Mesh(new THREE.PlaneGeometry(len * 0.5, 1.6), new THREE.MeshBasicMaterial({ map: ad, side: THREE.DoubleSide })); pan.position.set(0, h - 0.2, sd * (w / 2 + 0.02)); b.add(pan);
+        const ab = new THREE.Mesh(new THREE.BoxGeometry(4, h + 1, w), conc); ab.position.set(sd * (len / 2 - 2), (h - 1) / 2, 0); b.add(ab); // 橋台
+      }
+      g.add(b);
+    }
+    this.scene.add(g);
   }
 
   // 富士：北西の富士山（遠景）
