@@ -18,6 +18,7 @@ const SIGN_TEXT = {
   fuji: ['FUJI SANROKU CIRCUIT', '富士山麓サーキット'],
   sodegaura: ['SODEGAURA WOODLAND CIRCUIT', '袖ヶ浦の森サーキット'],
   motegi: ['MOTEGI HIGHLAND CIRCUIT', '茂木高原サーキット'],
+  sugo: ['SUGO HILLS CIRCUIT', '菅生丘陵サーキット'],
   nring_24h: ['NURBURGRING', 'ニュルブルクリンク'],
   nring_24ha: ['NURBURGRING', 'ニュルブルクリンク'],
   nring_gp: ['NURBURGRING', 'ニュルブルクリンク'],

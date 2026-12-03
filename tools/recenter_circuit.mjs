@@ -205,6 +205,8 @@ if (y.some((v) => v === null)) {
     for (let q = a; q <= b; q++) { const i = ring(k0 + q, N), t = (q - a + 1) / (b - a + 2); y[i] = sm[i] + da + (db - da) * t; }
   }
 }
+// 縦断の仕上げ（設定 ysm：±ysm 点の移動平均）。元の線との対応が飛んだ所の小さな段差を消す
+if (CFG.ysm) { const r = CFG.ysm, y0 = y.slice(); for (let i = 0; i < N; i++) { let s = 0; for (let k = -r; k <= r; k++) s += y0[ring(i + k, N)]; y[i] = s / (2 * r + 1); } }
 const out = { ...D, step: +(L / N).toFixed(4), length: +L.toFixed(1) };
 out.road = P.map((p, i) => [+p[0].toFixed(2), +p[1].toFixed(2), +y[i].toFixed(2), +hw[i].toFixed(2)]);
 const sOf = (i) => +((i * L) / N).toFixed(0);

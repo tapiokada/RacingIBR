@@ -20,6 +20,7 @@ export const RACE_FORMAT = {
   fuji: { laps: 3, k: 1.35 },
   sodegaura: { laps: 5, k: 1.0 },
   motegi: { laps: 3, k: 1.3 },
+  sugo: { laps: 4, k: 1.2 },
 };
 export const SESSION_LEN = { practice: 15 * 60, qualify: 15 * 60 };
 export const RACE_LAYOUTS = STORY_CIRCUIT_LAYOUTS;
