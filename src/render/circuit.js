@@ -16,6 +16,7 @@ const SIGN_TEXT = {
   tsukuba: ['TSUKUBA SANROKU CIRCUIT', 'つくば山麓サーキット'],
   suzuka: ['SUZUKA KYURYO CIRCUIT', '鈴鹿丘陵サーキット'],
   fuji: ['FUJI SANROKU CIRCUIT', '富士山麓サーキット'],
+  sodegaura: ['SODEGAURA WOODLAND CIRCUIT', '袖ヶ浦の森サーキット'],
   nring_24h: ['NURBURGRING', 'ニュルブルクリンク'],
   nring_24ha: ['NURBURGRING', 'ニュルブルクリンク'],
   nring_gp: ['NURBURGRING', 'ニュルブルクリンク'],
@@ -155,6 +156,7 @@ export class CircuitWorld {
     this.buildSigns();
     if (C.id === 'suzuka') this.buildFerrisWheel();
     if (C.id === 'fuji') this.buildMtFuji();
+    if (C.id === 'sodegaura') this.buildPond();
     this.buildTrees();
     this.buildLights();
   }
@@ -715,6 +717,21 @@ export class CircuitWorld {
   }
 
   // 富士：北西の富士山（遠景）
+  // 袖ヶ浦：インフィールドの調整池（五角形、コンクリートの護岸）。座標は航空写真から
+  buildPond() {
+    const P = [[49, 0], [100, 27], [83, 88], [19, 100], [7, 66]];
+    const cx = P.reduce((a, p) => a + p[0], 0) / P.length, cz = P.reduce((a, p) => a + p[1], 0) / P.length;
+    // 水面：池の内側の地形より少し上（地形の凹凸が水面から出ないように）
+    const yW = Math.max(terrainAt(cx, cz), ...P.map(([x, z]) => terrainAt(cx + (x - cx) * 0.7, cz + (z - cz) * 0.7))) - 1.1;
+    const shape = (k) => { const sh = new THREE.Shape(); P.forEach(([x, z], i) => { const X = cx + (x - cx) * k, Z = cz + (z - cz) * k; if (i) sh.lineTo(X, -Z); else sh.moveTo(X, -Z); }); return sh; };
+    const flat = (k, y, mat) => { const m = new THREE.Mesh(new THREE.ShapeGeometry(shape(k)), mat); m.rotation.x = -Math.PI / 2; m.position.y = y; return m; };
+    const g = new THREE.Group();
+    g.add(flat(1.08, yW + 1.25, new THREE.MeshLambertMaterial({ color: 0x8a8a84 }))); // 護岸の天端
+    g.add(flat(0.95, yW + 1.27, new THREE.MeshStandardMaterial({ color: 0x1d3a40, roughness: 0.15, metalness: 0.3 }))); // 水面
+    this.scene.add(g);
+    this.noTree.push({ x: cx, z: cz, r: 52 });
+  }
+
   buildMtFuji() {
     const g = new THREE.Group();
     const d = 2350, a = Math.atan2(-1, -0.9); // 北西

@@ -18,6 +18,7 @@ export const RACE_FORMAT = {
   tsukuba: { laps: 5, k: 1.0 },
   suzuka: { laps: 3, k: 1.5 },
   fuji: { laps: 3, k: 1.35 },
+  sodegaura: { laps: 5, k: 1.0 },
 };
 export const SESSION_LEN = { practice: 15 * 60, qualify: 15 * 60 };
 export const RACE_LAYOUTS = STORY_CIRCUIT_LAYOUTS;

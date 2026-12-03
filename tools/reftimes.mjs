@@ -13,13 +13,14 @@ import { RaceAI } from '../src/ai.js';
 import { ALL_RIVALS } from '../src/data/rivals.js';
 const dt = 1 / 500;
 const ground = new HarunaGround();
-// ONLY=circuit：サーキット（全ライバル・フライングラップ1周）だけ計算し直して、他は既存の値を残す
+// ONLY=circuit（またはコースのキーをカンマ区切り）：サーキット（全ライバル・フライングラップ1周）だけ計算し直して、他は既存の値を残す
 const ONLY = process.env.ONLY || '';
 const out = ONLY ? { ...REF_TIMES } : {};
 const t0 = Date.now();
 for (const L of LAYOUTS) {
   const area = areaOfLayout(L);
   if (ONLY === 'circuit' && !L.course.circuit) continue;
+  if (ONLY && ONLY !== 'circuit' && !ONLY.split(',').includes(L.key)) continue; // ONLY=key1,key2：そのコースだけ
   if (L.course.practiceOnly) continue; // C1 などの PRACTICE 専用コースはライバルが走らない
   if (L.course.circuit) { out[L.key] = circuitRef(L); console.log(L.key, JSON.stringify(out[L.key]), ((Date.now() - t0) / 1000).toFixed(0) + 's'); continue; }
   const path = getCoursePath(L);

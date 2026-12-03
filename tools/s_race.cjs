@@ -12,7 +12,7 @@ module.exports = async (pg, OUT) => {
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
   await clickLabel('サーキットレース（8台出走）');
   await pg.screenshot({ path: OUT + '/r_list.png' });
-  const circ = { tsukuba_2000: 'つくば', suzuka_gp: '鈴鹿', fuji_gp: '富士' }[KEY];
+  const circ = { tsukuba_2000: 'つくば', suzuka_gp: '鈴鹿', fuji_gp: '富士', sodegaura_gp: '袖ヶ浦' }[KEY];
   await clickLabel('サーキットレース：' + circ);
   await pg.screenshot({ path: OUT + '/r_entry.png' });
   await clickLabel('参加する');
