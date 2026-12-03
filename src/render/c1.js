@@ -4,7 +4,7 @@
 // 剛性防護柵（コンクリート壁）、遮音壁、道路照明、JCTの案内標識・速度標識、
 // 沿線の建物（国土地理院 基盤地図情報の外形から押し出し。高さは推定）、東京タワーのような電波塔（名称なし）
 import * as THREE from 'three';
-import { carveTerrain, meshHeight, tunnelIndex, buildingBase } from './carve.js';
+import { carveTerrain, meshHeight, tunnelIndex, buildingBase, SK_CARVE_MARGIN } from './carve.js';
 import { AREAS } from '../data/map.js';
 import { CIRCUITS, SHUTO5, SHINKAN, SHINKAN_LANES, CircuitGround, circuitCorridor, makeNet, terrainAt } from '../physics/circuit.js';
 import BLD from '../data/c1_buildings.js';
@@ -228,7 +228,7 @@ export class C1World {
     {
       const K = SHINKAN.terrain, kx = K.nx, kz = K.nz;
       const inS5 = (x, z) => x > T.x0 + T.cell && x < T.x0 + (nx - 2) * T.cell && z > T.z0 + T.cell && z < T.z0 + (nz - 2) * T.cell;
-      const KH = carveTerrain(K, this.lanes, 50);
+      const KH = carveTerrain(K, this.lanes, 50, SK_CARVE_MARGIN);
       const kp = new Float32Array(kx * kz * 3), kc = new Float32Array(kx * kz * 3);
       for (let j = 0; j < kz; j++) for (let i = 0; i < kx; i++) {
         const k = j * kx + i, sea = K.H[k] < -0.5, v = 0.07 + r() * 0.03;
