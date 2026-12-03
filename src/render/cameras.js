@@ -6,7 +6,7 @@ export const VIEW_NAMES = { chase: '後方視点', near: '後方視点（近）'
 const tmp = new THREE.Vector3();
 // 後方視点：車の中心から後ろへの距離[m]・高さ[m]・画角[°]・向きの追従の速さ[1/s]
 // 速さは画角で表す：fov = fov + min(fovMax, 速度[m/s] × fovPerMs)。画角が広がった分だけカメラを車へ寄せて、車の見える大きさは変えない
-export const CHASE = { back: 6.7, height: 2.5, nearBack: 3.0, nearHeight: 1.55, fov: 60, fovPerMs: 0.2, fovMax: 16, yawRate: 7, maxPitch: 45 };
+export const CHASE = { back: 6.7, height: 2.5, nearBack: 3.0, nearHeight: 1.55, fov: 60, fovPerMs: 0.2, fovMax: 16, yawRate: 7, maxPitch: 45, accBack: 0.08, accMax: 0.5, brkMax: 0.7, accRate: 3 };
 export function chaseFov(speed) { return CHASE.fov + Math.min(CHASE.fovMax, Math.max(0, speed) * CHASE.fovPerMs); }
 // 画角 fov のときの距離・高さの倍率（車の見える大きさを画角 CHASE.fov のときと同じにする）
 export function chaseScale(fov) { return Math.tan((CHASE.fov * Math.PI) / 360) / Math.tan((fov * Math.PI) / 360); }
@@ -88,13 +88,17 @@ export class CameraRig {
       return;
     }
     // chase（near：車の約3m後方の近いカメラ）
-    // 車からの距離は速度・加減速によらず一定。向き（ヨー）と高さだけを遅れて追う（位置を遅れて追うと、加速で遠く・減速で近くなるため）
+    // 車からの距離は速度によらず一定（加減速で少しだけ前後する）。向き（ヨー）と高さだけを遅れて追う（位置を遅れて追うと、加速で遠く・減速で近くなるため）
     const near = this.mode === 'near';
     // 画角（速さ）：急な変化は少しならす
     const fovT = chaseFov(car.speed);
     this.fov = this.init && this.fov ? this.fov + (fovT - this.fov) * (1 - Math.exp(-dt * 4)) : fovT;
     const sc = chaseScale(this.fov);
-    const back = (near ? CHASE.nearBack : CHASE.back) * sc;
+    // 加減速：加速で少し離れ、ブレーキで少し寄る（前後加速度 1m/s² あたり accBack[m]、ゆっくり追う）
+    const accT = Math.max(-CHASE.brkMax, Math.min(CHASE.accMax, (car.axF || 0) * CHASE.accBack));
+    this.accOff = this.init ? this.accOff + (accT - this.accOff) * (1 - Math.exp(-dt * CHASE.accRate)) : 0;
+    const base = near ? CHASE.nearBack : CHASE.back;
+    const back = (base + this.accOff * base / CHASE.back) * sc;
     const gy = car.gy || 0;
     if (!this.init) { this.yaw = car.h; this.camY = null; }
     else {
