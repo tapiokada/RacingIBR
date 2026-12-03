@@ -245,6 +245,9 @@ function buildProcCarModel(carDef, color, opts = {}) {
 }
 
 // 物理状態をモデルに反映
+// サスペンションが伸びきるまでの量[m]。これを超えて車体が浮くとタイヤも一緒に浮く
+const WHEEL_DROOP = 0.1;
+
 export function syncCarModel(model, car, extra = {}) {
   const u = model.userData;
   const off = (car.a - car.b) / 2; // ホイールベース中心はCGより前
@@ -258,8 +261,16 @@ export function syncCarModel(model, car, extra = {}) {
   model.rotation.z = gr;
   u.body.rotation.x = car.pitch;
   u.body.rotation.z = -car.roll;
-  u.body.position.y = Math.max(-0.08, Math.min(0.1, car.heave || 0));
+  // 車体の浮き上がり（ジャンプ中は大きくなる。異常値だけ抑える）
+  const by = Math.max(-0.08, Math.min(3, car.heave || 0));
+  u.body.position.y = by;
+  const sp = Math.sin(car.pitch || 0), sr = Math.sin(-(car.roll || 0));
   for (const w of u.wheels) {
+    // タイヤは接地したまま、サスが伸び切る（WHEEL_DROOP）以上に車体が上がったら一緒に持ち上がる
+    if (w.baseY === undefined) w.baseY = w.pivot.position.y;
+    const p = w.pivot.position;
+    const att = by - p.z * sp + p.x * sr; // 車体側の取り付け点の上下移動
+    p.y = w.baseY + Math.max(0, att - WHEEL_DROOP);
     w.pivot.rotation.y = w.front ? -car.steer : 0;
     w.spin.rotation.x = w.front ? car.spinF : car.spinR;
   }
