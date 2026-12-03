@@ -17,6 +17,7 @@ import MOTEGI from '../data/motegi.js';
 import SUGO from '../data/sugo.js';
 import C1 from '../data/c1.js';
 import S5 from '../data/shuto5.js';
+import SK from '../data/shinkan.js';
 import AMA from '../data/amagasaki.js';
 import NRING from '../data/nring.js';
 import { Corridor, CoursePath } from './track.js';
@@ -599,18 +600,71 @@ export const SHUTO5 = {
     C.signs.push({ name: '5号', s: (L[k].fromS - 300 + C.length) % C.length, board: '5号池袋線　池袋・高島平　300m' });
   }
 }
-// 走行ネットワーク：5号エリア（全6車線）／C1エリア（その車線＋連絡路の端）
+// ---------------- 新環状（首都高 1号羽田線・K1横羽線・B湾岸線・9号深川線）と浜崎橋JCT・江戸橋JCTの連絡路、大黒PA ----------------
+// 座標は C1 と同じ。CW：浜崎橋JCT → 1号羽田線 → K1横羽線 → 金港JCT → 本牧JCT → B湾岸線 → 大黒JCT → 東京港トンネル → 辰巳JCT → 9号深川線 → 箱崎 → 江戸橋JCT
+// CCW：その逆。連絡路（lane 名は sk＋キー）：HO・HI＝C1外回り・内回り→1号下り（CW の始まり）、UO・UI＝1号上り（CCW の終わり）→C1外回り・内回り、
+// EO・EI＝6号上り（CW の終わり）→C1外回り・内回り、XO・XI＝C1外回り・内回り→6号下り（CCW の始まり）。
+// 大黒PA：周回路 RING（反時計回り）と PI1（CW→PA）・PI2（CCW→PA）・PO1（PA→CW）・PO2（PA→CCW）
+const SKT = decodeTerrain(SK.terrain);
+const skLane = (k, opts = {}) => buildHighwayLane(`sk_${k}`, SK[k].road, { open: true, terrain: SKT, ...opts, extra: { lane: `sk${k}`, from: SK[k].from, fromS: SK[k].fromS, to: SK[k].to, toS: SK[k].toS, ...(opts.extra || {}) } });
+export const SK_RAMPS = ['HO', 'HI', 'UO', 'UI', 'EO', 'EI', 'XO', 'XI'];
+export const SK_PA_RAMPS = ['PI1', 'PI2', 'PO1', 'PO2'];
+export const SHINKAN = {
+  terrain: SKT, places: SK.places, pa: SK.pa,
+  CW: skLane('CW'), CCW: skLane('CCW'),
+  RING: buildHighwayLane('sk_RING', SK.RING.road, { open: false, hw: 3.6, terrain: SKT, extra: { lane: 'skRING', pa: true } }),
+};
+for (const k of [...SK_RAMPS, ...SK_PA_RAMPS]) SHINKAN[k] = skLane(k, { hw: rampHw, extra: { ramp: true } });
+export const SHINKAN_LANES = ['CW', 'CCW', ...SK_RAMPS, 'RING', ...SK_PA_RAMPS].map((k) => SHINKAN[k]);
+// 本線の案内標識：JCT・名所の手前 300m（その本線で一番近い点）
+for (const M of [SHINKAN.CW, SHINKAN.CCW]) {
+  M.signs = SK.places.map(([name, x, z]) => { let bi = 0, bd = 1e18; for (let i = 0; i < M.n; i += 2) { const d = (M.x[i] - x) ** 2 + (M.z[i] - z) ** 2; if (d < bd) { bd = d; bi = i; } } return bd < 600 ** 2 ? { name, s: M.s[bi], i: bi } : null; }).filter((g) => g && g.s > 400).sort((a, b) => a.s - b.s);
+}
+// 最高速度：B湾岸線 80km/h（本牧JCT〜辰巳JCT）、1号羽田線・K1横羽線・9号深川線 60km/h
+for (const M of [SHINKAN.CW, SHINKAN.CCW]) {
+  const sOf = (n) => M.signs.find((g) => g.name === n)?.s ?? 0, a = Math.min(sOf('本牧JCT'), sOf('辰巳JCT')), b = Math.max(sOf('本牧JCT'), sOf('辰巳JCT'));
+  M.limitAt = (s) => (s > a && s < b ? 80 : 60);
+}
+SHINKAN.CW.signs.push({ name: 'fork', s: SHINKAN.CW.length - 120, board: '← C1 外回り 銀座・浜崎橋　　内回り 神田橋・竹橋 →' });
+SHINKAN.CCW.signs.push({ name: 'fork', s: SHINKAN.CCW.length - 120, board: '← C1 外回り 霞が関　　内回り 汐留・銀座 →' });
+for (const [M, at] of [[SHINKAN.CW, 'PI1'], [SHINKAN.CCW, 'PI2']]) M.signs.push({ name: '大黒PA', s: SK[at].fromS - 500, board: '大黒PA　500m' });
+for (const [k, side, board] of [['HO', 'c1_outer', '1号羽田線　羽田・横浜　300m'], ['HI', 'c1_inner', '1号羽田線　羽田・横浜　300m'], ['XO', 'c1_outer', '6号向島線・9号深川線　湾岸方面　300m'], ['XI', 'c1_inner', '6号向島線・9号深川線　湾岸方面　300m']]) {
+  const C = CIRCUITS[side];
+  C.signs.push({ name: k, s: (SK[k].fromS - 300 + C.length) % C.length, board });
+}
+// 1周のコース（TIME ATTACK）：本線 → 江戸橋JCT（または浜崎橋JCT）の連絡路 → C1 → 浜崎橋JCT（江戸橋JCT）の連絡路 → 本線の始まり
+function skLoop(id, main, toC1, c1side, fromC1) {
+  const C1L = CIRCUITS[c1side], road = [], hws = [];
+  const add = (r, hw) => { for (const p of r) { const q = road[road.length - 1]; if (q && Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.8) continue; road.push(p); hws.push(hw); } };
+  add(SK[main].road, 3.25);
+  const a = SK[toC1].road; a.forEach((p, i) => add([p], rampHw(i, a.length)));
+  const s0 = SK[toC1].toS, s1 = SK[fromC1].fromS, L = C1L.length;
+  let start = 0; for (let i = 0; i < C1L.n; i++) if (C1L.s[i] > s0) { start = i; break; }
+  for (let k = 0; k < C1L.n; k++) { const i = (start + k) % C1L.n, d = (C1L.s[i] - s0 + L) % L; if (d >= (s1 - s0 + L) % L) break; add([[C1L.x[i], C1L.z[i], C1L.y[i], C1L.kind[i], C1L.ground[i]]], 3.25); }
+  const b = SK[fromC1].road; b.forEach((p, i) => add([p], rampHw(i, b.length)));
+  const q = road[road.length - 1], f = road[0]; if (Math.hypot(q[0] - f[0], q[1] - f[1]) < 0.8) { road.pop(); hws.pop(); }
+  const C = buildHighwayLane(id, road, { open: false, hw: (i) => hws[i], terrain: SKT, extra: { loop: true } });
+  C.signs = [];
+  for (const g of SHINKAN[main].signs) C.signs.push({ ...g });
+  return C;
+}
+CIRCUITS.shinkan_cw = skLoop('shinkan_cw', 'CW', 'EO', 'c1_outer', 'HO');
+CIRCUITS.shinkan_ccw = skLoop('shinkan_ccw', 'CCW', 'UI', 'c1_inner', 'XI');
+
+// 走行ネットワーク：5号エリア（全6車線）／新環状エリア（全車線）／C1エリア（その車線＋連絡路の端）
 const netCache = {};
 export function shuto5Net() { return (netCache.s5 ||= makeNet('net_s5', [SHUTO5.U, SHUTO5.D, SHUTO5.UO, SHUTO5.UI, SHUTO5.DO, SHUTO5.DI])); }
+export function shinkanNet() { return (netCache.sk ||= makeNet('net_sk', SHINKAN_LANES)); }
 export const C1_LINK_LEN = 220; // C1 エリアで走れる連絡路の長さ（合流側は終わりの、分岐側は始まりの 220m）
+// C1 の各車線へ合流する連絡路／C1 の各車線から分かれる連絡路
+export const C1_MERGES = { c1_outer: [SHUTO5.UO, SHINKAN.UO, SHINKAN.EO], c1_inner: [SHUTO5.UI, SHINKAN.UI, SHINKAN.EI] };
+export const C1_DIVERGES = { c1_outer: [SHUTO5.DO, SHINKAN.HO, SHINKAN.XO], c1_inner: [SHUTO5.DI, SHINKAN.HI, SHINKAN.XI] };
 export function c1Net(side) {
   if (netCache[side]) return netCache[side];
   const C = CIRCUITS[side];
-  const inn = side === 'c1_outer' ? SHUTO5.UO : SHUTO5.UI, out = side === 'c1_outer' ? SHUTO5.DO : SHUTO5.DI;
-  const tail = sliceLane(inn, inn.length - C1_LINK_LEN, inn.length, `${inn.id}_tail`);
-  const head = sliceLane(out, 0, C1_LINK_LEN, `${out.id}_head`);
-  tail.lane = inn.lane; head.lane = out.lane;
-  return (netCache[side] = makeNet(`net_${side}`, [C, tail, head]));
+  const tails = C1_MERGES[side].map((inn) => { const t = sliceLane(inn, inn.length - C1_LINK_LEN, inn.length, `${inn.id}_tail`); t.lane = inn.lane; return t; });
+  const heads = C1_DIVERGES[side].map((out) => { const h = sliceLane(out, 0, C1_LINK_LEN, `${out.id}_head`); h.lane = out.lane; return h; });
+  return (netCache[side] = makeNet(`net_${side}`, [C, ...tails, ...heads]));
 }
 
 // 片道の車線を AI が走るための経路（TougePath と同じインターフェース。テスト・確認用）

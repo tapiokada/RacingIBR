@@ -23,6 +23,10 @@ import { getCoursePath } from '../physics/track.js';
 
 // PRACTICE のモード：首都高 C1 の FREE RUN は 5号・竹橋JCTへ行き来できる首都高専用のモード
 function practiceMode(g, o, L, kind) {
+  if (kind === 'free' && L.area === 'shinkan') {
+    const p = getCoursePath(L).posAt(20, 0);
+    return new ShutoFreeMode(g, { ...o, area: 'shinkan', pose: { x: p.x, z: p.z, h: p.h }, speed: 0 });
+  }
   if (kind === 'free' && L.area === 'c1') {
     const p = getCoursePath(L).posAt(-8, 0);
     return new ShutoFreeMode(g, { ...o, area: 'c1', lane: L.key, pose: { x: p.x, z: p.z, h: p.h }, speed: 0 });
@@ -93,6 +97,8 @@ export class TitleMode {
   startStory(state) {
     const g = this.game;
     g.story = structuredClone(state);
+    // 大黒PA（首都高 新環状）でセーブしたときは PA から
+    if (g.story.area === 'shinkan' && g.story.pos) { const p = g.story.pos; g.story.area = 'west'; g.transition(() => g.setMode(new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: p, speed: 0 }))); return; }
     g.transition(() => g.setMode(new TownMode(g)));
   }
 

@@ -26,11 +26,12 @@ export function specSummary(spec) {
   ];
 }
 
-export function openShop(game, state, area, onClose) {
+// opts.tab：最初に開くタブ（equip・buy・sell・car）
+export function openShop(game, state, area, onClose, opts = {}) {
   if (typeof area === 'function') { onClose = area; area = null; }
   const shopId = area || 'west';
   const wrap = el('div', { class: 'screen shop' });
-  let tab = 'equip';
+  let tab = opts.tab || 'equip';
   let index = 0;
   let rows = [];
   const car = activeCar(state);

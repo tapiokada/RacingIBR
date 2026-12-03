@@ -40,5 +40,5 @@ for (const k of ['U', 'D', 'UO', 'UI', 'DO', 'DI']) {
   ok(done && dy < 1.5, `${k}: ${done ? t.toFixed(1) + 's' : '未完走'}  壁${hits}  最大横ずれ${maxOff.toFixed(1)}m  路面との高さの差 最大${dy.toFixed(2)}m  vmax ${(vmax * 3.6).toFixed(0)}`);
 }
 // C1 側のネットワーク（連絡路の端が走れること）
-for (const side of ['c1_outer', 'c1_inner']) { const n = c1Net(side); ok(n.lanes.length === 3, `${side}: ${n.lanes.map((l) => `${l.id} ${l.length.toFixed(0)}m`).join(' / ')}`); }
+for (const side of ['c1_outer', 'c1_inner']) { const n = c1Net(side); ok(n.lanes.length === 7, `${side}: ${n.lanes.map((l) => `${l.id} ${l.length.toFixed(0)}m`).join(' / ')}`); }
 process.exit(fail ? 1 : 0);

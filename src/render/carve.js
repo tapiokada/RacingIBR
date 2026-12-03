@@ -2,7 +2,7 @@
 // three.js に依存しない（tools/carve_test.mjs からも使う）
 // T：地形（20m格子、H に高さ）、lanes：車線。返り値は格子の頂点ごとの高さ（Float32Array）
 export const CARVE_R = 34; // 道路の中心からこの距離までの格子点を下げる（20m格子の三角形が路面の上にかぶらない距離：対角の半分＋路面の半幅）
-export function carveTerrain(T, lanes) {
+export function carveTerrain(T, lanes, carveR = CARVE_R) {
   const nx = T.nx, nz = T.nz, H = new Float32Array(nx * nz);
   for (let k = 0; k < H.length; k++) H[k] = T.H[k] - 0.3;
   const each = (C, i, R, f) => {
@@ -18,7 +18,7 @@ export function carveTerrain(T, lanes) {
   // ② トンネル以外で地面が路面より高い所（掘割、地盤より低い高架・連絡路）：周りの地面を路面より 1m 下げる（こちらを優先）
   for (const C of lanes) for (let i = 0; i < C.n; i += 2) {
     if (C.kind[i] === 2) continue;
-    each(C, i, CARVE_R, (k) => { if (H[k] > C.y[i] - 1.0) H[k] = C.y[i] - 1.0; });
+    each(C, i, carveR, (k) => { if (H[k] > C.y[i] - 1.0) H[k] = C.y[i] - 1.0; });
   }
   // ③ ②で下げた地面の斜面（20m格子の三角形）がトンネルの中（路面〜天井）を通る所は、そのトンネルの周りの地面を路面より下げる
   //    （掘割や連絡路がトンネルの横を通る JCT 付近。トンネルの外側の箱は描いているので、上から見えても穴にはならない）
@@ -33,7 +33,7 @@ export function carveTerrain(T, lanes) {
         if (h > C.y[i] - 0.3 && h < C.y[i] + 6.0) { inside = true; break; }
       }
       if (!inside) continue;
-      each(C, i, CARVE_R, (k) => { if (H[k] > C.y[i] - 1.0) { H[k] = C.y[i] - 1.0; fixed++; } });
+      each(C, i, carveR, (k) => { if (H[k] > C.y[i] - 1.0) { H[k] = C.y[i] - 1.0; fixed++; } });
     }
     if (!fixed) break;
   }

@@ -1,11 +1,12 @@
-// 首都高速 都心環状線（C1）・5号池袋線（北池袋〜竹橋JCT）・竹橋JCT連絡路の夜景シーン（C1 と 5号のエリアで共用）
+// 首都高速 都心環状線（C1）・5号池袋線（北池袋〜竹橋JCT）・竹橋JCT連絡路・新環状（1号羽田線・K1横羽線・B湾岸線・9号深川線、大黒PA）の夜景シーン
+// （C1・5号・新環状のエリアで共用。JCT でエリアが切り替わってもシーンは作り直さない）
 // 外回り・内回りの両方の車線（それぞれ2車線＋路肩）、高架（床版・桁・橋脚）、掘割（擁壁）、トンネル（側壁・天井・照明）、
 // 剛性防護柵（コンクリート壁）、遮音壁、道路照明、JCTの案内標識・速度標識、
 // 沿線の建物（国土地理院 基盤地図情報の外形から押し出し。高さは推定）、東京タワーのような電波塔（名称なし）
 import * as THREE from 'three';
 import { carveTerrain, meshHeight, tunnelIndex, buildingBase } from './carve.js';
 import { AREAS } from '../data/map.js';
-import { CIRCUITS, SHUTO5, CircuitGround, circuitCorridor, makeNet, terrainAt } from '../physics/circuit.js';
+import { CIRCUITS, SHUTO5, SHINKAN, SHINKAN_LANES, CircuitGround, circuitCorridor, makeNet, terrainAt } from '../physics/circuit.js';
 import BLD from '../data/c1_buildings.js';
 import { canvasTex, asphaltTex, textSprite, rng } from './world.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -56,6 +57,33 @@ class Builder {
   }
 }
 
+// 400m四方ごとに分けた Builder（視野外の部分を描かない。新環状は全長 70km 以上あるため）
+const CELL = 400;
+class CBuilder {
+  constructor() { this.sub = new Map(); }
+  at(x, z) { const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; let b = this.sub.get(k); if (!b) this.sub.set(k, (b = new Builder())); return b; }
+  get empty() { for (const b of this.sub.values()) if (b.idx.length) return false; return true; }
+  strip(C, fn, uvScale = 0.1) {
+    let pr = null, ps = 0, pb = null, pv = -1;
+    for (let k = 0; k <= (C.open ? C.n - 1 : C.n); k++) {
+      const i = k % C.n;
+      const r = fn(i);
+      if (!r) { pr = null; continue; }
+      const s = k === C.n ? C.length : C.s[i];
+      const B = this.at(r.a[0], r.a[2]);
+      if (pr && pb !== B) { B.pos.push(...pr.a, ...pr.b); B.uv.push(0, ps * uvScale, pr.u ?? 1, ps * uvScale); pv = B.pos.length / 3 - 2; } // 区画の境目：前の点から続ける
+      B.pos.push(...r.a, ...r.b);
+      B.uv.push(0, s * uvScale, r.u ?? 1, s * uvScale);
+      const v = B.pos.length / 3 - 2;
+      if (pr) B.idx.push(pv, v, pv + 1, pv + 1, v, v + 1);
+      pr = r; ps = s; pb = B; pv = v;
+    }
+  }
+  box(x, y, z, w, h, d, rot) { this.at(x, z).box(x, y, z, w, h, d, rot); }
+  quad(a, b, a2, b2) { const B = this.at(a.x, a.z), v0 = B.pos.length / 3; B.pos.push(a.x, a.y, a.z, b.x, b.y, b.z, a2.x, a2.y, a2.z, b2.x, b2.y, b2.z); B.uv.push(0, 0, 1, 0, 0, 1, 1, 1); B.idx.push(v0, v0 + 2, v0 + 1, v0 + 1, v0 + 2, v0 + 3); }
+  mesh(mat) { const g = new THREE.Group(); for (const b of this.sub.values()) if (b.idx.length) g.add(b.mesh(mat)); return g; }
+}
+
 export class C1World {
   constructor(renderer, area = 'c1') {
     this.area = area;
@@ -67,7 +95,7 @@ export class C1World {
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.3;
     this.C = CIRCUITS[this.areaDef.circuit];
-    this.lanes = [CIRCUITS.c1_outer, CIRCUITS.c1_inner, SHUTO5.U, SHUTO5.D, SHUTO5.UO, SHUTO5.UI, SHUTO5.DO, SHUTO5.DI];
+    this.lanes = [CIRCUITS.c1_outer, CIRCUITS.c1_inner, SHUTO5.U, SHUTO5.D, SHUTO5.UO, SHUTO5.UI, SHUTO5.DO, SHUTO5.DI, ...SHINKAN_LANES];
     this.all = makeNet('shuto_all', this.lanes); // 壁を作らない所（別の車線の路面の上）の判定用
     this.allGround = new CircuitGround(this.all);
     this.terrain = SHUTO5.terrain;
@@ -110,6 +138,11 @@ export class C1World {
     s5_U: ['s5_UO', 's5_UI'], s5_D: ['s5_DO', 's5_DI'],
     s5_UO: ['c1_outer', 's5_U', 's5_UI'], s5_UI: ['c1_inner', 's5_U', 's5_UO'],
     s5_DO: ['c1_outer', 's5_D', 's5_DI'], s5_DI: ['c1_inner', 's5_D', 's5_DO'],
+    // 新環状：浜崎橋JCT（HO・HI→CW の始まり、CCW の終わり→UO・UI）、江戸橋JCT（CW の終わり→EO・EI、XO・XI→CCW の始まり）、大黒PA
+    sk_CW: ['sk_HO', 'sk_HI', 'sk_EO', 'sk_EI', 'sk_PI1', 'sk_PO1'], sk_CCW: ['sk_UO', 'sk_UI', 'sk_XO', 'sk_XI', 'sk_PI2', 'sk_PO2'],
+    sk_HO: ['c1_outer', 'sk_CW', 'sk_HI'], sk_HI: ['c1_inner', 'sk_CW', 'sk_HO'], sk_UO: ['c1_outer', 'sk_CCW', 'sk_UI'], sk_UI: ['c1_inner', 'sk_CCW', 'sk_UO'],
+    sk_EO: ['c1_outer', 'sk_CW', 'sk_EI'], sk_EI: ['c1_inner', 'sk_CW', 'sk_EO'], sk_XO: ['c1_outer', 'sk_CCW', 'sk_XI'], sk_XI: ['c1_inner', 'sk_CCW', 'sk_XO'],
+    sk_RING: ['sk_PI1', 'sk_PI2', 'sk_PO1', 'sk_PO2'], sk_PI1: ['sk_CW', 'sk_RING'], sk_PI2: ['sk_CCW', 'sk_RING'], sk_PO1: ['sk_CW', 'sk_RING'], sk_PO2: ['sk_CCW', 'sk_RING'],
   };
   onPartner(C, p, tol) {
     const q = this.allGround.nearest(p.x, p.z, p.y);
@@ -136,6 +169,7 @@ export class C1World {
     this.buildSky();
     this.buildGround();
     for (const C of this.lanes) this.buildLane(C);
+    this.buildPA();
     this.buildBuildings();
     this.buildTower();
   }
@@ -149,6 +183,9 @@ export class C1World {
     const dome = new THREE.Mesh(new THREE.SphereGeometry(2600, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2 + 0.05), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false }));
     dome.position.y = -30;
     this.scene.add(dome);
+    // 空と街明かりはカメラについてくる（新環状は C1 から 30km 近く離れる）
+    const follow = (m, y) => { m.onBeforeRender = (r, sc, cam) => { m.position.set(cam.position.x, y, cam.position.z); m.updateMatrixWorld(); }; };
+    follow(dome, -30);
     // 遠くの街明かり（地平線の光の帯）
     const glow = canvasTex(1024, 64, (g, w, h) => {
       g.clearRect(0, 0, w, h);
@@ -157,6 +194,7 @@ export class C1World {
     }, false);
     const ring = new THREE.Mesh(new THREE.CylinderGeometry(2400, 2400, 90, 48, 1, true), new THREE.MeshBasicMaterial({ map: glow, transparent: true, side: THREE.BackSide, fog: false, depthWrite: false }));
     ring.position.y = 40;
+    follow(ring, 40);
     this.scene.add(ring);
   }
 
@@ -186,8 +224,32 @@ export class C1World {
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeVertexNormals();
     this.scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })));
-    const far = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000), new THREE.MeshLambertMaterial({ color: 0x0b0c10 }));
-    far.rotation.x = -Math.PI / 2; far.position.y = Math.min(T.hmin, roadMin) - 30; this.scene.add(far); // 一番低い道路（トンネル）よりずっと下
+    // 新環状の地形（50m格子）：5号・C1 の地形の範囲の外だけ。海（標高 0m 未満）は暗い紺
+    {
+      const K = SHINKAN.terrain, kx = K.nx, kz = K.nz;
+      const inS5 = (x, z) => x > T.x0 + T.cell && x < T.x0 + (nx - 2) * T.cell && z > T.z0 + T.cell && z < T.z0 + (nz - 2) * T.cell;
+      const KH = carveTerrain(K, this.lanes, 50);
+      const kp = new Float32Array(kx * kz * 3), kc = new Float32Array(kx * kz * 3);
+      for (let j = 0; j < kz; j++) for (let i = 0; i < kx; i++) {
+        const k = j * kx + i, sea = K.H[k] < -0.5, v = 0.07 + r() * 0.03;
+        kp[k * 3] = K.x0 + i * K.cell; kp[k * 3 + 1] = KH[k]; kp[k * 3 + 2] = K.z0 + j * K.cell;
+        if (sea) { kc[k * 3] = 0.02; kc[k * 3 + 1] = 0.035; kc[k * 3 + 2] = 0.06; } else { kc[k * 3] = v * 1.1; kc[k * 3 + 1] = v; kc[k * 3 + 2] = v * 0.95; }
+      }
+      const ki = [];
+      for (let j = 0; j < kz - 1; j++) for (let i = 0; i < kx - 1; i++) {
+        const x0 = K.x0 + i * K.cell, z0 = K.z0 + j * K.cell;
+        if (inS5(x0, z0) && inS5(x0 + K.cell, z0 + K.cell)) continue;
+        const a = j * kx + i, b = a + 1, c = a + kx, d = c + 1; ki.push(a, c, b, b, c, d);
+      }
+      const kg = new THREE.BufferGeometry();
+      kg.setAttribute('position', new THREE.BufferAttribute(kp, 3));
+      kg.setAttribute('color', new THREE.BufferAttribute(kc, 3));
+      kg.setIndex(ki);
+      kg.computeVertexNormals();
+      this.scene.add(new THREE.Mesh(kg, new THREE.MeshLambertMaterial({ vertexColors: true })));
+    }
+    const far = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.MeshLambertMaterial({ color: 0x0b0c10 }));
+    far.rotation.x = -Math.PI / 2; far.position.set(-3000, Math.min(T.hmin, roadMin) - 30, 12000); this.scene.add(far); // 一番低い道路（トンネル）よりずっと下
   }
 
   buildLane(C) {
@@ -212,12 +274,12 @@ export class C1World {
     const kindAt = (i) => C.kind[((i % N) + N) % N];
     const isV = (i) => kindAt(i) === 0, isT = (i) => kindAt(i) === 2, isTr = (i) => kindAt(i) === 1;
     // 路面
-    const road = new Builder();
+    const road = new CBuilder();
     road.strip(C, (i) => { const a = P(C, i, -HF(i) - ext(i, -1), 0.02), b = P(C, i, HF(i) + ext(i, 1), 0.02); return { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z], u: 1.6 }; }, 0.08);
     const asp = asphaltTex();
     S.add(road.mesh(new THREE.MeshStandardMaterial({ map: asp, color: 0x6d7078, roughness: 0.85, metalness: 0.05 })));
     // 区画線：外側線（実線）・車線境界線（破線）
-    const lines = new Builder();
+    const lines = new CBuilder();
     for (const sd of [-1, 1]) lines.strip(C, (i) => { if (open(i, sd)) return null; const lat = sd * (HF(i) - 0.65); const a = P(C, i, lat - 0.08, 0.04), b = P(C, i, lat + 0.08, 0.04); return { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z] }; });
     lines.strip(C, (i) => { if (Math.floor(C.s[i] / 6) % 3 !== 0 || C.hw[i] < 3) return null; const a = P(C, i, -0.08, 0.04), b = P(C, i, 0.08, 0.04); return { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z] }; });
     S.add(lines.mesh(new THREE.MeshBasicMaterial({ color: 0xd8d8d0 })));
@@ -225,7 +287,7 @@ export class C1World {
     const pool = canvasTex(64, 128, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, h / 2); gr.addColorStop(0, 'rgba(255,190,110,0.55)'); gr.addColorStop(1, 'rgba(255,170,90,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }, false);
     const poolMat = new THREE.MeshBasicMaterial({ map: pool, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     // 剛性防護柵（両側）
-    const barrier = new Builder();
+    const barrier = new CBuilder();
     for (const side of [-1, 1]) {
       barrier.strip(C, (i) => { if (other(i, side * WL(i))) return null; const a = P(C, i, side * WL(i), 0), b = P(C, i, side * WL(i), 1.1); return { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z] }; }, 0.25);
       barrier.strip(C, (i) => { if (other(i, side * WL(i))) return null; const a = P(C, i, side * WL(i), 1.1), b = P(C, i, side * (WL(i) + 0.45), 1.1); return { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z] }; });
@@ -233,7 +295,7 @@ export class C1World {
     const conc = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#9a9c9e'; g.fillRect(0, 0, w, h); g.fillStyle = '#7c7e80'; g.fillRect(0, 0, 2, h); const r = rng(3); for (let k = 0; k < 300; k++) { g.fillStyle = `rgba(60,60,60,${r() * 0.2})`; g.fillRect(r() * w, r() * h, 2, 2); } });
     S.add(barrier.mesh(new THREE.MeshLambertMaterial({ map: conc })));
     // 分岐の分かれ目（壁が始まる所）に黄色と黒の衝撃吸収材
-    const cush = new Builder();
+    const cush = new CBuilder();
     for (const side of [-1, 1]) for (let i = 1; i < N; i++) {
       if (!(open(i - 1, side) && !open(i, side))) continue;
       // 壁がこの先しばらく（約20m）続き、手前もしばらく（約10m）つながっていた所だけ（細切れの所には置かない）
@@ -242,16 +304,16 @@ export class C1World {
       const p = P(C, i, side * (WL(i) + 0.4), 0);
       cush.box(p.x, p.y, p.z, 0.9, 1.0, 2.4, Math.atan2(p.tx, p.tz));
     }
-    if (cush.pos.length) {
+    if (!cush.empty) {
       const stripe = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#f2c230'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; for (let k = -2; k < 4; k++) { g.beginPath(); g.moveTo(k * 24, 0); g.lineTo(k * 24 + 12, 0); g.lineTo(k * 24 + 12 + h, h); g.lineTo(k * 24 + h, h); g.fill(); } });
       S.add(cush.mesh(new THREE.MeshLambertMaterial({ map: stripe, emissive: 0x302400 })));
     }
     // 視線誘導の反射材（壁の上端の連続した帯）
-    const refl = new Builder();
+    const refl = new CBuilder();
     for (const side of [-1, 1]) refl.strip(C, (i) => { if (isT(i) || other(i, side * WL(i))) return null; const a = P(C, i, side * (WL(i) - 0.02), 0.85), b = P(C, i, side * (WL(i) - 0.02), 0.95); return { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z] }; });
     S.add(refl.mesh(new THREE.MeshBasicMaterial({ color: 0xffb648 })));
     // 高架：桁（側面）・床版の下面・橋脚
-    const deck = new Builder();
+    const deck = new CBuilder();
     for (const side of [-1, 1]) deck.strip(C, (i) => { if (!isV(i) || other(i, side * WL(i))) return null; const a = P(C, i, side * (WL(i) + 0.45), -DECK), b = P(C, i, side * (WL(i) + 0.45), 0); return { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z] }; }, 0.25);
     deck.strip(C, (i) => { if (!isV(i)) return null; const a = P(C, i, -(WL(i) + 0.45), -DECK), b = P(C, i, WL(i) + 0.45, -DECK); return { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z] }; });
     for (let i = 0; i < N; i += 17) {
@@ -265,25 +327,25 @@ export class C1World {
     }
     S.add(deck.mesh(new THREE.MeshLambertMaterial({ color: 0x8e9196 })));
     // 遮音壁（高架の外側＝左側）：半透明の板
-    const sw = new Builder();
+    const sw = new CBuilder();
     sw.strip(C, (i) => { if (!isV(i) || Math.floor(C.s[i] / 400) % 3 === 2 || C.hw[i] < 3 || other(i, -WL(i))) return null; const a = P(C, i, -(WL(i) + 0.3), 1.1), b = P(C, i, -(WL(i) + 0.3), 3.6); return { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z] }; }, 0.5);
     S.add(sw.mesh(new THREE.MeshLambertMaterial({ color: 0x7fa3b8, transparent: true, opacity: 0.35, depthWrite: false })));
     // 掘割の擁壁（路面から地盤まで）
-    const tw = new Builder();
+    const tw = new CBuilder();
     for (const side of [-1, 1]) tw.strip(C, (i) => { if (!isTr(i) || other(i, side * WL(i))) return null; const a = P(C, i, side * (WL(i) + 0.45), 1.1), top = Math.max(C.ground[i] + 1.2, C.y[i] + 2); const b = P(C, i, side * (WL(i) + 0.45), top - C.y[i]); return { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z] }; }, 0.25);
     S.add(tw.mesh(new THREE.MeshLambertMaterial({ map: conc, color: 0xb8b8b4 })));
     // トンネル：側壁・天井・照明（天井の両側に連続した灯具）
-    const tun = new Builder();
+    const tun = new CBuilder();
     const TH = 5.6;
     for (const side of [-1, 1]) tun.strip(C, (i) => { if (!isT(i) || other(i, side * WL(i))) return null; const a = P(C, i, side * (WL(i) + 0.45), 1.1), b = P(C, i, side * (WL(i) + 0.45), TH); return { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z] }; }, 0.25);
     tun.strip(C, (i) => { if (!isT(i)) return null; const a = P(C, i, -(WL(i) + 0.45), TH), b = P(C, i, WL(i) + 0.45, TH); return { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z] }; });
     const tile = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#c8c4b0'; g.fillRect(0, 0, w, h); g.strokeStyle = '#a8a490'; g.strokeRect(0, 0, w, h); }, true);
     S.add(tun.mesh(new THREE.MeshLambertMaterial({ map: tile, emissive: 0x2a2416 })));
-    const tl = new Builder();
+    const tl = new CBuilder();
     for (const side of [-1, 1]) tl.strip(C, (i) => { if (!isT(i) || Math.floor(C.s[i] / 4) % 2) return null; const a = P(C, i, side * (HF(i) - 0.8), TH - 0.05), b = P(C, i, side * (HF(i) - 0.4), TH - 0.05); return { a: [a.x, a.y, a.z], b: [b.x, b.y, b.z] }; });
     S.add(tl.mesh(new THREE.MeshBasicMaterial({ color: 0xffd9a0 })));
     // トンネル内の光だまり（照明の下）・道路照明（高架・掘割は左側の柵の上に約45m間隔）
-    const pools = new Builder(), poles = new Builder(), heads = new Builder();
+    const pools = new CBuilder(), poles = new CBuilder(), heads = new CBuilder();
     for (let i = 0; i < N; i += 2) {
       const tunnel = isT(i);
       const step = tunnel ? 6 : 22; // 点の間隔は約2m
@@ -291,10 +353,7 @@ export class C1World {
       const c = P(C, i, tunnel ? 0 : -1.2, 0.05);
       // 光だまり（縦長の板）
       const a = P(C, i - 4, tunnel ? -3.5 : -4.2, 0.05), b = P(C, i - 4, tunnel ? 3.5 : 2.0, 0.05), a2 = P(C, i + 4, tunnel ? -3.5 : -4.2, 0.05), b2 = P(C, i + 4, tunnel ? 3.5 : 2.0, 0.05);
-      const v0 = pools.pos.length / 3;
-      pools.pos.push(a.x, a.y, a.z, b.x, b.y, b.z, a2.x, a2.y, a2.z, b2.x, b2.y, b2.z);
-      pools.uv.push(0, 0, 1, 0, 0, 1, 1, 1);
-      pools.idx.push(v0, v0 + 2, v0 + 1, v0 + 1, v0 + 2, v0 + 3);
+      pools.quad(a, b, a2, b2);
       if (!tunnel && (i / step) % 2 === 0) {
         const pp = P(C, i, -(WL(i) + 0.2), 1.1);
         poles.box(pp.x, pp.y, pp.z, 0.22, 9, 0.22, 0);
@@ -325,19 +384,75 @@ export class C1World {
       for (const sd of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, 7.7, 0.3), gantry); post.position.set(sd * half, 3.85, 0.25); grp.add(post); }
       g.add(grp);
     }
-    // 速度標識（最高速度50km/h）を約1.5kmごと
-    const speedTex = canvasTex(128, 128, (c, w, h) => { c.fillStyle = '#fff'; c.beginPath(); c.arc(64, 64, 60, 0, Math.PI * 2); c.fill(); c.lineWidth = 12; c.strokeStyle = '#d0141e'; c.beginPath(); c.arc(64, 64, 52, 0, Math.PI * 2); c.stroke(); c.fillStyle = '#1b3fb0'; c.font = 'bold 56px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('50', 64, 68); }, false);
-    const speedMat = new THREE.MeshBasicMaterial({ map: speedTex, transparent: true, side: THREE.DoubleSide });
+    // 速度標識（最高速度：C1・5号 50km/h、新環状は区間ごと C.limitAt）を約1.5kmごと
+    const speedMat = (v) => (this.speedMats ||= {})[v] ||= new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, (c, w, h) => { c.fillStyle = '#fff'; c.beginPath(); c.arc(64, 64, 60, 0, Math.PI * 2); c.fill(); c.lineWidth = 12; c.strokeStyle = '#d0141e'; c.beginPath(); c.arc(64, 64, 52, 0, Math.PI * 2); c.stroke(); c.fillStyle = '#1b3fb0'; c.font = 'bold 56px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(v), 64, 68); }, false), transparent: true, side: THREE.DoubleSide });
     for (let s = 700; s < C.length - 100; s += 1500) {
       const i = this.idxAt(C, s);
       if (isT(i)) continue;
       const p = P(C, i, -(WL(i) + 0.1), 0);
-      const m = new THREE.Mesh(new THREE.CircleGeometry(0.6, 24), speedMat);
+      const m = new THREE.Mesh(new THREE.CircleGeometry(0.6, 24), speedMat(C.limitAt ? C.limitAt(s) : 50));
       m.position.set(p.x, p.y + 2.6, p.z); m.rotation.y = Math.atan2(-p.tx, -p.tz);
       const pole = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 0.08), gantry); pole.position.set(p.x, p.y + 1.8, p.z);
       g.add(m, pole);
     }
     S.add(g);
+  }
+
+  // 大黒PA：周回路の内側の駐車場・休憩施設（売店・パーツショップ・中古車店）・GS の屋根・案内看板・照明
+  buildPA() {
+    const R = SHINKAN.RING, A = SHINKAN.pa, [ux, uz] = A.u, vx = -uz, vz = ux;
+    const y = R.y[0] - 0.03, rot = Math.atan2(ux, uz); // 長手方向 u を向く
+    const at = (u, v) => [A.center[0] + ux * u + vx * v, A.center[1] + uz * u + vz * v];
+    const g = new THREE.Group();
+    // 駐車場（周回路の内側の角の丸い長方形）
+    const hl = A.half[0] - 6, hw = A.half[1] - 6, r = A.r - 6, shape = new THREE.Shape();
+    shape.moveTo(-hl + r, -hw); shape.lineTo(hl - r, -hw); shape.absarc(hl - r, -hw + r, r, -Math.PI / 2, 0); shape.lineTo(hl, hw - r); shape.absarc(hl - r, hw - r, r, 0, Math.PI / 2);
+    shape.lineTo(-hl + r, hw); shape.absarc(-hl + r, hw - r, r, Math.PI / 2, Math.PI); shape.lineTo(-hl, -hw + r); shape.absarc(-hl + r, -hw + r, r, Math.PI, Math.PI * 1.5);
+    const lot = new THREE.Mesh(new THREE.ShapeGeometry(shape, 12), new THREE.MeshStandardMaterial({ map: asphaltTex(), color: 0x5d6068, roughness: 0.9 }));
+    // シェイプの (x,y) = (u,v) → ワールドの (x,z)
+    lot.geometry.applyMatrix4(new THREE.Matrix4().set(ux, vx, 0, 0, 0, 0, 1, 0, uz, vz, 0, 0, 0, 0, 0, 1));
+    lot.position.set(A.center[0], y, A.center[1]);
+    g.add(lot);
+    // 駐車ます（白線）
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0xd8d8d0 });
+    for (const v0 of [-hw + 8, hw - 22]) for (let u = -hl + r + 4; u < hl - r - 4; u += 2.6) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 5), lineMat); const [x, z] = at(u, v0 + 2.5);
+      m.rotation.set(-Math.PI / 2, 0, rot); m.position.set(x, y + 0.03, z); g.add(m);
+    }
+    // 休憩施設（売店・パーツショップ・中古車店が入る平屋）
+    const win = canvasTex(128, 32, (c, w, h) => { c.fillStyle = '#2a2d33'; c.fillRect(0, 0, w, h); for (let k = 0; k < 8; k++) { c.fillStyle = k % 3 === 1 ? '#bfe3ff' : '#ffd9a0'; c.fillRect(k * 16 + 2, 8, 12, 16); } }, false);
+    win.wrapS = THREE.RepeatWrapping; win.repeat.set(4, 1);
+    const bmat = new THREE.MeshLambertMaterial({ map: win, emissiveMap: win, emissive: 0xffffff, emissiveIntensity: 0.8, color: 0x9aa0aa });
+    const [bx, bz] = at(-10, 4);
+    const bld = new THREE.Mesh(new THREE.BoxGeometry(70, 6, 16), [bmat, bmat, new THREE.MeshLambertMaterial({ color: 0x3a3d44 }), bmat, bmat, bmat]);
+    bld.position.set(bx, y + 3, bz); bld.rotation.y = rot + Math.PI / 2; g.add(bld);
+    // 看板（屋上）
+    for (const [txt, du] of [['大黒PA', -24], ['パーツ', 0], ['中古車', 22]]) {
+      const [sx, sz] = at(-10 + du, 4 - 8.2);
+      const b = new THREE.Mesh(new THREE.PlaneGeometry(txt.length * 2.4 + 2, 2.6), new THREE.MeshBasicMaterial({ map: textSprite(txt, '#ffffff', '#0b6a3a', 90, '#0b6a3a'), side: THREE.DoubleSide }));
+      b.position.set(sx, y + 7.6, sz); b.rotation.y = rot + Math.PI / 2 + Math.PI; g.add(b);
+    }
+    // GS（屋根と給油機）
+    const [gx, gz] = at(58, 8);
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(26, 0.8, 14), new THREE.MeshLambertMaterial({ color: 0xeef0f4, emissive: 0x404448 }));
+    canopy.position.set(gx, y + 5.6, gz); canopy.rotation.y = rot + Math.PI / 2; g.add(canopy);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(24, 12), new THREE.MeshBasicMaterial({ color: 0xfff4d8 }));
+    glow.rotation.set(Math.PI / 2, 0, -rot); glow.position.set(gx, y + 5.18, gz); g.add(glow);
+    const pumpMat = new THREE.MeshLambertMaterial({ color: 0x2f7d4a, emissive: 0x0c2a16 });
+    for (const du of [-7, 0, 7]) { const [px, pz] = at(58 + du, 8); const pmp = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.8, 0.8), pumpMat); pmp.position.set(px, y + 0.9, pz); pmp.rotation.y = rot; g.add(pmp); }
+    for (const [du, dv] of [[-11, -5], [11, -5], [-11, 5], [11, 5]]) { const [px, pz] = at(58 + du, 8 + dv); const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 5.6, 0.5), new THREE.MeshLambertMaterial({ color: 0xb0b4ba })); post.position.set(px, y + 2.8, pz); g.add(post); }
+    const gsBoard = new THREE.Mesh(new THREE.PlaneGeometry(8, 2), new THREE.MeshBasicMaterial({ map: textSprite('GS 給油・セーブ', '#ffffff', '#c0392b', 80, '#c0392b'), side: THREE.DoubleSide }));
+    { const [x, z] = at(58, 8 - 7.2); gsBoard.position.set(x, y + 5.6, z); gsBoard.rotation.y = rot + Math.PI / 2 + Math.PI; g.add(gsBoard); }
+    // 照明（駐車場の高い柱）
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0x6a6e74 }), headMat = new THREE.MeshBasicMaterial({ color: 0xffc27a });
+    for (let u = -hl + 20; u <= hl - 20; u += 45) for (const v of [-hw + 3, hw - 3]) {
+      const [x, z] = at(u, v);
+      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.3, 12, 0.3), poleMat); pole.position.set(x, y + 6, z); g.add(pole);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.3, 0.8), headMat); head.position.set(x, y + 12, z); g.add(head);
+    }
+    this.scene.add(g);
+    // 地面の高さ（PA の周り）：地形の格子より上に出す
+    this.paY = y;
   }
 
   terrainY(x, z) { return terrainAt({ terrain: this.terrain }, x, z); }
@@ -457,3 +572,5 @@ export class C1World {
 
   update() {}
 }
+// C1 と新環状の連絡路の組
+for (const [k, side] of [['HO', 'outer'], ['UO', 'outer'], ['EO', 'outer'], ['XO', 'outer'], ['HI', 'inner'], ['UI', 'inner'], ['EI', 'inner'], ['XI', 'inner']]) C1World.PARTNERS[`c1_${side}`].push(`sk_${k}`);

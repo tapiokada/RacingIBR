@@ -268,6 +268,11 @@ CIRCUIT_COURSES.push(
   { id: 'c1_outer', area: 'c1', name: '都心環状線 C1 外回り', laps: 1, circuit: 'c1_outer', practiceOnly: true, base: 'c1', baseName: '都心環状線 C1', dirName: '外回り', desc: '首都高速 都心環状線の外回り（時計回り・約13.8km）。江戸橋JCT付近から1周。高架・銀座の掘割・霞が関などのトンネルが続く（国土地理院データによる実寸・実標高）' },
   { id: 'c1_inner', area: 'c1', name: '都心環状線 C1 内回り', laps: 1, circuit: 'c1_inner', practiceOnly: true, base: 'c1', baseName: '都心環状線 C1', dirName: '内回り', desc: '首都高速 都心環状線の内回り（反時計回り・約13.7km）。江戸橋JCT付近から1周（国土地理院データによる実寸・実標高）' },
 );
+// 首都高 新環状（1号羽田線・K1横羽線・B湾岸線・9号深川線を C1 でつないだ1周）：PRACTICE のみ。一方通行
+CIRCUIT_COURSES.push(
+  { id: 'shinkan_cw', area: 'shinkan', name: '首都高 新環状 横羽線→湾岸線', laps: 1, circuit: 'shinkan_cw', practiceOnly: true, base: 'shinkan', baseName: '首都高 新環状', dirName: '1号羽田線・横羽線下り → 湾岸線（東京方面）', desc: '浜崎橋JCTから1号羽田線・K1横羽線を下って横浜へ。金港JCT・本牧JCTから B湾岸線で横浜ベイブリッジ・鶴見つばさ橋・東京港トンネルを抜け、辰巳JCTから9号深川線・箱崎を通って江戸橋JCT、C1外回りで浜崎橋JCTへ戻る1周（約77km。国土地理院データによる実寸・実標高）' },
+  { id: 'shinkan_ccw', area: 'shinkan', name: '首都高 新環状 湾岸線→横羽線', laps: 1, circuit: 'shinkan_ccw', practiceOnly: true, base: 'shinkan', baseName: '首都高 新環状', dirName: '9号深川線・湾岸線（横浜方面）→ 横羽線上り', desc: '江戸橋JCTから9号深川線・辰巳JCTを経て B湾岸線を横浜方面へ。東京港トンネル・鶴見つばさ橋・横浜ベイブリッジから本牧JCT・金港JCTで K1横羽線・1号羽田線を上り、浜崎橋JCT、C1内回りで江戸橋JCTへ戻る1周（約78km）' },
+);
 // ニュルブルクリンク（ドイツ・ニュルブルク）：PRACTICE（タイムアタック・フリーラン）。OpenStreetMap ＋ AWS Terrain Tiles による実寸・実標高
 CIRCUIT_COURSES.push(
   { id: 'nring_ns', area: 'nring_ns', baseName: '北コース', name: 'ニュルブルクリンク 北コース', laps: 1, circuit: 'nring_ns', practiceOnly: true, desc: 'ドイツ・アイフェル山地の森の中を走る旧コース（ノルトシュライフェ。実寸・実標高。約20.8km・高低差約290m・最大勾配約18%）。T13 から1周。フルークプラッツ、アデナウアー・フォルスト、カルッセル、ブリュンヒェン、デッティンガー・ヘーエ' },
@@ -382,6 +387,7 @@ AREAS.tsukuba = { id: 'tsukuba', name: 'つくば山麓サーキット', roads: 
 AREAS.suzuka = { id: 'suzuka', name: '鈴鹿丘陵サーキット', roads: [], pois: [], circuit: 'suzuka', hidden: true, start: null, gates: [] };
 AREAS.c1 = { id: 'c1', name: '首都高 都心環状線', roads: [], pois: [], circuit: 'c1_outer', highway: true, worldKey: 'shuto', hidden: true, start: null, gates: [] };
 // 首都高速5号池袋線（北池袋〜竹橋JCT）：西池袋の FREE RUN の高速入口から。C1 と同じシーンを使う
+AREAS.shinkan = { id: 'shinkan', name: '首都高 新環状', roads: [], pois: [], circuit: 'shinkan_cw', highway: true, worldKey: 'shuto', hidden: true, start: null, gates: [] };
 AREAS.shuto5 = { id: 'shuto5', name: '首都高 5号池袋線', roads: [], pois: [], circuit: 'c1_outer', highway: true, worldKey: 'shuto', hidden: true, start: null, gates: [] };
 AREAS.amagasaki = { id: 'amagasaki', name: '尼崎', roads: [], pois: [], amagasaki: true, hidden: true, start: null, gates: [] };
 AREAS.fuji = { id: 'fuji', name: '富士山麓サーキット', roads: [], pois: [], circuit: 'fuji', hidden: true, start: null, gates: [] };
@@ -400,6 +406,7 @@ export const PRACTICE_GROUPS = [
   { id: 'haruna', name: '榛名山', town: 'haruna', sub: '県道33号の峠道（約9km・標高差約440m）' },
   { id: 'amagasaki', name: '尼崎', town: 'amagasaki', sub: 'JR尼崎駅北口〜潮江〜上坂部・塚口（国土地理院の実測データ）' },
   { id: 'c1', name: '首都高 都心環状線', sub: 'C1 外回り・内回り（FREE RUN は5号池袋線・竹橋JCTへも行ける）' },
+  { id: 'shinkan', name: '首都高 新環状', sub: '1号羽田線・K1横羽線・B湾岸線・9号深川線（浜崎橋JCT・江戸橋JCTで C1 とつながる。大黒PA あり）' },
   { id: 'tsukuba', name: 'つくば山麓サーキット', sub: '茨城県下妻市' },
   { id: 'suzuka', name: '鈴鹿丘陵サーキット', sub: '三重県鈴鹿市' },
   { id: 'fuji', name: '富士山麓サーキット', sub: '静岡県小山町' },
