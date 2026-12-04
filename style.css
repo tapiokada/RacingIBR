@@ -223,3 +223,30 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .rank-tab { background: rgba(255,255,255,.08); color: var(--dim); border: 1px solid rgba(255,255,255,.15); border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer; }
 .rank-tab.on { background: var(--cyan); color: #001018; border-color: var(--cyan); font-weight: 700; }
 .rank-scroll { max-height: 52vh; overflow-y: auto; }
+
+/* 依頼クエスト */
+.quest-talk .panel, .quest-result .panel { width: min(620px, 94vw); max-height: 94vh; overflow-y: auto; }
+.q-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.q-type { color: #111; font-weight: 800; font-size: 12px; padding: 2px 10px; border-radius: 4px; letter-spacing: .1em; white-space: nowrap; }
+.q-title { font-size: 20px; font-weight: 800; }
+.q-client b { font-size: 22px; margin-right: 10px; }
+.q-client small { color: var(--dim); }
+.q-log { margin: 12px 0 6px; max-height: 30vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.q-line { display: flex; flex-direction: column; max-width: 86%; padding: 8px 12px; border-radius: 10px; background: rgba(255,255,255,.07); animation: qin .25s ease-out; }
+.q-line.me { align-self: flex-end; background: rgba(51,225,255,.14); }
+.q-line .q-who { font-size: 11px; color: var(--dim); }
+.q-line .q-text { font-size: 16px; }
+@keyframes qin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.q-next { text-align: center; animation: vfade 1.6s infinite; }
+.q-info { margin: 10px 0 4px; padding: 8px 12px; border-left: 3px solid var(--yellow); background: rgba(255,212,0,.07); font-size: 14px; line-height: 1.6; }
+.quest-talk .menu { margin-top: 10px; }
+.q-bubble { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); max-width: 60vw; background: rgba(10,12,24,.82); border: 1px solid rgba(255,200,61,.6); border-radius: 12px; padding: 8px 16px; font-size: 16px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+.q-bubble.on { opacity: 1; }
+.q-bubble b { display: block; font-size: 11px; color: #ffc83d; }
+.q-goal { font-size: 12px; color: var(--dim); text-align: right; }
+.q-dist { font-size: 22px; font-weight: 800; text-align: right; }
+.q-arrow { display: inline-block; color: #ffc83d; margin-right: 8px; }
+.q-glabel { font-size: 11px; color: var(--dim); margin-top: 4px; }
+.q-cl { font-size: 11px; color: var(--dim); margin-top: 4px; text-align: right; }
+.q-low { color: #ff4d6d; }
+.q-stop { font-size: 13px; color: #ffc83d; font-weight: 700; }

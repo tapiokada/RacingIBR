@@ -28,6 +28,15 @@ import { saveGame } from '../save.js';
 import { openShop } from '../ui/shop.js';
 export { lanePose };
 import { TownFreeMode } from './townfree.js';
+import { QUEST_TYPES, STAR_COLOR, questTick, postedQuests, questLimit, questMarker, disposeMarker, pulseMarker, questTalk, QuestRunner, showQuestResult } from './quest.js';
+
+export const AIRPORT_GOAL_S = 51120; // 羽田空港（B湾岸線 東京方面・空港中央付近）の CW 上の距離[m]
+// 大黒PA から羽田空港までの距離[m]（周回路の残り＋PA出口＋湾岸線）
+export function airportDist(ringS) {
+  const R = SHINKAN.RING, O = SHINKAN.PO1;
+  const ring = (((O.fromS - ringS) % R.length) + R.length) % R.length;
+  return ring + O.length + (AIRPORT_GOAL_S - O.toS);
+}
 import { TitleMode } from './title.js';
 
 export const LINK_SPEED = 40 / 3.6; // 切り替え後の速度
@@ -122,6 +131,8 @@ export class ShutoFreeMode {
     if (this.area === 'c1') { if (o.story) g.story.visited = { ...(g.story.visited || {}), c1: true }; else markPracticeC1Visited(); }
     if (o.story && this.area === 'c1') for (let i = 0; i < MAX_HWY_RIVALS; i++) this.spawnRival(true);
     this.t = 0;
+    this.quest = null; this.qMarker = null; this.qGoalMarker = null;
+    if (o.story) this.buildQuestMarkers();
     this.laneName = '';
     const title = this.area === 'c1' ? LANE_NAME[o.lane] : this.area === 'shinkan' ? '首都高 新環状' : '首都高速5号池袋線';
     if (!o.battle) this.hud.flash(title, 2, o.story ? (this.area === 'c1' ? `ライバルの後ろでパッシング（${keyName(g, 'flash')}）してバトルを挑め！` : '') : o.speed ? '' : 'FREE RUN　Escでメニュー');
@@ -512,8 +523,19 @@ export class ShutoFreeMode {
     if (this.area === 'shinkan' && !this.dialog && !this.leaving) {
       if (this.atPA && g.input.hit('interact')) this.openPA();
       this.hud.prompt.style.display = this.atPA ? 'block' : 'none';
-      if (this.atPA) this.hud.prompt.textContent = `大黒PA　${keyName(g, 'interact')}：${story ? 'GS（給油・セーブ）・パーツショップ・中古車店' : 'セッティング'}`;
+      if (this.atPA) this.hud.prompt.textContent = `大黒PA　${keyName(g, 'interact')}：${story ? `${!this.quest && postedQuests(st, 'shinkan').length ? '★依頼・' : ''}GS（給油・セーブ）・パーツショップ・中古車店` : 'セッティング'}`;
     }
+    // ---- 依頼（新しい依頼の到着・羽田空港タイムトライアル）----
+    if (story && !this.dialog && !this.leaving) {
+      const nq = questTick(st, dt, this.area);
+      if (nq) {
+        this.hud.flash('新しい依頼！', 2.6, `${AREAS[nq.area].name}${nq.area === 'shinkan' ? '（大黒PA）' : ''}：${nq.title}　— 依頼主 ${nq.client.name}`);
+        g.audio.beep(1180, 0.12, 0.12);
+        this.buildQuestMarkers();
+      }
+      if (this.quest) { const res = this.quest.runner.update(dt); if (res) this.endQuest(res); }
+    }
+    pulseMarker(this.qMarker, this.t); pulseMarker(this.qGoalMarker, this.t);
     // ---- 首都高バトル（ストーリー・C1）----
     if (story && this.area === 'c1' && !this.leaving) {
       this.updateRivals(dt);
@@ -571,7 +593,11 @@ export class ShutoFreeMode {
     this.hud.mapZoom = this.bt ? 500 : 1200; this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
     const st2 = story ? st : null;
     const dots = this.session.entries.filter((e) => e.rival).map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, color: st2 && st2.defeated[e.rival.id] ? '#3ddc6a' : '#ff4d6d' }));
-    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, color: '#33e1ff' }]);
+    const pois = [];
+    if (this.quest) { pois.push({ x: this.quest.goal.x, z: this.quest.goal.z, color: QUEST_TYPES[this.quest.q.type].color, label: 'GOAL' }); this.quest.runner.drawHud(); }
+    else if (story && postedQuests(st, 'shinkan').length) { const p = paPose(); pois.push({ x: p.x, z: p.z, color: STAR_COLOR, label: '★依頼' }); }
+    if (this.quest) this.hud.mapZoom = 3000;
+    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, color: '#33e1ff' }], pois);
     this.updateLabels();
   }
 
@@ -594,6 +620,7 @@ export class ShutoFreeMode {
       const inRace = this.bt && this.bt.phase === 'race';
       pauseMenu(g, 'PAUSE', [
         { label: '再開', action: () => { this.paused = false; } },
+        ...(this.quest ? [{ label: `依頼をあきらめる：${this.quest.q.title}`, sub: '依頼は失敗になります（大黒PAに残ります）', action: () => { this.paused = false; this.abortQuest('あきらめた'); } }] : []),
         ...(inRace ? [{ label: 'リタイア', sub: '敗北扱い', action: () => { this.paused = false; this.endBattle('lose'); } }] : []),
         { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整とパワー/トルク曲線', action: () => this.openSetting() },
         ...(inRace ? [] : [
@@ -647,6 +674,10 @@ export class ShutoFreeMode {
         },
       },
       ...TownMode.prototype.refuelItems.call(this, close),
+      ...(this.quest ? [] : postedQuests(g.story, 'shinkan').map((q) => ({
+        label: `★ 依頼：${q.title}`, sub: `依頼主 ${q.client.name}（${q.client.desc}）`,
+        action: () => { menu.destroy(); dlg.remove(); this.openQuest(q); },
+      }))),
       { label: 'パーツショップ', sub: 'パーツの購入・売却・交換', action: () => shop('buy') },
       { label: '中古車店', sub: '大黒PA の中古車コーナー（在庫は各ショップと別）', action: () => shop('car') },
       { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整とパワー/トルク曲線', action: () => { close(); this.openSetting(); } },
@@ -659,6 +690,58 @@ export class ShutoFreeMode {
     box.appendChild(menu.root);
     g.ui.appendChild(dlg);
     this.dialog = dlg;
+  }
+
+  // ---- 依頼（大黒PA）----
+  buildQuestMarkers() {
+    const g = this.game;
+    disposeMarker(this.qMarker); this.qMarker = null;
+    if (this.area !== 'shinkan' || this.quest || !postedQuests(g.story, 'shinkan').length) return;
+    const p = paPose();
+    this.qMarker = questMarker(`★ 依頼あり（PAで止まって ${keyName(g, 'interact')}）`, STAR_COLOR, p.y ?? 0, 6);
+    this.qMarker.position.set(p.x, 0, p.z);
+    g.world.scene.add(this.qMarker);
+  }
+
+  openQuest(q) {
+    const g = this.game, s = this.session;
+    s.controlsEnabled = false; s.frozen = true;
+    const w = this.where();
+    const dist = airportDist(w && w.lane === 'skRING' ? w.s : SHINKAN.PO2.fromS - 120);
+    const limit = questLimit(dist, q);
+    const info = [`目的地：羽田空港（B湾岸線 東京方面・約${(dist / 1000).toFixed(1)}km）`, `制限時間：${fmtTime(limit)}`, `報酬：${fmtMoney(q.reward)}〜（早いほどボーナス）`, 'PA を出て B湾岸線を東京方面へ。空港中央付近の光の輪を通過でゴール'];
+    const close = () => { this.dialog = null; s.controlsEnabled = true; s.frozen = false; };
+    this.dialog = questTalk(g, q, info, () => { close(); this.startQuest(q, limit); }, () => close());
+  }
+
+  startQuest(q, limit) {
+    const g = this.game;
+    const gp = lanePose(SHINKAN.CW, AIRPORT_GOAL_S);
+    const goal = { x: gp.x, z: gp.z };
+    this.qGoalMarker = questMarker('羽田空港 GOAL', QUEST_TYPES[q.type].color, gp.y ?? 0, 13);
+    this.qGoalMarker.position.set(gp.x, 0, gp.z);
+    g.world.scene.add(this.qGoalMarker);
+    const passGoal = () => { const w = this.cur; return !!w && w.lane === 'skCW' && w.s >= AIRPORT_GOAL_S && w.s < AIRPORT_GOAL_S + 400; };
+    this.quest = { q, goal, runner: new QuestRunner(g, q, { entry: this.P, hud: this.hud, goal, limit, passGoal }) };
+    this.buildQuestMarkers();
+    this.hud.flash(QUEST_TYPES[q.type].name, 1.8, q.title);
+  }
+
+  abortQuest(reason) {
+    if (!this.quest) return;
+    const r = this.quest.runner;
+    this.endQuest({ ok: false, reason, time: r.t, remain: 0, gauge: r.gauge, hits: r.hits });
+  }
+
+  endQuest(res) {
+    const g = this.game, s = this.session, Q = this.quest;
+    this.quest = null;
+    Q.runner.dispose();
+    disposeMarker(this.qGoalMarker); this.qGoalMarker = null;
+    this.hud.tc.innerHTML = ''; this.hud.tr.innerHTML = '';
+    s.controlsEnabled = false; s.frozen = true;
+    this.hud.prompt.style.display = 'none';
+    this.dialog = showQuestResult(g, Q.q, res, () => { this.dialog = null; s.controlsEnabled = true; s.frozen = false; this.buildQuestMarkers(); });
   }
 
   openSetting() {
@@ -677,6 +760,8 @@ export class ShutoFreeMode {
   }
 
   exit() {
+    this.quest?.runner.dispose();
+    disposeMarker(this.qMarker); disposeMarker(this.qGoalMarker);
     this.dialog?.remove?.();
     this.labels?.remove();
     this.session.dispose();

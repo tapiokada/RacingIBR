@@ -11,6 +11,7 @@ import { VIEW_NAMES } from '../render/cameras.js';
 import { LapTracker, Countdown, pauseMenu } from './common.js';
 import { coursePath, TownMode } from './town.js';
 import { areaOfLayout, HARUNA_UNLOCK_WINS } from '../data/map.js';
+import { markQuestDone } from './quest.js';
 
 const SNAP_GAP = 200; // ちぎり判定距離[m]
 
@@ -159,11 +160,13 @@ export class BattleMode {
     if (win) {
       st.wins++; st.money += r.reward; st.defeated[r.id] = (st.defeated[r.id] || 0) + 1;
       if (st.wins === HARUNA_UNLOCK_WINS) unlockMsg = '榛名山エリアが解放された！（ポーズメニューから移動）';
+      if (this.opts.quest) { markQuestDone(st, this.opts.quest); unlockMsg ||= `依頼達成：${this.opts.quest.title}`; }
     }
     else st.losses++;
     const box = panel(win ? 'BATTLE WIN' : 'BATTLE LOSE',
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-line' }, `「${win ? r.lines.win : r.lines.lose}」`),
+      this.opts.quest ? el('div', { class: 'hint' }, `依頼「${this.opts.quest.title}」${win ? `達成！ ${this.opts.quest.client.name}「${this.opts.quest.success}」` : `失敗… ${this.opts.quest.client.name}「${this.opts.quest.fail}」（依頼はマップに残ります）`}`) : null,
       el('div', { class: 'hint' }, `タイム ${fmtTime(this.raceT)}　${this.result.how === 'snap' ? '（ちぎり決着）' : this.result.how === 'retire' ? '（リタイア）' : ''}`));
     const dlg = el('div', { class: 'screen dialog result' }, box);
     g.ui.appendChild(dlg);

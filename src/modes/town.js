@@ -24,6 +24,8 @@ import { BattleMode } from './battle.js';
 import { TitleMode } from './title.js';
 import { ShutoFreeMode, lanePose, LINK_SPEED, c1StartPose, c1Visited } from './shutofree.js';
 import { SHUTO5 } from '../physics/circuit.js';
+import { QUEST_RIVALS } from '../data/quests.js';
+import { QUEST_TYPES, QUEST_START_R, STAR_COLOR, questTick, postedQuests, townRoute, questLimit, questStartSpot, questGoalSpot, questMarker, disposeMarker, pulseMarker, questTalk, QuestRunner, showQuestResult, questListItems } from './quest.js';
 
 export function coursePath(layout) {
   return getCoursePath(layout);
@@ -66,6 +68,8 @@ export class TownMode {
     this.encounter = null;
     this.poiCool = 0;
     for (let i = 0; i < MAX_RIVALS; i++) this.spawnRival(true);
+    this.quest = null; this.qMarkers = []; this.qGoalMarker = null;
+    this.buildQuestMarkers();
     this.hud.flash(this.opts.message || AREAS[area].name, 2.2, this.opts.message ? '' : 'ライバルの後ろでパッシング（' + keyName(g, 'flash') + '）してバトルを挑め！');
   }
 
@@ -143,7 +147,7 @@ export class TownMode {
     if (this.spawnT <= 0 && s.entries.filter((x) => x.rival).length < MAX_RIVALS) { this.spawnRival(); this.spawnT = 4; }
 
     // パッシング
-    if (inp.hit('flash') && !this.encounter && !this.dialog) {
+    if (inp.hit('flash') && !this.encounter && !this.dialog && !this.quest) {
       P.flash = 0.35;
       const tgt = this.findFlashTarget();
       if (tgt) {
@@ -159,6 +163,7 @@ export class TownMode {
     if (!this.dialog && !this.leaving) {
       for (const gm of g.world.gateMarkers) {
         if (Math.hypot(gm.x - P.car.x, gm.z - P.car.z) >= 9) continue;
+        if (this.quest) { this.abortQuest('エリアを出た'); break; } // 依頼中はエリアの外へ出られない（依頼失敗）
         if (gm.gate.to === 'shuto5') {
           // 首都高 北池袋入口：解放後は自動で5号上りへ（40km/hで走っている状態から）
           if (st.wins >= SHUTO_UNLOCK_WINS) this.enterShuto();
@@ -175,7 +180,17 @@ export class TownMode {
     for (const m of g.world.poiMarkers) {
       if (Math.hypot(m.x - P.car.x, m.z - P.car.z) < 8) near = m;
     }
-    if (near && !this.dialog) {
+    if (this.quest) near = null; // 依頼中は施設に入らない
+    // 依頼主（★）：止まって Enter で話を聞く
+    let qNear = null;
+    if (!this.quest && !this.dialog && !this.leaving) for (const m of this.qMarkers) if (Math.hypot(m.x - P.car.x, m.z - P.car.z) < QUEST_START_R) qNear = m;
+    if (qNear) near = null;
+    if (qNear) {
+      const slow = Math.abs(P.car.vu) < 4;
+      this.hud.prompt.textContent = slow ? `${keyName(g, 'interact')}：依頼を聞く（${qNear.q.client.name}「${qNear.q.title}」）` : `依頼主 ${qNear.q.client.name}　— 停車してください`;
+      this.hud.prompt.style.display = 'block';
+      if (slow && inp.hit('interact')) this.openQuest(qNear.q);
+    } else if (near && !this.dialog) {
       const slow = Math.abs(P.car.vu) < 4;
       this.hud.prompt.textContent = slow ? `${keyName(g, 'interact')}：${near.poi.type === 'shop' ? 'チューニングショップに入る' : 'GSに入る（給油・セーブ）'}` : `${near.poi.name}　— 停車してください`;
       this.hud.prompt.style.display = 'block';
@@ -185,6 +200,22 @@ export class TownMode {
       }
     } else if (!this.dialog) this.hud.prompt.style.display = 'none';
 
+    // 依頼：新しい依頼の到着・走行中の判定
+    if (!this.dialog) {
+      const nq = questTick(st, dt, this.area);
+      if (nq) {
+        this.hud.flash('新しい依頼！', 2.6, `${AREAS[nq.area].name}${nq.area === 'shinkan' ? '（大黒PA）' : ''}：${nq.title}　— 依頼主 ${nq.client.name}`);
+        g.audio.beep(1180, 0.12, 0.12);
+        if (nq.area === this.area) this.buildQuestMarkers();
+      }
+    }
+    if (this.quest && !this.dialog) {
+      const res = this.quest.runner.update(dt);
+      if (res) this.endQuest(res);
+    }
+    for (const m of this.qMarkers) pulseMarker(m.group, st.playtime);
+    pulseMarker(this.qGoalMarker, st.playtime);
+
     // HUD
     this.hud.update(dt);
     this.hud.drawTach(P.car);
@@ -192,6 +223,10 @@ export class TownMode {
     // マップ：自車＝水色、倒したことのあるライバル＝緑、まだ倒していないライバル＝赤
     const cars = s.entries.map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, color: e.isPlayer ? '#33e1ff' : e.rival && st.defeated[e.rival.id] ? '#3ddc6a' : '#ff4d6d' }));
     const pois = g.world.poiMarkers.map((m) => ({ x: m.x, z: m.z, color: m.poi.type === 'shop' ? '#ff3b6b' : '#2ee6a8', label: m.poi.type === 'shop' ? 'SHOP' : 'GS' }));
+    // 依頼：★＝依頼主の場所、依頼中は目的地
+    if (this.quest) pois.push({ x: this.quest.goal.x, z: this.quest.goal.z, color: QUEST_TYPES[this.quest.q.type].color, label: 'GOAL' });
+    else for (const m of this.qMarkers) pois.push({ x: m.x, z: m.z, color: STAR_COLOR, label: '★依頼' });
+    if (this.quest) this.quest.runner.drawHud();
     this.hud.drawMap(cars, pois);
     this.updateLabels();
   }
@@ -398,7 +433,17 @@ export class TownMode {
     const resume = () => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.paused = false; };
     const menu = new Menu(g, [
       { label: '再開', action: resume },
+      ...(this.quest ? [{ label: `依頼をあきらめる：${this.quest.q.title}`, sub: '依頼は失敗になります（マップには残ります）', action: () => { resume(); this.abortQuest('あきらめた'); } }] : []),
       {
+        label: `依頼一覧（${postedQuests(st).length}件）`, sub: '届いている依頼と依頼主のいるエリア。マップの★の場所で止まって Enter',
+        action: () => {
+          menu.destroy(); dlg.remove();
+          const back = () => { g.input.pressed.clear(); this.paused = false; };
+          const items = questListItems(st).map((it) => ({ ...it, action: back }));
+          pauseMenu(g, '依頼一覧', [...(items.length ? items : [{ label: '（いまは依頼がありません）', disabled: true }]), { label: '戻る', action: back }], back);
+        },
+      },
+      ...(this.quest ? [] : [{
         label: 'ガレージ', sub: `所有車${st.garage.length}台：全方位から確認・乗り換え・セッティング（車は各ショップの「中古車」タブで購入）`,
         action: () => {
           menu.destroy(); dlg.remove();
@@ -406,7 +451,7 @@ export class TownMode {
           const pos = { x: P.x, z: P.z, h: P.h, area: this.area };
           g.transition(() => g.setMode(new GarageMode(g, { area: this.area, returnPos: pos, view: g.rig.mode, townMode: TownMode })));
         },
-      },
+      }]),
       { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整（★5フルカスタマイズパーツ）とパワー/トルク曲線', action: () => { menu.destroy(); dlg.remove(); this.openSetting(); } },
       ...Object.values(AREAS).filter((a) => a.id !== this.area && !a.hidden).map((a) => {
         const locked = (a.unlockWins || 0) > st.wins;
@@ -471,7 +516,103 @@ export class TownMode {
     });
   }
 
+  // ---- 依頼 ----
+  buildQuestMarkers() {
+    const g = this.game, st = g.story;
+    for (const m of this.qMarkers) disposeMarker(m.group);
+    this.qMarkers = [];
+    if (this.quest) return;
+    for (const q of postedQuests(st, this.area)) {
+      const p = questStartSpot(q);
+      const y = g.world.ground?.h ? g.world.ground.h(p.x, p.z) : 0;
+      const group = questMarker(`★ ${q.client.name}`, STAR_COLOR, y, 4);
+      group.position.set(p.x, 0, p.z);
+      g.world.scene.add(group);
+      this.qMarkers.push({ q, group, x: p.x, z: p.z });
+    }
+  }
+
+  openQuest(q) {
+    const g = this.game, s = this.session;
+    s.controlsEnabled = false; s.frozen = true;
+    this.hud.prompt.style.display = 'none';
+    const T = QUEST_TYPES[q.type];
+    let info, route = null, limit = 0;
+    if (q.type === 'battle') {
+      const r = QUEST_RIVALS[q.rival], L = [...LAYOUTS, ...TOUGE_LAYOUTS].find((l) => l.key === q.layout);
+      info = [`対戦相手：${r.name}（${CARS[r.car].name}）`, `コース：${L.name}`, `報酬：勝利で ${fmtMoney(q.reward)}`];
+    } else {
+      route = townRoute(this.area, q.start.node, q.goal.node);
+      limit = questLimit(route.dist, q);
+      info = [`目的地：${q.goal.label}（約${(route.dist / 1000).toFixed(1)}km）`, `制限時間：${fmtTime(limit)}`, `報酬：${fmtMoney(q.reward)}〜`];
+      if (q.type === 'daiko') info.push(`依頼主の ${CARS[q.car.carId].name} を運転します（60km/h以下・急ハンドル急ブレーキ禁止）`);
+      if (q.type === 'uver') info.push('横G・急ブレーキ・接触で料理が崩れます。評価★3を目指そう');
+      if (q.type === 'delivery') info.push('壁に当たると荷物が傷みます');
+      if (q.type === 'taxi') info.push('早く着くほどチップが増えます（接触で減額）');
+      if (T.stop) info.push('目的地の光の輪の中で停車すると完了');
+    }
+    const close = () => { this.dialog = null; s.controlsEnabled = true; s.frozen = false; this.poiCool = 0.5; };
+    this.dialog = questTalk(g, q, info, () => { close(); this.startQuest(q, route, limit); }, () => close());
+  }
+
+  startQuest(q, route, limit) {
+    const g = this.game, s = this.session;
+    if (q.type === 'battle') {
+      const r = { ...QUEST_RIVALS[q.rival], reward: q.reward };
+      const layout = [...LAYOUTS, ...TOUGE_LAYOUTS].find((l) => l.key === q.layout);
+      const P = s.player.car;
+      const ret = { x: P.x, z: P.z, h: P.h, area: this.area };
+      g.transition(() => g.setMode(new BattleMode(g, { rival: r, layout, returnPos: ret, quest: q })));
+      return;
+    }
+    // 運転代行：依頼主の車に乗り換える（自分の車は後で目的地に）
+    if (q.car) this.swapPlayerCar({ carId: q.car.carId, equipped: q.car.parts, color: q.car.color, setup: null, fuel: null });
+    const goal = questGoalSpot(q, route);
+    const y = g.world.ground?.h ? g.world.ground.h(goal.x, goal.z) : 0;
+    this.qGoalMarker = questMarker(q.goal.label, QUEST_TYPES[q.type].color, y, 5);
+    this.qGoalMarker.position.set(goal.x, 0, goal.z);
+    g.world.scene.add(this.qGoalMarker);
+    const runner = new QuestRunner(g, q, { entry: s.player, hud: this.hud, goal, limit });
+    this.quest = { q, runner, goal };
+    this.buildQuestMarkers();
+    this.hud.flash(QUEST_TYPES[q.type].name, 1.8, q.title);
+  }
+
+  // 自車を入れ替える（位置・向きはそのまま）
+  swapPlayerCar(o) {
+    const g = this.game, s = this.session, old = s.player, c = old.car;
+    const pose = { x: c.x, z: c.z, h: c.h };
+    s.removeCar(old);
+    const e = s.addCar({ ...o, isPlayer: true, name: PLAYER.name });
+    e.car.place(pose.x, pose.z, pose.h, 0);
+    e.color = '#33e1ff';
+    g.mirrorModel = e.model;
+    return e;
+  }
+
+  abortQuest(reason) {
+    if (!this.quest) return;
+    const r = this.quest.runner;
+    this.endQuest({ ok: false, reason, time: r.t, remain: 0, gauge: r.gauge, hits: r.hits });
+  }
+
+  endQuest(res) {
+    const g = this.game, s = this.session, Q = this.quest;
+    this.quest = null;
+    Q.runner.dispose();
+    disposeMarker(this.qGoalMarker); this.qGoalMarker = null;
+    this.hud.tc.innerHTML = ''; this.hud.tr.innerHTML = '';
+    if (Q.q.car) { const mine = activeCar(g.story); this.swapPlayerCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, fuel: fuelState(mine) }); }
+    if (this.leaving) { showQuestResult(g, Q.q, res, () => {}); return; } // エリア移動中（結果だけ反映）
+    s.controlsEnabled = false; s.frozen = true;
+    this.hud.prompt.style.display = 'none';
+    this.dialog = showQuestResult(g, Q.q, res, () => { this.dialog = null; s.controlsEnabled = true; s.frozen = false; this.poiCool = 0.5; this.buildQuestMarkers(); });
+  }
+
   exit() {
+    if (this.quest) this.quest.runner.dispose();
+    for (const m of this.qMarkers || []) disposeMarker(m.group);
+    disposeMarker(this.qGoalMarker);
     this.session.dispose();
     this.hud.destroy();
     this.game.mirrorModel = null;
