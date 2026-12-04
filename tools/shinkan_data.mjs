@@ -127,12 +127,19 @@ const PLACES = [
 const placeXZ = (n) => PLACES.find((p) => p[0] === n).slice(1);
 const nearestI = (P, [x, z]) => { let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p[0] - x) ** 2 + (p[1] - z) ** 2; if (d < bd) { bd = d; bi = i; } }); return bi; };
 // 本線の片側の半幅：B湾岸線（本牧JCT〜辰巳JCT）は3車線（3.5m×3）、ほかは2車線（3.25m×2）。JCT から 200m で幅を変える
-const HW2 = 3.25, HW3 = 5.25;
-function mainHw(P, first, last) {
+// 実際の車線数：B湾岸線の有明JCT〜辰巳JCT は東行き（CW）だけ4車線（2008年に拡幅。西行き＝CCW は3車線）
+const HW2 = 3.25, HW3 = 5.25, HW4 = 7.0;
+const ease = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+function mainHw(P, first, last, wide = null) {
   const a = nearestI(P, placeXZ(first)), b = nearestI(P, placeXZ(last)), T = 100;
-  return P.map((_, i) => { const t = Math.max(0, Math.min(1, Math.min(i - a, b - i) / T)); return HW2 + (HW3 - HW2) * t * t * (3 - 2 * t); });
+  const w = wide && [nearestI(P, placeXZ(wide[0])), nearestI(P, placeXZ(wide[1]))];
+  return P.map((_, i) => {
+    let h = HW2 + (HW3 - HW2) * ease(Math.min(i - a, b - i) / T);
+    if (w) h += (HW4 - HW3) * ease(Math.min(i - w[0] + T, w[1] - i) / T) * ease(Math.min(i - a, b - i) / T); // 有明JCT の手前 200m から広げ、辰巳JCT まで
+    return h;
+  });
 }
-const hwCW = (P) => mainHw(P, '本牧JCT', '辰巳JCT'), hwCCW = (P) => mainHw(P, '辰巳JCT', '本牧JCT');
+const hwCW = (P) => mainHw(P, '本牧JCT', '辰巳JCT', ['有明JCT', '辰巳JCT']), hwCCW = (P) => mainHw(P, '辰巳JCT', '本牧JCT');
 // 上下線の中心線の間隔：路肩 0.75m×2＋中央分離帯（2車線 1.5m、3車線 2m）
 const sepOf = (H) => H.map((h) => 2 * h + 3 + (h - HW2) * 0.25);
 
