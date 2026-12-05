@@ -875,12 +875,16 @@ export class YokohamaWorld {
     const C = path.C, g = new THREE.Group(), corr = this.corridor, N = C.n;
     {
       const bar = new Merge();
+      // コースが自分と交わる・並ぶ所（横浜GPの U ターン・同じ交差点を2回通る所）は、コースの別の区間の路面の上にバリアを置かない
+      const CG = 12, cg = new Map();
+      for (let j = 0; j < N; j++) { const k = Math.floor(C.x[j] / CG) * 7919 + Math.floor(C.z[j] / CG); (cg.get(k) || cg.set(k, []).get(k)).push(j); }
+      const onOther = (px, pz, i) => { const gx = Math.floor(px / CG), gz = Math.floor(pz / CG); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of cg.get((gx + a) * 7919 + gz + b) || []) { const di = Math.abs(j - i), dc = Math.min(di, N - di); if (dc > 12 && Math.hypot(C.x[j] - px, C.z[j] - pz) < C.hw[j] + 0.5) return true; } return false; };
       for (const sd of [-1, 1]) {
         const open = [];
         for (let i = 0; i < N; i++) {
           const nx = C.tz[i] * sd, nz = -C.tx[i] * sd, o = C.hw[i] + 1.35, px = C.x[i] + nx * o, pz = C.z[i] + nz * o;
           corr.levelY = C.y[i];
-          open.push(C.y[i] - yokoH(C.x[i], C.z[i]) < 1.5 && corr.query(px, pz).d < -0.3); // 橋の上は高欄があるので置かない
+          open.push(C.y[i] - yokoH(C.x[i], C.z[i]) < 1.5 && corr.query(px, pz).d < -0.3 && !onOther(px, pz, i)); // 橋の上は高欄があるので置かない
         }
         for (let i = 0; i < N; i++) {
           if (!open[i] || !open[(i + 1) % N]) continue;

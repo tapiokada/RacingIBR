@@ -302,8 +302,11 @@ const courses = {};
   for (const R of roads) R.p.forEach((q, i) => { const a = R.p[Math.max(0, i - 1)], b = R.p[Math.min(R.p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; const k = Math.floor(q[0] / RG) * 7919 + Math.floor(q[1] / RG); (grid.get(k) || grid.set(k, []).get(k)).push([q, (b[0] - a[0]) / l, (b[1] - a[1]) / l]); });
   for (const [id, P0] of Object.entries(COURSE_SRC.courses)) {
     let P = P0; const N = P.length;
+    // keep：ならさない区間（横浜GPの新港の交差点の U ターン）。そこは路面の半幅も U ターンの半径＋0.3m に固定（行きと帰りの車線で道幅いっぱい）
+    const KEEP = (COURSE_SRC.keep || {})[id] || [], kept = (i) => KEEP.some(([a, b]) => i >= a && i <= b);
+    const UT = (COURSE_SRC.uturn || {})[id];
     // 交差点で折れ曲がる角を丸める（前後 ±6m の移動平均を3回）
-    for (let it = 0; it < 3; it++) P = P.map((_, i) => { let sx = 0, sz = 0; for (let k = -3; k <= 3; k++) { const q = P[(i + k + N) % N]; sx += q[0]; sz += q[1]; } return [sx / 7, sz / 7]; });
+    for (let it = 0; it < 3; it++) P = P.map((_, i) => { if (kept(i)) return P[i]; let sx = 0, sz = 0; for (let k = -3; k <= 3; k++) { const q = P[(i + k + N) % N]; sx += q[0]; sz += q[1]; } return [sx / 7, sz / 7]; });
     const near = P.map(([x, z], i) => { const a = P[(i - 2 + N) % N], c = P[(i + 2) % N], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, tx = (c[0] - a[0]) / l, tz = (c[1] - a[1]) / l;
       let b = null, bd = 1e9; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const [q, dx, dz] of grid.get((Math.floor(x / RG) + u) * 7919 + Math.floor(z / RG) + v) || []) { if (Math.abs(dx * tx + dz * tz) < 0.7) continue; const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; b = q; } }
       return b && bd < 8 ? [b[2] + 0.6 + Math.min(bd, 2.5) * 0.8, b[4]] : null; });
@@ -313,6 +316,7 @@ const courses = {};
     const Rr = P.map((_, i) => { const a = P[(i - 5 + N) % N], b = P[i], c = P[(i + 5) % N]; const ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1]; const ang = Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)); return ang > 1e-3 ? 10 / ang : 1e9; });
     const boost = Rr.map((r) => (r < 12 ? Math.min(3.0, (12 - r) * 0.35) : 0));
     const hb = hs.map((h, i) => { let b = 0; for (let k = -8; k <= 8; k++) b = Math.max(b, boost[(i + k + N) % N] * (1 - Math.abs(k) / 9)); return h + b; });
+    if (UT) for (let i = 0; i < N; i++) if (kept(i)) hb[i] = UT.radius + 0.3;
     const yRaw = P.map(([x, z], i) => (near[i] ? near[i][1] : roadH(x, z)));
     const yMed = yRaw.map((_, i) => { const w = []; for (let k = -3; k <= 3; k++) w.push(yRaw[(i + k + N) % N]); w.sort((a, b) => a - b); return w[3]; });
     const yS = yMed.map((_, i) => { let s = 0; for (let k = -3; k <= 3; k++) s += yMed[(i + k + N) % N]; return s / 7; });

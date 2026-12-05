@@ -298,7 +298,7 @@ for (const [id, name, laps, desc] of AMA_COURSES) if (AMA_TA_ENABLED.has(id)) fo
 // 線形は Googleマップのスクリーンショットのコース線を国土地理院の道路中心線に位置合わせし、道路網の上でたどったもの（tools/yokohama/courses.json）
 const YK_COURSES = [
   ['honmoku', '本牧ホームコース', 3, '本牧十二天の交差点から本牧通りの広い直線を北西へ、小港の丘の下を回って本牧ふ頭の方へ戻り、ヘアピンから首都高の高架沿いの細い道を南へ駆け下りる（約2.9km）'],
-  ['gp', '横浜GPコース', 2, '馬車道から万国橋通りを北へ、汽車道を桜木町へ抜け、みなとみらいの大通りを北東へ。運河沿いを大観覧車の脇へ下り、新港を抜けて海岸通り・日本大通りを回る市街地コース（約3.6km）'],
+  ['gp', '横浜GPコース', 2, '馬車道から万国橋通りを北へ、汽車道を桜木町へ抜け、みなとみらいの大通りを北東へ。運河沿いを大観覧車の脇へ下り、新港の交差点で U ターン、海岸通り・日本大通りを回る市街地コース（約3.9km）'],
 ];
 for (const [id, name, laps, desc] of YK_COURSES) for (const d of ['f', 'r']) {
   CIRCUIT_COURSES.push({ id: `yk_${id}_${d}`, area: 'yokohama', name: `${name}（${d === 'f' ? '順走' : '逆走'}）`, laps, circuit: `yk_${id}_${d}`, practiceOnly: true, desc, base: `yk_${id}`, baseName: name, dirName: d === 'f' ? '順走' : '逆走' });
