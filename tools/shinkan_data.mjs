@@ -149,9 +149,30 @@ let CW = openRoute(CFG.anchorsCW);
 let CCW = openRoute([...CFG.anchorsCW].reverse());
 console.log('route', CW.length, CCW.length, ((Date.now() - t0) / 1000).toFixed(1) + 's');
 const prep = (P, r = 6) => resample(smooth(resample(P, 2), r), 2);
+// JCT の中で道路中心線の別の線（ランプ）に乗り移る所の折れ・ジグザグをならす（shinkan_route.json の fair：中心 c・半径 r[m]・ならしの幅 sig[m]）
+// 円の中ほど強く（縁の 40% でなめらかに 0 へ）、ガウスの重みで前後の点の平均へ寄せる
+function fairZones(P, zones = []) {
+  for (const z of zones) {
+    const [cx, cz] = z.c, r = z.r, sg = Math.max(1, Math.round(z.sig / 2)), K = 3 * sg;
+    const w = P.map((p) => ease((r - Math.hypot(p[0] - cx, p[1] - cz)) / (r * 0.4)));
+    if (!w.some((x) => x > 0)) continue;
+    for (let it = 0; it < (z.iter || 4); it++) {
+      const Q = P;
+      P = P.map((p, i) => {
+        if (w[i] <= 0) return p;
+        let x = 0, zz = 0, ws = 0;
+        for (let k = -K; k <= K; k++) { const j = Math.min(Q.length - 1, Math.max(0, i + k)), g = Math.exp((-k * k) / (2 * sg * sg)); x += Q[j][0] * g; zz += Q[j][1] * g; ws += g; }
+        return [p[0] + (x / ws - p[0]) * w[i], p[1] + (zz / ws - p[1]) * w[i]];
+      });
+    }
+  }
+  return zones.length ? resample(P, 2) : P;
+}
 CW = prep(CW); CCW = prep(CCW);
+CW = fairZones(CW, CFG.fair); CCW = fairZones(CCW, CFG.fair);
 for (let it = 0; it < 3; it++) { const a = separate(CW, CCW, sepOf(hwCW(CW))), b = separate(CCW, CW, sepOf(hwCCW(CCW))); CW = resample(smooth(a, 4), 2); CCW = resample(smooth(b, 4), 2); }
 CW = dewiggle(CW); CCW = dewiggle(CCW);
+CW = fairZones(CW, CFG.fair); CCW = fairZones(CCW, CFG.fair);
 // 本線の両端は JCT の分かれ目より手前で終える（連絡路が向きを変える余地をつくる）
 CW = CW.slice(25, -25); CCW = CCW.slice(25, -25);
 const HWM = { CW: hwCW(CW), CCW: hwCCW(CCW) };
@@ -452,6 +473,7 @@ function exempt(A, B, i, j) {
   return false;
 }
 for (const A of LANES) A.y0 = Float64Array.from(A.y);
+const VC = 0.004; // 縦曲線の曲がり具合（1点＝2m あたり。20m で勾配がおよそ 4% 変わる）
 for (let it = 0; it < 4; it++) {
   const C = new Map(LANES.map((A) => [A.k, { ceil: new Float64Array(A.P.length).fill(Infinity), floor: new Float64Array(A.P.length).fill(-Infinity) }]));
   const report = [];
@@ -478,6 +500,16 @@ for (let it = 0; it < 4; it++) {
         C.get(upper.k).floor[ui] = Math.max(C.get(upper.k).floor[ui], m + h);
       }
       if (it === 0) report.push(`${A.k}×${B.k} @${A.P[gi].map(Math.round)} ${lower.k} under`);
+    }
+  }
+  // 交差でくぐる／越える点の高さの制限を、なだらかな縦曲線（放物線）で前後へ広げる（点ごとの制限だと、そこで勾配が折れて山・谷になる）
+  // 本線だけ（連絡路は短く、分かれてすぐ別の車線と並ぶ所で高さがずれるので広げない）。合流・分岐の高さ合わせの制限も広げない
+  for (const A of LANES) {
+    if (A.fixed || (A.k !== 'CW' && A.k !== 'CCW')) continue;
+    const { ceil, floor } = C.get(A.k), N = A.P.length, W = 50, f0 = Float64Array.from(floor), c0 = Float64Array.from(ceil);
+    for (let i = 0; i < N; i++) {
+      if (Number.isFinite(f0[i])) for (let k = -W; k <= W; k++) { const j = i + k; if (j >= 0 && j < N) floor[j] = Math.max(floor[j], f0[i] - VC * k * k); }
+      if (Number.isFinite(c0[i])) for (let k = -W; k <= W; k++) { const j = i + k; if (j >= 0 && j < N) ceil[j] = Math.min(ceil[j], c0[i] + VC * k * k); }
     }
   }
   // 合流・分岐でつながる車線と平面で重なっている間は、連絡路をその車線の路面の高さ（±0.3m）に合わせる（並んで分かれていく区間）
