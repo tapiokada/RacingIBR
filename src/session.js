@@ -100,17 +100,23 @@ export class DriveSession {
       const p = this.path.posAt(pr.s + back, 0);
       x = p.x; z = p.z; h = p.h; y = p.y ?? null; // 路面の高さ（尼崎の跨線橋など）
     } else {
+      // 一番近い道路の区間へ。立体交差のある街（leveled）では、車の高さに近い路面を優先し（高さの差を距離に加える）、
+      // その路面の高さで置く（橋・連絡路の上でリセットしても、下の地面に落とさない）。交差点の丸い路面（長さ0）は向きに使わない
+      const lev = this.corridor.leveled;
       let best = null, bd = 1e18;
       for (const sg of this.corridor.segs) {
         const dx = sg.bx - sg.ax, dz = sg.bz - sg.az, l2 = dx * dx + dz * dz;
+        if (l2 < 1e-6) continue;
         const t = Math.max(0, Math.min(1, ((car.x - sg.ax) * dx + (car.z - sg.az) * dz) / l2));
         const px = sg.ax + dx * t, pz = sg.az + dz * t;
-        const d = (px - car.x) ** 2 + (pz - car.z) ** 2;
-        if (d < bd) { bd = d; best = { px, pz, dx, dz }; }
+        const dy = lev && sg.y != null && Number.isFinite(car.y) ? Math.max(0, Math.abs(sg.y - car.y) - 1) * 10 : 0;
+        const d = (px - car.x) ** 2 + (pz - car.z) ** 2 + dy * dy;
+        if (d < bd) { bd = d; best = { px, pz, dx, dz, y: sg.y }; }
       }
       const [f0, f1] = car.fwd();
       const sgn = best.dx * f0 + best.dz * f1 >= 0 ? 1 : -1;
       x = best.px; z = best.pz; h = Math.atan2(best.dx * sgn, best.dz * sgn);
+      if (lev && best.y != null) y = best.y;
     }
     car.place(x, z, h, 0, y);
     car.input = { throttle: 0, brake: 0, steer: 0 };

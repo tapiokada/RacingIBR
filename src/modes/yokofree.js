@@ -73,6 +73,15 @@ export class YokoFreeMode {
     }
   }
 
+  // 安全策：何かの拍子に道路の外（橋・連絡路の下の地面など、走れる範囲の外）へ出てしまったら、0.5秒で一番近い道路へ戻す
+  checkOffRoad(dt) {
+    const c = this.P.car, corr = this.game.world.corridor;
+    corr.levelY = c.y;
+    const q = corr.query(c.x, c.z);
+    this.offT = q.far || q.d > 4 ? (this.offT || 0) + dt : 0;
+    if (this.offT > 0.5) { this.offT = 0; this.session.resetPlayer(); }
+  }
+
   carOpts() { const o = this.opts; return o.story ? { story: true } : { carId: o.carId, equipped: o.equipped, color: o.color, setup: o.setup, setupKey: o.setupKey }; }
 
   update(dt) {
@@ -81,6 +90,7 @@ export class YokoFreeMode {
     if (g.input.hitCode('Escape')) { this.pause(); return; }
     this.session.update(dt);
     if (!this.leaving) this.checkEntry();
+    this.checkOffRoad(dt);
     if (g.input.hit('view')) this.hud.setView(VIEW_NAMES[g.rig.cycle(['chase', 'near', 'cockpit', 'hood'])]);
     if (g.input.hit('mirror')) g.mirrorOn = !g.mirrorOn;
     this.hud.mirrorFrame.style.display = g.mirrorOn ? 'block' : 'none';
