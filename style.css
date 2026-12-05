@@ -250,3 +250,9 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .q-cl { font-size: 11px; color: var(--dim); margin-top: 4px; text-align: right; }
 .q-low { color: #ff4d6d; }
 .q-stop { font-size: 13px; color: #ffc83d; font-weight: 700; }
+/* 本編（TEAM OVERTAKE）の本文 */
+.eq-scene .panel { width: min(680px, 94vw); }
+.eq-meta { font-size: 12px; color: var(--dim); margin-bottom: 4px; }
+.eq-log { margin: 10px 0 6px; max-height: 52vh; overflow-y: auto; padding-right: 6px; }
+.eq-p { margin: 0 0 10px; font-size: 16px; line-height: 1.85; text-indent: 1em; animation: qin .25s ease-out; }
+.eq-p.say { text-indent: 0; color: #fff3d6; }

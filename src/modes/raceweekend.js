@@ -14,6 +14,7 @@ import { VIEW_NAMES } from '../render/cameras.js';
 import { LapTracker, pauseMenu } from './common.js';
 import { coursePath } from './town.js';
 import { areaOfLayout, STORY_CIRCUIT_LAYOUTS } from '../data/map.js';
+import { eqDriveDone, eqFailDialog } from './story.js';
 import { CLASSES, classOfPwr, pwrOf, pickEntrants, raceMoney, RACE_FORMAT, SESSION_LEN, refLap, simSession } from '../data/races.js';
 
 const PHASE_NAME = { practice: 'プラクティス', qualify: '予選', race: '決勝' };
@@ -275,7 +276,7 @@ export class RaceWeekendMode {
   enterRace() {
     const g = this.game, wk = this.wk, path = this.path;
     g.audio.playBgm('battle');
-    this.laps = RACE_FORMAT[wk.layout.course.circuit].laps;
+    this.laps = wk.laps || RACE_FORMAT[wk.layout.course.circuit].laps;
     const grid = this.order(wk.qualify || {});
     this.grid = grid;
     const hw = path.hw[0];
@@ -379,12 +380,14 @@ export class RaceWeekendMode {
     const rows = [...this.trk.entries()].map(([e, o]) => ({ e, o })).sort((a, b) => (a.o.finish ?? 1e9) - (b.o.finish ?? 1e9));
     const pos = retired ? null : rows.findIndex((x) => x.e === this.P) + 1;
     const prize = pos ? wk.money.prize[pos - 1] : 0;
-    st.money += prize;
-    const key = `${wk.layout.key}_${wk.cls}`;
-    st.raceRecords ||= {};
-    const rec = (st.raceRecords[key] ||= { best: 99, wins: 0, starts: 0 });
-    rec.starts++;
-    if (pos) { rec.best = Math.min(rec.best, pos); if (pos === 1) rec.wins++; }
+    if (!wk.story) { // 本編のレースは賞金・戦績に数えない
+      st.money += prize;
+      const key = `${wk.layout.key}_${wk.cls}`;
+      st.raceRecords ||= {};
+      const rec = (st.raceRecords[key] ||= { best: 99, wins: 0, starts: 0 });
+      rec.starts++;
+      if (pos) { rec.best = Math.min(rec.best, pos); if (pos === 1) rec.wins++; }
+    }
     this.session.controlsEnabled = false;
     const win = rows[0].o.finish;
     const table = el('table', { class: 'rec-table' }, el('tr', {}, el('th', {}, '#'), el('th', {}, 'ドライバー'), el('th', {}, '車'), el('th', {}, 'タイム'), el('th', {}, 'ベストラップ'), el('th', {}, '賞金')),
@@ -393,11 +396,13 @@ export class RaceWeekendMode {
         el('td', { class: 'hl' }, x.o.finish == null ? 'リタイア' : i === 0 ? fmtTime(x.o.finish) : `+${(x.o.finish - win).toFixed(3)}${x.o.estimated ? '*' : ''}`),
         el('td', {}, x.o.laps.length ? fmtTime(Math.min(...x.o.laps)) : '--'),
         el('td', {}, x.o.finish == null ? '' : fmtMoney(wk.money.prize[i])))));
-    const box = panel('決勝 結果',
-      el('div', { class: 'reward' }, pos ? `${pos}位${pos === 1 ? '　優勝！' : ''}　賞金 ${fmtMoney(prize)}` : 'リタイア'),
+    const box = panel(wk.story ? `本編 ${wk.story.eq.id} — 決勝 結果` : '決勝 結果',
+      el('div', { class: 'reward' }, pos ? `${pos}位${pos === 1 ? '　優勝！' : ''}${wk.story ? '　完走！' : `　賞金 ${fmtMoney(prize)}`}` : 'リタイア'),
       table, el('div', { class: 'hint' }, '* はゴール前の車のペースから見積もったタイム'));
     const dlg = el('div', { class: 'screen dialog result' }, box);
-    const menu = new Menu(g, [{ label: '街へ戻る', action: () => { menu.destroy(); dlg.remove(); this.leave(pos ? `決勝 ${pos}位　賞金 ${fmtMoney(prize)}` : 'リタイア…'); } }]);
+    const menu = new Menu(g, wk.story
+      ? [{ label: pos ? '次へ' : '結果を閉じる', action: () => { menu.destroy(); dlg.remove(); if (pos) eqDriveDone(g, wk.story, `初参戦　${pos}位で完走`); else eqFailDialog(g, wk.story, 'リタイアしました。完走が条件です。', () => g.transition(() => g.setMode(new RaceWeekendMode(g, { wk, phase: 'race' })))); } }]
+      : [{ label: '街へ戻る', action: () => { menu.destroy(); dlg.remove(); this.leave(pos ? `決勝 ${pos}位　賞金 ${fmtMoney(prize)}` : 'リタイア…'); } }]);
     box.appendChild(menu.root);
     setTimeout(() => { if (g.mode === this) g.ui.appendChild(dlg); }, retired ? 0 : 1200);
   }

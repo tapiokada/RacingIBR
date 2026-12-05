@@ -25,6 +25,7 @@ import { TitleMode } from './title.js';
 import { ShutoFreeMode, lanePose, LINK_SPEED, c1StartPose, c1Visited } from './shutofree.js';
 import { SHUTO5 } from '../physics/circuit.js';
 import { QUEST_RIVALS } from '../data/quests.js';
+import { EQ_COLOR, EQ_START_R, currentEQ, eqSpot, eqState, openEQ, eqMenuItems } from './story.js';
 import { QUEST_TYPES, QUEST_START_R, STAR_COLOR, questTick, postedQuests, townRoute, questLimit, questStartSpot, questGoalSpot, questMarker, disposeMarker, pulseMarker, questTalk, QuestRunner, showQuestResult, questListItems } from './quest.js';
 
 export function coursePath(layout) {
@@ -68,9 +69,11 @@ export class TownMode {
     this.encounter = null;
     this.poiCool = 0;
     for (let i = 0; i < MAX_RIVALS; i++) this.spawnRival(true);
-    this.quest = null; this.qMarkers = []; this.qGoalMarker = null;
+    this.quest = null; this.qMarkers = []; this.qGoalMarker = null; this.eqMarker = null;
     this.buildQuestMarkers();
     this.hud.flash(this.opts.message || AREAS[area].name, 2.2, this.opts.message ? '' : 'ライバルの後ろでパッシング（' + keyName(g, 'flash') + '）してバトルを挑め！');
+    // 本編の走行のあと：続きの本文を再生
+    if (this.opts.eqScene && currentEQ(st) && eqState(st).obj) openEQ(g, this);
   }
 
   availableRivals() {
@@ -184,8 +187,16 @@ export class TownMode {
     // 依頼主（★）：止まって Enter で話を聞く
     let qNear = null;
     if (!this.quest && !this.dialog && !this.leaving) for (const m of this.qMarkers) if (Math.hypot(m.x - P.car.x, m.z - P.car.z) < QUEST_START_R) qNear = m;
+    // 本編（オレンジのマーカー）：止まって Enter
+    const eqNear = !this.quest && !this.dialog && !this.leaving && this.eqMarker && Math.hypot(this.eqMarker.x - P.car.x, this.eqMarker.z - P.car.z) < EQ_START_R ? this.eqMarker : null;
+    if (eqNear) { qNear = null; near = null; }
     if (qNear) near = null;
-    if (qNear) {
+    if (eqNear) {
+      const slow = Math.abs(P.car.vu) < 4;
+      this.hud.prompt.textContent = slow ? `${keyName(g, 'interact')}：本編を始める（${eqNear.eq.id}「${eqNear.eq.title}」）` : `本編 ${eqNear.eq.id}「${eqNear.eq.title}」　— 停車してください`;
+      this.hud.prompt.style.display = 'block';
+      if (slow && inp.hit('interact')) openEQ(g, this);
+    } else if (qNear) {
       const slow = Math.abs(P.car.vu) < 4;
       this.hud.prompt.textContent = slow ? `${keyName(g, 'interact')}：依頼を聞く（${qNear.q.client.name}「${qNear.q.title}」）` : `依頼主 ${qNear.q.client.name}　— 停車してください`;
       this.hud.prompt.style.display = 'block';
@@ -214,6 +225,7 @@ export class TownMode {
       if (res) this.endQuest(res);
     }
     for (const m of this.qMarkers) pulseMarker(m.group, st.playtime);
+    pulseMarker(this.eqMarker?.group, st.playtime);
     pulseMarker(this.qGoalMarker, st.playtime);
 
     // HUD
@@ -226,6 +238,7 @@ export class TownMode {
     // 依頼：★＝依頼主の場所、依頼中は目的地
     if (this.quest) pois.push({ x: this.quest.goal.x, z: this.quest.goal.z, color: QUEST_TYPES[this.quest.q.type].color, label: 'GOAL' });
     else for (const m of this.qMarkers) pois.push({ x: m.x, z: m.z, color: STAR_COLOR, label: '★依頼' });
+    if (this.eqMarker && !this.quest) pois.push({ x: this.eqMarker.x, z: this.eqMarker.z, color: EQ_COLOR, label: '本編' });
     if (this.quest) this.quest.runner.drawHud();
     this.hud.drawMap(cars, pois);
     this.updateLabels();
@@ -433,6 +446,7 @@ export class TownMode {
     const resume = () => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.paused = false; };
     const menu = new Menu(g, [
       { label: '再開', action: resume },
+      ...eqMenuItems(g, this, () => { menu.destroy(); dlg.remove(); this.paused = false; }),
       ...(this.quest ? [{ label: `依頼をあきらめる：${this.quest.q.title}`, sub: '依頼は失敗になります（マップには残ります）', action: () => { resume(); this.abortQuest('あきらめた'); } }] : []),
       {
         label: `依頼一覧（${postedQuests(st).length}件）`, sub: '届いている依頼と依頼主のいるエリア。マップの★の場所で止まって Enter',
@@ -521,7 +535,17 @@ export class TownMode {
     const g = this.game, st = g.story;
     for (const m of this.qMarkers) disposeMarker(m.group);
     this.qMarkers = [];
+    disposeMarker(this.eqMarker?.group); this.eqMarker = null;
     if (this.quest) return;
+    const eq = currentEQ(st);
+    if (eq && eq.spot.area === this.area) {
+      const p = eqSpot(eq);
+      const y = g.world.ground?.h ? g.world.ground.h(p.x, p.z) : 0;
+      const group = questMarker(`本編 ${eq.id}　${eq.spot.name}`, EQ_COLOR, y, 4);
+      group.position.set(p.x, 0, p.z);
+      g.world.scene.add(group);
+      this.eqMarker = { eq, group, x: p.x, z: p.z };
+    }
     for (const q of postedQuests(st, this.area)) {
       const p = questStartSpot(q);
       const y = g.world.ground?.h ? g.world.ground.h(p.x, p.z) : 0;
@@ -612,6 +636,7 @@ export class TownMode {
   exit() {
     if (this.quest) this.quest.runner.dispose();
     for (const m of this.qMarkers || []) disposeMarker(m.group);
+    disposeMarker(this.eqMarker?.group);
     disposeMarker(this.qGoalMarker);
     this.session.dispose();
     this.hud.destroy();

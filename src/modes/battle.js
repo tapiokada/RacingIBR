@@ -12,6 +12,7 @@ import { LapTracker, Countdown, pauseMenu } from './common.js';
 import { coursePath, TownMode } from './town.js';
 import { areaOfLayout, HARUNA_UNLOCK_WINS } from '../data/map.js';
 import { markQuestDone } from './quest.js';
+import { eqDriveDone, eqFailDialog } from './story.js';
 
 const SNAP_GAP = 200; // ちぎり判定距離[m]
 
@@ -32,17 +33,21 @@ export class BattleMode {
     const mine = activeCar(g.story);
     const P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine) });
     const R = this.session.addCar({ carId: rival.car, equipped: rival.parts, setup: rival.setup || null, color: rival.color, name: rival.name });
+    // 本編（opts.story）：mode = lead（相手が先着する専用バトル）/ win（先着で成功）/ final（後方からの最終周チャレンジ）
+    const SD = this.opts.story?.eq.drive || null;
+    this.sd = SD;
+    const gap0 = SD?.gap || 0;
     const hw = path.hw[0];
     const lat = Math.min(2.4, hw - 1.4);
     const s0 = path.open ? path.startS : 0;
-    const pp = path.posAt(s0 - 9, lat), rp = path.posAt(s0 - 9, -lat);
+    const pp = path.posAt(s0 - 9 - gap0, gap0 ? 0 : lat), rp = path.posAt(s0 - 9, gap0 ? 0 : -lat);
     P.car.place(pp.x, pp.z, pp.h, 0);
     R.car.place(rp.x, rp.z, rp.h, 0);
     R.ai = new RaceAI(R.car, path, rival.skill, { margin: rival.margin });
     this.P = P; this.R = R;
-    this.tp = new LapTracker(path, -9);
+    this.tp = new LapTracker(path, -9 - gap0);
     this.tr = new LapTracker(path, -9);
-    this.laps = layout.course.laps;
+    this.laps = SD?.laps || layout.course.laps;
     this.total = this.laps * (path.open ? path.raceLen : path.length);
     this.session.frozen = true;
     this.session.controlsEnabled = false;
@@ -60,7 +65,7 @@ export class BattleMode {
     this.state = 'intro';
     this.result = null;
     this.introT = 2.2;
-    this.hud.flash(`VS ${rival.name}`, 2.2, path.open ? `${layout.name}　${(path.raceLen / 1000).toFixed(2)}km` : `${layout.name}　${this.laps}LAP`);
+    this.hud.flash(SD ? `本編 ${this.opts.story.eq.id}` : `VS ${rival.name}`, 2.2, SD ? `${SD.label}　VS ${rival.name}` : path.open ? `${layout.name}　${(path.raceLen / 1000).toFixed(2)}km` : `${layout.name}　${this.laps}LAP`);
     this.countdown = new Countdown(g, this.hud, () => {
       this.state = 'race';
       this.session.frozen = false;
@@ -79,7 +84,7 @@ export class BattleMode {
     if (this.state === 'race' || this.state === 'finish') this.raceT += dt;
     // ラバーバンド（控えめ）
     const gap = this.tp.dist - this.tr.dist;
-    if (this.R.ai) this.R.ai.boost = gap > 80 ? 1.03 : gap < -100 ? 0.985 : 1.0;
+    if (this.R.ai) this.R.ai.boost = this.rubber(gap);
     s.update(dt);
     { const c = activeCar(g.story); c.km = (c.km || 0) + this.P.car.speed * dt / 1000; }
     this.tp.update(this.P.car, this.raceT);
@@ -101,8 +106,8 @@ export class BattleMode {
         if (!prev || this.raceT < prev.time) st.bestTimes[k] = { time: +this.raceT.toFixed(2), carId: mine.carId, date: new Date().toISOString() };
       }
       else if (this.tr.dist >= this.total) res = { win: false, how: 'finish' };
-      else if (gap >= SNAP_GAP) res = { win: true, how: 'snap' };
-      else if (gap <= -SNAP_GAP) res = { win: false, how: 'snap' };
+      else if (this.snap && gap >= SNAP_GAP) res = { win: true, how: 'snap' };
+      else if (this.snap && gap <= -SNAP_GAP) res = { win: false, how: 'snap' };
       if (res) {
         this.state = 'finish';
         this.result = res;
@@ -110,7 +115,8 @@ export class BattleMode {
         this.session.controlsEnabled = false;
         // ゴール後はAIに任せて減速
         this.session.coastBrake = this.path.open ? 0.75 : 0.3;
-        this.hud.flash(res.win ? 'YOU WIN!' : 'YOU LOSE…', 2.5, res.how === 'snap' ? (res.win ? 'ライバルを引き離した！' : '引き離された…') : 'FINISH');
+        if (this.sd?.mode === 'lead') this.hud.flash('FINISH', 2.5, res.win ? '' : '最後まで前には出られなかった');
+        else this.hud.flash(res.win ? 'YOU WIN!' : 'YOU LOSE…', 2.5, res.how === 'snap' ? (res.win ? 'ライバルを引き離した！' : '引き離された…') : 'FINISH');
         g.audio.beep(res.win ? 1320 : 330, 0.5, 0.3);
       }
     }
@@ -131,7 +137,7 @@ export class BattleMode {
       <div class="gap">${ahead ? '+' : '−'}${Math.abs(gap).toFixed(0)} m</div>
       <div class="gapbar"><div class="mid"></div><div class="fill" style="left:${50 + Math.min(0, pct) * 50}%;width:${Math.abs(pct) * 50}%;background:${ahead ? '#33e1ff' : '#ff4d6d'}"></div></div>
       <div class="rival">${this.opts.rival.name}（${CARS[this.opts.rival.car].name}）</div>`;
-    this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">${SNAP_GAP}m引き離しで勝利</div>`;
+    this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">${this.sd ? `本編：${this.sd.label}` : `${SNAP_GAP}m引き離しで勝利`}</div>`;
     // バトル中はマップを自車中心に約300m四方へ拡大
     this.hud.mapZoom = 300; this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
     this.hud.drawMap([
@@ -145,11 +151,33 @@ export class BattleMode {
     this.paused = true;
     pauseMenu(g, 'PAUSE', [
       { label: '再開', action: () => { this.paused = false; } },
-      { label: 'リタイア', sub: '敗北扱いで街に戻ります', action: () => { this.paused = false; this.result = { win: false, how: 'retire' }; this.state = 'result'; this.showResult(); } },
+      { label: 'リタイア', sub: this.sd ? '本編の目的は未達成になります（再挑戦できます）' : '敗北扱いで街に戻ります', action: () => { this.paused = false; this.result = { win: false, how: 'retire' }; this.state = 'result'; this.showResult(); } },
     ], () => { this.paused = false; });
   }
 
+  // 相手の速さの調整（gap = 自車 − 相手 [m]）
+  rubber(gap) {
+    const m = this.sd?.mode;
+    if (m === 'lead') return gap > -15 ? 1.1 : gap < -170 ? 0.96 : 1.02; // 原作どおりカナタが前を走り続ける
+    if (m === 'final') return gap < -70 ? 0.9 : gap < -25 ? 0.96 : gap > 15 ? 1.03 : 0.985; // 最後まで競り合う
+    return gap > 80 ? 1.03 : gap < -100 ? 0.985 : 1.0;
+  }
+
+  get snap() { return !this.sd || this.sd.mode === 'win'; }
+
+  // 本編の結果：lead はゴールまで走れば成功、win / final は先着で成功。リタイア・負けは再挑戦
+  storyResult() {
+    const g = this.game, st = g.story, story = this.opts.story;
+    this.session.controlsEnabled = false;
+    this.session.frozen = true;
+    const res = this.result;
+    const ok = res.how !== 'retire' && (this.sd.mode === 'lead' || res.win);
+    if (ok) { eqDriveDone(g, story, this.sd.mode === 'lead' ? '最後まで走りきった' : `${this.opts.rival.name}に先着した！`); return; }
+    eqFailDialog(g, story, res.how === 'retire' ? 'リタイアしました。' : `${this.opts.rival.name}に先着できなかった…（タイム ${fmtTime(this.raceT)}）`, () => g.transition(() => g.setMode(new BattleMode(g, this.opts))));
+  }
+
   showResult() {
+    if (this.opts.story) { this.storyResult(); return; }
     const g = this.game;
     const st = g.story;
     const r = this.opts.rival;

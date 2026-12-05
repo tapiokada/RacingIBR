@@ -10,6 +10,7 @@ import { coursePath } from './town.js';
 import { areaOfLayout } from '../data/map.js';
 import { TitleMode } from './title.js';
 import { ReplayMode } from './replay.js';
+import { eqDriveDone, eqFailDialog } from './story.js';
 
 const TA_LAPS = 3;
 
@@ -30,11 +31,14 @@ export class PracticeMode {
     this.session = new DriveSession(g, { corridor: path.corridor, path });
     const P = this.session.addCar({ carId, equipped, setup: this.opts.setup || null, color, isPlayer: true });
     this.laps = path.open ? 1 : layout.course.circuit ? layout.course.laps : TA_LAPS; // サーキットはコースごとの周回数（鈴鹿・富士は2周）
+    // 本編の走行（opts.story）：決まった周回を走る。ta は目標タイム（ベストラップ）を上回れば成功
+    this.sd = this.opts.story?.eq.drive || null;
+    if (this.sd) this.laps = this.sd.laps;
     const sp = path.posAt((path.open ? path.startS : 0) - 8, 0);
     P.car.place(sp.x, sp.z, sp.h, 0);
     this.P = P;
     this.tracker = new LapTracker(path, -8);
-    this.recorder = this.ta ? new Recorder(30) : null;
+    this.recorder = this.ta && !this.sd ? new Recorder(30) : null;
     g.mirrorModel = P.model;
     if (g.rig.mode === 'gallery') g.rig.mode = 'chase';
     g.rig.reset();
@@ -48,7 +52,7 @@ export class PracticeMode {
     this.recordBest = prev ? prev.best : null;
     this.lastLap = null;
     this.sectorFlash = '';
-    this.hud.flash(this.ta ? 'TIME ATTACK' : 'FREE RUN', 1.4, layout.name);
+    this.hud.flash(this.sd ? `本編 ${this.opts.story.eq.id}` : this.ta ? 'TIME ATTACK' : 'FREE RUN', 1.4, this.sd ? `${this.sd.label}　${layout.name}` : layout.name);
     this.countdown = new Countdown(g, this.hud, () => {
       this.state = 'run';
       this.session.frozen = false;
@@ -77,11 +81,12 @@ export class PracticeMode {
     this.hud.update(dt);
     this.hud.drawTach(this.P.car);
     const cur = this.state === 'run' ? this.t - tr.lapStart : 0;
-    const lapNo = this.path.open ? `残り <b>${(Math.max(0, this.path.raceLen - (tr.dist - tr.lap * this.path.raceLen)) / 1000).toFixed(2)}</b> km` : this.ta ? `LAP <b>${Math.min(this.laps, tr.lap + 1)}</b>/${this.laps}` : `LAP <b>${tr.lap + 1}</b>`;
+    const lapNo = this.sd ? `LAP <b>${Math.min(this.laps, tr.lap + 1)}</b>/${this.laps}` : this.path.open ? `残り <b>${(Math.max(0, this.path.raceLen - (tr.dist - tr.lap * this.path.raceLen)) / 1000).toFixed(2)}</b> km` : this.ta ? `LAP <b>${Math.min(this.laps, tr.lap + 1)}</b>/${this.laps}` : `LAP <b>${tr.lap + 1}</b>`;
     this.hud.tc.innerHTML = `<div class="lap">${lapNo}</div><div class="time">${fmtTime(cur)}</div><div class="sectors">${this.sectorFlash}</div>`;
     const rows = tr.laps.map((l, i) => `<div class="${l === tr.best ? 'best' : ''}">L${i + 1} ${fmtTime(l)}</div>`).slice(-5).join('');
-    this.hud.tr.innerHTML = `<div class="lbl">BEST</div><div class="big">${fmtTime(tr.best)}</div>${this.ta ? `<div class="lbl">RECORD ${fmtTime(this.recordBest)}</div>` : ''}<div class="laps">${rows}</div>`;
-    this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">${this.ta ? (this.path.open ? 'TIME ATTACK' : 'TIME ATTACK ' + this.laps + '周') : 'FREE RUN　Escでメニュー'}</div>`;
+    const rec = this.sd ? (this.sd.target ? `<div class="lbl">${this.sd.targetName} ${fmtTime(this.sd.target)}</div>` : '') : this.ta ? `<div class="lbl">RECORD ${fmtTime(this.recordBest)}</div>` : '';
+    this.hud.tr.innerHTML = `<div class="lbl">BEST</div><div class="big">${fmtTime(tr.best)}</div>${rec}<div class="laps">${rows}</div>`;
+    this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">${this.sd ? `本編：${this.sd.label}` : this.ta ? (this.path.open ? 'TIME ATTACK' : 'TIME ATTACK ' + this.laps + '周') : 'FREE RUN　Escでメニュー'}</div>`;
     this.hud.drawMap([{ x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, color: '#33e1ff' }]);
   }
 
@@ -97,7 +102,8 @@ export class PracticeMode {
       const isBest = ev.time === tr.best;
       this.sectorFlash = `S3 ${fmtTime(tr.sectors[tr.sectors.length - 1][2])}`;
       this.hud.flash(fmtTime(ev.time), 2, isBest ? 'BEST LAP!' : `LAP ${ev.lap}`);
-      if (this.ta && tr.lap >= this.laps) this.finishTA();
+      if (this.sd && tr.lap >= this.laps) this.finishStory();
+      else if (this.ta && tr.lap >= this.laps) this.finishTA();
       else if (this.path.open) this.restartRun();
     }
   }
@@ -119,6 +125,34 @@ export class PracticeMode {
         this.state = 'run'; this.session.frozen = false; this.session.controlsEnabled = true; this.tracker.start(this.t);
       });
     }, 3500);
+  }
+
+  // 本編の走行の終わり：周回の記録を見せて、成功なら次へ（走行後の本文）、未達成なら再挑戦
+  finishStory() {
+    const g = this.game, sd = this.sd, tr = this.tracker, story = this.opts.story;
+    this.state = 'done';
+    this.session.controlsEnabled = false;
+    this.session.coastBrake = 0.6;
+    const ok = !sd.target || tr.best <= sd.target;
+    const laps = tr.laps.slice(0, this.laps);
+    const spread = laps.length > 1 ? Math.max(...laps) - Math.min(...laps) : 0;
+    const table = el('table', { class: 'rec-table' }, el('tr', {}, el('th', {}, 'LAP'), el('th', {}, 'TIME'), el('th', {}, 'ベストとの差')),
+      ...laps.map((l, i) => el('tr', { class: l === tr.best ? 'best' : '' }, el('td', {}, String(i + 1)), el('td', { class: 'hl' }, fmtTime(l)), el('td', {}, l === tr.best ? '—' : `+${(l - tr.best).toFixed(3)}`))));
+    setTimeout(() => {
+      if (g.mode !== this) return;
+      if (!ok) {
+        eqFailDialog(g, story, `ベストラップ ${fmtTime(tr.best)}　${sd.targetName} ${fmtTime(sd.target)} に届かなかった…（あと ${(tr.best - sd.target).toFixed(3)} 秒）`, () => g.transition(() => g.setMode(new PracticeMode(g, this.opts))));
+        return;
+      }
+      const box = panel(`本編 ${story.eq.id} — 走行記録`,
+        el('div', { class: 'reward' }, sd.target ? `ベストラップ ${fmtTime(tr.best)}　${sd.targetName} ${fmtTime(sd.target)} を上回った！` : `${this.laps}周を走りきった　ベスト ${fmtTime(tr.best)}`),
+        table,
+        sd.consistency ? el('div', { class: 'hint' }, `周回のばらつき（最速と最遅の差）${spread.toFixed(3)} 秒`) : null);
+      const dlg = el('div', { class: 'screen dialog result' }, box);
+      const menu = new Menu(g, [{ label: '次へ', sub: 'ピットへ戻る', action: () => { menu.destroy(); dlg.remove(); eqDriveDone(g, story, sd.target ? '基準タイムを上回った！' : `${this.laps}周を走りきった`); } }]);
+      box.appendChild(menu.root);
+      g.ui.appendChild(dlg);
+    }, 1500);
   }
 
   async finishTA() {
@@ -162,6 +196,15 @@ export class PracticeMode {
   pause() {
     const g = this.game;
     this.paused = true;
+    if (this.sd) {
+      const story = this.opts.story;
+      pauseMenu(g, `本編 ${story.eq.id}`, [
+        { label: '再開', action: () => { this.paused = false; } },
+        { label: 'はじめから走り直す', action: () => g.transition(() => g.setMode(new PracticeMode(g, this.opts))) },
+        { label: '本編をやめて街に戻る', sub: '目的は未達成のまま（いつでも再挑戦できます）', action: () => { this.paused = false; this.state = 'done'; eqFailDialog(g, story, '走行を中断しました。', () => g.transition(() => g.setMode(new PracticeMode(g, this.opts)))); } },
+      ], () => { this.paused = false; });
+      return;
+    }
     pauseMenu(g, 'PAUSE', [
       { label: '再開', action: () => { this.paused = false; } },
       { label: 'リスタート', action: () => g.transition(() => g.setMode(new PracticeMode(g, this.opts))) },

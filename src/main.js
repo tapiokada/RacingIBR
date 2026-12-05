@@ -15,6 +15,8 @@ import { BattleMode } from './modes/battle.js';
 import { ReplayMode } from './modes/replay.js';
 import { RIVAL_BY_ID } from './data/rivals.js';
 import { RaceAI } from './ai.js';
+import * as STORY from './modes/story.js';
+import { RaceWeekendMode } from './modes/raceweekend.js';
 import * as MAP from './data/map.js';
 import { Box3, Matrix4, Vector3, Raycaster } from 'three';
 import { courseClearance } from './physics/track.js';
@@ -24,4 +26,4 @@ import { loadGlbCars } from './render/glbCars.js';
 const game = new Game(document.getElementById('app'));
 // 実車の3Dモデル（86-GR・Z-32）を読み込んでから開始（失敗時は簡易モデル）
 loadGlbCars().then(() => game.setMode(new TitleMode(game)));
-if (location.search.includes('debug')) { window.__dbg = { game, RaceAI }; window.__dbgMap = MAP; window.__dbgModes = { PracticeMode, TownMode, TownFreeMode, ShutoFreeMode, AmaFreeMode, BattleMode, ReplayMode, TrackDayMode, GarageMode, newGameState, RIVAL_BY_ID }; window.__dbgTHREE = { Box3, Matrix4, Vector3, Raycaster }; window.__dbgClear = courseClearance; window.__dbgStock = stockEquip; window.__dbgCircuit = CIRC; window.__dbgLanePose = lanePose; }
+if (location.search.includes('debug')) { window.__dbg = { game, RaceAI }; window.__dbgMap = MAP; window.__dbgModes = { RaceWeekendMode, PracticeMode, TownMode, TownFreeMode, ShutoFreeMode, AmaFreeMode, BattleMode, ReplayMode, TrackDayMode, GarageMode, newGameState, RIVAL_BY_ID }; window.__dbgStory = STORY; window.__dbgTHREE = { Box3, Matrix4, Vector3, Raycaster }; window.__dbgClear = courseClearance; window.__dbgStock = stockEquip; window.__dbgCircuit = CIRC; window.__dbgLanePose = lanePose; }

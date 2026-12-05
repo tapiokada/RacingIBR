@@ -1,0 +1,225 @@
+// TEAM OVERTAKE 第一部（本編イベントクエスト EQ001〜EQ034）
+// 不知火ゼロに一度勝つと解放。受けられるのは常に「次の一話」だけ。
+//   会話の回：本文を読み終えると完了
+//   走行の回：（走行前の本文 →）走行 → 目的達成で objective を記録（ここで報酬・オートセーブ）→ 街に戻って走行後の本文 → 完了
+//   目的達成後に中断しても、次に始めると未読の本文から（走り直し・報酬の重複なし）。本文のスキップは既読扱い
+//   回想（読み返し）は完了・報酬の処理をしない
+import { el, Menu, panel } from '../ui/ui.js';
+import { EVENT_QUESTS } from '../data/eventquests.js';
+import { EQ_SETUP, EQ_SPOTS } from '../data/eventquest_setup.js';
+import { AREAS, LAYOUTS, TOUGE_LAYOUTS, laneSpot } from '../data/map.js';
+import { CARS, PLAYER } from '../data/cars.js';
+import { RIVAL_BY_ID } from '../data/rivals.js';
+import { activeCar, fmtMoney, fmtTime, saveGame } from '../save.js';
+import { pickEntrants, classOfPwr, pwrOf, refLap } from '../data/races.js';
+
+export const EQ_COLOR = '#ff9f1a';
+export const EQ_START_R = 9;
+
+export const EQS = EVENT_QUESTS.map((e) => {
+  const S = EQ_SETUP[e.id] || { at: 'garage' };
+  const pre = S.preUntil ? e.paras.findIndex((p) => p.includes(S.preUntil)) + 1 : 0;
+  return { ...e, ...S, spot: EQ_SPOTS[S.at], pre };
+});
+export const EQ_BY_ID = Object.fromEntries(EQS.map((e) => [e.id, e]));
+
+export function eqState(st) { return (st.eq ||= { n: 0, obj: false, log: {} }); }
+export function eqUnlocked(st) { return (st.defeated?.zero || 0) >= 1; }
+export function currentEQ(st) { return eqUnlocked(st) ? EQS[eqState(st).n] || null : null; }
+export function eqSpot(eq) { const s = eq.spot; return { ...laneSpot(s.node, s.toward, 0), area: s.area }; }
+const layoutOf = (key) => [...LAYOUTS, ...TOUGE_LAYOUTS].find((l) => l.key === key);
+
+// 最終周チャレンジ（EQ027）の相手：決勝で前を走る車（架空のチーム）
+const FINAL_RIVAL = () => ({ ...RIVAL_BY_ID.shin, id: 'eq_final', name: '首位のBRZ', team: 'ライバルチーム', skill: 0.92 });
+export function eqRival(id) { return id === 'eq_final' ? FINAL_RIVAL() : RIVAL_BY_ID[id]; }
+
+// ---------------- 本文の画面 ----------------
+// paras を一段落ずつ表示（Enter / クリックで次へ、Esc で最後まで＝既読）。読み終えたら end（{info, items}）のメニュー
+function sceneDialog(g, eq, paras, end, { replay = false, part = '' } = {}) {
+  const log = el('div', { class: 'eq-log' });
+  const hint = el('div', { class: 'hint q-next' }, '▼ Enter / クリックで次へ　Esc：スキップ');
+  const box = panel(null,
+    el('div', { class: 'q-head' }, el('span', { class: 'q-type', style: { background: EQ_COLOR } }, `本編 ${eq.id}`), el('span', { class: 'q-title' }, eq.title)),
+    el('div', { class: 'eq-meta' }, `${eq.place}　／　${eq.type}${part ? `　／　${part}` : ''}${replay ? '　／　回想' : ''}`),
+    log, hint);
+  const dlg = el('div', { class: 'screen dialog quest-talk eq-scene' }, box);
+  g.ui.appendChild(dlg);
+  let i = 0, menu = null, off = null, finishing = false;
+  const show = (p) => {
+    const say = /^[「『〈]/.test(p);
+    log.appendChild(el('p', { class: 'eq-p' + (say ? ' say' : '') }, p));
+    log.scrollTop = log.scrollHeight;
+  };
+  const close = () => { off?.(); menu?.destroy(); dlg.remove(); g.input.pressed.clear(); };
+  const finish = () => {
+    off?.(); off = null; hint.remove();
+    if (end.info?.length) box.appendChild(el('div', { class: 'q-info' }, ...end.info.map((s) => el('div', {}, s))));
+    menu = new Menu(g, end.items.map((it) => ({ ...it, action: () => { close(); it.action(); } })), { onBack: end.onBack ? () => { close(); end.onBack(); } : undefined });
+    box.appendChild(menu.root);
+  };
+  const next = () => {
+    if (menu || finishing) return;
+    if (i < paras.length) { show(paras[i++]); g.audio.beep(640, 0.02, 0.04); }
+    else { finishing = true; finish(); } // finish で先にキー入力の登録を外す（入れ替わった配列にメニューが入るので、同じキー入力ではメニューは決定されない）
+  };
+  const skip = () => { if (menu || finishing) return; while (i < paras.length) show(paras[i++]); finishing = true; finish(); };
+  off = g.input.onKey((e) => {
+    if (e.code === 'Enter' || e.code === 'Space' || e.code === g.settings.keys.interact) next();
+    else if (e.code === 'Escape' || e.code === 'Backspace') skip();
+  });
+  dlg.addEventListener('click', (e) => { if (!menu && !e.target.closest('.menu')) next(); });
+  next();
+  return dlg;
+}
+
+// 走行の説明（目的・コース・車・報酬）
+function driveInfo(eq) {
+  const d = eq.drive, L = layoutOf(d.layout);
+  const out = [`目的：${eq.objective}`, `走行：${d.label}　コース：${L.name}`];
+  if (d.kind === 'battle') { const r = eqRival(d.rival); out.push(`相手：${r.name}（${CARS[r.car].name}）`); }
+  if (d.kind === 'ta') out.push(`車：${CARS[d.car].name}（ガレージに無ければチームの車を借ります）　${d.targetName}：${fmtTime(d.target)}`);
+  if (d.mode === 'lead') out.push('勝敗は問いません。最後まで走りきれば成功（リタイアは再挑戦）');
+  if (d.mode === 'final') out.push(`${d.gap}m 後ろからスタート。ゴールで前に出れば優勝`);
+  if (d.kind === 'race') out.push('8台で決勝。完走すれば成功（順位は問いません）');
+  out.push(`報酬：${fmtMoney(eq.reward || 0)}`);
+  return out;
+}
+
+// ---------------- 街から始める ----------------
+// town：TownMode（session / hud / dialog / area / leaving を使う）
+export function openEQ(g, town) {
+  const st = g.story, S = eqState(st), eq = currentEQ(st);
+  if (!eq) return;
+  const s = town.session;
+  s.controlsEnabled = false; s.frozen = true;
+  town.hud.prompt.style.display = 'none';
+  const P = s.player.car;
+  const ret = { x: P.x, z: P.z, h: P.h, area: town.area };
+  const release = () => { town.dialog = null; s.controlsEnabled = true; s.frozen = false; town.poiCool = 0.5; g.input.pressed.clear(); };
+  if (!eq.drive || S.obj) {
+    const paras = eq.drive ? eq.paras.slice(eq.pre) : eq.paras;
+    town.dialog = sceneDialog(g, eq, paras, {
+      info: [eq.drive ? '目的達成' : `目的：${eq.objective}`],
+      items: [{ label: '閉じる', sub: '本編を進める', action: () => { const msg = completeEQ(g); release(); town.buildQuestMarkers(); town.hud.flash('本編', 3, msg); } }],
+    }, { part: eq.drive ? '走行のあと' : '' });
+    return;
+  }
+  const go = () => { release(); town.leaving = true; s.controlsEnabled = false; launchDrive(g, eq, ret); };
+  town.dialog = sceneDialog(g, eq, eq.paras.slice(0, eq.pre), {
+    info: driveInfo(eq),
+    items: [
+      { label: '走行を開始する', sub: eq.pre ? '' : '本文は走行のあとに再生されます', action: go },
+      { label: 'あとにする', sub: '本編はいつでも再開できます（読んだところから）', action: release },
+    ],
+    onBack: release,
+  }, { part: eq.pre ? '走行の前' : '' });
+}
+
+// 走行を始める（各モードは opts.story を受け取り、結果を eqDriveDone / 再挑戦で返す）
+export async function launchDrive(g, eq, ret) {
+  const d = eq.drive, L = layoutOf(d.layout), st = g.story;
+  const story = { eq, ret };
+  if (d.kind === 'battle') {
+    const { BattleMode } = await import('./battle.js');
+    g.transition(() => g.setMode(new BattleMode(g, { rival: eqRival(d.rival), layout: L, returnPos: ret, story })), 450);
+  } else if (d.kind === 'race') {
+    const { RaceWeekendMode } = await import('./raceweekend.js');
+    const { TownMode } = await import('./town.js');
+    const mine = activeCar(st);
+    const cls = classOfPwr(pwrOf(mine.carId, mine.equipped, mine.setup)).id;
+    const entrants = pickEntrants(cls, st.wins || 0, 24);
+    // 予選は省略：ライバルの参考タイム順に並べ、自分は真ん中のグリッド
+    const qualify = Object.fromEntries(entrants.map((id) => [id, refLap(L.key, id) || 99]));
+    const sorted = Object.values(qualify).sort((a, b) => a - b);
+    qualify.player = (sorted[3] + sorted[4]) / 2;
+    mine.fuel = CARS[mine.carId].tank || 50;
+    const wk = { layout: L, cls, entrants, money: { fee: 0, prize: Array(8).fill(0) }, returnPos: ret, townMode: TownMode, practice: null, qualify, done: { practice: true, qualify: true }, laps: d.laps, story };
+    g.transition(() => g.setMode(new RaceWeekendMode(g, { wk, phase: 'race' })), 450);
+  } else {
+    const { PracticeMode } = await import('./practice.js');
+    let car = activeCar(st);
+    if (d.car && car.carId !== d.car) car = st.garage.find((c) => c.carId === d.car) || { carId: d.car, equipped: { ...CARS[d.car].stock }, color: PLAYER.color, setup: null };
+    g.transition(() => g.setMode(new PracticeMode(g, { layout: L, carId: car.carId, equipped: car.equipped, setup: car.setup || null, color: car.color, kind: d.kind === 'ta' ? 'ta' : 'free', story })), 450);
+  }
+}
+
+// 走行の目的を達成した：記録・報酬・オートセーブ → 街に戻って走行後の本文
+export async function eqDriveDone(g, story, message = '') {
+  const st = g.story, S = eqState(st), eq = story.eq;
+  if (EQS[S.n] === eq && !S.obj) {
+    S.obj = true;
+    st.money += eq.reward || 0;
+    saveGame(st);
+  }
+  const { TownMode } = await import('./town.js');
+  g.transition(() => g.setMode(new TownMode(g, { returnPos: story.ret, area: story.ret.area, message: message || '目的達成', eqScene: true })));
+}
+
+// 走行の目的を達成できなかった：再挑戦 / 街に戻る
+export function eqFailDialog(g, story, reason, retry) {
+  const box = panel('本編：目的未達成',
+    el('div', { class: 'q-head' }, el('span', { class: 'q-type', style: { background: EQ_COLOR } }, `本編 ${story.eq.id}`), el('span', { class: 'q-title' }, story.eq.title)),
+    el('div', { class: 'hint' }, reason),
+    el('div', { class: 'hint' }, `目的：${story.eq.objective}`));
+  const dlg = el('div', { class: 'screen dialog result' }, box);
+  const close = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); };
+  const menu = new Menu(g, [
+    { label: '再挑戦する', action: () => { close(); retry(); } },
+    { label: '街に戻る', sub: '本編はいつでも再挑戦できます', action: async () => { close(); const { TownMode } = await import('./town.js'); g.transition(() => g.setMode(new TownMode(g, { returnPos: story.ret, area: story.ret.area, message: '本編：再挑戦できます' }))); } },
+  ]);
+  box.appendChild(menu.root);
+  g.ui.appendChild(dlg);
+  return dlg;
+}
+
+// 完了：次の一話だけを解放してオートセーブ。戻り値は街に出すメッセージ
+export function completeEQ(g) {
+  const st = g.story, S = eqState(st), eq = EQS[S.n];
+  if (!eq) return '';
+  S.log[eq.id] = new Date().toISOString();
+  S.n++; S.obj = false;
+  saveGame(st);
+  const nx = EQS[S.n];
+  return `${eq.id}「${eq.title}」完了${eq.milestone ? `　— ${eq.milestone}` : ''}${nx ? `　／　次の本編：${nx.id}「${nx.title}」（${nx.spot.name}）` : '　／　TEAM OVERTAKE 第一部 了'}`;
+}
+
+// ---------------- ポーズメニュー ----------------
+export function eqMenuItems(g, town, closeMenu) {
+  const st = g.story;
+  if (!eqUnlocked(st)) return [{ label: '本編：TEAM OVERTAKE', disabled: true, sub: '不知火ゼロ（西池袋）に勝つと始まります' }];
+  const eq = currentEQ(st), S = eqState(st);
+  const items = [];
+  if (eq) {
+    const here = eq.spot.area === town.area;
+    const ok = eq.spot.anywhere && !town.quest;
+    items.push({
+      label: `本編：${eq.id}「${eq.title}」${S.obj ? '（続きから）' : ''}`, disabled: !ok,
+      sub: `${eq.objective}　／　${ok ? 'ここから始められます' : `${AREAS[eq.spot.area].name}「${eq.spot.name}」のマーカー（オレンジ）で始めます${here ? '' : '（エリア切り替えで移動）'}`}`,
+      action: () => { closeMenu(); openEQ(g, town); },
+    });
+  } else items.push({ label: '本編：TEAM OVERTAKE 第一部 了', disabled: true, sub: 'ニュル出場に向けた準備（資金・ドライバー・ライセンス）は今後の物語で' });
+  items.push({ label: `本編の回想・チームの記録（${S.n}話）`, disabled: !S.n, sub: '読み終えた話を読み返す（報酬はありません）', action: () => { closeMenu(); eqRecall(g, town); } });
+  return items;
+}
+
+function eqRecall(g, town) {
+  const st = g.story, S = eqState(st);
+  town.paused = true;
+  const back = () => { g.input.pressed.clear(); town.paused = false; };
+  const done = EQS.slice(0, S.n);
+  const ms = done.filter((e) => e.milestone);
+  const box = panel('TEAM OVERTAKE — 回想・チームの記録',
+    el('div', { class: 'hint' }, ms.length ? `チームの記録：${ms.map((e) => e.milestone).join('　／　')}` : 'チームの記録：まだありません'));
+  const dlg = el('div', { class: 'screen dialog' }, box);
+  const close = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); };
+  const menu = new Menu(g, [
+    ...done.map((e) => ({
+      label: `${e.id}「${e.title}」`, sub: `${e.place}　${e.type}`,
+      action: () => { close(); town.dialog = sceneDialog(g, e, e.paras, { items: [{ label: '閉じる', action: () => { town.dialog = null; eqRecall(g, town); } }], onBack: () => { town.dialog = null; eqRecall(g, town); } }, { replay: true }); },
+    })),
+    { label: '戻る', action: () => { close(); back(); } },
+  ], { className: 'scroll', onBack: () => { close(); back(); }, index: Math.max(0, done.length - 1) });
+  box.appendChild(menu.root);
+  g.ui.appendChild(dlg);
+}
+
