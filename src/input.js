@@ -2,7 +2,7 @@
 export const ACTIONS = [
   { id: 'throttle', name: 'アクセル', def: 'KeyF' },
   { id: 'brake', name: 'ブレーキ', def: 'KeyS' },
-  { id: 'reverse', name: 'バック', def: 'KeyX' },
+  { id: 'reverse', name: 'バック', def: 'KeyW' },
   { id: 'partialThrottle', name: 'パーシャルアクセル', def: 'KeyG' },
   { id: 'partialBrake', name: 'パーシャルブレーキ', def: 'KeyB' },
   { id: 'handbrake', name: 'ハンドブレーキ', def: 'KeyN' },
@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS = {
   keys: Object.fromEntries(ACTIONS.map((a) => [a.id, a.def])),
   bgm: 0.6, se: 0.7, transmission: 'AT', absLevel: 10, tcsLevel: 10, spinAssist: false, mirror: true,
   defaultsRev: 2,
+  keysRev: 1,
   brightness: 1.0,
   hudScale: 1.3, // HUD の大きさ（1.0 / 1.15 / 1.3 / 1.5 / 1.7）
 };
@@ -38,6 +39,9 @@ export function loadSettings() {
       if (s.absLevel == null) s.absLevel = s.abs === false ? 0 : 10;
       if (s.tcsLevel == null) s.tcsLevel = s.tcs === false ? 0 : 10;
       delete s.abs; delete s.tcs;
+      // バックのデフォルトを X → W に変更（旧デフォルトの X のままなら W へ。W を別の操作に割り当てていればそのまま）
+      if (!s.keysRev && s.keys?.reverse === 'KeyX' && !Object.values(s.keys).includes('KeyW')) s.keys.reverse = 'KeyW';
+      s.keysRev = 1;
       const keys = { ...DEFAULT_SETTINGS.keys, ...(s.keys || {}) };
       // 追加アクションのデフォルトキーが既存の割当と重複したら未割当にする
       for (const a of ACTIONS) if (!(s.keys || {})[a.id] && Object.entries(keys).some(([id, c]) => id !== a.id && c === keys[a.id])) keys[a.id] = '';
