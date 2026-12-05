@@ -19,6 +19,7 @@ import C1 from '../data/c1.js';
 import S5 from '../data/shuto5.js';
 import SK from '../data/shinkan.js';
 import AMA from '../data/amagasaki.js';
+import YK from '../data/yokohama.js';
 import NRING from '../data/nring.js';
 import { Corridor, CoursePath } from './track.js';
 import { TougePath } from './touge.js';
@@ -581,6 +582,14 @@ for (const [id, P] of Object.entries(AMA.courses)) {
     const Q = d === 'f' ? P : [P[0], ...P.slice(1).reverse()];
     const key = `ama_${id}_${d}`;
     CIRCUITS[key] = buildHighwayLane(key, Q.map(([x, z, , y]) => [x, z, y || 0, 0, 0]), { hw: (i) => Q[i][2], run: 0.6, extra: { highway: false, street: true } }); // y：跨線橋の上の路面の高さ
+  }
+}
+// 南横浜の街道コース（本牧ホームコース・横浜GPコース）：順走（f）・逆走（r）。路面の高さは道路網の路面（丘・橋）から
+for (const [id, P] of Object.entries(YK.courses || {})) {
+  for (const d of ['f', 'r']) {
+    const Q = d === 'f' ? P : [P[0], ...P.slice(1).reverse()];
+    const key = `yk_${id}_${d}`;
+    CIRCUITS[key] = buildHighwayLane(key, Q.map(([x, z, , y]) => [x, z, y || 0, 0, 0]), { hw: (i) => Q[i][2], run: 0.6, extra: { highway: false, street: true } });
   }
 }
 

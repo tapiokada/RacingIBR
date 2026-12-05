@@ -294,6 +294,15 @@ const AMA_TA_ENABLED = new Set(['shioe_short', 'shioe_long', 'sakabe']);
 for (const [id, name, laps, desc] of AMA_COURSES) if (AMA_TA_ENABLED.has(id)) for (const d of ['f', 'r']) {
   CIRCUIT_COURSES.push({ id: `ama_${id}_${d}`, area: 'amagasaki', name: `${name}（${d === 'f' ? '順走' : '逆走'}）`, laps, circuit: `ama_${id}_${d}`, practiceOnly: true, desc, base: `ama_${id}`, baseName: name, dirName: d === 'f' ? '順走' : '逆走' });
 }
+// 南横浜（本牧・みなとみらい・新港・関内）：PRACTICE（タイムアタック）。順走・逆走。FREE RUN（全道路）でも同じ道を走れる
+// 線形は Googleマップのスクリーンショットのコース線を国土地理院の道路中心線に位置合わせし、道路網の上でたどったもの（tools/yokohama/courses.json）
+const YK_COURSES = [
+  ['honmoku', '本牧ホームコース', 3, '本牧十二天の交差点から本牧通りの広い直線を北西へ、小港の丘の下を回って本牧ふ頭の方へ戻り、首都高の横の細い道を南へ駆け下りる（約2.9km）'],
+  ['gp', '横浜GPコース', 2, '馬車道から万国橋通りを北へ、汽車道を桜木町へ抜け、みなとみらいの大通りを北東へ。新港の倉庫街を抜けて海岸通り・日本大通りを回る市街地コース（約3.7km）'],
+];
+for (const [id, name, laps, desc] of YK_COURSES) for (const d of ['f', 'r']) {
+  CIRCUIT_COURSES.push({ id: `yk_${id}_${d}`, area: 'yokohama', name: `${name}（${d === 'f' ? '順走' : '逆走'}）`, laps, circuit: `yk_${id}_${d}`, practiceOnly: true, desc, base: `yk_${id}`, baseName: name, dirName: d === 'f' ? '順走' : '逆走' });
+}
 export const CIRCUIT_LAYOUTS = CIRCUIT_COURSES.map((c) => ({ key: c.id === 'tsukuba' ? 'tsukuba_2000' : c.practiceOnly ? c.id : `${c.id}_gp`, course: c, area: c.area, reverse: false, name: c.name, base: c.base || c.id, baseName: c.baseName || c.name, dirName: c.dirName || null }));
 COURSES.push(...CIRCUIT_COURSES);
 LAYOUTS.push(...CIRCUIT_LAYOUTS);
@@ -412,7 +421,7 @@ export const PRACTICE_GROUPS = [
   { id: 'east', name: '東池袋', town: 'east', sub: '池袋駅東口・サンシャイン60通り・春日通り（街のコース）' },
   { id: 'haruna', name: '榛名山', town: 'haruna', sub: '県道33号の峠道（約9km・標高差約440m）' },
   { id: 'amagasaki', name: '尼崎', town: 'amagasaki', sub: 'JR尼崎駅北口〜潮江〜上坂部・塚口（国土地理院の実測データ）' },
-  { id: 'yokohama', name: '南横浜', town: 'yokohama', sub: '山下・元町・山手・新山下・本牧ふ頭・本牧（国土地理院の実測データ。新山下から首都高 新環状へ）' },
+  { id: 'yokohama', name: '南横浜', town: 'yokohama', sub: '山下・元町・山手・本牧・みなとみらい・新港・関内（国土地理院の実測データ。新山下から首都高 新環状へ）' },
   { id: 'c1', name: '首都高 都心環状線', sub: 'C1 外回り・内回り（FREE RUN は5号池袋線・竹橋JCTへも行ける）' },
   { id: 'shinkan', name: '首都高 新環状', sub: '1号羽田線・K1横羽線・B湾岸線・9号深川線（浜崎橋JCT・江戸橋JCTで C1 とつながる。大黒PA あり）' },
   { id: 'tsukuba', name: 'つくば山麓サーキット', sub: '茨城県下妻市' },

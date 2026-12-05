@@ -17,8 +17,10 @@ const toXZ = ([lo, la]) => [(lo - LON0) * KX, -(la - LAT0) * KZ];
 const toLL = (x, z) => [LON0 + x / KX, LAT0 - z / KZ];
 const r1 = (v) => Math.round(v * 10) / 10;
 const r2 = (v) => Math.round(v * 100) / 100;
-const [X0, Z0, X1, Z1] = CFG.box;
-const inBox = (x, z, m = 0) => x >= X0 - m && x <= X1 + m && z >= Z0 - m && z <= Z1 + m;
+// 範囲：長方形をいくつか合わせた形（boxes。無ければ box 1つ）。地形の格子は全体を囲む長方形（box）
+const BOXES = CFG.boxes || [CFG.box];
+const [X0, Z0, X1, Z1] = [Math.min(...BOXES.map((b) => b[0])), Math.min(...BOXES.map((b) => b[1])), Math.max(...BOXES.map((b) => b[2])), Math.max(...BOXES.map((b) => b[3]))];
+const inBox = (x, z, m = 0) => BOXES.some(([a, b, c, d]) => x >= a - m && x <= c + m && z >= b - m && z <= d + m);
 
 // ---- 標高（DEM5A z15）----
 const tiles = {};
@@ -143,13 +145,21 @@ const robust = (A, win, q) => A.map((_, i) => {
   const w = []; for (let k = -win; k <= win; k++) { const v = A[i + k]; if (v != null) w.push(v); }
   if (w.length < 2) return null; w.sort((a, b) => a - b); return w[Math.min(w.length - 1, Math.floor(w.length * q))];
 });
+// ---- コース（TIME ATTACK）：中心線（courses.json）。コースの通る細い道は道路網に入れ、無い所は補った道（extra）を足す ----
+const COURSE_SRC = (() => { const f = path.join(path.dirname(cfgFile), 'courses.json'); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { courses: {}, extra: [] }; })();
+for (const P of COURSE_SRC.extra || []) rdLines.push({ P, hw: 3.6, w: '3m-5.5m未満', lv: 0, type: '補った道', tunnel: false });
+const CRG = 10, cogrid = new Map();
+for (const P of Object.values(COURSE_SRC.courses)) for (let i = 0; i < P.length; i += 2) { const k = Math.floor(P[i][0] / CRG) * 7919 + Math.floor(P[i][1] / CRG); (cogrid.get(k) || cogrid.set(k, []).get(k)).push(P[i]); }
+const nearCourse = (x, z, r = 8) => { const gx = Math.floor(x / CRG), gz = Math.floor(z / CRG); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of cogrid.get((gx + a) * 7919 + gz + b) || []) if (Math.hypot(q[0] - x, q[1] - z) < r) return true; return false; };
+const onCourse = (L) => { let n = 0; for (const [x, z] of L.P) if (nearCourse(x, z)) n++; return n >= L.P.length * 0.8; };
+
 const HWMAX = { '3m未満': 3.5, '3m-5.5m未満': 4.5, '不明': 4.5, '5.5m-13m未満': 7.5, '13m-19.5m未満': 10.5, '19.5m以上': 16 };
 const lenOf = (P) => { let s = 0; for (let i = 0; i < P.length - 1; i++) s += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); return s; };
 
 // ---- 道路網：幅員 5.5m 以上の道路（ふ頭の構内道路＝庭園路も含む）。トンネルの道は除く ----
 const inArea = (L) => L.P.every(([x, z]) => inBox(x, z, 40));
 // 範囲の端で切れる跨線橋（階層1以上）は除く（切れた所が宙に浮いた行き止まりになる）
-const inc = new Set(rdLines.filter((L) => L.hw >= 4.8 && !L.tunnel && L.P.some(([x, z]) => inBox(x, z, 0)) && lenOf(L.P) > 4 && !(L.lv >= 1 && !inArea(L))));
+const inc = new Set(rdLines.filter((L) => (L.hw >= 4.8 || (L.lv === 0 && onCourse(L))) && !L.tunnel && L.P.some(([x, z]) => inBox(x, z, 0)) && lenOf(L.P) > 4 && !(L.lv >= 1 && !inArea(L))));
 // ---- 行き止まりの解消（尼崎と同じ）：細い道を最短でたどってつなぎ、だめなら直線の連絡路、それもだめなら転回できる丸い路面 ----
 const CONNECTORS = [], TURNS = [];
 {
@@ -285,6 +295,32 @@ const OVER_H = 7.5, OVER_G = 0.06, OVER_L = (1.5 * OVER_H) / OVER_G;
   console.log('overpass points', nodes.length, 'terminals', terminals.length, 'max bump', Math.max(0, ...bump).toFixed(1));
 }
 // q = [x, z, 車道の半幅, 歩道の幅, 路面の高さ, 歩道の有無(1=左 2=右), 橋の高さ（地面から）]
+// ---- コースの道幅と高さ（実測）：近くの同じ向きの道路網の点の車道の半幅＋路肩 0.6m・路面の高さ。前後の中央値でならし、小さな曲がり角は広げる（尼崎と同じ）----
+const courses = {};
+{
+  const RG = 8, grid = new Map();
+  for (const R of roads) R.p.forEach((q, i) => { const a = R.p[Math.max(0, i - 1)], b = R.p[Math.min(R.p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; const k = Math.floor(q[0] / RG) * 7919 + Math.floor(q[1] / RG); (grid.get(k) || grid.set(k, []).get(k)).push([q, (b[0] - a[0]) / l, (b[1] - a[1]) / l]); });
+  for (const [id, P0] of Object.entries(COURSE_SRC.courses)) {
+    let P = P0; const N = P.length;
+    // 交差点で折れ曲がる角を丸める（前後 ±6m の移動平均を3回）
+    for (let it = 0; it < 3; it++) P = P.map((_, i) => { let sx = 0, sz = 0; for (let k = -3; k <= 3; k++) { const q = P[(i + k + N) % N]; sx += q[0]; sz += q[1]; } return [sx / 7, sz / 7]; });
+    const near = P.map(([x, z], i) => { const a = P[(i - 2 + N) % N], c = P[(i + 2) % N], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, tx = (c[0] - a[0]) / l, tz = (c[1] - a[1]) / l;
+      let b = null, bd = 1e9; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const [q, dx, dz] of grid.get((Math.floor(x / RG) + u) * 7919 + Math.floor(z / RG) + v) || []) { if (Math.abs(dx * tx + dz * tz) < 0.7) continue; const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; b = q; } }
+      return b && bd < 8 ? [b[2] + 0.6 + Math.min(bd, 2.5) * 0.8, b[4]] : null; });
+    const raw = near.map((n) => (n ? n[0] : 3.6));
+    const med = raw.map((_, i) => { const w = []; for (let k = -6; k <= 6; k++) w.push(raw[(i + k + N) % N]); w.sort((a, b) => a - b); return w[6]; });
+    const hs = med.map((_, i) => { let s = 0; for (let k = -4; k <= 4; k++) s += med[(i + k + N) % N]; return Math.max(3.2, s / 9); });
+    const Rr = P.map((_, i) => { const a = P[(i - 5 + N) % N], b = P[i], c = P[(i + 5) % N]; const ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1]; const ang = Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)); return ang > 1e-3 ? 10 / ang : 1e9; });
+    const boost = Rr.map((r) => (r < 12 ? Math.min(3.0, (12 - r) * 0.35) : 0));
+    const hb = hs.map((h, i) => { let b = 0; for (let k = -8; k <= 8; k++) b = Math.max(b, boost[(i + k + N) % N] * (1 - Math.abs(k) / 9)); return h + b; });
+    const yRaw = P.map(([x, z], i) => (near[i] ? near[i][1] : roadH(x, z)));
+    const yMed = yRaw.map((_, i) => { const w = []; for (let k = -3; k <= 3; k++) w.push(yRaw[(i + k + N) % N]); w.sort((a, b) => a - b); return w[3]; });
+    const yS = yMed.map((_, i) => { let s = 0; for (let k = -3; k <= 3; k++) s += yMed[(i + k + N) % N]; return s / 7; });
+    courses[id] = P.map(([x, z], i) => [r1(x), r1(z), r1(hb[i]), r2(yS[i])]);
+    const miss = near.filter((n) => !n).length;
+    console.log('course', id, N, 'pts', ((N * 2) / 1000).toFixed(2) + 'km', 'hw', Math.min(...hb).toFixed(1) + '-' + Math.max(...hb).toFixed(1), 'y', Math.min(...yS).toFixed(1) + '-' + Math.max(...yS).toFixed(1), 'off-network', miss);
+  }
+}
 // ---- 交差点：隅切りの分の丸い路面（高さはその点の路面）----
 const ends = [];
 roads.forEach((R, ri) => { for (const q of [R.p[0], R.p.at(-1)]) ends.push({ x: q[0], z: q[1], hw: q[2], y: q[4], br: q[6], ri }); });
@@ -375,8 +411,18 @@ function hitsRoad(ring) {
 }
 const TYPE = { 普通建物: 0, 堅ろう建物: 1, 普通無壁舎: 2, 堅ろう無壁舎: 2 };
 const bld = []; let dropRoad = 0;
+// 外周線は1つの建物でも複数の地物（fid）に分かれていることがある（みなとみらいの大きなビルなど）：fid ごとに閉じなかった線を、全体でもう一度つなぐ
+const BGROUPS = new Map(), orphans = [];
 for (const [fid, e] of byFid) {
-  for (let ring of joinRings(e.segs)) {
+  const rings = [];
+  for (const ring of joinRings(e.segs)) { const gap = Math.hypot(ring[0][0] - ring.at(-1)[0], ring[0][1] - ring.at(-1)[1]); if (gap > 12) orphans.push({ ring, type: e.type }); else rings.push(ring); }
+  if (rings.length) BGROUPS.set(fid, { type: e.type, rings });
+}
+{ const byType = new Map(); for (const o of orphans) (byType.get(o.type) || byType.set(o.type, []).get(o.type)).push(o.ring);
+  let k = 0; for (const [type, segs] of byType) for (const ring of joinRings(segs)) BGROUPS.set('orphan-' + k++, { type, rings: [ring] });
+  console.log('building outlines: open chains', orphans.length, '→ rejoined groups', k); }
+for (const [fid, e] of BGROUPS) {
+  for (let ring of e.rings) {
     const gap = Math.hypot(ring[0][0] - ring[ring.length - 1][0], ring[0][1] - ring[ring.length - 1][1]);
     if (gap > 12) continue;
     if (gap < 0.05) ring = ring.slice(0, -1);
@@ -386,7 +432,8 @@ for (const [fid, e] of byFid) {
     let A = area(ring); if (Math.abs(A) < 12) continue; if (A < 0) { ring.reverse(); A = -A; }
     const cx = ring.reduce((s, p) => s + p[0], 0) / ring.length, cz = ring.reduce((s, p) => s + p[1], 0) / ring.length;
     if (!inBox(cx, cz)) continue;
-    if (hitsRoad(ring)) { dropRoad++; continue; }
+    const inRing = (x, z) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, zi] = ring[i], [xj, zj] = ring[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+    if (hitsRoad(ring)) { if ((CFG.tall || []).some((T) => inRing(T.x, T.z))) console.log('tall building over a road (dropped):', ring.length); dropRoad++; continue; }
     const t = TYPE[e.type] ?? 0, r = hash(fid);
     // 高さ（推定）：山手・本牧は低層の住宅、山下・新山下・ふ頭は倉庫と中層のビル。堅ろう建物は面積で
     let h;
@@ -396,6 +443,14 @@ for (const [fid, e] of byFid) {
     else if (A < 600) h = 10 + r * 18;
     else if (A < 2500) h = 12 + r * 24;
     else h = 14 + r * 22;
+    // 高層ビル：config の tall（その点を含む建物の高さ[m]）、highrise の範囲（みなとみらい）の大きな建物は高層
+    const inPoly = (x, z) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, zi] = ring[i], [xj, zj] = ring[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+    const tall = (CFG.tall || []).find((T) => inPoly(T.x, T.z));
+    if ((CFG.clear || []).some((C) => Math.hypot(cx - C.x, cz - C.z) < C.r)) continue; // 専用のモデル（大観覧車）の場所
+    const brick = (CFG.brick || []).some((T) => inPoly(T.x, T.z)); // レンガ倉庫（種別 9：レンガの壁で描く）
+    if (brick) { bld.push({ t: 9, h: 170, b: Math.round((Math.min(...ring.map(([x, z]) => roadH(x, z))) - 0.3) * 10), p: ring.map(([x, z]) => [Math.round(x * 10), Math.round(z * 10)]) }); continue; }
+    if (tall) h = tall.h;
+    else if (t !== 0 && t !== 2 && A >= 900 && (CFG.highrise || []).some(([a, b, c, d]) => cx >= a && cx <= c && cz >= b && cz <= d)) h = 45 + r * 85;
     // 地盤：外形の点の標高の最小（斜面の建物は低い側から立ち上げる）
     let base = Infinity; for (const [x, z] of ring) base = Math.min(base, roadH(x, z));
     base -= 0.3;
@@ -423,10 +478,10 @@ const expressway = hwyLines.filter((L) => L.P.some(([x, z]) => inBox(x, z, 200))
 
 const out = {
   source: '国土地理院 ベクトルタイル（道路中心線・基盤地図情報 道路縁・道路構成線・建築物の外周線・鉄道中心線・海岸線・桟橋）と標高タイル（DEM5A）を加工して作成',
-  origin: CFG.origin, box: [X0, Z0, X1, Z1],
-  roads, junctions, medians, rails, coast, piers, rivers, expressway, terrain: T,
+  origin: CFG.origin, box: [X0, Z0, X1, Z1], boxes: BOXES,
+  courses, roads, junctions, medians, rails, coast, piers, rivers, expressway, terrain: T,
   buildings: { count: bld.length, data: buf.toString('base64') },
 };
-fs.writeFileSync(outFile, `// 自動生成（tools/yokohama_data.mjs）。${out.source}\n// roads: [{ w: 幅員区分, lv: 階層, link, p: [[x, z, 車道の半幅, 歩道の幅, 路面の高さ, 歩道の有無(1=左 2=右), 橋の高さ（地面から）], ...] }]（3m間隔）/ junctions: [x, z, 半径, 高さ] / medians: [[x, z, y], ...] / terrain: 10m格子（uint16、min + v*scale）/ buildings: Int32（dm）[種別, 高さ, 地盤, 点数, x0, z0, ...] の base64\nexport default ${JSON.stringify(out)};\n`);
+fs.writeFileSync(outFile, `// 自動生成（tools/yokohama_data.mjs）。${out.source}\n// courses: { id: [[x, z, 路面の半幅, 高さ], ...] }（2m間隔・順走の向き）/ roads: [{ w: 幅員区分, lv: 階層, link, p: [[x, z, 車道の半幅, 歩道の幅, 路面の高さ, 歩道の有無(1=左 2=右), 橋の高さ（地面から）], ...] }]（3m間隔）/ junctions: [x, z, 半径, 高さ] / medians: [[x, z, y], ...] / terrain: 10m格子（uint16、min + v*scale）/ buildings: Int32（dm）[種別, 高さ, 地盤, 点数, x0, z0, ...] の base64\nexport default ${JSON.stringify(out)};\n`);
 console.log('roads', roads.length, 'junctions', junctions.length, 'medians', medians.length, 'rails', rails.length, 'buildings', bld.length, '(dropped near road', dropRoad + ')', (buf.length / 1024).toFixed(0) + 'KB', 'terrain', T.nx + 'x' + T.nz, 'coast', coast.length, 'piers', piers.length, 'expressway', expressway.length);
 console.log('size', (fs.statSync(outFile).size / 1048576).toFixed(2), 'MB');
