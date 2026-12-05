@@ -629,9 +629,9 @@ export class ShutoFreeMode {
           })),
           { label: '首都高 新環状 大黒PA へ', sub: 'B湾岸線の大黒PA（GS・パーツショップ・中古車店）へ移動', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: paPose(), speed: 0 })) },
           { label: '北池袋出口から西池袋へ', sub: '首都高を降りて川越街道へ（GSでセーブできます）', action: () => go(() => this.toWest(0)) },
-          ...Object.values(AREAS).filter((a) => a.id !== 'west' && !a.hidden && (a.unlockWins || 0) <= st.wins).map((a) => ({
-            label: `エリア切り替え：${a.name}へ`, sub: `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id) })),
-          })),
+          ...Object.values(AREAS).filter((a) => a.id !== 'west' && !a.hidden && (a.unlockWins || 0) <= st.wins).flatMap((a) => (a.starts || [null]).map((sp) => ({
+            label: `エリア切り替え：${a.name}へ${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id, sp?.id) })),
+          }))),
         ]),
         { label: 'タイトルへ戻る', sub: `未セーブの進行は失われます　（所持金 ${fmtMoney(st.money)}　${st.wins}勝${st.losses}敗）`, action: () => go(() => new TitleMode(g)) },
       ], () => { this.paused = false; });

@@ -10,7 +10,7 @@ import { fuelState } from '../save.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { LapTracker, Countdown, pauseMenu } from './common.js';
 import { coursePath, TownMode } from './town.js';
-import { areaOfLayout, HARUNA_UNLOCK_WINS } from '../data/map.js';
+import { areaOfLayout, HARUNA_UNLOCK_WINS, AREAS } from '../data/map.js';
 import { markQuestDone } from './quest.js';
 import { eqDriveDone, eqFailDialog } from './story.js';
 
@@ -165,6 +165,13 @@ export class BattleMode {
 
   get snap() { return !this.sd || this.sd.mode === 'win'; }
 
+  // バトル後のフリーラン開始位置：街・峠のコースならバトルが終わった場所（止まった状態）から。サーキットなどは元の場所
+  endPos() {
+    const ret = this.opts.returnPos, c = this.P.car;
+    if (!ret || this.area !== ret.area || AREAS[this.area]?.circuit) return ret;
+    return { x: c.x, z: c.z, h: c.h, area: this.area };
+  }
+
   // 本編の結果：lead はゴールまで走れば成功、win / final は先着で成功。リタイア・負けは再挑戦
   storyResult() {
     const g = this.game, st = g.story, story = this.opts.story;
@@ -172,6 +179,7 @@ export class BattleMode {
     this.session.frozen = true;
     const res = this.result;
     const ok = res.how !== 'retire' && (this.sd.mode === 'lead' || res.win);
+    story.ret = this.endPos();
     if (ok) { eqDriveDone(g, story, this.sd.mode === 'lead' ? '最後まで走りきった' : `${this.opts.rival.name}に先着した！`); return; }
     eqFailDialog(g, story, res.how === 'retire' ? 'リタイアしました。' : `${this.opts.rival.name}に先着できなかった…（タイム ${fmtTime(this.raceT)}）`, () => g.transition(() => g.setMode(new BattleMode(g, this.opts))));
   }
@@ -199,7 +207,7 @@ export class BattleMode {
     const dlg = el('div', { class: 'screen dialog result' }, box);
     g.ui.appendChild(dlg);
     const back = (msg) => {
-      g.transition(() => g.setMode(new TownMode(g, { returnPos: this.opts.returnPos, message: msg })));
+      g.transition(() => g.setMode(new TownMode(g, { returnPos: this.endPos(), message: msg })));
     };
     if (win) {
       box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(r.reward)} 獲得！`));

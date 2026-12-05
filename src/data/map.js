@@ -375,6 +375,11 @@ export const HARUNA_POIS = [
 AREAS.haruna = {
   id: 'haruna', name: '榛名山', roads: HARUNA_ROADS, pois: HARUNA_POIS, touge: true,
   start: { node: HR_IDS[9], toward: HR_IDS[10], back: 0 },
+  // エリア切り替えで選べる開始地点（峠の両端）
+  starts: [
+    { id: 'top', name: 'ゆうすげ入口側（榛名湖・山頂寄り。下りスタート）', start: { node: HR_IDS[9], toward: HR_IDS[10], back: 0 } },
+    { id: 'bottom', name: '伊香保温泉 石段街側（ふもと。上りスタート）', start: { node: HR_IDS[HR_IDS.length - 10], toward: HR_IDS[HR_IDS.length - 11], back: 0 } },
+  ],
   gates: [],
   unlockWins: HARUNA_UNLOCK_WINS,
 };
@@ -481,8 +486,8 @@ export function laneSpot(node, toward, back = 0, heading = null) {
 export function shutoExitSpot() { return { ...laneSpot('AXIA', 'K1', -45), area: 'west' }; }
 
 // エリアの開始位置
-export function areaStart(area) {
-  const st = AREAS[area].start;
+export function areaStart(area, startId = null) {
+  const st = (startId && AREAS[area].starts?.find((x) => x.id === startId)?.start) || AREAS[area].start;
   if (st.toward) return { ...laneSpot(st.node, st.toward, st.back || 0), area };
   const n = NODES[st.node];
   const f0 = Math.sin(st.heading), f1 = Math.cos(st.heading);

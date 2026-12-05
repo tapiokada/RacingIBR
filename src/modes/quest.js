@@ -40,7 +40,7 @@ export function questTick(st, dt, area) {
   Q.t -= dt;
   if (Q.t > 0) return null;
   Q.t = QUEST_INTERVAL[0] + Math.random() * (QUEST_INTERVAL[1] - QUEST_INTERVAL[0]);
-  if (Q.posted.length >= QUEST_MAX_POSTED) return null;
+  if (Q.posted.filter((id) => QUEST_BY_ID[id]?.area === area).length >= QUEST_MAX_POSTED) return null; // 上限はエリアごと
   return postQuest(st, area);
 }
 
@@ -48,10 +48,11 @@ export function postQuest(st, area, id = null) {
   const Q = questState(st);
   let q = id ? QUEST_BY_ID[id] : null;
   if (!q) {
-    const pool = QUESTS.filter((x) => questAvailable(st, x) && !Q.posted.includes(x.id));
+    // 依頼は今いるエリアの中だけで届く（遠いエリアの依頼は気づけない）
+    const pool = QUESTS.filter((x) => x.area === area && questAvailable(st, x) && !Q.posted.includes(x.id));
     if (!pool.length) return null;
-    // まだ達成していない依頼・今いるエリアの依頼を出やすく
-    const w = pool.map((x) => (Q.done[x.id] ? 1 : 3) * (x.area === area ? 2.5 : 1));
+    // まだ達成していない依頼を出やすく
+    const w = pool.map((x) => (Q.done[x.id] ? 1 : 3));
     let r = Math.random() * w.reduce((a, b) => a + b, 0);
     q = pool[pool.length - 1];
     for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) { q = pool[i]; break; } }
@@ -262,7 +263,7 @@ export class QuestRunner {
     const ang = Math.atan2(f0 * gz - f1 * gx, f0 * gx + f1 * gz) * 180 / Math.PI; // 右が+
     const gauge = this.T.gauge ? `<div class="q-glabel">${this.T.gauge}</div><div class="spbar"><div class="fill" style="width:${this.gauge.toFixed(1)}%;background:${this.gauge < 30 ? '#ff3b3b' : this.T.color}"></div></div>` : '';
     hud.tr.innerHTML = `<div class="q-goal">${this.q.goal?.label || '目的地'}</div>
-      <div class="q-dist"><span class="q-arrow" style="transform:rotate(${ang.toFixed(0)}deg)">▲</span>${d >= 1000 ? (d / 1000).toFixed(2) + ' km' : d.toFixed(0) + ' m'}</div>${gauge}
+      <div class="q-dist"><span class="q-arrow" style="transform:rotate(${(ang - 90).toFixed(0)}deg)">➜</span>${d >= 1000 ? (d / 1000).toFixed(2) + ' km' : d.toFixed(0) + ' m'}</div>${gauge}
       <div class="q-cl">依頼主：${this.q.client.name}</div>`;
   }
 

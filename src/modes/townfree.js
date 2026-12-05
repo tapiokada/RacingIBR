@@ -66,7 +66,7 @@ export class TownFreeMode {
       { label: '再開', action: () => { this.paused = false; } },
       { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整とパワー/トルク曲線', action: () => this.openSetting() },
       { label: 'スタート地点へ戻る', action: () => g.transition(() => g.setMode(new TownFreeMode(g, { ...this.opts, pos: null }))) },
-      ...Object.values(AREAS).filter((a) => a.id !== this.area && !a.hidden).map((a) => ({ label: `エリア切り替え：${a.name}へ`, action: () => this.changeArea(a.id, areaStart(a.id)) })),
+      ...Object.values(AREAS).filter((a) => a.id !== this.area && !a.hidden).flatMap((a) => (a.starts || [null]).map((sp) => ({ label: `エリア切り替え：${a.name}へ${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : '', action: () => this.changeArea(a.id, areaStart(a.id, sp?.id)) }))),
       ...(practiceC1Visited() ? ['c1_outer', 'c1_inner'].map((lane) => ({ label: `エリア切り替え：首都高 C1 ${lane === 'c1_outer' ? '外回り' : '内回り'}へ`, sub: 'スタート地点（江戸橋JCT付近）', action: () => this.toC1(lane) })) : []),
       { label: 'PRACTICEメニューへ', action: () => g.transition(() => g.setMode(new TitleMode(g, 'practice'))) },
     ], () => { this.paused = false; });

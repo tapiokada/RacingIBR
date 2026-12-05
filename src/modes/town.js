@@ -74,6 +74,7 @@ export class TownMode {
     this.hud.flash(this.opts.message || AREAS[area].name, 2.2, this.opts.message ? '' : 'ライバルの後ろでパッシング（' + keyName(g, 'flash') + '）してバトルを挑め！');
     // 本編の走行のあと：続きの本文を再生
     if (this.opts.eqScene && currentEQ(st) && eqState(st).obj) openEQ(g, this);
+    this.eqNoticeT = 3; // 本編の次の話が別のエリアで待っているときの知らせ（依頼と違い、別エリアでも気づける）
   }
 
   availableRivals() {
@@ -226,6 +227,10 @@ export class TownMode {
     }
     for (const m of this.qMarkers) pulseMarker(m.group, st.playtime);
     pulseMarker(this.eqMarker?.group, st.playtime);
+    if (this.eqNoticeT > 0 && (this.eqNoticeT -= dt) <= 0 && !this.dialog) {
+      const eq = currentEQ(st);
+      if (eq && eq.spot.area !== this.area && !eq.spot.anywhere) this.hud.flash(`本編 ${eq.id}「${eq.title}」`, 3.5, `${AREAS[eq.spot.area].name}「${eq.spot.name}」へ（ポーズメニューのエリア切り替え）`);
+    }
     pulseMarker(this.qGoalMarker, st.playtime);
 
     // HUD
@@ -467,13 +472,14 @@ export class TownMode {
         },
       }]),
       { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整（★5フルカスタマイズパーツ）とパワー/トルク曲線', action: () => { menu.destroy(); dlg.remove(); this.openSetting(); } },
-      ...Object.values(AREAS).filter((a) => a.id !== this.area && !a.hidden).map((a) => {
+      ...Object.values(AREAS).filter((a) => a.id !== this.area && !a.hidden).flatMap((a) => {
         const locked = (a.unlockWins || 0) > st.wins;
-        return {
-          label: `エリア切り替え：${a.name}へ`, disabled: locked,
-          sub: locked ? `${a.unlockWins}勝で解放（あと${a.unlockWins - st.wins}勝）` : `${a.name}エリアの開始地点（GS前）へ移動します`,
-          action: () => { menu.destroy(); dlg.remove(); this.paused = false; this.changeArea(a.id, areaStart(a.id)); },
-        };
+        // 榛名山は峠の両端のどちらから始めるか選べる
+        return (a.starts || [null]).map((sp) => ({
+          label: `エリア切り替え：${a.name}へ${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, disabled: locked,
+          sub: locked ? `${a.unlockWins}勝で解放（あと${a.unlockWins - st.wins}勝）` : sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`,
+          action: () => { menu.destroy(); dlg.remove(); this.paused = false; this.changeArea(a.id, areaStart(a.id, sp?.id)); },
+        }));
       }),
       // 首都高 C1：一度行ったあとはここから移動できる
       ...['c1_outer', 'c1_inner'].map((lane) => ({
