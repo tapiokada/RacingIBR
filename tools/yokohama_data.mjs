@@ -317,6 +317,9 @@ const courses = {};
     const boost = Rr.map((r) => (r < 12 ? Math.min(3.0, (12 - r) * 0.35) : 0));
     const hb = hs.map((h, i) => { let b = 0; for (let k = -8; k <= 8; k++) b = Math.max(b, boost[(i + k + N) % N] * (1 - Math.abs(k) / 9)); return h + b; });
     if (UT) for (let i = 0; i < N; i++) if (kept(i)) hb[i] = UT.radius + 0.3;
+    // バリケード（blocks：コースの中に置く壁。横浜GPの J1 の仕切りと万国橋通りの中央の仕切り）から 0.9m 離れるよう路面の半幅を詰める
+    const BL = (COURSE_SRC.blocks || {})[id] || [];
+    if (BL.length) for (let i = 0; i < N; i++) { const [x, z] = P[i]; let dm = 1e9; for (const [ax, az, bx, bz, w] of BL) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); dm = Math.min(dm, Math.hypot(x - ax - dx * t, z - az - dz * t) - w); } hb[i] = Math.min(hb[i], Math.max(3.0, dm - 0.9)); }
     const yRaw = P.map(([x, z], i) => (near[i] ? near[i][1] : roadH(x, z)));
     const yMed = yRaw.map((_, i) => { const w = []; for (let k = -3; k <= 3; k++) w.push(yRaw[(i + k + N) % N]); w.sort((a, b) => a - b); return w[3]; });
     const yS = yMed.map((_, i) => { let s = 0; for (let k = -3; k <= 3; k++) s += yMed[(i + k + N) % N]; return s / 7; });
@@ -483,9 +486,9 @@ const expressway = hwyLines.filter((L) => L.P.some(([x, z]) => inBox(x, z, 200))
 const out = {
   source: '国土地理院 ベクトルタイル（道路中心線・基盤地図情報 道路縁・道路構成線・建築物の外周線・鉄道中心線・海岸線・桟橋）と標高タイル（DEM5A）を加工して作成',
   origin: CFG.origin, box: [X0, Z0, X1, Z1], boxes: BOXES,
-  courses, roads, junctions, medians, rails, coast, piers, rivers, expressway, terrain: T,
+  courses, courseBlocks: COURSE_SRC.blocks || {}, roads, junctions, medians, rails, coast, piers, rivers, expressway, terrain: T,
   buildings: { count: bld.length, data: buf.toString('base64') },
 };
-fs.writeFileSync(outFile, `// 自動生成（tools/yokohama_data.mjs）。${out.source}\n// courses: { id: [[x, z, 路面の半幅, 高さ], ...] }（2m間隔・順走の向き）/ roads: [{ w: 幅員区分, lv: 階層, link, p: [[x, z, 車道の半幅, 歩道の幅, 路面の高さ, 歩道の有無(1=左 2=右), 橋の高さ（地面から）], ...] }]（3m間隔）/ junctions: [x, z, 半径, 高さ] / medians: [[x, z, y], ...] / terrain: 10m格子（uint16、min + v*scale）/ buildings: Int32（dm）[種別, 高さ, 地盤, 点数, x0, z0, ...] の base64\nexport default ${JSON.stringify(out)};\n`);
+fs.writeFileSync(outFile, `// 自動生成（tools/yokohama_data.mjs）。${out.source}\n// courses: { id: [[x, z, 路面の半幅, 高さ], ...] }（2m間隔・順走の向き）/ courseBlocks: { id: [[ax, az, bx, bz, 半幅, 名前], ...] }（コースの中のバリケード）/ roads: [{ w: 幅員区分, lv: 階層, link, p: [[x, z, 車道の半幅, 歩道の幅, 路面の高さ, 歩道の有無(1=左 2=右), 橋の高さ（地面から）], ...] }]（3m間隔）/ junctions: [x, z, 半径, 高さ] / medians: [[x, z, y], ...] / terrain: 10m格子（uint16、min + v*scale）/ buildings: Int32（dm）[種別, 高さ, 地盤, 点数, x0, z0, ...] の base64\nexport default ${JSON.stringify(out)};\n`);
 console.log('roads', roads.length, 'junctions', junctions.length, 'medians', medians.length, 'rails', rails.length, 'buildings', bld.length, '(dropped near road', dropRoad + ')', (buf.length / 1024).toFixed(0) + 'KB', 'terrain', T.nx + 'x' + T.nz, 'coast', coast.length, 'piers', piers.length, 'expressway', expressway.length);
 console.log('size', (fs.statSync(outFile).size / 1048576).toFixed(2), 'MB');

@@ -357,7 +357,7 @@ export function circuitCorridor(C) {
     const rxi = -C.tz[i], rzi = C.tx[i], rxj = -C.tz[j], rzj = C.tx[j];
     segs.push({ ax: C.x[i] + rxi * off[i], az: C.z[i] + rzi * off[i], bx: C.x[j] + rxj * off[j], bz: C.z[j] + rzj * off[j], hw: Math.min(hwAll[i], hwAll[j]), y: (C.y[i] + C.y[j]) / 2, road: 'circuit' });
   }
-  const corr = new Corridor(segs, 20);
+  const corr = new Corridor(segs, 20, C.blocks || []);
   if (C.crossings.length || C.leveled) corr.leveled = true; // 立体交差：車体の高さの路面だけを壁判定に使う
   return (corrCache[C.id] = corr);
 }
@@ -589,7 +589,8 @@ for (const [id, P] of Object.entries(YK.courses || {})) {
   for (const d of ['f', 'r']) {
     const Q = d === 'f' ? P : [P[0], ...P.slice(1).reverse()];
     const key = `yk_${id}_${d}`;
-    CIRCUITS[key] = buildHighwayLane(key, Q.map(([x, z, , y]) => [x, z, y || 0, 0, 0]), { hw: (i) => Q[i][2], run: 0.6, extra: { highway: false, street: true } });
+    const blocks = ((YK.courseBlocks || {})[id] || []).map(([ax, az, bx, bz, hw]) => ({ ax, az, bx, bz, hw })); // コースの中のバリケード（壁）
+    CIRCUITS[key] = buildHighwayLane(key, Q.map(([x, z, , y]) => [x, z, y || 0, 0, 0]), { hw: (i) => Q[i][2], run: 0.6, extra: { highway: false, street: true, blocks } });
   }
 }
 

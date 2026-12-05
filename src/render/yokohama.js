@@ -900,6 +900,17 @@ export class YokohamaWorld {
         g.add(bar.mesh(new THREE.MeshLambertMaterial({ map: stripe, emissive: 0x401414, side: THREE.DoubleSide })));
       }
     }
+    // コースの中のバリケード（横浜GPの万国橋の交差点の仕切りと、万国橋通りの中央の仕切り）：赤白の樹脂製の防護柵を並べる
+    if (C.blocks && C.blocks.length) {
+      const bm = new Merge(), yAt = (px, pz) => { let b = 0, bd = 1e9; for (let j = 0; j < N; j++) { const d = (C.x[j] - px) ** 2 + (C.z[j] - pz) ** 2; if (d < bd) { bd = d; b = j; } } return C.y[b]; };
+      for (const B of C.blocks) {
+        const L = Math.hypot(B.bx - B.ax, B.bz - B.az), n = Math.max(1, Math.round(L / 2)), rot = Math.atan2(B.bx - B.ax, B.bz - B.az);
+        for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, px = B.ax + (B.bx - B.ax) * t, pz = B.az + (B.bz - B.az) * t; bm.box(px, yAt(px, pz) - 0.1, pz, 0.8, 1.1, (L / n) * 0.92, rot); }
+      }
+      const tex = canvasTex(64, 32, (c, w, h) => { c.fillStyle = '#d8282a'; c.fillRect(0, 0, w, h); c.fillStyle = '#f4f4f4'; c.fillRect(0, 12, w, 8); }, false);
+      g.add(bm.mesh(new THREE.MeshLambertMaterial({ map: tex, emissive: 0x401010 })));
+      for (const B of C.blocks) { const L = Math.hypot(B.bx - B.ax, B.bz - B.az); if (L < 30) continue; for (const f of [0.2, 0.5, 0.8]) { const px = B.ax + (B.bx - B.ax) * f, pz = B.az + (B.bz - B.az) * f, m = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffa020 })); m.position.set(px, yAt(px, pz) + 1.15, pz); g.add(m); } } // 上の警告灯
+    }
     const x = C.x[0], z = C.z[0], y = C.y[0], h = Math.atan2(C.tx[0], C.tz[0]), w = C.hw[0] * 2;
     const chk = canvasTex(256, 32, (c) => { for (let a = 0; a < 32; a++) for (let b = 0; b < 4; b++) { c.fillStyle = (a + b) % 2 ? '#111' : '#eee'; c.fillRect(a * 8, b * 8, 8, 8); } }, false);
     const line = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.2), new THREE.MeshBasicMaterial({ map: chk }));

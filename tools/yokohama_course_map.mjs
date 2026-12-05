@@ -29,11 +29,12 @@ for (const pass of [0, 1]) for (const R of Y.roads) if (R.p.some(([x, z]) => inV
 s += `<polyline points="${[...C, C[0]].map((q) => P(q[0], q[1])).join(' ')}" fill="none" stroke="#e02424" stroke-width="5" stroke-opacity="0.85" stroke-linejoin="round"/>`;
 let acc = 0; for (let i = 1; i < C.length; i++) { acc += 2; if (acc % 220 !== 0) continue; const [ax, az] = C[i - 1], [bx, bz] = C[Math.min(C.length - 1, i + 3)], a = (Math.atan2(bz - az, bx - ax) * 180) / Math.PI; const [px, pz] = P(C[i][0], C[i][1]).split(',');
   s += `<path d="M-7,-6 L7,0 L-7,6 Z" fill="#fff" stroke="#a00" stroke-width="1.5" transform="translate(${px},${pz}) rotate(${a.toFixed(1)})"/>`; }
+for (const [ax, az, bx, bz] of (Y.courseBlocks || {})[id] || []) s += `<line x1="${P(ax, az).split(',')[0]}" y1="${P(ax, az).split(',')[1]}" x2="${P(bx, bz).split(',')[0]}" y2="${P(bx, bz).split(',')[1]}" stroke="#ff8a00" stroke-width="4" stroke-linecap="round"/>`; // バリケード
 const [sx, sz] = P(C[0][0], C[0][1]).split(',');
 s += `<circle cx="${sx}" cy="${sz}" r="9" fill="#111" stroke="#fff" stroke-width="3"/><text x="${+sx + 13}" y="${+sz + 5}" font-size="17" font-weight="bold" fill="#111" stroke="#fff" stroke-width="4" paint-order="stroke">START / FINISH</text>`;
 for (const [n, x, z] of LABELS) { const [px, pz] = P(x, z).split(','); s += `<text x="${px}" y="${pz}" font-size="15" fill="#334" stroke="#fff" stroke-width="3.5" paint-order="stroke" text-anchor="middle">${n}</text>`; }
 // 縮尺と凡例
 const bar = 200 * sc; s += `<rect x="0" y="${H}" width="${W}" height="60" fill="#fff"/><line x1="20" y1="${H + 38}" x2="${20 + bar}" y2="${H + 38}" stroke="#222" stroke-width="3"/><text x="20" y="${H + 30}" font-size="13">200 m</text>`;
 let L = 0; for (let i = 0; i < C.length; i++) L += Math.hypot(C[(i + 1) % C.length][0] - C[i][0], C[(i + 1) % C.length][1] - C[i][1]);
-s += `<text x="${40 + bar}" y="${H + 38}" font-size="16">${process.env.TITLE || id}　1周 ${(L / 1000).toFixed(2)} km　赤線：コース（矢印：順走の向き）　N↑</text>`;
+s += `<text x="${40 + bar}" y="${H + 38}" font-size="16">${process.env.TITLE || id}　1周 ${(L / 1000).toFixed(2)} km　赤線：コース（矢印：順走の向き）${((Y.courseBlocks || {})[id] || []).length ? '　オレンジ：バリケード' : ''}　N↑</text>`;
 fs.writeFileSync(out, s + '</svg>');
