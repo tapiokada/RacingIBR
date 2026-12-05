@@ -227,8 +227,12 @@ export class CircuitGround {
       let t = l2 > 0 ? ((x - ax) * dx + (z - az) * dz) / l2 : 0;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const ex = x - (ax + dx * t), ez = z - (az + dz * t), d = ex * ex + ez * ez;
-      // 立体交差：車体の高さと3m以上違う路面は選ばない（どちらも違えば最寄り）
-      const score = d + (refY != null && Math.abs(C.y[i] + (C.y[j] - C.y[i]) * t - refY) > 3 ? 1e6 : 0);
+      // 立体交差：車体の高さと3m以上違う路面は選ばない（どちらも違えば最寄り）。
+      // 3m 以内でも高さの差を距離に足す（JCT で少し下を並んで走る連絡路の上で、車線の中なのに下の路面へ落ちないように。高さ 1m の差＝距離 2m 相当）
+      const dy = refY != null ? Math.abs(C.y[i] + (C.y[j] - C.y[i]) * t - refY) : 0;
+      // 道幅の外の距離も足す（幅の広い本線の端にいるのに、すぐ横の細い連絡路の路面を選ばないように）
+      const out = Math.max(0, Math.sqrt(d) - C.hw[i]);
+      const score = d + (dy > 3 ? 1e6 : 4 * dy * dy) + 30 * out * out;
       if (score < bs) { bs = score; bd = d; best = i; bt = t; }
     }
     // 格子のハッシュが遠くのセルと衝突したとき、遠く離れた区間を返さない
@@ -295,7 +299,9 @@ export class CircuitGround {
       const e = (d - q.d) / 3;
       if (e > 3) continue;
       // 高さの差が 1.5〜4m の区間（分かれて上り下りしていく連絡路など）は重みを徐々に減らす（急に外れると段差になる）
-      const w = Math.exp(-e * e) * (dyi < 1.5 ? 1 : (4 - dyi) / 2.5);
+      let w = Math.exp(-e * e) * (dyi < 1.5 ? 1 : (4 - dyi) / 2.5);
+      // 高さが 1m 以上違う区間は、その道幅の外（＋1m より先）では混ぜない（JCT で少し下を並んで走る連絡路に路面が引っ張られて凹まないように）
+      if (dyi > 1) { const lf = Math.min(1, Math.max(0, (C.hw[i] + 1 - d) / 2)), m = Math.min(1, dyi - 1); w *= 1 - m + m * lf; }
       sw += w; sy += w * yi;
     }
     return sw > 0 ? sy / sw : y0;

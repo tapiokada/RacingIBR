@@ -131,6 +131,17 @@ export class C1World {
     return false;
   }
 
+  // (x,z) の真上（高さ y0〜y1）を別の車線の床版が通っているか
+  overRoad(C, x, z, y0, y1) {
+    this.underRoad(C, x, z, -1e9, 0); // 格子を作る
+    const A = this.all, G = 24, gx = Math.floor(x / G), gz = Math.floor(z / G);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of this.under.get((gx + a) * 7919 + gz + b) || []) {
+      if (A.lanes[A.laneOf[i]] === C || A.y[i] - DECK - 0.5 < y0 || A.y[i] - DECK > y1) continue;
+      if (Math.hypot(A.x[i] - x, A.z[i] - z) < A.hw[i] + 1.5) return true;
+    }
+    return false;
+  }
+
   // 点 p（車線 C の i 番目の点から lat の位置）が、別の車線の路面（＋0.3m）の上か
   // 合流・分岐でつながる車線の組（並んでいる間は向かい合う側の壁を作らない）。外回りと内回り、5号の上りと下りは別の道路なので含めない
   static PARTNERS = {
@@ -323,7 +334,7 @@ export class C1World {
       const p = P(C, i, 0), gy = C.ground[i];
       const h = p.y - DECK - gy;
       if (h < 2) continue;
-      if (this.underRoad(C, p.x, p.z, p.y, 5.5)) continue; // 下を別の車線（連絡路）がくぐる所には橋脚を立てない
+      if (this.underRoad(C, p.x, p.z, p.y, 9)) continue; // 下を別の車線（連絡路）がくぐる所・すぐ横を通る所には橋脚を立てない（カーブの先で道の真ん中に立って見えないように）
       deck.box(p.x, gy - 0.5, p.z, 2.2, h + 0.5, 2.0, Math.atan2(p.tx, p.tz));
       deck.box(p.x, p.y - DECK - 1.2, p.z, 2 * HF(i) + 1.6, 1.2, 1.8, Math.atan2(p.tx, p.tz)); // 横梁
     }
@@ -358,6 +369,7 @@ export class C1World {
       pools.quad(a, b, a2, b2);
       if (!tunnel && (i / step) % 2 === 0) {
         const pp = P(C, i, -(WL(i) + 0.2), 1.1);
+        if (this.overRoad(C, pp.x, pp.z, pp.y, pp.y + 10)) continue; // 上を別の車線が通る所（灯柱が床版を突き抜けて柱に見える）には立てない
         poles.box(pp.x, pp.y, pp.z, 0.22, 9, 0.22, 0);
         const hd = P(C, i, -1.6, 10.0);
         const rot = Math.atan2(pp.tx, pp.tz);

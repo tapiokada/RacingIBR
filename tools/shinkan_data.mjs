@@ -458,7 +458,8 @@ function crossings(A, B) {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of B.grid.get((Math.floor(p[0] / 20) + a) * 100003 + Math.floor(p[1] / 20) + b) || []) { const d = Math.hypot(B.P[j][0] - p[0], B.P[j][1] - p[1]); if (d < bd) { bd = d; bj = j; } }
     if (bj < 0) continue;
     const ta = tan2(A.P, i), tb = tan2(B.P, bj);
-    if (Math.abs(ta[0] * tb[0] + ta[1] * tb[1]) > Math.cos((12 * Math.PI) / 180)) continue; // ほぼ平行（並走）
+    // ほぼ平行（並走）は、つながらない（同じ車線から分かれた兄弟でもない）車線どうしで、路面（床版）が平面で重なり、高さが 2m 以上違う所（上の道の床版の下を、横にずれて並んでくぐる所）だけ
+    if (Math.abs(ta[0] * tb[0] + ta[1] * tb[1]) > Math.cos((12 * Math.PI) / 180) && !(!linked(A, B) && !A.conn.some((c) => B.conn.includes(c)) && bd < hwAt(A, i) + hb + 1 && Math.abs(A.y[i] - B.y[bj]) > 2)) continue;
     out.push([i, bj]);
   }
   return out;
