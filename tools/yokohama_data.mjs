@@ -229,6 +229,25 @@ const CONNECTORS = [], TURNS = [];
 }
 
 // ---- 道路：中心と幅（基盤地図情報の道路縁・歩道の線から実測）、路面の高さ ----
+// 地上の橋（道路中心線の「橋・高架」で階層0。運河・川に架かる橋）：橋の上で標高の場が下がらないよう、線の近く（橋の幅＋3m）を両端の高さを結んだ高さ以上に（さらに 8m でなめらかに）
+{
+  const brs = [...inc].filter((L) => L.bridge && L.lv === 0 && !L.pm);
+  for (const L of brs) {
+    const P = L.P, ya = roadH(...P[0]), yb = roadH(...P.at(-1)), Ltot = lenOf(P), w = (HWMAX[L.w] || 4.5) + 3;
+    const xs = P.map((q) => q[0]), zs = P.map((q) => q[1]);
+    const i0 = Math.max(0, Math.floor((Math.min(...xs) - w - 8 - T.x0) / T.cell)), i1 = Math.min(T.nx - 1, Math.ceil((Math.max(...xs) + w + 8 - T.x0) / T.cell));
+    const j0 = Math.max(0, Math.floor((Math.min(...zs) - w - 8 - T.z0) / T.cell)), j1 = Math.min(T.nz - 1, Math.ceil((Math.max(...zs) + w + 8 - T.z0) / T.cell));
+    const upd = [];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = T.x0 + i * T.cell, z = T.z0 + j * T.cell; let m = 1e9, sAt = 0, acc = 0;
+      for (let k = 0; k < P.length - 1; k++) { const a = P[k], b = P[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (l * l))), d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); if (d < m) { m = d; sAt = acc + l * t; } acc += l; }
+      const yl = ya + (yb - ya) * (sAt / (Ltot || 1)), k = j * T.nx + i;
+      if (m < w) upd.push([k, Math.max(G[k], yl)]); else if (m < w + 8) upd.push([k, Math.max(G[k], yl + (G[k] - yl) * ((m - w) / 8))]);
+    }
+    for (const [k, v] of upd) G[k] = v;
+  }
+  console.log('bridges (at grade)', brs.length);
+}
 const roads = [];
 let measured = 0, total = 0;
 // 中心線のたわみを取る：線の端（交差点）を動かさず、元の線から tube[m] 以内で張った糸のようにまっすぐにする（ゆるいカーブはそのまま）
@@ -308,6 +327,7 @@ for (const L of rdLines) {
 }
 for (const R of RL) {
   const road = { w: R.L.w, lv: R.L.lv, link: !!R.L.link, p: R.P.map((q, i) => [r1(q[0]), r1(q[1]), r1(R.hw), r1(R.walk[i])]), sw: R.sw };
+  if (R.L.bridge && R.L.lv === 0 && !R.L.pm) road.wb = 1; // 地上の橋（運河・川の上なら欄干と桁を描く）
   if (R.L.pm) { road.pm = 1; road.sw = R.sw.map(() => 0); if (R.L.bridge) road.tb = 1; }
   roads.push(road);
 }

@@ -60,6 +60,7 @@ export function yokoH(x, z) {
   return G[j * n + i] * (1 - u) * (1 - v) + G[j * n + i + 1] * u * (1 - v) + G[(j + 1) * n + i] * (1 - u) * v + G[(j + 1) * n + i + 1] * u * v;
 }
 const isBridge = (q) => q[6] > 0.05;
+const wetAt = (x, z) => { const i = Math.round((x - T.x0) / T.cell), j = Math.round((z - T.z0) / T.cell); return i >= 0 && j >= 0 && i < T.nx && j < T.nz && WET[j * T.nx + i] === 1; };
 // 路面の高さ：跨線橋（持ち上げのある点）は橋の路面の高さ、それ以外は地面の格子
 const roadY = (q, x, z) => (isBridge(q) ? q[4] : yokoH(x, z));
 
@@ -309,7 +310,7 @@ export class YokohamaWorld {
   // ---- 道路：車道（地面に沿う）・区画線・歩道・縁石・ガードレール、跨線橋の桁・高欄・橋脚、中央分離帯 ----
   buildRoads() {
     const road = new DMerge(), walk = new DMerge(), white = new DMerge(), yellow = new DMerge(), bridge = new Merge(), rail = new Merge(), median = new DMerge();
-    const curb = new DMerge(), side = new DMerge(), grail = new DMerge(), posts = [];
+    const curb = new DMerge(), side = new DMerge(), grail = new DMerge(), posts = [], parapet = new Merge(), fence = new Merge(), medianDeck = new Merge(), curbB = new Merge();
     const c = this.corridor;
     const prom = [];
     for (const R of YK.roads) {
@@ -351,6 +352,36 @@ export class YokohamaWorld {
           acc += l;
         }
       }
+      // 運河・川に架かる地上の橋：歩道の外にコンクリートの欄干（上に黒い鉄柵）、路面の下に桁、長い橋は中ほどに橋脚
+      if (R.wb && P.some((q) => wetAt(q[0], q[1]))) {
+        const Yg = (i) => yokoH(P[i][0], P[i][1]), outer = (i) => HW(i) + EDGE + (P[i][5] ? Math.max(1.2, Math.min(5, P[i][3])) : 0.3);
+        // 上り・下りで別の線になっている橋（並んだ橋）：間の側は欄干を付けず、間を中央分離帯（植え込み）の床でつなぐ
+        const mid = P[Math.floor(N / 2)], ta = P.at(-1), tb = P[0], tl = Math.hypot(ta[0] - tb[0], ta[1] - tb[1]) || 1, tx = (ta[0] - tb[0]) / tl, tz = (ta[1] - tb[1]) / tl;
+        let pairSide = 0, gap = 0;
+        for (const S2 of YK.roads) {
+          if (S2 === R || !S2.wb) continue;
+          const ua = S2.p.at(-1), ub = S2.p[0], ul = Math.hypot(ua[0] - ub[0], ua[1] - ub[1]) || 1;
+          if (Math.abs(((ua[0] - ub[0]) * tx + (ua[1] - ub[1]) * tz) / ul) < 0.95) continue;
+          let bq = null, bd = 1e9; for (const q of S2.p) { const d = Math.hypot(q[0] - mid[0], q[1] - mid[1]); if (d < bd) { bd = d; bq = q; } }
+          const lat = (bq[0] - mid[0]) * -tz + (bq[1] - mid[1]) * tx; // 右の法線（ribbon の off の正の向き）＝(-tz, tx) の向きの距離
+          if (bd > 45 || Math.abs(lat) < 6 || Math.abs(lat) < bd * 0.8) continue; // 同じ道の続き（前後につながる線）は除く
+          if (!pairSide || Math.abs(lat) < gap) { pairSide = Math.sign(lat); gap = Math.abs(lat); }
+        }
+        if (pairSide) {
+          const half = (i) => Math.max(0, gap / 2 - outer(i)) / 2 + 0.05;
+          bridge.ribbon(P, half, (i) => Yg(i) - 1.4, { off: (i) => pairSide * (outer(i) + half(i)) });
+          medianDeck.ribbon(P, half, (i) => Yg(i) + 0.12, { off: (i) => pairSide * (outer(i) + half(i)) });
+        }
+        for (const sd of [-1, 1]) {
+          if (sd === pairSide) { curbB.wall(P, (i) => sd * outer(i), (i) => Yg(i), (i) => Yg(i) + 0.15); continue; }
+          for (const o of [0, 0.3]) parapet.wall(P, (i) => sd * (outer(i) + o), (i) => Yg(i) - 1.4, (i) => Yg(i) + 0.95);
+          parapet.ribbon(P, 0.15, (i) => Yg(i) + 0.95, { off: (i) => sd * (outer(i) + 0.15) });
+          fence.wall(P, (i) => sd * (outer(i) + 0.15), (i) => Yg(i) + 0.95, (i) => Yg(i) + 1.25);
+        }
+        bridge.ribbon(P, (i) => outer(i) + 0.3, (i) => Yg(i) - 1.4);
+        let L = 0; for (let i = 0; i < N - 1; i++) L += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
+        if (L > 40) { const i = Math.floor(N / 2), a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)]; bridge.box(P[i][0], -3, P[i][1], 2 * outer(i), Yg(i) - 1.4 + 3, 1.4, Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI / 2); }
+      }
       // 跨線橋：高欄と桁・擁壁、橋脚
       if (P.some(isBridge)) {
         const Yb = (i) => P[i][4], gnd = (i) => yokoH(P[i][0], P[i][1]), outer = (i) => HW(i) + EDGE;
@@ -383,6 +414,10 @@ export class YokohamaWorld {
     S.add(bridge.mesh(new THREE.MeshLambertMaterial({ color: 0x8a8d94 })));
     S.add(rail.mesh(new THREE.MeshLambertMaterial({ color: 0xb8bcc4, emissive: 0x1a1c20 })));
     S.add(median.mesh(new THREE.MeshLambertMaterial({ color: 0x4f6a48 })));
+    S.add(medianDeck.mesh(new THREE.MeshLambertMaterial({ color: 0x2e4a2c, emissive: 0x0a140a })));
+    S.add(curbB.mesh(new THREE.MeshLambertMaterial({ color: 0xb4b6ba, emissive: 0x1c1d20 })));
+    S.add(parapet.mesh(new THREE.MeshLambertMaterial({ color: 0xc8c8c4, emissive: 0x262624 })));
+    { const ft = canvasTex(64, 16, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#141416'; g.fillRect(0, 0, w, 3); for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 2, h); }, false); ft.wrapS = THREE.RepeatWrapping; S.add(fence.mesh(new THREE.MeshLambertMaterial({ map: ft, transparent: true, alphaTest: 0.5 }))); }
     S.add(curb.mesh(new THREE.MeshLambertMaterial({ color: 0xb4b6ba, emissive: 0x1c1d20 })));
     const tile = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#6c6a66'; g.fillRect(0, 0, w, h); g.strokeStyle = '#55534f'; g.lineWidth = 2; for (let k = 0; k <= w; k += 16) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, h); g.moveTo(0, k); g.lineTo(w, k); g.stroke(); } });
     tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
@@ -410,7 +445,6 @@ export class YokohamaWorld {
     if (!list.length) return;
     const S = this.scene, pave = new DMerge(), disc = new DMerge(), stone = new Merge(), chain = new Merge(), hedge = new Merge(), steel = new Merge(), deck = new Merge();
     const bollards = [], lamps = [], shrubs = [];
-    const wetAt = (x, z) => { const i = Math.round((x - T.x0) / T.cell), j = Math.round((z - T.z0) / T.cell); return i >= 0 && j >= 0 && i < T.nx && j < T.nz && WET[j * T.nx + i] === 1; };
     const c = this.corridor, W = 2 * (list[0].p[0][2] + EDGE);
     let lampAcc = 0, lampSide = 1;
     for (const R of list) {
