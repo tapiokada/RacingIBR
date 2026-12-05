@@ -1,0 +1,807 @@
+// 南横浜タウン（山下・元町・山手・新山下・本牧ふ頭・本牧）の夜景シーン
+// 道路（国土地理院の道路中心線・道路縁から。山手の丘の高低差は標高タイルから）、建物（基盤地図情報の外形を押し出し。高さは推定）、
+// 首都高 新環状（K1横羽線・B湾岸線）の高架と新山下の出入口、ランドマーク（形は実在のものに似せ、名称は架空）、
+// 山下ふ頭の架空の超高層ビル群「ラグーンタワー」
+import * as THREE from 'three';
+import YK from '../data/yokohama.js';
+import { SHINKAN } from '../physics/circuit.js';
+import { Corridor } from '../physics/track.js';
+import { canvasTex, asphaltTex, textSprite, rng } from './world.js';
+import { Merge } from './amagasaki.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+
+// 施設（位置は国土地理院の地図データから。名称は架空）
+export const YOKO_PLACES = {
+  park: { name: 'ハーバーガーデン公園', x: -9590, z: 24930 },
+  ship: { name: '係留船 白鴎丸', x: -9385, z: 24915 },
+  tower: { name: 'ハーバーライトタワー', x: -9417, z: 25220 },
+  china: { name: '港華街', x: -9700, z: 25330 },
+  motomachi: { name: '元浜ストリート', x: -9620, z: 25700 },
+  hill: { name: '港見ヶ丘公園', x: -9300, z: 25800 },
+  lagoon: { name: 'ラグーンタワー（山下ふ頭）', x: -9050, z: 24860 },
+  shinyama: { name: '新山下 出入口（首都高）', x: -8380, z: 25725 },
+  honmokuPier: { name: '南埠頭コンテナターミナル', x: -7100, z: 26100 },
+  honmoku: { name: '本牧通り', x: -8000, z: 27000 },
+  yamate: { name: '山手の丘', x: -9550, z: 26050 },
+};
+// 中華街風の門（牌楼）の位置の目安（一番近い道路の上に、道路に直角に置く）
+const CHINA_GATES = [[-9909, 25307], [-9441, 25254], [-9640, 25200], [-9760, 25440]];
+// 元町の商店街（通りの両端にアーチ）
+const MOTOMACHI_STREET = [[-9416, 25672], [-9554, 25671], [-9664, 25664], [-9743, 25702], [-9843, 25811]];
+// ラグーンタワー（山下ふ頭）：中心・敷地の半径
+const LAGOON = { x: -9050, z: 24860, r: 175 };
+// 係留船（船体の船尾 → 船首）
+const SHIP = { a: [-9430, 24980], b: [-9340, 24851], w: 20 };
+
+// ---- 地面の高さ（10m 格子の双一次補間。路面の点の高さも同じ）----
+const T = YK.terrain;
+const G = new Float32Array(T.nx * T.nz), WET = new Uint8Array(T.nx * T.nz);
+{
+  const bin = typeof atob === 'function' ? atob(T.data) : Buffer.from(T.data, 'base64').toString('binary');
+  for (let k = 0; k < G.length; k++) G[k] = T.min + (bin.charCodeAt(2 * k) | (bin.charCodeAt(2 * k + 1) << 8)) * T.scale;
+  const wb = typeof atob === 'function' ? atob(T.wet) : Buffer.from(T.wet, 'base64').toString('binary');
+  for (let k = 0; k < G.length; k++) WET[k] = (wb.charCodeAt(k >> 3) >> (k & 7)) & 1;
+}
+export function yokoH(x, z) {
+  const fx = Math.max(0, Math.min(T.nx - 1.001, (x - T.x0) / T.cell)), fz = Math.max(0, Math.min(T.nz - 1.001, (z - T.z0) / T.cell));
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = T.nx;
+  return G[j * n + i] * (1 - u) * (1 - v) + G[j * n + i + 1] * u * (1 - v) + G[(j + 1) * n + i] * (1 - u) * v + G[(j + 1) * n + i + 1] * u * v;
+}
+const isBridge = (q) => q[6] > 0.05;
+// 路面の高さ：跨線橋（持ち上げのある点）は橋の路面の高さ、それ以外は地面の格子
+const roadY = (q, x, z) => (isBridge(q) ? q[4] : yokoH(x, z));
+
+// 新山下の出入口（新環状の連絡路）。タウンで走れる範囲：出口は下の方、入口は上の方の途中まで（その先で新環状へ切り替え）
+export const YOKO_EXIT = { C: SHINKAN.SYO, s0: 0.42, switchAt: null };
+export const YOKO_ENTRY = { C: SHINKAN.SYI, s1: 0.72, switchAt: 0.6 };
+const rampRange = (R, a, b) => { const C = R.C, out = []; for (let i = 0; i < C.n; i++) if (C.s[i] >= a * C.length && C.s[i] <= b * C.length) out.push(i); return out; };
+const RAMPS = [{ ...YOKO_EXIT, idx: rampRange(YOKO_EXIT, YOKO_EXIT.s0, 1) }, { ...YOKO_ENTRY, idx: rampRange(YOKO_ENTRY, 0, YOKO_ENTRY.s1) }];
+
+// 立体交差のある所（跨線橋・出入口の連絡路の近く 40m）：そこだけ路面に高さを持たせ、高さの違う路面を壁判定で分ける
+const MG = 20, multi = new Set();
+{
+  const mark = (x, z) => { const gx = Math.floor(x / MG), gz = Math.floor(z / MG); for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) multi.add((gx + a) * 7919 + gz + b); };
+  for (const R of YK.roads) for (const q of R.p) if (isBridge(q)) mark(q[0], q[1]);
+  for (const R of RAMPS) for (const i of R.idx) if (R.C.y[i] - yokoH(R.C.x[i], R.C.z[i]) > 0.3) mark(R.C.x[i], R.C.z[i]);
+}
+const isMulti = (x, z) => multi.has(Math.floor(x / MG) * 7919 + Math.floor(z / MG));
+
+// 走行可能領域：幅員 5.5m 以上の道路（実測の車道＋路肩 0.6m）、交差点の隅切り、新山下の出入口。中央分離帯・連絡路の擁壁は障害物
+const EDGE = 0.6;
+let corrCache = null;
+export function yokohamaCorridor() {
+  if (corrCache) return corrCache;
+  const segs = [], obs = [];
+  for (const R of YK.roads) for (let i = 0; i < R.p.length - 1; i++) {
+    const a = R.p[i], b = R.p[i + 1], mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    segs.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], hw: Math.min(a[2], b[2]) + EDGE, y: isMulti(mx, mz) ? (a[4] + b[4]) / 2 : null, road: 'yoko' });
+  }
+  for (const [x, z, r, y] of YK.junctions) segs.push({ ax: x, az: z, bx: x, bz: z, hw: r, y: isMulti(x, z) ? y : null, road: 'junction' });
+  // 地上の街路の上（車線の内側）か：擁壁を置かない（街路が優先。連絡路は高さの違いで分かれる）
+  const onStreet = (x, z) => segs.some((s) => { if (s.road !== 'yoko' || Math.abs(s.ax - x) > 40 || Math.abs(s.az - z) > 40) return false; const dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)); return Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.hw + 0.5; });
+  for (const R of RAMPS) {
+    const C = R.C;
+    for (let k = 0; k < R.idx.length - 1; k++) {
+      const i = R.idx[k], j = R.idx[k + 1];
+      segs.push({ ax: C.x[i], az: C.z[i], bx: C.x[j], bz: C.z[j], hw: Math.min(C.hw[i], C.hw[j]) + 0.4, y: (C.y[i] + C.y[j]) / 2, road: 'ramp' });
+      // 擁壁（地面から 0.3〜4m の所）：下の街路から連絡路へ入れないように、地面の高さの障害物
+      const gi = yokoH(C.x[i], C.z[i]);
+      if (C.y[i] - gi > 0.3 && C.y[i] - gi < 2) for (const sd of [-1, 1]) { // 低い所（段差 2m 未満）だけ。それより高い所は高さの違いで分かれる（leveled）
+        const o = sd * (C.hw[i] + 0.75), oj = sd * (C.hw[j] + 0.75);
+        const W = { ax: C.x[i] + C.tz[i] * o, az: C.z[i] - C.tx[i] * o, bx: C.x[j] + C.tz[j] * oj, bz: C.z[j] - C.tx[j] * oj, hw: 0.35, y: gi };
+        if (!onStreet(W.ax, W.az) && !onStreet(W.bx, W.bz)) obs.push(W);
+      }
+    }
+    // 走れる範囲の端（新環状側）：壁
+    const e = R === RAMPS[0] ? R.idx[0] : R.idx.at(-1);
+    obs.push({ ax: C.x[e] + C.tz[e] * (C.hw[e] + 1), az: C.z[e] - C.tx[e] * (C.hw[e] + 1), bx: C.x[e] - C.tz[e] * (C.hw[e] + 1), bz: C.z[e] + C.tx[e] * (C.hw[e] + 1), hw: 0.5, y: C.y[e] });
+  }
+  YK.medians.forEach((P) => { for (let i = 0; i < P.length - 1; i++) obs.push({ ax: P[i][0], az: P[i][1], bx: P[i + 1][0], bz: P[i + 1][1], hw: 0.35, y: isMulti(P[i][0], P[i][1]) ? P[i][2] : null }); });
+  const c = new Corridor(segs, 24, obs);
+  c.leveled = true; c.levelTol = 1.5;
+  return (corrCache = c);
+}
+
+// 路面の高さ：跨線橋・出入口の連絡路の上（車体の高さに近い路面）ならその高さ、それ以外は地面（格子）
+export class YokoGround {
+  constructor() {
+    this.refY = null; this.lastSurf = null; this.grid = new Map(); this.segs = [];
+    const add = (ax, az, bx, bz, ya, yb, hw) => {
+      const k = this.segs.push({ ax, az, bx, bz, ya, yb, hw, ca: ya - yokoH(ax, az) > 0.3, cb: yb - yokoH(bx, bz) > 0.3 }) - 1;
+      for (let gx = Math.floor((Math.min(ax, bx) - 12) / 20); gx <= Math.floor((Math.max(ax, bx) + 12) / 20); gx++)
+        for (let gz = Math.floor((Math.min(az, bz) - 12) / 20); gz <= Math.floor((Math.max(az, bz) + 12) / 20); gz++) {
+          const key = gx * 7919 + gz; (this.grid.get(key) || this.grid.set(key, []).get(key)).push(k);
+        }
+    };
+    for (const R of YK.roads) for (let i = 0; i < R.p.length - 1; i++) {
+      const a = R.p[i], b = R.p[i + 1];
+      if (isBridge(a) || isBridge(b)) add(a[0], a[1], b[0], b[1], a[4], b[4], Math.max(a[2], b[2]) + 1.0);
+    }
+    for (const R of RAMPS) { const C = R.C; for (let k = 0; k < R.idx.length - 1; k++) { const i = R.idx[k], j = R.idx[k + 1]; add(C.x[i], C.z[i], C.x[j], C.z[j], C.y[i], C.y[j], Math.max(C.hw[i], C.hw[j]) + 0.4); } }
+  }
+  h(x, z) {
+    const arr = this.grid.get(Math.floor(x / 20) * 7919 + Math.floor(z / 20)), ref = this.refY;
+    if (arr && ref != null) {
+      let best = null, bs = Infinity; const C = this._c || (this._c = []); C.length = 0;
+      for (const k of arr) {
+        const s = this.segs[k], dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz || 1;
+        const u = ((x - s.ax) * dx + (z - s.az) * dz) / l2, t = Math.max(0, Math.min(1, u));
+        // 区間の端の先：橋の上（地面から 0.3m 以上）の端は丸く延ばす（折れ曲がりの継ぎ目に穴をあけない）。すその端は延ばさない（地面に任せる）
+        if ((u - t) * (u - t) * l2 > 1 && !(u < 0 ? s.ca : s.cb)) continue;
+        const dist = Math.hypot(x - s.ax - dx * t, z - s.az - dz * t);
+        if (dist > s.hw) continue;
+        const y = s.ya + (s.yb - s.ya) * t;
+        if (y - ref > 0.8 || ref - y > 2) continue; // 車体より 0.8m 以上高い路面（横の連絡路・橋）は選ばない（車輪が持ち上げられて飛ばないよう）。下は 2m まで（着地）
+        C.push(y, 1 - dist / s.hw);
+        if (dist < bs) { bs = dist; best = y; }
+      }
+      if (best == null) return yokoH(x, z);
+      // 折れ曲がり・道路の継ぎ目の所：いちばん近い区間だけだと、斜面で区間の切り替わりに段差ができるので、
+      // 同じ高さの面（いちばん近い区間から 0.6m 以内）の区間を、中心からの近さの重みで滑らかに混ぜる
+      let sw = 0, sy = 0;
+      for (let i = 0; i < C.length; i += 2) if (Math.abs(C[i] - best) < 0.6) { const w = C[i + 1] * C[i + 1]; sw += w; sy += w * C[i]; }
+      return sw > 1e-6 ? sy / sw : best;
+    }
+    return yokoH(x, z);
+  }
+}
+
+// マップ表示用の線：街の道路と、範囲内の新環状
+export function yokohamaMapLines() {
+  const L = YK.roads.map((R) => R.p.map((q) => [q[0], q[1]]));
+  const [X0, Z0, X1, Z1] = YK.box;
+  for (const C of [SHINKAN.CW, SHINKAN.CCW, SHINKAN.SYO, SHINKAN.SYI]) {
+    let cur = [];
+    for (let i = 0; i < C.n; i += 4) { const inb = C.x[i] > X0 - 300 && C.x[i] < X1 + 300 && C.z[i] > Z0 - 300 && C.z[i] < Z1 + 300; if (inb) cur.push([C.x[i], C.z[i]]); else if (cur.length) { L.push(cur); cur = []; } }
+    if (cur.length) L.push(cur);
+  }
+  return L;
+}
+// 一番近い地上の道路の点と向き
+export function yokoNearestRoad(x, z) {
+  let best = null;
+  for (const R of YK.roads) for (let i = 0; i < R.p.length; i++) {
+    const q = R.p[i]; if (isBridge(q)) continue;
+    const d = Math.hypot(q[0] - x, q[1] - z); if (!best || d < best.d) best = { d, R, i };
+  }
+  const { R, i } = best, a = R.p[Math.max(0, i - 2)], b = R.p[Math.min(R.p.length - 1, i + 2)];
+  return { d: best.d, x: R.p[i][0], z: R.p[i][1], y: R.p[i][4], hw: R.p[i][2], h: Math.atan2(b[0] - a[0], b[1] - a[1]) };
+}
+
+// 地面に沿う帯・縦の面・円（頂点ごとに高さ yAt(i, x, z)）
+class DMerge extends Merge {
+  dribbon(P, halfW, yAt, { off = 0, uvScale = 0.12, skip = null } = {}) {
+    const N = P.length; if (N < 2) return;
+    let prev = -1, acc = 0;
+    for (let i = 0; i < N; i++) {
+      const p = P[i], a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)];
+      let tx = b[0] - a[0], tz = b[1] - a[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+      const rx = -tz, rz = tx;
+      if (i > 0) acc += Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]);
+      if (skip && skip(i)) { prev = -1; continue; }
+      const hw = typeof halfW === 'function' ? halfW(i) : halfW, c = typeof off === 'function' ? off(i) : off;
+      const lx = p[0] + rx * (c - hw), lz = p[1] + rz * (c - hw), qx = p[0] + rx * (c + hw), qz = p[1] + rz * (c + hw);
+      this.pos.push(lx, yAt(i, lx, lz), lz, qx, yAt(i, qx, qz), qz);
+      this.uv.push(0, acc * uvScale, 1, acc * uvScale);
+      const v = this.pos.length / 3 - 2;
+      if (prev >= 0) this.idx.push(prev, prev + 1, v, prev + 1, v + 1, v);
+      prev = v;
+    }
+  }
+  dwall(P, off, y0, y1, skip = null) {
+    for (let i = 0; i < P.length - 1; i++) {
+      if (skip && (skip(i) || skip(i + 1))) continue;
+      const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, rx = -(b[1] - a[1]) / l, rz = (b[0] - a[0]) / l;
+      const oa = off(i), ob = off(i + 1), v0 = this.pos.length / 3;
+      const ax = a[0] + rx * oa, az = a[1] + rz * oa, bx = b[0] + rx * ob, bz = b[1] + rz * ob;
+      this.pos.push(ax, y0(i, ax, az), az, bx, y0(i + 1, bx, bz), bz, bx, y1(i + 1, bx, bz), bz, ax, y1(i, ax, az), az);
+      this.uv.push(0, 0, l * 0.1, 0, l * 0.1, 1, 0, 1);
+      this.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
+    }
+  }
+  ddisc(x, z, r, yAt, seg = 24) {
+    const v0 = this.pos.length / 3;
+    this.pos.push(x, yAt(x, z), z); this.uv.push(0.5, 0.5);
+    for (let k = 0; k <= seg; k++) { const a = (k / seg) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; this.pos.push(px, yAt(px, pz), pz); this.uv.push(0.5 + Math.cos(a) * 0.5, 0.5 + Math.sin(a) * 0.5); }
+    for (let k = 0; k < seg; k++) this.idx.push(v0, v0 + 2 + k, v0 + 1 + k);
+  }
+}
+
+export class YokohamaWorld {
+  constructor(renderer, area = 'yokohama') {
+    this.area = area;
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x060914);
+    this.scene.fog = new THREE.Fog(0x0a1020, 160, 2200);
+    const pm = new THREE.PMREMGenerator(renderer);
+    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.3;
+    this.corridor = yokohamaCorridor();
+    this.ground = new YokoGround();
+    this.poiMarkers = [];
+    this.gateMarkers = [];
+    this.courseGroup = null;
+    this.blink = [];
+    this.t = 0;
+    this.build();
+  }
+
+  build() {
+    const S = this.scene;
+    S.add(new THREE.HemisphereLight(0x8aa0d8, 0x2a2a34, 1.7));
+    const moon = new THREE.DirectionalLight(0x9fb4ff, 0.45); moon.position.set(-300, 500, -200); S.add(moon);
+    this.buildTerrain();
+    this.buildRoads();
+    this.buildBuildings();
+    this.buildLights();
+    this.buildExpressway();
+    this.buildPiers();
+    this.buildLandmarks();
+    this.buildLagoonTower();
+    this.buildStars();
+  }
+
+  // ---- 地形（10m 格子）と海 ----
+  buildTerrain() {
+    const nx = T.nx, nz = T.nz, pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), idx = [];
+    const c = new THREE.Color();
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i, h = G[k];
+      pos[3 * k] = T.x0 + i * T.cell; pos[3 * k + 2] = T.z0 + j * T.cell;
+      pos[3 * k + 1] = WET[k] ? -5 : h - 0.12;
+      // 丘（山手・本牧の高台）は木の多い暗い緑、低地は舗装の灰色
+      const t = Math.max(0, Math.min(1, (h - 8) / 20));
+      c.setRGB(0.09 + 0.0 * t, 0.095 + 0.03 * t, 0.1 - 0.03 * t); if (WET[k]) c.setRGB(0.05, 0.06, 0.07);
+      col[3 * k] = c.r; col[3 * k + 1] = c.g; col[3 * k + 2] = c.b;
+    }
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i, b = a + 1, d = a + nx, e = d + 1;
+      if (WET[a] && WET[b] && WET[d] && WET[e]) continue;
+      idx.push(a, d, b, b, d, e);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    this.scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })));
+    // 海（港の水面。街の明かりを映す暗い水面）
+    const [X0, Z0, X1, Z1] = YK.box;
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0 + 9000, Z1 - Z0 + 9000), new THREE.MeshLambertMaterial({ color: 0x03070d }));
+    sea.rotation.x = -Math.PI / 2; sea.position.set((X0 + X1) / 2, 0.05, (Z0 + Z1) / 2); this.scene.add(sea);
+    // 丘の木立（高台の格子点のうち、道路・建物から離れた所にまばらに）
+    const trees = [], r = rng(7);
+    for (let j = 0; j < nz; j += 2) for (let i = 0; i < nx; i += 2) {
+      const k = j * nx + i, x = T.x0 + i * T.cell + (r() - 0.5) * 12, z = T.z0 + j * T.cell + (r() - 0.5) * 12;
+      if (WET[k] || G[k] < 14 || r() < 0.45) continue;
+      if (this.corridor.query(x, z).d < 4) continue;
+      trees.push([x, z, 6 + r() * 7, yokoH(x, z)]);
+    }
+    this.treeSpots = trees;
+  }
+
+  addTrees(list) {
+    if (!list.length) return;
+    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.25, 1, 6).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0x3a2a1c }), list.length);
+    const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0x1d4224, emissive: 0x07120a }), list.length);
+    const m = new THREE.Matrix4();
+    list.forEach(([x, z, h, y], i) => {
+      m.makeScale(1, h * 0.45, 1).setPosition(x, y, z); trunk.setMatrixAt(i, m);
+      m.makeScale(h * 0.32, h * 0.36, h * 0.32).setPosition(x, y + h * 0.62, z); crown.setMatrixAt(i, m);
+    });
+    this.scene.add(trunk, crown);
+  }
+
+  // ---- 道路：車道（地面に沿う）・区画線・歩道・縁石・ガードレール、跨線橋の桁・高欄・橋脚、中央分離帯 ----
+  buildRoads() {
+    const road = new DMerge(), walk = new DMerge(), white = new DMerge(), yellow = new DMerge(), bridge = new Merge(), rail = new Merge(), median = new DMerge();
+    const curb = new DMerge(), side = new DMerge(), grail = new DMerge(), posts = [];
+    const c = this.corridor;
+    for (const R of YK.roads) {
+      const P = R.p, N = P.length, HW = (i) => P[i][2];
+      const Y = (d) => (i, x, z) => roadY(P[i], x, z) + d;
+      road.dribbon(P, (i) => HW(i) + EDGE, Y(0.03));
+      for (const q of [P[0], P.at(-1)]) if (!isBridge(q)) road.ddisc(q[0], q[1], q[2] + EDGE, (x, z) => yokoH(x, z) + 0.031, 16);
+      const wide = P.reduce((s, q) => s + q[2], 0) / N >= 6;
+      if (wide) { yellow.dribbon(P, 0.08, Y(0.05), { off: -0.15 }); yellow.dribbon(P, 0.08, Y(0.05), { off: 0.15 }); }
+      else { let acc = 0; const dash = P.map((q, i) => { if (i) acc += Math.hypot(q[0] - P[i - 1][0], q[1] - P[i - 1][1]); return Math.floor(acc / 5) % 2 === 1; }); white.dribbon(P, 0.08, Y(0.05), { skip: (i) => dash[i] }); }
+      white.dribbon(P, 0.08, Y(0.05), { off: (i) => HW(i) - 0.3 }); white.dribbon(P, 0.08, Y(0.05), { off: (i) => -(HW(i) - 0.3) });
+      // 道路の縁：外側が別の道路・交差点なら開け、歩道のある側は縁石＋歩道＋ガードレール、ない側は縁石だけ
+      for (const sd of [-1, 1]) {
+        const bit = sd < 0 ? 1 : 2;
+        const openRaw = P.map((q, i) => {
+          if (isBridge(q)) return true;
+          const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, rx = -(b[1] - a[1]) / l, rz = (b[0] - a[0]) / l;
+          c.levelY = q[4];
+          for (const d of [1.0, 2.5]) { const o = sd * (HW(i) + EDGE + d); if (c.query(q[0] + rx * o, q[1] + rz * o).d < -0.2) return true; }
+          return false;
+        });
+        const open = openRaw.map((_, i) => openRaw[Math.max(0, i - 1)] || openRaw[i] || openRaw[Math.min(N - 1, i + 1)]);
+        const has = (i) => (P[i][5] & bit) !== 0;
+        const e0 = (i) => sd * (HW(i) + EDGE);
+        curb.dwall(P, e0, Y(0), Y(0.15), (i) => open[i]);
+        const wW = (i) => Math.max(1.2, Math.min(5, P[i][3]));
+        side.dribbon(P, (i) => wW(i) / 2, Y(0.15), { off: (i) => sd * (HW(i) + EDGE + wW(i) / 2), skip: (i) => open[i] || !has(i) });
+        const g0 = (i) => sd * (HW(i) + EDGE + 0.3), noRail = (i) => open[i] || !has(i);
+        grail.dwall(P, g0, Y(0.7), Y(0.77), noRail);
+        grail.dwall(P, g0, Y(0.95), Y(1.02), noRail);
+        let acc = 0;
+        for (let i = 0; i < N - 1; i++) {
+          const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (Math.floor((acc + l) / 5) > Math.floor(acc / 5) && !noRail(i)) {
+            const rx = -(b[1] - a[1]) / (l || 1), rz = (b[0] - a[0]) / (l || 1), o = g0(i), px = a[0] + rx * o, pz = a[1] + rz * o;
+            posts.push([px, roadY(a, px, pz) + 0.15, pz]);
+          }
+          acc += l;
+        }
+      }
+      // 跨線橋：高欄と桁・擁壁、橋脚
+      if (P.some(isBridge)) {
+        const Yb = (i) => P[i][4], gnd = (i) => yokoH(P[i][0], P[i][1]), outer = (i) => HW(i) + EDGE;
+        for (const sd of [-1, 1]) {
+          rail.wall(P, (i) => sd * (outer(i) + 0.1), Yb, (i) => Yb(i) + (isBridge(P[i]) ? 1.1 : 0));
+          bridge.wall(P, (i) => sd * (outer(i) + 0.15), (i) => (Yb(i) - gnd(i) > 4 ? Yb(i) - 1.3 : gnd(i)), Yb);
+        }
+        bridge.ribbon(P, (i) => outer(i) + 0.15, (i) => (Yb(i) - gnd(i) > 4 ? Yb(i) - 1.3 : gnd(i) + 0.005));
+        let acc = 0;
+        for (let i = 0; i < N - 1; i++) {
+          acc += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
+          if (Yb(i) - gnd(i) > 4 && Math.floor(acc / 24) !== Math.floor((acc - 3) / 24)) bridge.box(P[i][0], gnd(i), P[i][1], 1.6, Yb(i) - 1.3 - gnd(i), 1.6, Math.atan2(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]));
+        }
+      }
+    }
+    for (const [x, z, r, y] of YK.junctions) {
+      const near = YK.roads.some((R) => R.p.some((q) => isBridge(q) && Math.hypot(q[0] - x, q[1] - z) < r + 3));
+      const yAt = near ? () => y + 0.029 : (px, pz) => yokoH(px, pz) + 0.029;
+      road.ddisc(x, z, r, yAt, 24); walk.ddisc(x, z, r + 2.5, near ? () => y + 0.012 : (px, pz) => yokoH(px, pz) + 0.012, 24);
+    }
+    YK.medians.forEach((P) => { const Y = (d) => (i) => P[i][2] + d; median.dribbon(P, 0.35, Y(0.2)); median.dwall(P, () => 0.35, Y(0), Y(0.2)); median.dwall(P, () => -0.35, Y(0), Y(0.2)); });
+    const S = this.scene, asp = asphaltTex();
+    S.add(walk.mesh(new THREE.MeshLambertMaterial({ color: 0x34373e })));
+    S.add(road.mesh(new THREE.MeshLambertMaterial({ map: asp, color: 0xc8ccd8 })));
+    S.add(white.mesh(new THREE.MeshBasicMaterial({ color: 0xcfd0c8 })));
+    S.add(yellow.mesh(new THREE.MeshBasicMaterial({ color: 0xd8b040 })));
+    S.add(bridge.mesh(new THREE.MeshLambertMaterial({ color: 0x8a8d94 })));
+    S.add(rail.mesh(new THREE.MeshLambertMaterial({ color: 0xb8bcc4, emissive: 0x1a1c20 })));
+    S.add(median.mesh(new THREE.MeshLambertMaterial({ color: 0x4f6a48 })));
+    S.add(curb.mesh(new THREE.MeshLambertMaterial({ color: 0xb4b6ba, emissive: 0x1c1d20 })));
+    const tile = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#6c6a66'; g.fillRect(0, 0, w, h); g.strokeStyle = '#55534f'; g.lineWidth = 2; for (let k = 0; k <= w; k += 16) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, h); g.moveTo(0, k); g.lineTo(w, k); g.stroke(); } });
+    tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
+    S.add(side.mesh(new THREE.MeshLambertMaterial({ map: tile, color: 0xd8d4cc, emissive: 0x141414 })));
+    S.add(grail.mesh(new THREE.MeshLambertMaterial({ color: 0xf2f2f0, emissive: 0x3a3a3a })));
+    const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 6).translate(0, 0.45, 0), new THREE.MeshLambertMaterial({ color: 0xf2f2f0, emissive: 0x3a3a3a }), posts.length);
+    const m = new THREE.Matrix4();
+    posts.forEach(([x, y, z], i) => { m.makeTranslation(x, y, z); post.setMatrixAt(i, m); });
+    S.add(post);
+    this.roadsideCount = { posts: posts.length };
+    // 鉄道（地上・高架の区別はせず、地面の上にバラストとレール）
+    const ballast = new DMerge(), steel = new DMerge();
+    for (const P of YK.rails) {
+      const Y = (d) => (i, x, z) => yokoH(x, z) + d;
+      ballast.dribbon(P, 1.7, Y(0.05)); steel.dribbon(P, 0.05, Y(0.2), { off: 0.72 }); steel.dribbon(P, 0.05, Y(0.2), { off: -0.72 });
+    }
+    S.add(ballast.mesh(new THREE.MeshLambertMaterial({ color: 0x3a3530 })));
+    S.add(steel.mesh(new THREE.MeshLambertMaterial({ color: 0x9aa0a8, emissive: 0x202428 })));
+  }
+
+  // ---- 建物（外形を押し出し・地盤の高さから。窓の明かり）。300m四方ごとにまとめる ----
+  buildBuildings() {
+    const bin = typeof atob === 'function' ? atob(YK.buildings.data) : Buffer.from(YK.buildings.data, 'base64').toString('binary');
+    const n = bin.length / 4, I = new Int32Array(n);
+    for (let k = 0; k < n; k++) I[k] = bin.charCodeAt(4 * k) | (bin.charCodeAt(4 * k + 1) << 8) | (bin.charCodeAt(4 * k + 2) << 16) | (bin.charCodeAt(4 * k + 3) << 24);
+    const winTex = canvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#22252c'; g.fillRect(0, 0, w, h); const r = rng(23);
+      for (let fy = 0; fy < 16; fy++) for (let fx = 0; fx < 16; fx++) { const lit = r() < 0.42; g.fillStyle = lit ? (r() < 0.7 ? `rgba(255,${205 + r() * 40},${150 + r() * 70},1)` : `rgba(${190 + r() * 40},${220 + r() * 30},255,1)`) : `rgba(${30 + r() * 20},${34 + r() * 20},${44 + r() * 20},1)`; g.fillRect(fx * 16 + 3, fy * 16 + 4, 10, 8); }
+    });
+    const lowTex = canvasTex(128, 64, (g, w, h) => { g.fillStyle = '#34343a'; g.fillRect(0, 0, w, h); const r = rng(5); for (let k = 0; k < 8; k++) { g.fillStyle = r() < 0.45 ? '#d2a868' : '#22252c'; g.fillRect(6 + (k % 4) * 30, 10 + Math.floor(k / 4) * 28, 14, 12); } });
+    const shedTex = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#4a4e56'; g.fillRect(0, 0, w, h); g.fillStyle = '#3c4048'; for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 3, h); });
+    for (const t of [winTex, lowTex, shedTex]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    const chunks = new Map();
+    const getChunk = (x, z, kind) => { const key = `${Math.floor(x / 300)},${Math.floor(z / 300)},${kind}`; let c = chunks.get(key); if (!c) chunks.set(key, (c = { pos: [], uv: [], idx: [], kind })); return c; };
+    const inShip = (x, z) => { const [ax, az] = SHIP.a, [bx, bz] = SHIP.b, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = ((x - ax) * dx + (z - az) * dz) / l2; return t > -0.05 && t < 1.05 && Math.hypot(x - ax - dx * t, z - az - dz * t) < SHIP.w; };
+    const P = YOKO_PLACES;
+    let k = 0, count = 0;
+    while (k < n) {
+      const t = I[k], h0 = I[k + 1] / 10, base = I[k + 2] / 10, m = I[k + 3]; k += 4;
+      const pts = []; for (let j = 0; j < m; j++) { pts.push([I[k] / 10, I[k + 1] / 10]); k += 2; }
+      let cx = 0, cz = 0; for (const p of pts) { cx += p[0]; cz += p[1]; } cx /= m; cz /= m;
+      // ラグーンタワーの敷地・係留船・タワー（専用のモデル）と重なる建物は置かない
+      if (Math.hypot(cx - LAGOON.x, cz - LAGOON.z) < LAGOON.r || inShip(cx, cz) || Math.hypot(cx - P.tower.x, cz - P.tower.z) < 22) continue;
+      let h = h0;
+      const kind = t === 1 ? 'hi' : t === 2 || h < 7 ? 'shed' : 'lo';
+      count++;
+      const c = getChunk(cx, cz, kind), top = base + h;
+      let per = 0;
+      for (let j = 0; j < m; j++) {
+        const a = pts[j], b = pts[(j + 1) % m], len = Math.hypot(b[0] - a[0], b[1] - a[1]), v0 = c.pos.length / 3;
+        c.pos.push(a[0], base, a[1], b[0], base, b[1], b[0], top, b[1], a[0], top, a[1]);
+        const su = kind === 'hi' ? 3.2 * 16 : 12.8, sv = kind === 'hi' ? 3.4 * 16 : 6.4;
+        const u0 = per / su, u1 = (per + len) / su, vt = h / sv;
+        c.uv.push(u0, 0, u1, 0, u1, vt, u0, vt);
+        c.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
+        per += len;
+      }
+      let tris; try { tris = THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(p[0], p[1])), []); } catch { tris = []; }
+      const v0 = c.pos.length / 3;
+      for (const p of pts) { c.pos.push(p[0], top, p[1]); c.uv.push(0.01, 0.01); }
+      for (const tr of tris) c.idx.push(v0 + tr[0], v0 + tr[2], v0 + tr[1]);
+    }
+    const mats = {
+      hi: new THREE.MeshLambertMaterial({ map: winTex, emissiveMap: winTex, emissive: 0xffffff, emissiveIntensity: 1.0, color: 0xb0b6c0, side: THREE.DoubleSide }),
+      lo: new THREE.MeshLambertMaterial({ map: lowTex, emissiveMap: lowTex, emissive: 0xffffff, emissiveIntensity: 0.8, color: 0xc4beb4, side: THREE.DoubleSide }),
+      shed: new THREE.MeshLambertMaterial({ map: shedTex, color: 0xa8acb4, emissive: 0x1c1e24, side: THREE.DoubleSide }),
+    };
+    for (const c of chunks.values()) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(c.uv, 2));
+      g.setIndex(c.idx); g.computeVertexNormals(); g.computeBoundingSphere();
+      this.scene.add(new THREE.Mesh(g, mats[c.kind]));
+    }
+    this.buildingCount = count;
+    // 丘の木立（建物の中に立たないよう、建物のある 50m 区画は間引く）
+    this.addTrees(this.treeSpots.filter(([x, z]) => !chunks.has(`${Math.floor(x / 300)},${Math.floor(z / 300)},hi`) || rng(Math.floor(x * 13 + z))() < 0.3));
+  }
+
+  // ---- 道路照明（約36m間隔で左右交互。オレンジのナトリウム灯） ----
+  buildLights() {
+    const spots = [];
+    for (const R of YK.roads) {
+      const P = R.p; let acc = 0, sideS = 1;
+      if (P.some(isBridge)) continue;
+      for (let i = 0; i < P.length - 1; i++) {
+        const a = P[i], b = P[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (Math.floor((acc + len) / 36) > Math.floor(acc / 36)) {
+          const rx = -(b[1] - a[1]) / (len || 1), rz = (b[0] - a[0]) / (len || 1), o = (a[2] + a[3] - 1.2 + 1.6) * sideS;
+          const x = a[0] + rx * o, z = a[1] + rz * o;
+          this.corridor.levelY = a[4];
+          if (this.corridor.query(x, z).d > 0.6) spots.push([x, z, Math.atan2(-rx * sideS, -rz * sideS), yokoH(x, z)]);
+          sideS = -sideS;
+        }
+        acc += len;
+      }
+    }
+    const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.12, 8, 6).translate(0, 4, 0), new THREE.MeshLambertMaterial({ color: 0x5a5e66 }), spots.length);
+    const head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.18, 1.2), new THREE.MeshBasicMaterial({ color: 0xffd9a0 }), spots.length);
+    const pool = new THREE.InstancedMesh(new THREE.CircleGeometry(7, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff9f50, transparent: true, opacity: 0.09, depthWrite: false, blending: THREE.AdditiveBlending }), spots.length);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
+    spots.forEach(([x, z, a, y], i) => {
+      m.makeTranslation(x, y, z); pole.setMatrixAt(i, m);
+      q.setFromEuler(e.set(0, a, 0)); m.compose(p.set(x + Math.sin(a) * 1.2, y + 7.9, z + Math.cos(a) * 1.2), q, one); head.setMatrixAt(i, m);
+      const px = x + Math.sin(a) * 2.5, pz = z + Math.cos(a) * 2.5;
+      m.makeTranslation(px, yokoH(px, pz) + 0.08, pz); pool.setMatrixAt(i, m);
+    });
+    this.scene.add(pole, head, pool);
+    this.lightCount = spots.length;
+  }
+
+  // ---- 首都高 新環状（K1横羽線・B湾岸線）と新山下の出入口の高架、横浜港の斜張橋の主塔 ----
+  buildExpressway() {
+    const deck = new Merge(), wall = new Merge(), lamp = new Merge(), pier = new Merge(), line = new Merge();
+    const [X0, Z0, X1, Z1] = YK.box, M = 900;
+    const lanes = [SHINKAN.CW, SHINKAN.CCW, SHINKAN.SYO, SHINKAN.SYI];
+    for (const C of lanes) {
+      const runs = []; let cur = null;
+      for (let i = 0; i < C.n; i++) {
+        const ok = C.x[i] > X0 - M && C.x[i] < X1 + M && C.z[i] > Z0 - M && C.z[i] < Z1 + M && C.kind[i] === 0;
+        if (ok) { if (!cur) runs.push((cur = [])); cur.push(i); } else cur = null;
+      }
+      for (const run of runs) {
+        if (run.length < 2) continue;
+        const P = run.map((i) => [C.x[i], C.z[i]]), Y = (k) => C.y[run[k]], HW = (k) => C.hw[run[k]] + 0.6, gnd = (k) => yokoH(P[k][0], P[k][1]);
+        const elev = (k) => Y(k) - gnd(k) > 1.2;
+        deck.ribbon(P, HW, (k) => Y(k) + 0.02);
+        deck.ribbon(P, HW, (k) => (elev(k) ? Y(k) - 1.6 : gnd(k)));
+        for (const sd of [-1, 1]) {
+          wall.wall(P, (k) => sd * HW(k), (k) => (elev(k) ? Y(k) - 1.6 : gnd(k)), (k) => Y(k) + 1.1);
+          line.ribbon(P, 0.08, (k) => Y(k) + 0.05, { off: (k) => sd * (HW(k) - 0.9) });
+        }
+        let acc = 0;
+        for (let k = 0; k < P.length - 1; k++) {
+          const len = Math.hypot(P[k + 1][0] - P[k][0], P[k + 1][1] - P[k][1]);
+          if (Math.floor((acc + len) / 34) > Math.floor(acc / 34)) {
+            const rot = Math.atan2(P[k + 1][0] - P[k][0], P[k + 1][1] - P[k][1]);
+            if (Y(k) - gnd(k) > 5 && this.corridor.query(P[k][0], P[k][1]).d > 1.5) pier.box(P[k][0], gnd(k), P[k][1], 2.4, Y(k) - 1.6 - gnd(k), 2.4, rot);
+            lamp.box(P[k][0] + Math.cos(rot) * HW(k), Y(k) + 1.1, P[k][1] - Math.sin(rot) * HW(k), 0.18, 9, 0.18);
+            lamp.box(P[k][0] + Math.cos(rot) * (HW(k) - 1.4), Y(k) + 9.9, P[k][1] - Math.sin(rot) * (HW(k) - 1.4), 1.6, 0.2, 0.5, rot);
+          }
+          acc += len;
+        }
+      }
+    }
+    this.scene.add(deck.mesh(new THREE.MeshLambertMaterial({ color: 0x6e7178 })));
+    this.scene.add(wall.mesh(new THREE.MeshLambertMaterial({ color: 0x9a9ea6, emissive: 0x16181c })));
+    this.scene.add(pier.mesh(new THREE.MeshLambertMaterial({ color: 0x8a8d94 })));
+    this.scene.add(lamp.mesh(new THREE.MeshBasicMaterial({ color: 0xffd59a })));
+    this.scene.add(line.mesh(new THREE.MeshBasicMaterial({ color: 0xcfd0c8 })));
+    // 港の斜張橋（本牧の北。B湾岸線の一番高い所の前後に H 形の主塔 2 基と斜めのケーブル。夜は白くライトアップ）
+    const C = SHINKAN.CW;
+    let pk = -1;
+    for (let i = 0; i < C.n; i++) if (C.z[i] < Z0 + 200 && C.z[i] > Z0 - 1500 && C.x[i] > -8200 && C.x[i] < -6800 && (pk < 0 || C.y[i] > C.y[pk])) pk = i;
+    if (pk >= 0 && C.y[pk] > 30) {
+      const tw = new Merge(), cab = [], s0 = C.s[pk];
+      const at = (s) => { let i = pk; while (i > 0 && C.s[i] > s) i--; while (i < C.n - 1 && C.s[i] < s) i++; return i; };
+      for (const ds of [-230, 230]) {
+        const i = at(s0 + ds), x = C.x[i], z = C.z[i], rot = Math.atan2(C.tx[i], C.tz[i]), y0 = C.y[i];
+        const nx = C.tz[i], nz = -C.tx[i], w = 22;
+        for (const sd of [-1, 1]) tw.box(x + nx * w * sd, -2, z + nz * w * sd, 5, 172, 6, rot);
+        tw.box(x, 158, z, 4, 5, 2 * w + 5, rot + Math.PI / 2); tw.box(x, y0 - 6, z, 4, 3.5, 2 * w + 5, rot + Math.PI / 2);
+        // ケーブル（主塔の上から橋桁へ、前後 11 本ずつ）
+        for (const sd of [-1, 1]) for (const dir of [-1, 1]) for (let k = 1; k <= 11; k++) {
+          const j = at(C.s[i] + dir * k * 20), tx = x + nx * w * sd, tz = z + nz * w * sd;
+          cab.push(tx, 150 - k * 3, tz, C.x[j] + nx * (w - 2) * sd, C.y[j] + 1, C.z[j] + nz * (w - 2) * sd);
+        }
+        this.blink.push(this.redLight(x, 172.5, z));
+      }
+      this.scene.add(tw.mesh(new THREE.MeshLambertMaterial({ color: 0xdfe6f0, emissive: 0x4a5668 })));
+      const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cab, 3));
+      this.scene.add(new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ color: 0xcfe4ff })));
+    }
+  }
+
+  // ---- 桟橋・岸壁（桟橋の線を低い床版に）----
+  buildPiers() {
+    const d = new Merge();
+    for (const P of YK.piers) d.ribbon(P, 0.6, 2.2);
+    this.scene.add(d.mesh(new THREE.MeshLambertMaterial({ color: 0x6a6660 })));
+  }
+
+  redLight(x, y, z) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1.2, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2020, fog: false }));
+    m.position.set(x, y, z); this.scene.add(m);
+    return m;
+  }
+
+  // 看板（両面）
+  sign(text, x, y, z, rot, w = 10, h = 1.6, color = '#fff', bg = 'rgba(10,14,30,0.92)', glow = '#33e1ff') {
+    const mat = new THREE.MeshBasicMaterial({ map: textSprite(text, color, bg, Math.min(92, Math.floor(960 / Math.max(1, text.length))), glow), side: THREE.DoubleSide });
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    s.position.set(x, y, z); s.rotation.y = rot; this.scene.add(s);
+    return s;
+  }
+  nearCourse(x, z) { return yokoNearestRoad(x, z); }
+
+  // ---- ランドマーク（形は実在のものに似せ、名前は架空）----
+  buildLandmarks() {
+    const S = this.scene, L = YOKO_PLACES;
+    const facing = (P) => { const c = this.nearCourse(P.x, P.z); return Math.atan2(c.x - P.x, c.z - P.z); };
+    // 海沿いの公園：芝生・並木・水辺の柵と街灯
+    {
+      const green = new DMerge(), r = rng(41), trees = [], lamps = [];
+      const edge = [[-9785, 24805], [-9700, 24840], [-9590, 24890], [-9480, 24950], [-9395, 25010]];
+      green.dribbon(edge, 26, (i, x, z) => yokoH(x, z) + 0.02, { off: 30 });
+      S.add(green.mesh(new THREE.MeshLambertMaterial({ color: 0x1d3a22 })));
+      for (let k = 0; k < edge.length - 1; k++) for (let t = 0; t < 1; t += 0.08) {
+        const x = edge[k][0] + (edge[k + 1][0] - edge[k][0]) * t, z = edge[k][1] + (edge[k + 1][1] - edge[k][1]) * t;
+        const dx = edge[k + 1][0] - edge[k][0], dz = edge[k + 1][1] - edge[k][1], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l;
+        for (const o of [12, 46]) { const px = x + nx * o + (r() - 0.5) * 4, pz = z + nz * o + (r() - 0.5) * 4; if (this.corridor.query(px, pz).d > 3) trees.push([px, pz, 7 + r() * 4, yokoH(px, pz)]); }
+        lamps.push([x + nx * 4, z + nz * 4]);
+      }
+      this.addTrees(trees);
+      const lm = new THREE.InstancedMesh(new THREE.SphereGeometry(0.4, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff0d0 }), lamps.length);
+      const pl = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.09, 4, 6).translate(0, 2, 0), new THREE.MeshLambertMaterial({ color: 0x2a2e36 }), lamps.length);
+      const m = new THREE.Matrix4();
+      lamps.forEach(([x, z], i) => { const y = yokoH(x, z); m.makeTranslation(x, y, z); pl.setMatrixAt(i, m); m.makeTranslation(x, y + 4.2, z); lm.setMatrixAt(i, m); });
+      S.add(lm, pl);
+      this.sign(L.park.name, L.park.x + 60, yokoH(L.park.x + 60, L.park.z + 50) + 3, L.park.z + 50, facing({ x: L.park.x + 60, z: L.park.z + 50 }), 12, 1.6, '#dfffe0', 'rgba(10,40,20,0.92)', '#3ddc6a');
+    }
+    this.buildShip();
+    this.buildHarborTower();
+    // 中華街風の門（牌楼）：朱の柱・緑の瓦屋根・金の扁額
+    for (const [gx, gz] of CHINA_GATES) {
+      const c = this.nearCourse(gx, gz);
+      if (c.d > 60) continue;
+      const g = new THREE.Group(), w = c.hw + 2.2, red = new THREE.MeshLambertMaterial({ color: 0xc8202a, emissive: 0x3a0808 }), roof = new THREE.MeshLambertMaterial({ color: 0x1f7a4a, emissive: 0x06200f }), gold = new THREE.MeshLambertMaterial({ color: 0xe8c050, emissive: 0x5a4010 });
+      for (const sd of [-1, -0.36, 0.36, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 7.5, 10), red); p.position.set(sd * w, 3.75, 0); g.add(p); }
+      for (const [y, wd] of [[7.6, 2 * w + 2.4], [9.6, w * 0.9]]) { const r = new THREE.Mesh(new THREE.BoxGeometry(wd, 0.5, 2.6), roof); r.position.y = y; g.add(r); const b = new THREE.Mesh(new THREE.BoxGeometry(wd - 1, 1.1, 0.9), red); b.position.y = y - 0.8; g.add(b); }
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.2), new THREE.MeshBasicMaterial({ map: textSprite('港華街', '#ffe08a', 'rgba(120,10,10,0.98)', 92, '#ffd24a'), side: THREE.DoubleSide }));
+      board.position.set(0, 6.6, 0.5); g.add(board);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), gold); tip.position.y = 10.4; g.add(tip);
+      g.position.set(c.x, c.y, c.z); g.rotation.y = c.h; S.add(g);
+    }
+    // 港華街の提灯（門の近くの通り）
+    this.buildLanternStreet([[-9909, 25307], [-9700, 25285], [-9441, 25254]], [0xff3030, 0xff5a3a, 0xffc040]);
+    // 元町の商店街：通りの街灯・提灯と、両端に鳥をのせたアーチ
+    this.buildLanternStreet(MOTOMACHI_STREET, [0xfff0c8, 0xffe0a0, 0xd8f0ff], true);
+    for (const [x, z] of [MOTOMACHI_STREET[0], MOTOMACHI_STREET.at(-1)]) {
+      const c = this.nearCourse(x, z); if (c.d > 60) continue;
+      const g = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ color: 0xd8d8d0, emissive: 0x303028 }), w = c.hw + 1.8;
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(w, 0.25, 8, 32, Math.PI), mat); arch.position.y = 3; g.add(arch);
+      for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 3, 8), mat); p.position.set(sd * w, 1.5, 0); g.add(p); }
+      const bird = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.6, 4), new THREE.MeshLambertMaterial({ color: 0xe8c050, emissive: 0x5a4010 })); bird.rotation.z = Math.PI / 2; bird.position.y = 3 + w + 0.6; g.add(bird);
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(7, 0.9), new THREE.MeshBasicMaterial({ map: textSprite(L.motomachi.name, '#fff', 'rgba(20,30,60,0.95)', 80, '#9fd0ff'), side: THREE.DoubleSide }));
+      board.position.y = 3 + w * 0.75; g.add(board);
+      g.position.set(c.x, c.y, c.z); g.rotation.y = c.h; S.add(g);
+    }
+    // 丘の上の公園：展望台（テラス・手すり・あずまや）と灯り
+    {
+      const P = L.hill, y = yokoH(P.x, P.z), deck = new Merge();
+      deck.box(P.x, y - 1, P.z, 30, 1.2, 14, 0.6);
+      deck.box(P.x, y + 0.2, P.z, 9, 0.3, 9, 0.6); for (const [a, b] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) deck.box(P.x + a * Math.cos(0.6) + b * Math.sin(0.6), y, P.z - a * Math.sin(0.6) + b * Math.cos(0.6), 0.3, 3.2, 0.3);
+      deck.box(P.x, y + 3.2, P.z, 10, 0.4, 10, 0.6);
+      S.add(deck.mesh(new THREE.MeshLambertMaterial({ color: 0xcfc6b4, emissive: 0x2a261e })));
+      const glow = new THREE.PointLight(0xffe0b0, 30, 40, 1.6); glow.position.set(P.x, y + 3, P.z); S.add(glow);
+      this.sign(L.hill.name, P.x + 12, y + 2.5, P.z + 10, facing(P), 9, 1.3, '#dfffe0', 'rgba(10,40,20,0.92)', '#3ddc6a');
+    }
+    this.buildCranes();
+    // 新山下の出入口の案内（街路側の端）
+    {
+      const C = SHINKAN.SYI, i = 6;
+      this.sign('首都高 新山下入口 ↑  湾岸線・横羽線 東京方面', C.x[i] - C.tz[i] * 6, C.y[i] + 5.5, C.z[i] + C.tx[i] * 6, Math.atan2(C.tx[i], C.tz[i]) + Math.PI, 12, 1.6, '#fff', 'rgba(0,110,60,0.97)', '#6bff9a');
+    }
+  }
+
+  // 係留された昔の客船（黒い船体・白い上部構造・煙突 1 本・マスト 2 本。夜は電飾）
+  buildShip() {
+    const [ax, az] = SHIP.a, [bx, bz] = SHIP.b, L = Math.hypot(bx - ax, bz - az), rot = Math.atan2(bx - ax, bz - az);
+    const g = new THREE.Group();
+    const hullShape = new THREE.Shape();
+    const hw = 10;
+    hullShape.moveTo(-L / 2, -hw * 0.8); hullShape.lineTo(L / 2 - 26, -hw); hullShape.quadraticCurveTo(L / 2 - 4, -hw * 0.6, L / 2, 0); hullShape.quadraticCurveTo(L / 2 - 4, hw * 0.6, L / 2 - 26, hw); hullShape.lineTo(-L / 2, hw * 0.8); hullShape.quadraticCurveTo(-L / 2 - 6, 0, -L / 2, -hw * 0.8);
+    const hull = new THREE.Mesh(new THREE.ExtrudeGeometry(hullShape, { depth: 12, bevelEnabled: false }), new THREE.MeshLambertMaterial({ color: 0x15161a, emissive: 0x050506 }));
+    hull.rotation.x = -Math.PI / 2; hull.position.y = -3; g.add(hull);
+    const red = new THREE.Mesh(new THREE.ExtrudeGeometry(hullShape, { depth: 1.5, bevelEnabled: false }), new THREE.MeshLambertMaterial({ color: 0x8a1a1a }));
+    red.rotation.x = -Math.PI / 2; red.position.y = -3.2; red.scale.set(0.99, 0.99, 1); g.add(red);
+    const white = new THREE.MeshLambertMaterial({ color: 0xe8e6e0, emissive: 0x2a2a28 });
+    const sup = [[-18, 9, 60, 16], [-14, 13, 40, 14], [-10, 16.5, 22, 12]];
+    for (const [x, y, w, d] of sup) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 3.6, d), white); b.position.set(x, y, 0); g.add(b); }
+    const funnel = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.2, 9, 14), new THREE.MeshLambertMaterial({ color: 0xd8c8a0, emissive: 0x2a2418 }));
+    funnel.position.set(-8, 23, 0); funnel.scale.set(1.3, 1, 1); g.add(funnel);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(2.85, 2.95, 2.2, 14), new THREE.MeshLambertMaterial({ color: 0x15161a })); band.position.set(-8, 26.6, 0); band.scale.set(1.3, 1, 1); g.add(band);
+    const mastM = new THREE.MeshLambertMaterial({ color: 0x9a8a70 });
+    const masts = [[42, 30], [-52, 26]];
+    for (const [x, h] of masts) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, h, 6), mastM); m.position.set(x, 9 + h / 2, 0); g.add(m); }
+    // 電飾（船首 → マスト → 煙突 → マスト → 船尾の線に電球）
+    const pts = [[L / 2, 10], [42, 9 + 30], [-8, 28], [-52, 9 + 26], [-L / 2, 10]], bulbs = [];
+    for (let k = 0; k < pts.length - 1; k++) for (let t = 0; t < 1; t += 0.05) bulbs.push([pts[k][0] + (pts[k + 1][0] - pts[k][0]) * t, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * t - Math.sin(t * Math.PI) * 3]);
+    const bm = new THREE.InstancedMesh(new THREE.SphereGeometry(0.35, 6, 5), new THREE.MeshBasicMaterial({ color: 0xfff2b0 }), bulbs.length);
+    const m = new THREE.Matrix4(); bulbs.forEach(([x, y], i) => { m.makeTranslation(x, y, 0); bm.setMatrixAt(i, m); }); g.add(bm);
+    // 舷窓の明かり
+    const win = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.8, 0.6), new THREE.MeshBasicMaterial({ color: 0xffd890, side: THREE.DoubleSide }), 60);
+    for (let k = 0; k < 30; k++) for (const sd of [-1, 1]) { m.makeRotationY(Math.PI / 2).setPosition(-60 + k * 4, 6.5, sd * (hw * 0.82 + 0.05)); win.setMatrixAt(k * 2 + (sd > 0 ? 1 : 0), m); }
+    g.add(win);
+    g.position.set((ax + bx) / 2, 0, (az + bz) / 2); g.rotation.y = rot - Math.PI / 2;
+    this.scene.add(g);
+    this.sign(YOKO_PLACES.ship.name, (ax + bx) / 2 + 20, 5, (az + bz) / 2 + 26, rot, 10, 1.4, '#fff', 'rgba(10,20,50,0.92)', '#7fb2ff');
+  }
+
+  // 十角形の展望塔（格子の外殻・頂部の展望室・赤い航空障害灯。夜は外殻がライトアップ）
+  buildHarborTower() {
+    const P = YOKO_PLACES.tower, y = yokoH(P.x, P.z), g = new THREE.Group(), H = 106;
+    const lattice = canvasTex(64, 128, (c, w, h) => { c.fillStyle = 'rgba(0,0,0,0)'; c.clearRect(0, 0, w, h); c.strokeStyle = '#ff5a3a'; c.lineWidth = 5; for (let k = -h; k < h * 2; k += 32) { c.beginPath(); c.moveTo(0, k); c.lineTo(w, k + 32); c.moveTo(w, k); c.lineTo(0, k + 32); c.stroke(); } });
+    lattice.wrapS = lattice.wrapT = THREE.RepeatWrapping; lattice.repeat.set(10, 12);
+    const shell = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 13, H - 12, 10, 1, true), new THREE.MeshBasicMaterial({ map: lattice, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+    shell.position.y = (H - 12) / 2; g.add(shell);
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(3, 3.4, H - 8, 10), new THREE.MeshLambertMaterial({ color: 0xbfc4cc, emissive: 0x30343a })); core.position.y = (H - 8) / 2; g.add(core);
+    const deck = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 8.5, 8, 10), new THREE.MeshLambertMaterial({ color: 0x9fb8d8, emissive: 0x7088b0 })); deck.position.y = H - 10; g.add(deck);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(4, 9.5, 3, 10), new THREE.MeshLambertMaterial({ color: 0xd8dce2 })); cap.position.y = H - 4.5; g.add(cap);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(15, 15, 6, 10), new THREE.MeshLambertMaterial({ color: 0xc8c4bc, emissive: 0x24221e })); base.position.y = 3; g.add(base);
+    g.position.set(P.x, y, P.z); this.scene.add(g);
+    this.blink.push(this.redLight(P.x, y + H - 1.5, P.z));
+    this.sign(P.name, P.x, y + 9, P.z + 16, 0, 12, 1.6, '#fff', 'rgba(140,20,20,0.95)', '#ff8a6a');
+  }
+
+  // 通りの両側の提灯・街灯
+  buildLanternStreet(pts, cols, lamps = false) {
+    const lanterns = [], pole = new Merge();
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [ax, az] = pts[k], [bx, bz] = pts[k + 1], len = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / len, tz = (bz - az) / len;
+      for (let d = 4; d < len; d += 9) {
+        const c = this.nearCourse(ax + tx * d, az + tz * d); if (c.d > 25) continue;
+        const nx = Math.cos(c.h), nz = -Math.sin(c.h);
+        for (const sd of [-1, 1]) {
+          const o = (c.hw + EDGE + 1.6) * sd, x = c.x + nx * o, z = c.z + nz * o;
+          this.corridor.levelY = c.y; if (this.corridor.query(x, z).d < 0.4) continue;
+          const y = yokoH(x, z);
+          pole.box(x, y, z, 0.12, lamps ? 4.6 : 4.2, 0.12);
+          lanterns.push([x, y + (lamps ? 4.6 : 3.9), z, cols[(lanterns.length + k) % cols.length]]);
+        }
+      }
+    }
+    this.scene.add(pole.mesh(new THREE.MeshLambertMaterial({ color: 0x6a6e76 })));
+    const lm = new THREE.InstancedMesh(new THREE.SphereGeometry(lamps ? 0.45 : 0.35, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), lanterns.length);
+    const m = new THREE.Matrix4(), c = new THREE.Color();
+    lanterns.forEach(([x, y, z, col], i) => { m.makeScale(1, lamps ? 1 : 1.4, 1).setPosition(x, y, z); lm.setMatrixAt(i, m); lm.setColorAt(i, c.set(col)); });
+    this.scene.add(lm);
+  }
+
+  // 本牧ふ頭のコンテナクレーン（岸壁の長い直線に沿って。赤白の脚・ブーム、夜は照明）とコンテナの山
+  buildCranes() {
+    const cr = new Merge(), wh = new Merge(), cont = [], r = rng(77), spots = [];
+    for (const P of YK.coast) for (let k = 0; k < P.length - 1; k++) {
+      const [ax, az] = P[k], [bx, bz] = P[k + 1], len = Math.hypot(bx - ax, bz - az);
+      if (len < 160 || ax < -7700 || bx < -7700 || az < 25300 || bz < 25300 || az > 27800) continue;
+      const tx = (bx - ax) / len, tz = (bz - az) / len;
+      // 海の側（法線の向き）：格子で水面のある側
+      let nx = -tz, nz = tx; const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      const wetAt = (x, z) => { const i = Math.round((x - T.x0) / T.cell), j = Math.round((z - T.z0) / T.cell); return WET[j * T.nx + i]; };
+      if (!wetAt(mx + nx * 25, mz + nz * 25)) { nx = -nx; nz = -nz; }
+      if (!wetAt(mx + nx * 25, mz + nz * 25)) continue;
+      for (let d = 40; d < len - 30; d += 85) spots.push([ax + tx * d - nx * 14, az + tz * d - nz * 14, Math.atan2(nx, nz)]);
+    }
+    for (const [x, z, rot] of spots.slice(0, 26)) {
+      const y = yokoH(x, z), c = Math.cos(rot), s = Math.sin(rot);
+      const P = (f, l) => [x + s * f + c * l, z + c * f - s * l]; // f：海の方向、l：岸壁に沿う方向
+      for (const [f, l] of [[-15, -9], [-15, 9], [15, -9], [15, 9]]) { const [px, pz] = P(f, l); (l < 0 ? cr : wh).box(px, y, pz, 1.4, 38, 1.4, rot); }
+      for (const l of [-9, 9]) { const [px, pz] = P(0, l); cr.box(px, y + 38, pz, 2, 2.4, 34, rot); }
+      const [bx, bz] = P(18, 0); cr.box(bx, y + 44, bz, 3, 2.2, 110, rot); // ブーム（海側へ）
+      const [hx, hz] = P(-6, 0); wh.box(hx, y + 40, hz, 12, 6, 10, rot);
+      const [lx, lz] = P(40, 0); this.blink.push(this.redLight(lx, y + 47, lz));
+    }
+    // コンテナ（岸壁の後ろに 5 段まで）
+    for (const [x, z, rot] of spots.slice(0, 26)) for (let k = 0; k < 14; k++) {
+      const f = -40 - r() * 90, l = (r() - 0.5) * 80, c = Math.cos(rot), s = Math.sin(rot), px = x + s * f + c * l, pz = z + c * f - s * l;
+      if (this.corridor.query(px, pz).d < 3) continue;
+      const n = 1 + Math.floor(r() * 5); for (let j = 0; j < n; j++) cont.push([px, yokoH(px, pz) + j * 2.6, pz, rot + Math.PI / 2, Math.floor(r() * 6)]);
+    }
+    this.scene.add(cr.mesh(new THREE.MeshLambertMaterial({ color: 0xc83030, emissive: 0x2a0808 })));
+    this.scene.add(wh.mesh(new THREE.MeshLambertMaterial({ color: 0xe6e6e0, emissive: 0x2a2a28 })));
+    const cols = [0xb03028, 0x2a5aa0, 0x2f8a4a, 0xc89030, 0x707478, 0x8a3a8a];
+    const cm = new THREE.InstancedMesh(new THREE.BoxGeometry(12.2, 2.6, 2.44).translate(0, 1.3, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), cont.length);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3(), c = new THREE.Color();
+    cont.forEach(([x, y, z, rr, ci], i) => { q.setFromEuler(e.set(0, rr, 0)); m.compose(p.set(x, y, z), q, one); cm.setMatrixAt(i, m); cm.setColorAt(i, c.set(cols[ci])); });
+    this.scene.add(cm);
+    // 照明塔（オレンジの強い灯り）
+    if (spots.length) { const s0 = spots[Math.floor(spots.length / 2)]; this.sign(YOKO_PLACES.honmokuPier.name, s0[0] - Math.sin(s0[2]) * 60, yokoH(s0[0], s0[1]) + 12, s0[1] - Math.cos(s0[2]) * 60, s0[2], 22, 2.6, '#fff', 'rgba(10,30,70,0.95)', '#7fb2ff'); }
+    this.craneCount = Math.min(26, spots.length);
+  }
+
+  // ---- ラグーンタワー（山下ふ頭の架空の超高層ビル群）：320m・245m・190m の八角形の塔と低層の基壇。夜は青緑の帯と頂部の光 ----
+  buildLagoonTower() {
+    const S = this.scene, { x: cx, z: cz } = LAGOON, y0 = yokoH(cx, cz);
+    const glass = canvasTex(256, 512, (g, w, h) => {
+      g.fillStyle = '#0b1622'; g.fillRect(0, 0, w, h); const r = rng(5150);
+      for (let fy = 0; fy < 64; fy++) for (let fx = 0; fx < 16; fx++) { const lit = r() < 0.55; g.fillStyle = lit ? (r() < 0.6 ? `rgba(${170 + r() * 50},${220 + r() * 35},255,1)` : `rgba(255,${225 + r() * 25},${190 + r() * 40},1)`) : `rgba(${18 + r() * 14},${30 + r() * 18},${46 + r() * 20},1)`; g.fillRect(fx * 16 + 2, fy * 8 + 1, 12, 6); }
+      g.fillStyle = 'rgba(60,240,220,0.9)'; for (let fy = 0; fy < h; fy += 128) g.fillRect(0, fy, w, 3);
+    });
+    glass.wrapS = glass.wrapT = THREE.RepeatWrapping;
+    const towers = [
+      { dx: 0, dz: 0, h: 320, r: 30, rot: 0.2, crown: 0x3cf0dc },
+      { dx: -95, dz: 70, h: 245, r: 25, rot: 0.6, crown: 0xff5adc },
+      { dx: 85, dz: 80, h: 190, r: 22, rot: -0.2, crown: 0x5aa0ff },
+    ];
+    // 基壇（3 棟をつなぐ低層部）と広場の照明
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(230, 18, 120), new THREE.MeshLambertMaterial({ color: 0x2a3440, emissive: 0x0c1218 }));
+    pod.position.set(cx, y0 + 9, cz + 45); pod.rotation.y = 0.12; S.add(pod);
+    const podBand = new THREE.Mesh(new THREE.BoxGeometry(232, 1.2, 122), new THREE.MeshBasicMaterial({ color: 0x3cf0dc })); podBand.position.set(cx, y0 + 15, cz + 45); podBand.rotation.y = 0.12; S.add(podBand);
+    for (const t of towers) {
+      const x = cx + t.dx, z = cz + t.dz, g = new THREE.Group();
+      // 上へ行くほど細くなる八角柱を 3 段に（段の境目に光の帯）
+      const segs = [[0, 0.45, 1.0, 0.92], [0.45, 0.8, 0.92, 0.78], [0.8, 0.96, 0.78, 0.55]];
+      for (const [a, b, ra, rb] of segs) {
+        const hh = (b - a) * t.h, tex = glass.clone(); tex.needsUpdate = true; tex.repeat.set(4, hh / 70);
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(t.r * rb, t.r * ra, hh, 8, 1), new THREE.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 1.1, color: 0x9ab4c8 }));
+        m.position.y = a * t.h + hh / 2; g.add(m);
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(t.r * rb + 0.6, t.r * rb + 0.6, 1.6, 8, 1, true), new THREE.MeshBasicMaterial({ color: t.crown, side: THREE.DoubleSide }));
+        ring.position.y = b * t.h; g.add(ring);
+      }
+      // 頂部：光る冠と尖塔
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(t.r * 0.3, t.r * 0.55, 0.04 * t.h, 8, 1, true), new THREE.MeshBasicMaterial({ color: t.crown, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+      crown.position.y = 0.96 * t.h + 0.02 * t.h; g.add(crown);
+      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 1.6, 0.12 * t.h, 8), new THREE.MeshLambertMaterial({ color: 0xd0d8e0, emissive: 0x404850 }));
+      spire.position.y = t.h + 0.06 * t.h; g.add(spire);
+      const beam = new THREE.PointLight(t.crown, 400, 220, 1.5); beam.position.y = 0.95 * t.h; g.add(beam);
+      g.position.set(x, y0, z); g.rotation.y = t.rot; S.add(g);
+      this.blink.push(this.redLight(x, y0 + t.h * 1.12 + 1, z));
+    }
+    this.sign('LAGOON TOWER  ラグーンタワー', cx, y0 + 22, cz + 106, 0.12, 40, 4, '#e8fffd', 'rgba(4,30,40,0.95)', '#3cf0dc');
+    // 敷地の植栽と照明
+    const trees = [], r = rng(88);
+    for (let k = 0; k < 60; k++) { const a = r() * Math.PI * 2, d = 120 + r() * 45, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (this.corridor.query(x, z).d > 3) trees.push([x, z, 6 + r() * 4, yokoH(x, z)]); }
+    this.addTrees(trees);
+  }
+
+  buildStars() {
+    const pos = [], r = rng(99);
+    for (let i = 0; i < 500; i++) { const a = r() * Math.PI * 2, e = 0.12 + r() * 0.9, R = 3000; pos.push(Math.cos(a) * Math.cos(e) * R, Math.sin(e) * R, Math.sin(a) * Math.cos(e) * R); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    this.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, fog: false }));
+    this.scene.add(this.stars);
+  }
+
+  setCourse() {}
+
+  // 航空障害灯の点滅
+  update(t = 0) {
+    const on = t % 1.5 < 0.7;
+    for (const m of this.blink) m.visible = on;
+  }
+}

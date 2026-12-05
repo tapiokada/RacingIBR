@@ -38,6 +38,7 @@ export function airportDist(ringS) {
   return ring + O.length + (AIRPORT_GOAL_S - O.toS);
 }
 import { TitleMode } from './title.js';
+import { YokoFreeMode } from './yokofree.js';
 
 export const LINK_SPEED = 40 / 3.6; // 切り替え後の速度
 // C1 のスタート地点（外回り・内回りのスタートラインの 8m 手前）
@@ -481,6 +482,12 @@ export class ShutoFreeMode {
       // 浜崎橋JCT・江戸橋JCT：C1 への連絡路の終わりの区間に入ったら C1 へ
       if (['skUO', 'skUI', 'skEO', 'skEI'].includes(w.lane) && w.s > w.C.length - C1_LINK_LEN + 30) {
         this.switchTo(() => new ShutoFreeMode(this.game, { ...this.carOpts(), area: 'c1', lane: w.C.to, pose, speed: LINK_SPEED }));
+      }
+      // 新山下出口：連絡路を半分以上下りたら南横浜タウンへ（バトル中なら引き分け）
+      if (w.lane === 'skSYO' && w.s > w.C.length * 0.55) {
+        if (this.bt) this.endBattle('draw', 'バトル終了：高速を降りた（引き分け）');
+        this.switchTo(() => new YokoFreeMode(this.game, { ...this.carOpts(), pose, speed: Math.max(8, Math.min(25, car.speed)) }), '南横浜');
+        return;
       }
       // 大黒PA：周回路で止まったら案内
       this.atPA = w.lane === 'skRING' && Math.abs(car.speed) < PA_STOP_SPEED;

@@ -395,6 +395,8 @@ AREAS.c1 = { id: 'c1', name: '首都高 都心環状線', roads: [], pois: [], c
 AREAS.shinkan = { id: 'shinkan', name: '首都高 新環状', roads: [], pois: [], circuit: 'shinkan_cw', highway: true, worldKey: 'shuto', hidden: true, start: null, gates: [] };
 AREAS.shuto5 = { id: 'shuto5', name: '首都高 5号池袋線', roads: [], pois: [], circuit: 'c1_outer', highway: true, worldKey: 'shuto', hidden: true, start: null, gates: [] };
 AREAS.amagasaki = { id: 'amagasaki', name: '尼崎', roads: [], pois: [], amagasaki: true, hidden: true, start: null, gates: [] };
+// 南横浜（山下・元町・山手・新山下・本牧）：新環状の新山下出入口とつながる
+AREAS.yokohama = { id: 'yokohama', name: '南横浜', roads: [], pois: [], yokohama: true, hidden: true, start: null, gates: [] };
 AREAS.fuji = { id: 'fuji', name: '富士山麓サーキット', roads: [], pois: [], circuit: 'fuji', hidden: true, start: null, gates: [] };
 AREAS.sugo = { id: 'sugo', name: '菅生丘陵サーキット', roads: [], pois: [], circuit: 'sugo', hidden: true, start: null, gates: [] };
 AREAS.motegi = { id: 'motegi', name: '茂木高原サーキット', roads: [], pois: [], circuit: 'motegi', hidden: true, start: null, gates: [] };
@@ -410,6 +412,7 @@ export const PRACTICE_GROUPS = [
   { id: 'east', name: '東池袋', town: 'east', sub: '池袋駅東口・サンシャイン60通り・春日通り（街のコース）' },
   { id: 'haruna', name: '榛名山', town: 'haruna', sub: '県道33号の峠道（約9km・標高差約440m）' },
   { id: 'amagasaki', name: '尼崎', town: 'amagasaki', sub: 'JR尼崎駅北口〜潮江〜上坂部・塚口（国土地理院の実測データ）' },
+  { id: 'yokohama', name: '南横浜', town: 'yokohama', sub: '山下・元町・山手・新山下・本牧ふ頭・本牧（国土地理院の実測データ。新山下から首都高 新環状へ）' },
   { id: 'c1', name: '首都高 都心環状線', sub: 'C1 外回り・内回り（FREE RUN は5号池袋線・竹橋JCTへも行ける）' },
   { id: 'shinkan', name: '首都高 新環状', sub: '1号羽田線・K1横羽線・B湾岸線・9号深川線（浜崎橋JCT・江戸橋JCTで C1 とつながる。大黒PA あり）' },
   { id: 'tsukuba', name: 'つくば山麓サーキット', sub: '茨城県下妻市' },

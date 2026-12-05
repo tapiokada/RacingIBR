@@ -29,7 +29,7 @@ export const AMA_PLACES = {
 };
 
 // 折れ線を帯（リボン）にして配列に追加する。halfW は数値か (i)=>数値、y は高さ
-class Merge {
+export class Merge {
   constructor() { this.pos = []; this.uv = []; this.idx = []; }
   ribbon(P, halfW, y, { closed = false, off = 0, uvScale = 0.12, skip = null } = {}) {
     const N = P.length; if (N < 2) return;

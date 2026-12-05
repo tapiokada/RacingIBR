@@ -5,6 +5,7 @@ import { HarunaWorld } from './render/haruna.js';
 import { CircuitWorld } from './render/circuit.js';
 import { C1World } from './render/c1.js';
 import { AmagasakiWorld } from './render/amagasaki.js';
+import { YokohamaWorld } from './render/yokohama.js';
 import { AREAS } from './data/map.js';
 import { CameraRig } from './render/cameras.js';
 import { Input, loadSettings } from './input.js';
@@ -63,7 +64,7 @@ export class Game {
   // エリア（西池袋／東池袋）の3Dワールドを切り替える。初回は生成する
   setArea(area) {
     const wkey = AREAS[area].worldKey || area; // 同じシーンを使うエリア（首都高 C1・5号）
-    if (!this.worlds[wkey]) this.worlds[wkey] = AREAS[area].amagasaki ? new AmagasakiWorld(this.renderer, area) : AREAS[area].touge ? new HarunaWorld(this.renderer, area) : AREAS[area].highway ? new C1World(this.renderer, area) : AREAS[area].circuit ? new CircuitWorld(this.renderer, area) : new World(this.renderer, area);
+    if (!this.worlds[wkey]) this.worlds[wkey] = AREAS[area].amagasaki ? new AmagasakiWorld(this.renderer, area) : AREAS[area].yokohama ? new YokohamaWorld(this.renderer, area) : AREAS[area].touge ? new HarunaWorld(this.renderer, area) : AREAS[area].highway ? new C1World(this.renderer, area) : AREAS[area].circuit ? new CircuitWorld(this.renderer, area) : new World(this.renderer, area);
     this.world = this.worlds[wkey];
     this.area = area;
     return this.world;

@@ -279,6 +279,7 @@ const lside = (M, key, i, sg) => side(M, i, sg * (HWM[key][i] - HW2));
 const shift = (M, key, a, b, sg) => { const o = []; for (let i = a; i < b; i++) o.push(lside(M, key, i, sg)); return o; };
 const [HL, HW] = PA.half;
 const PAR = {};
+const TOWN_Y = 2.3; // 新山下の街路の路面の高さ（南横浜タウン）
 {
   // 入口：CW（北東行き）は右へ分かれて CCW の下をくぐり、周回路の南東側（北東向き）へ
   // 本線は横浜ベイブリッジの取り付け部で高い（約 45〜50m）ので、地上の PA との間は大黒JCT のようなループで上り下りする
@@ -298,6 +299,18 @@ const PAR = {};
   // 出口：周回路の北西側の南西の端から CCW へ（左から合流）
   const m0 = atU(CCW, -HL - 500);
   PAR.PO2 = { P: [...spline([paXZ(-HL + PA.r + 60, -HW), paXZ(-HL + PA.r + 20, -HW), paXZ(-200, -38), paXZ(-330, 20), paXZ(-380, 33), ...circ(-420, 75, 42, -90, -810), paXZ(-470, 34), side(CCW, m0 - 60, -10 - HWM.CCW[m0] + HW2), side(CCW, m0 - 30, -3 - HWM.CCW[m0] + HW2), lside(CCW, 'CCW', m0, -1)]), ...shift(CCW, 'CCW', m0 + 1, m0 + 31, -1)], from: 'PA', to: 'CCW', toI: m0 + 30 };
+  // 新山下 出口・入口（南横浜タウンとつなぐ。端は地上の街路の上：TOWN）
+  //   SYO：CW（K1 → 本牧JCT 方面、南東行き）から左（北東側）へ分かれ、本線に沿って下りて新山下の大通り（本線と交差する幅 20m の道）へ
+  //   SYI：本線の南西側の並行する街路から上って、CCW（本牧JCT → 石川町方面、北西行き）へ左から合流
+  // 端の地上の高さ（TOWN_Y）は南横浜タウンの路面の高さ（tools/yokohama_data.mjs で端の近くの街路をこの高さに合わせる）
+  {
+    const near = (M, p) => nearestIdx(M, p)[0];
+    const a0 = near(CW, [-8735, 25393]), aE = near(CW, [-8395, 25705]), da = HWM.CW[a0] - HW2;
+    const endO = side(CW, aE + 8, -12), endO2 = side(CW, aE + 16, -12);
+    PAR.SYO = { P: resample([...shift(CW, 'CW', a0 - 30, a0 + 1, -1), ...spline([lside(CW, 'CW', a0, -1), side(CW, a0 + 40, -3 - da), side(CW, a0 + 90, -9 - da), side(CW, aE - 40, -12), endO, endO2]).slice(1)], 2), from: 'CW', to: 'TOWN', fromI: a0 - 30, yEnd: TOWN_Y };
+    const b0 = near(CCW, [-8330, 25845]), m0 = near(CCW, [-8635, 25515]), db = HWM.CCW[m0] - HW2;
+    PAR.SYI = { P: resample([...spline([side(CCW, b0 - 10, -14), side(CCW, b0, -14), side(CCW, b0 + 50, -13.5), side(CCW, m0 - 70, -10 - db), side(CCW, m0 - 30, -3 - db), lside(CCW, 'CCW', m0, -1)]), ...shift(CCW, 'CCW', m0 + 1, m0 + 31, -1)], 2), from: 'TOWN', to: 'CCW', toI: m0 + 30, yStart: TOWN_Y };
+  }
   for (const k of ['PI1', 'PI2']) { const m = mergeInto(resample(PAR[k].P, 2), RING); PAR[k].P = m.P; PAR[k].attach = m.attach; }
   for (const k of ['PO1', 'PO2']) { const d = divergeFrom(resample(PAR[k].P, 2), RING); PAR[k].P = d.P; PAR[k].attach = d.attach; }
 }
@@ -419,7 +432,20 @@ const pRING = { y: RING.map(() => yPA), kinds: RING.map(() => 'viaduct'), ground
 const mainOf = { CW: [CW, pCW], CCW: [CCW, pCCW] };
 for (const [k, r] of Object.entries(PAR)) {
   const N = r.P.length;
-  if (r.from === 'CW' || r.from === 'CCW') {
+  if (r.to === 'TOWN') {
+    const [, pm] = mainOf[r.from], pr = profile(r.P, { y0: pm.y[r.fromI], y1: r.yEnd, grade: 0.07, win: 12 });
+    glueStart(pr, (i) => pm.y[Math.min(pm.y.length - 1, i)], r.fromI);
+    // 本線と重なる始まり（31点）の後は、街路の高さまで一定の勾配に近い S 字（smoothstep）で下りる
+    const a = 31, b = N - 12, ya = pr.y[a];
+    for (let i = a; i < N; i++) { const t = Math.min(1, (i - a) / (b - a)); pr.y[i] = ya + (r.yEnd - ya) * t * t * (3 - 2 * t); }
+    PROF[k] = pr;
+  } else if (r.from === 'TOWN') {
+    const [, pm] = mainOf[r.to], pr = profile(r.P, { y0: r.yStart, y1: pm.y[r.toI], grade: 0.07, win: 12 });
+    glueEnd(pr, (i) => pm.y[Math.max(0, Math.min(pm.y.length - 1, i))], r.toI - 30);
+    const a = 12, b = N - 31, yb = pr.y[b];
+    for (let i = 0; i <= b; i++) { const t = Math.max(0, (i - a) / (b - a)); pr.y[i] = r.yStart + (yb - r.yStart) * t * t * (3 - 2 * t); }
+    PROF[k] = pr;
+  } else if (r.from === 'CW' || r.from === 'CCW') {
     const [, pm] = mainOf[r.from], pr = profile(r.P, { y0: pm.y[r.fromI], y1: yPA, grade: 0.08, win: 12 });
     glueStart(pr, (i) => pm.y[Math.min(pm.y.length - 1, i)], r.fromI);
     glueEnd(pr, () => yPA, r.attach);
@@ -431,7 +457,7 @@ for (const [k, r] of Object.entries(PAR)) {
     PROF[k] = pr;
   }
   // 地上の区間（地盤 + 1m 未満）は地面の上に
-  const pr = PROF[k]; for (let i = 0; i < N; i++) if (pr.y[i] < pr.ground[i] + 0.15) pr.y[i] = pr.ground[i] + 0.15;
+  const pr = PROF[k]; for (let i = 0; i < N; i++) if (pr.y[i] < pr.ground[i] + 0.15 && r.to !== 'TOWN' && r.from !== 'TOWN') pr.y[i] = pr.ground[i] + 0.15; // 街とつなぐ連絡路は街の路面の高さへなめらかに（地盤では持ち上げない）
 }
 
 // ---- 立体交差：平面で路面が重なる（向きが 12°以上違う）所は、下の道を上の路面から 6.0m 以上離す ----
@@ -590,8 +616,8 @@ for (const [k, r] of Object.entries(RAMPS)) {
 }
 for (const [k, r] of Object.entries(PAR)) {
   const ex = { from: r.from === 'PA' ? 'RING' : r.from, to: r.to === 'PA' ? 'RING' : r.to };
-  if (r.from === 'PA') ex.fromS = +ringCum[r.attach].toFixed(1); else ex.fromS = sOn(mainOf[r.from][0], r.fromI);
-  if (r.to === 'PA') ex.toS = +ringCum[(r.attach + 30) % RING.length].toFixed(1); else ex.toS = sOn(mainOf[r.to][0], r.toI);
+  if (r.from === 'PA') ex.fromS = +ringCum[r.attach].toFixed(1); else if (r.from === 'TOWN') ex.fromS = 0; else ex.fromS = sOn(mainOf[r.from][0], r.fromI);
+  if (r.to === 'PA') ex.toS = +ringCum[(r.attach + 30) % RING.length].toFixed(1); else if (r.to === 'TOWN') ex.toS = 0; else ex.toS = sOn(mainOf[r.to][0], r.toI);
   out[k] = pack(r.P, PROF[k], ex);
 }
 // JCT・名所（看板・地図）

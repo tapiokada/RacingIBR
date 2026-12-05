@@ -615,14 +615,16 @@ const SKT = decodeTerrain(SK.terrain);
 const skLane = (k, opts = {}) => buildHighwayLane(`sk_${k}`, SK[k].road, { open: true, terrain: SKT, ...opts, extra: { lane: `sk${k}`, from: SK[k].from, fromS: SK[k].fromS, to: SK[k].to, toS: SK[k].toS, ...(opts.extra || {}) } });
 export const SK_RAMPS = ['HO', 'HI', 'UO', 'UI', 'EO', 'EI', 'XO', 'XI'];
 export const SK_PA_RAMPS = ['PI1', 'PI2', 'PO1', 'PO2'];
+// 新山下 出口（SYO：CW → 南横浜タウン）・入口（SYI：南横浜タウン → CCW）。地上側の端は街路の上
+export const SK_TOWN_RAMPS = ['SYO', 'SYI'];
 export const SHINKAN = {
   terrain: SKT, places: SK.places, pa: SK.pa,
   // 本線の半幅：road[i][5]（B湾岸線は3車線 5.25m、ほかは2車線 3.25m）
   CW: skLane('CW', { hw: (i) => SK.CW.road[i][5] ?? 3.25 }), CCW: skLane('CCW', { hw: (i) => SK.CCW.road[i][5] ?? 3.25 }),
   RING: buildHighwayLane('sk_RING', SK.RING.road, { open: false, hw: 3.6, terrain: SKT, extra: { lane: 'skRING', pa: true } }),
 };
-for (const k of [...SK_RAMPS, ...SK_PA_RAMPS]) SHINKAN[k] = skLane(k, { hw: rampHw, extra: { ramp: true } });
-export const SHINKAN_LANES = ['CW', 'CCW', ...SK_RAMPS, 'RING', ...SK_PA_RAMPS].map((k) => SHINKAN[k]);
+for (const k of [...SK_RAMPS, ...SK_PA_RAMPS, ...SK_TOWN_RAMPS]) SHINKAN[k] = skLane(k, { hw: rampHw, extra: { ramp: true } });
+export const SHINKAN_LANES = ['CW', 'CCW', ...SK_RAMPS, 'RING', ...SK_PA_RAMPS, ...SK_TOWN_RAMPS].map((k) => SHINKAN[k]);
 // 本線の案内標識：JCT・名所の手前 300m（その本線で一番近い点）
 for (const M of [SHINKAN.CW, SHINKAN.CCW]) {
   M.signs = SK.places.map(([name, x, z]) => { let bi = 0, bd = 1e18; for (let i = 0; i < M.n; i += 2) { const d = (M.x[i] - x) ** 2 + (M.z[i] - z) ** 2; if (d < bd) { bd = d; bi = i; } } return bd < 600 ** 2 ? { name, s: M.s[bi], i: bi } : null; }).filter((g) => g && g.s > 400).sort((a, b) => a.s - b.s);
@@ -635,6 +637,7 @@ for (const M of [SHINKAN.CW, SHINKAN.CCW]) {
 SHINKAN.CW.signs.push({ name: 'fork', s: SHINKAN.CW.length - 120, board: '← C1 外回り 銀座・浜崎橋　　内回り 神田橋・竹橋 →' });
 SHINKAN.CCW.signs.push({ name: 'fork', s: SHINKAN.CCW.length - 120, board: '← C1 外回り 霞が関　　内回り 汐留・銀座 →' });
 for (const [M, at] of [[SHINKAN.CW, 'PI1'], [SHINKAN.CCW, 'PI2']]) M.signs.push({ name: '大黒PA', s: SK[at].fromS - 500, board: '大黒PA　500m' });
+SHINKAN.CW.signs.push({ name: '新山下', s: SK.SYO.fromS - 400, board: '新山下 出口　400m　山下ふ頭・本牧ふ頭' });
 for (const [k, side, board] of [['HO', 'c1_outer', '1号羽田線　羽田・横浜　300m'], ['HI', 'c1_inner', '1号羽田線　羽田・横浜　300m'], ['XO', 'c1_outer', '6号向島線・9号深川線　湾岸方面　300m'], ['XI', 'c1_inner', '6号向島線・9号深川線　湾岸方面　300m']]) {
   const C = CIRCUITS[side];
   C.signs.push({ name: k, s: (SK[k].fromS - 300 + C.length) % C.length, board });
