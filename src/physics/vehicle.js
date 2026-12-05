@@ -210,6 +210,13 @@ export class Vehicle {
     return s.gears.length;
   }
 
+  upshiftRpm(throttle) {
+    const s = this.spec, top = s.redline - 120;
+    if (throttle < 0.05) return top;
+    const f = Math.max(0, Math.min(1, (throttle - 0.2) / 0.65));
+    return s.redline * 0.6 + (top - s.redline * 0.6) * f;
+  }
+
   // AT で手動変速したときは MANUAL_HOLD 秒そのギアを保つ（autoShift 参照）
   manualShift(dir) {
     if (dir > 0) this.shiftUp(); else this.shiftDown();
@@ -250,7 +257,11 @@ export class Vehicle {
     const wr = this.wheelRpm();
     if (this.manualHold > 0) { if (this.limiterHit <= 0 && Math.max(wr, this.rpm) < s.limiter - 30) return; this.manualHold = 0; } // レブリミット（リミッター）に当たったら自動に戻す
     const rpm = Math.min(wr, Math.abs((this.vu / s.tireRadius) * this.ratio() * 60 / (2 * Math.PI)) * 1.12);
-    if (wr > s.redline - 120 && rpm > s.redline * 0.8 && this.gear < s.gears.length) { this.shiftUp(); this.shiftCool = 1.0; return; }
+    // シフトアップする回転：全開（85%以上）はレッドライン手前、部分開度では開度に応じて早め（40%で約72%）。
+    // 部分開度ではエンジンがレッドラインまで回り切らないので、レッドラインだけを基準にすると低いギアに張り付く。
+    // アクセルを離している（減速中）ときはレッドラインだけ（エンジンブレーキ・次の加速のために低いギアを保つ）
+    const upRpm = this.upshiftRpm(inp.throttle);
+    if (wr > upRpm && rpm > upRpm * 0.85 && this.gear < s.gears.length) { this.shiftUp(); this.shiftCool = 1.0; return; }
     // 軽いアクセルで巡航しているときは早めにシフトアップ（燃費）。踏み込めばキックダウン
     this.thrAvg = (this.thrAvg || 0) + (inp.throttle - (this.thrAvg || 0)) * Math.min(1, dt * 2);
     const eco = this.thrAvg < 0.3 && inp.throttle < 0.45 && inp.brake < 0.05;
@@ -261,7 +272,7 @@ export class Vehicle {
     if (this.gear > 1 && this.shiftCool <= 0) {
       const lower = (rpm * s.gears[this.gear - 2]) / s.gears[this.gear - 1];
       const thr = inp.brake > 0.2 ? 0.72 : 0.5;
-      if (eco ? rpm < 1300 : rpm < s.redline * thr && lower < s.redline - 700) this.shiftDown();
+      if (eco ? rpm < 1300 : rpm < s.redline * thr && lower < Math.min(s.redline - 700, upRpm - 500)) this.shiftDown(); // 落とした直後にまた上げない
     }
   }
 

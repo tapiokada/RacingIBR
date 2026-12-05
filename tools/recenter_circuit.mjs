@@ -172,6 +172,24 @@ for (const [sx, sz, sr] of CFG.smooth || []) {
     P = regrid(resample(Q, 2));
   }
 }
+// 区間 [a→b]（周回の番号、0をまたいでもよい）の値をガウス平均（σ[点]）でならす。両端 taper 点で元の値へ戻す
+const gaussRange = (get, set, N, a, b, sig, taper = 10) => {
+  const len = ring(b - a, N), K = Math.ceil(sig * 3), src = [];
+  for (let q = -K; q <= len + K; q++) src.push(get(ring(a + q, N)));
+  const dim = src[0].length;
+  for (let q = 0; q <= len; q++) {
+    const acc = new Array(dim).fill(0); let ws = 0;
+    for (let k = -K; k <= K; k++) { const w = Math.exp(-(k * k) / (2 * sig * sig)), v = src[q + k + K]; ws += w; for (let d = 0; d < dim; d++) acc[d] += w * v[d]; }
+    const e = Math.min(q, len - q), t = e >= taper ? 1 : 0.5 - 0.5 * Math.cos((Math.PI * e) / taper), v0 = src[q + K];
+    set(ring(a + q, N), v0.map((v, d) => v + (acc[d] / ws - v) * t));
+  }
+};
+// fair：[x0, z0, x1, z1, σ[m]] の2点の間の線を大きくならす（ストレートで縁石が左右にぶれないように）
+for (const [x0, z0, x1, z1, sg] of CFG.fair || []) {
+  const N = P.length, Q = P.map((p) => [...p]);
+  gaussRange((i) => P[i], (i, v) => { Q[i] = v; }, N, nearest(P, x0, z0), nearest(P, x1, z1), sg / 2, 15);
+  P = regrid(resample(Q, 2));
+}
 // 始点：元の始点（コントロールライン）に最も近い点
 { const bi = nearest(P, ...old[0]); P = [...P.slice(bi), ...P.slice(0, bi)]; gflag = [...gflag.slice(bi), ...gflag.slice(0, bi)]; }
 const N = P.length, map = project(P);
@@ -207,6 +225,8 @@ if (y.some((v) => v === null)) {
 }
 // 縦断の仕上げ（設定 ysm：±ysm 点の移動平均）。元の線との対応が飛んだ所の小さな段差を消す
 if (CFG.ysm) { const r = CFG.ysm, y0 = y.slice(); for (let i = 0; i < N; i++) { let s = 0; for (let k = -r; k <= r; k++) s += y0[ring(i + k, N)]; y[i] = s / (2 * r + 1); } }
+// yfair：[x0, z0, x1, z1, σ[m]] の2点の間の縦断を大きくならす（DEM の段差で車が跳ねる所）
+for (const [x0, z0, x1, z1, sg] of CFG.yfair || []) gaussRange((i) => [y[i]], (i, v) => { y[i] = v[0]; }, N, nearest(P, x0, z0), nearest(P, x1, z1), sg / 2, 15);
 const out = { ...D, step: +(L / N).toFixed(4), length: +L.toFixed(1) };
 out.road = P.map((p, i) => [+p[0].toFixed(2), +p[1].toFixed(2), +y[i].toFixed(2), +hw[i].toFixed(2)]);
 const sOf = (i) => +((i * L) / N).toFixed(0);
