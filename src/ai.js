@@ -167,7 +167,7 @@ export class RaceAI {
     // スタック回復
     if (this.reverseT > 0) {
       this.reverseT -= dt;
-      car.input = { throttle: 0, brake: 0.8, steer: -steer };
+      car.input = { throttle: 0, brake: 0, reverse: 0.8, steer: -steer };
       if (car.gear !== -1 && car.speed < 1) car.gear = -1;
       if (this.reverseT <= 0) car.gear = 1;
       return;
@@ -434,7 +434,7 @@ export class CruiseAI {
     if (this.reverseT > 0) {
       this.reverseT -= dt;
       if (car.gear !== -1) car.gear = -1;
-      car.input = { throttle: 0, brake: 0.5, steer: -steer };
+      car.input = { throttle: 0, brake: 0, reverse: 0.5, steer: -steer };
       if (this.reverseT <= 0) car.gear = 1;
       return;
     }

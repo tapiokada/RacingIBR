@@ -2,6 +2,7 @@
 export const ACTIONS = [
   { id: 'throttle', name: 'アクセル', def: 'KeyF' },
   { id: 'brake', name: 'ブレーキ', def: 'KeyS' },
+  { id: 'reverse', name: 'バック', def: 'KeyX' },
   { id: 'partialThrottle', name: 'パーシャルアクセル', def: 'KeyG' },
   { id: 'partialBrake', name: 'パーシャルブレーキ', def: 'KeyB' },
   { id: 'handbrake', name: 'ハンドブレーキ', def: 'KeyN' },

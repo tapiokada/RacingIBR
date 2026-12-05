@@ -226,13 +226,14 @@ export class Vehicle {
     const inp = this.input;
     // 停止保持中（店・GSなど）はブレーキを踏んだ扱いでもリバースに入れない
     if (this.held) { if (this.gear === -1) this.gear = 1; this.reverseHold = 0; }
-    // 停止付近：ブレーキでR、アクセルで1速
+    // 停止付近：バックボタンでR、アクセルで1速（ブレーキではRに入らない）
     else if (this.speed < 1.0) {
-      if (inp.brake > 0.5 && inp.throttle < 0.05) {
+      const rev = inp.reverse || 0;
+      if (rev > 0.5 && inp.throttle < 0.05) {
         this.reverseHold += dt;
-        if (this.reverseHold > 0.45 && this.gear !== -1) { this.gear = -1; }
+        if (this.reverseHold > 0.12 && this.gear !== -1) { this.gear = -1; }
       } else this.reverseHold = 0;
-      if (inp.throttle > 0.1 && this.gear <= 0 && this.vu > -0.5) this.gear = 1;
+      if (inp.throttle > 0.1 && rev < 0.05 && this.gear <= 0 && this.vu > -0.5) this.gear = 1;
     }
     this.shiftCool = Math.max(0, (this.shiftCool || 0) - dt);
     if (this.gear < 1 || this.shiftTimer > 0) return;
@@ -253,12 +254,16 @@ export class Vehicle {
     }
   }
 
-  // 入力（AT時のリバースはブレーキ↔アクセル入替）
+  // 入力：バックボタン（input.reverse）は R のときのアクセル。
+  // AT：R ではアクセルボタンがブレーキ代わり、前進ギアではバックボタンがブレーキ代わり（止まってから切り替わる）。
+  // MT：止まりかけ（2.5m/s未満）でバックボタンを押すと R に入る。R ではアクセル・バックボタンのどちらでも進む
   effectiveInputs() {
     let { throttle, brake } = this.input;
-    if (this.auto && this.gear === -1) {
-      const t = throttle; throttle = brake; brake = t;
-    }
+    const rev = this.input.reverse || 0;
+    if (this.auto) {
+      if (this.gear === -1) { brake = Math.max(brake, throttle); throttle = rev; }
+      else brake = Math.max(brake, rev);
+    } else if (this.gear === -1) throttle = Math.max(throttle, rev);
     return { throttle, brake };
   }
 
@@ -292,6 +297,7 @@ export class Vehicle {
     const s = this.spec;
     const R = s.tireRadius;
     if (this.auto) this.autoShift(dt);
+    else if ((this.input.reverse || 0) > 0.5 && this.gear !== -1 && this.speed < 2.5 && !this.held) { this.gear = -1; this.shiftTimer = 0.1; }
     let { throttle, brake } = this.effectiveInputs();
     const hb = this.input.handbrake || 0; // ハンドブレーキ（後輪のみ、ABSは効かない）
     if (this.shiftTimer > 0) this.shiftTimer -= dt;
