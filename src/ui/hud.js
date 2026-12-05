@@ -76,6 +76,7 @@ export class Hud {
     c.fillStyle = shift ? '#ff2d55' : '#ffd400';
     const g = car.gear === -1 ? 'R' : car.gear === 0 ? 'N' : String(car.gear);
     c.fillText(g, cx - 70, cy - 30);
+    if (car.auto && car.manualHold > 0 && car.gear >= 1) { c.font = 'bold 13px sans-serif'; c.fillStyle = '#9ab'; c.fillText('M', cx - 44, cy - 58); } // AT の手動変速中
     if (car.spec.boostMax > 0) {
       c.font = '12px sans-serif'; c.fillStyle = '#9ab'; c.textAlign = 'left';
       c.fillText(`BOOST ${car.boost.toFixed(2)}bar`, cx - 110, cy - 2);

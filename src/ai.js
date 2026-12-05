@@ -361,7 +361,7 @@ export class CruiseAI {
 
   update(dt, others = []) {
     const car = this.car;
-    if (this.paused) { car.input = { throttle: 0, brake: 1, steer: 0 }; return; }
+    if (this.paused) { car.input = { throttle: 0, brake: 1, steer: 0 }; this.reverseT = 0; this.stuck = 0; if (car.gear < 1) car.gear = 1; return; } // 止めている間（パッシングの会話中など）はバックしない
     // 峠道の行き止まり（道の端）：手前で向きを変える（町のモードでは見えない所で入れ替える）
     const rd = townRoadBetween(this.a, this.b);
     if (rd && rd.touge && (this.graph[this.b] || []).length <= 1 && Math.hypot(NODES[this.b].x - car.x, NODES[this.b].z - car.z) < 14) {

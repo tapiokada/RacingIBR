@@ -84,8 +84,8 @@ export class DriveSession {
         else { this.resetPlayer(-10); return; }
       } else { this.resetPlayer(); return; }
     }
-    if (inp.hit('shiftUp')) car.shiftUp();
-    if (inp.hit('shiftDown')) car.shiftDown();
+    if (inp.hit('shiftUp')) car.manualShift(1);
+    if (inp.hit('shiftDown')) car.manualShift(-1);
   }
 
   // 車両リセット：進行方向前向き・道路中央・0km/h

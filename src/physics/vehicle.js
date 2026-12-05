@@ -37,6 +37,8 @@ function tireCurve(s) {
   return Math.sin(TIRE_C * Math.atan(TIRE_B * s));
 }
 
+export const MANUAL_HOLD = 4; // AT の手動変速を保つ時間[s]
+
 export class Vehicle {
   constructor(spec, opts = {}) {
     this.om = new Float64Array(4); // 各輪の角速度
@@ -208,6 +210,12 @@ export class Vehicle {
     return s.gears.length;
   }
 
+  // AT で手動変速したときは MANUAL_HOLD 秒そのギアを保つ（autoShift 参照）
+  manualShift(dir) {
+    if (dir > 0) this.shiftUp(); else this.shiftDown();
+    if (this.auto) { this.manualHold = MANUAL_HOLD; this.shiftCool = 0; }
+  }
+
   shiftUp() {
     if (this.gear < this.spec.gears.length) {
       if (this.gear === -1 || this.gear === 0) { this.gear++; this.shiftTimer = 0.08; return; }
@@ -236,8 +244,11 @@ export class Vehicle {
       if (inp.throttle > 0.1 && rev < 0.05 && this.gear <= 0 && this.vu > -0.5) this.gear = 1;
     }
     this.shiftCool = Math.max(0, (this.shiftCool || 0) - dt);
+    // 手動で変速した直後（manualHold 秒）は自動変速しない。回転がレブリミットに達したら自動に戻す
+    if (this.manualHold > 0) this.manualHold = Math.max(0, this.manualHold - dt);
     if (this.gear < 1 || this.shiftTimer > 0) return;
     const wr = this.wheelRpm();
+    if (this.manualHold > 0) { if (this.limiterHit <= 0 && Math.max(wr, this.rpm) < s.limiter - 30) return; this.manualHold = 0; } // レブリミット（リミッター）に当たったら自動に戻す
     const rpm = Math.min(wr, Math.abs((this.vu / s.tireRadius) * this.ratio() * 60 / (2 * Math.PI)) * 1.12);
     if (wr > s.redline - 120 && rpm > s.redline * 0.8 && this.gear < s.gears.length) { this.shiftUp(); this.shiftCool = 1.0; return; }
     // 軽いアクセルで巡航しているときは早めにシフトアップ（燃費）。踏み込めばキックダウン
