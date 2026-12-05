@@ -256,12 +256,15 @@ export class YokohamaWorld {
 
   // ---- 地形（10m 格子）と海 ----
   buildTerrain() {
+    const PG = 10, pset = new Set();
+    for (const R of YK.roads) if (R.pm) for (const q of R.p) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) pset.add((Math.floor(q[0] / PG) + a) * 7919 + Math.floor(q[1] / PG) + b);
+    const nearProm = (x, z) => pset.has(Math.floor(x / PG) * 7919 + Math.floor(z / PG));
     const nx = T.nx, nz = T.nz, pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), idx = [];
     const c = new THREE.Color();
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const k = j * nx + i, h = G[k];
       pos[3 * k] = T.x0 + i * T.cell; pos[3 * k + 2] = T.z0 + j * T.cell;
-      pos[3 * k + 1] = WET[k] ? -5 : h - 0.12;
+      pos[3 * k + 1] = WET[k] ? -5 : nearProm(pos[3 * k], pos[3 * k + 2]) ? h - 0.9 : h - 0.12; // 汽車道の下は地面を下げる（格子の三角形がタイルの上に出ないように）
       // 丘（山手・本牧の高台）は木の多い暗い緑、低地は舗装の灰色
       const t = Math.max(0, Math.min(1, (h - 8) / 20));
       c.setRGB(0.09 + 0.0 * t, 0.095 + 0.03 * t, 0.1 - 0.03 * t); if (WET[k]) c.setRGB(0.05, 0.06, 0.07);
@@ -308,7 +311,9 @@ export class YokohamaWorld {
     const road = new DMerge(), walk = new DMerge(), white = new DMerge(), yellow = new DMerge(), bridge = new Merge(), rail = new Merge(), median = new DMerge();
     const curb = new DMerge(), side = new DMerge(), grail = new DMerge(), posts = [];
     const c = this.corridor;
+    const prom = [];
     for (const R of YK.roads) {
+      if (R.pm) { prom.push(R); continue; } // 汽車道は別に（タイル敷きの遊歩道）
       const P = R.p, N = P.length, HW = (i) => P[i][2];
       const Y = (d) => (i, x, z) => roadY(P[i], x, z) + d;
       road.dribbon(P, (i) => HW(i) + EDGE, Y(0.03));
@@ -361,7 +366,10 @@ export class YokohamaWorld {
         }
       }
     }
+    const pmEnds = prom.flatMap((R) => [R.p[0], R.p.at(-1)]), otherEnds = YK.roads.filter((R) => !R.pm).flatMap((R) => [R.p[0], R.p.at(-1)]);
     for (const [x, z, r, y] of YK.junctions) {
+      // 汽車道どうしのつなぎ目（ほかの道の端がない所）はタイルの続き（buildPromenade で）
+      if (pmEnds.some((q) => Math.hypot(q[0] - x, q[1] - z) < r + 1) && !otherEnds.some((q) => Math.hypot(q[0] - x, q[1] - z) < r + 1)) continue;
       const near = YK.roads.some((R) => R.p.some((q) => isBridge(q) && Math.hypot(q[0] - x, q[1] - z) < r + 3));
       const yAt = near ? () => y + 0.029 : (px, pz) => yokoH(px, pz) + 0.029;
       road.ddisc(x, z, r, yAt, 24); walk.ddisc(x, z, r + 2.5, near ? () => y + 0.012 : (px, pz) => yokoH(px, pz) + 0.012, 24);
@@ -393,6 +401,130 @@ export class YokohamaWorld {
     }
     S.add(ballast.mesh(new THREE.MeshLambertMaterial({ color: 0x3a3530 })));
     S.add(steel.mesh(new THREE.MeshLambertMaterial({ color: 0x9aa0a8, emissive: 0x202428 })));
+    this.buildPromenade(prom);
+  }
+
+  // ---- 汽車道（運河の上の遊歩道）：石の平板のタイル敷き・両端と中央の赤レンガの帯・中央に埋め込んだ線路、
+  // 水際の黒い車止め（ボラード）と鎖、陸側の植え込み、レトロな街灯、白いトラス橋（3か所）----
+  buildPromenade(list) {
+    if (!list.length) return;
+    const S = this.scene, pave = new DMerge(), disc = new DMerge(), stone = new Merge(), chain = new Merge(), hedge = new Merge(), steel = new Merge(), deck = new Merge();
+    const bollards = [], lamps = [], shrubs = [];
+    const wetAt = (x, z) => { const i = Math.round((x - T.x0) / T.cell), j = Math.round((z - T.z0) / T.cell); return i >= 0 && j >= 0 && i < T.nx && j < T.nz && WET[j * T.nx + i] === 1; };
+    const c = this.corridor, W = 2 * (list[0].p[0][2] + EDGE);
+    let lampAcc = 0, lampSide = 1;
+    for (const R of list) {
+      const P = R.p, N = P.length, HW = (i) => P[i][2] + EDGE, Y = (i, x, z) => yokoH(x, z);
+      pave.dribbon(P, HW, (i, x, z) => Y(i, x, z) + 0.035, { uvScale: 1 / W });
+      for (const q of [P[0], P.at(-1)]) disc.ddisc(q[0], q[1], q[2] + EDGE, (x, z) => yokoH(x, z) + 0.033, 20);
+      const nrm = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
+      for (const sd of [-1, 1]) {
+        // 水際か（外側 2〜6m が海・運河）。トラス橋の上は高欄の代わりにトラスがあるので車止めは置かない
+        const water = P.map((q, i) => { const [rx, rz] = nrm(i); return [2.5, 5].some((d) => { const o = sd * (HW(i) + d); return wetAt(q[0] + rx * o, q[1] + rz * o); }); });
+        let prev = null;
+        for (let i = 0; i < N; i++) {
+          const q = P[i], [rx, rz] = nrm(i), o = sd * (HW(i) + 0.3), px = q[0] + rx * o, pz = q[1] + rz * o, y = yokoH(px, pz);
+          if (water[i] && !R.tb) {
+            bollards.push([px, y, pz]);
+            if (prev) { // 鎖：柱の間で少したるむ
+              const [ax, ay, az] = prev, mx = (ax + px) / 2, mz = (az + pz) / 2, my = (ay + y) / 2 + 0.42;
+              for (const [x0, y0, z0, x1, y1, z1] of [[ax, ay + 0.58, az, mx, my, mz], [mx, my, mz, px, y + 0.58, pz]]) { const v0 = chain.pos.length / 3; chain.pos.push(x0, y0, z0, x1, y1, z1, x1, y1 + 0.05, z1, x0, y0 + 0.05, z0); chain.uv.push(0, 0, 1, 0, 1, 1, 0, 1); chain.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3); }
+            }
+            prev = [px, y, pz];
+          } else prev = null;
+        }
+        // 水際の石積みの護岸（路面の端から水面の下まで）
+        stone.wall(P, (i) => sd * (HW(i) + 0.6), () => -2, (i) => yokoH(P[i][0], P[i][1]) + 0.02, (i) => !water[i] || !!R.tb);
+        // 陸側の植え込み（ほかの道路にかからない所）
+        if (!R.tb) for (let i = 1; i < N - 1; i += 2) {
+          if (water[i]) continue;
+          const q = P[i], [rx, rz] = nrm(i), o = sd * (HW(i) + 1.1), px = q[0] + rx * o, pz = q[1] + rz * o;
+          c.levelY = q[4]; if (c.query(px, pz).d < 1.2) continue;
+          shrubs.push([px, yokoH(px, pz), pz, 0.7 + ((i * 37) % 5) * 0.08]);
+          if (i % 6 === 1) hedge.box(px, yokoH(px, pz), pz, 1.0, 0.25, 5.6, Math.atan2(rx, rz) + Math.PI / 2); // 植え込みの縁石
+        }
+      }
+      // レトロな街灯（約24m おきに左右交互。トラス橋の上は除く）
+      for (let i = 0; i < N - 1; i++) {
+        const a = P[i], b = P[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (!R.tb && Math.floor((lampAcc + len) / 24) > Math.floor(lampAcc / 24)) { const [rx, rz] = nrm(i), o = lampSide * (HW(i) + 0.55), px = a[0] + rx * o, pz = a[1] + rz * o; lamps.push([px, yokoH(px, pz), pz]); lampSide = -lampSide; }
+        lampAcc += len;
+      }
+    }
+    // トラス橋：つながった橋の区間をまとめ、両側に白い鋼のトラス（上弦・下弦・斜材・垂直材）と上の横つなぎ、下に桁
+    const spans = []; const tbs = list.filter((R) => R.tb).map((R) => R.p.map((q) => [q[0], q[1], q[2]]));
+    while (tbs.length) {
+      let cur = tbs.pop(), grown = true;
+      while (grown) { grown = false; for (let k = 0; k < tbs.length; k++) { const Q = tbs[k], d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]); if (d(cur.at(-1), Q[0]) < 1) cur = cur.concat(Q.slice(1)); else if (d(cur.at(-1), Q.at(-1)) < 1) cur = cur.concat(Q.slice(0, -1).reverse()); else if (d(cur[0], Q.at(-1)) < 1) cur = Q.slice(0, -1).concat(cur); else if (d(cur[0], Q[0]) < 1) cur = Q.slice(1).reverse().concat(cur); else continue; tbs.splice(k, 1); grown = true; break; } }
+      spans.push(cur);
+    }
+    const beam = (M, a, b, t) => {
+      const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dx, dy, dz) || 1, d = [dx / l, dy / l, dz / l];
+      let u = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+      const cr = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+      let v = cr(d, u); const lv = Math.hypot(...v); v = v.map((x) => (x / lv) * t / 2); u = cr(v, d).map((x) => x / (t / 2) * t / 2);
+      const v0 = M.pos.length / 3;
+      for (const p of [a, b]) for (const [su, sv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { M.pos.push(p[0] + u[0] * su + v[0] * sv, p[1] + u[1] * su + v[1] * sv, p[2] + u[2] * su + v[2] * sv); M.uv.push(0, 0); }
+      for (let k = 0; k < 4; k++) { const p = v0 + k, q = v0 + ((k + 1) % 4); M.idx.push(p, q, p + 4, q, q + 4, p + 4); }
+    };
+    for (const SP of spans) {
+      const L = [0]; for (let i = 1; i < SP.length; i++) L.push(L[i - 1] + Math.hypot(SP[i][0] - SP[i - 1][0], SP[i][1] - SP[i - 1][1]));
+      const tot = L.at(-1), np = Math.max(3, Math.round(tot / 6)), hw = SP[0][2] + EDGE + 0.4, H = 6.2;
+      const at = (s) => { let i = 1; while (i < SP.length - 1 && L[i] < s) i++; const a = SP[i - 1], b = SP[i], f = Math.max(0, Math.min(1, (s - L[i - 1]) / ((L[i] - L[i - 1]) || 1))), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; const x = a[0] + (b[0] - a[0]) * f, z = a[1] + (b[1] - a[1]) * f; return { x, z, rx: -(b[1] - a[1]) / l, rz: (b[0] - a[0]) / l, y: yokoH(x, z) }; };
+      const pt = (k, sd, h) => { const p = at((k / np) * tot); return [p.x + p.rx * sd * hw, p.y + h, p.z + p.rz * sd * hw]; };
+      for (const sd of [-1, 1]) {
+        for (let k = 0; k < np; k++) {
+          beam(steel, pt(k, sd, 0.1), pt(k + 1, sd, 0.1), 0.45); // 下弦
+          if (k > 0 && k < np - 1) beam(steel, pt(k, sd, H), pt(k + 1, sd, H), 0.5); // 上弦
+          if (k > 0) beam(steel, pt(k, sd, 0.1), pt(k, sd, H), 0.3); // 垂直材
+          // 斜材（中央へ向かって下がる向き）。両端は斜めの端柱
+          if (k === 0) beam(steel, pt(0, sd, 0.1), pt(1, sd, H), 0.5);
+          else if (k === np - 1) beam(steel, pt(np - 1, sd, H), pt(np, sd, 0.1), 0.5);
+          else if (k < np / 2) beam(steel, pt(k, sd, H), pt(k + 1, sd, 0.1), 0.25); else beam(steel, pt(k, sd, 0.1), pt(k + 1, sd, H), 0.25);
+        }
+      }
+      for (let k = 1; k < np; k++) { beam(steel, pt(k, -1, H), pt(k, 1, H), 0.25); if (k < np - 1) { beam(steel, pt(k, -1, H), pt(k + 1, 1, H), 0.12); beam(steel, pt(k, 1, H), pt(k + 1, -1, H), 0.12); } }
+      // 桁（路面の下）と橋台
+      deck.ribbon(SP, hw + 0.2, (i) => yokoH(SP[i][0], SP[i][1]) - 1.1);
+      for (const sd of [-1, 1]) deck.wall(SP, () => sd * (hw + 0.2), (i) => yokoH(SP[i][0], SP[i][1]) - 1.1, (i) => yokoH(SP[i][0], SP[i][1]) + 0.03);
+      for (const s of [0, tot]) { const p = at(s); deck.box(p.x, -3, p.z, 2 * hw + 1.5, p.y + 2.9, 2.4, Math.atan2(p.rx, p.rz) + Math.PI / 2); }
+    }
+    // 路面のタイル：グレーの石の平板（目地）、両端と中央に赤レンガの帯、中央の帯に線路（2本）
+    const tex = canvasTex(256, 256, (g, w, h) => {
+      const r = rng(41);
+      g.fillStyle = '#8e8c88'; g.fillRect(0, 0, w, h);
+      const slab = 16;
+      for (let y = 0; y < h; y += slab) for (let x = 0; x < w; x += slab) { const v = 128 + r() * 34; g.fillStyle = `rgb(${v},${v - 2},${v - 6})`; g.fillRect(x + 1, y + 1, slab - 2, slab - 2); }
+      const brick = (x0, x1) => { g.fillStyle = '#5a2a20'; g.fillRect(x0, 0, x1 - x0, h); for (let y = 0; y < h; y += 6) for (let x = x0 + ((y / 6) % 2) * 5; x < x1; x += 10) { g.fillStyle = `rgb(${130 + r() * 40},${52 + r() * 20},${38 + r() * 14})`; g.fillRect(x, y, Math.min(9, x1 - x), 5); } };
+      brick(0, 16); brick(w - 16, w); brick(w / 2 - 22, w / 2 + 22);
+      for (const x of [w / 2 - 14, w / 2 + 11]) { g.fillStyle = '#2a2a2c'; g.fillRect(x - 1, 0, 6, h); g.fillStyle = '#c8ccd0'; g.fillRect(x + 1, 0, 2, h); }
+      for (let y = 0; y < h; y += 20) { g.fillStyle = '#4a3a30'; g.fillRect(w / 2 - 16, y, 32, 4); } // 枕木の跡
+    });
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    S.add(pave.mesh(new THREE.MeshLambertMaterial({ map: tex, color: 0xe6e2dc, emissive: 0x1a1816 })));
+    S.add(disc.mesh(new THREE.MeshLambertMaterial({ color: 0x9a9690, emissive: 0x161412 })));
+    S.add(stone.mesh(new THREE.MeshLambertMaterial({ color: 0x6e6a62 })));
+    S.add(chain.mesh(new THREE.MeshLambertMaterial({ color: 0x1a1a1c })));
+    S.add(hedge.mesh(new THREE.MeshLambertMaterial({ color: 0x8a8680 })));
+    S.add(steel.mesh(new THREE.MeshLambertMaterial({ color: 0xf2f2ee, emissive: 0x3c3c3a })));
+    S.add(deck.mesh(new THREE.MeshLambertMaterial({ color: 0x5a5c60 })));
+    const m = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), qn = new THREE.Quaternion(), pv = new THREE.Vector3();
+    if (bollards.length) {
+      const b = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.14, 0.75, 8).translate(0, 0.375, 0), new THREE.MeshLambertMaterial({ color: 0x18181a, emissive: 0x060606 }), bollards.length);
+      bollards.forEach(([x, y, z], i) => { m.makeTranslation(x, y, z); b.setMatrixAt(i, m); }); S.add(b);
+    }
+    if (shrubs.length) {
+      const sh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0x24502a, emissive: 0x0a160c }), shrubs.length);
+      shrubs.forEach(([x, y, z, s], i) => { m.compose(pv.set(x, y + 0.45 * s, z), qn, new THREE.Vector3(1.0 * s, 0.75 * s, 1.0 * s)); sh.setMatrixAt(i, m); }); S.add(sh);
+    }
+    if (lamps.length) {
+      const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.13, 4.2, 8).translate(0, 2.1, 0), new THREE.MeshLambertMaterial({ color: 0x1c1d20 }), lamps.length);
+      const globe = new THREE.InstancedMesh(new THREE.SphereGeometry(0.3, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff2d8 }), lamps.length);
+      const pool = new THREE.InstancedMesh(new THREE.CircleGeometry(6, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe0b0, transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending }), lamps.length);
+      lamps.forEach(([x, y, z], i) => { m.makeTranslation(x, y, z); pole.setMatrixAt(i, m); m.compose(pv.set(x, y + 4.45, z), qn, one); globe.setMatrixAt(i, m); m.makeTranslation(x, y + 0.08, z); pool.setMatrixAt(i, m); });
+      S.add(pole, globe, pool);
+    }
+    this.promenadeCount = { bollards: bollards.length, lamps: lamps.length, shrubs: shrubs.length, bridges: spans.length };
   }
 
   // ---- 建物（外形を押し出し・地盤の高さから。窓の明かり）。300m四方ごとにまとめる ----
@@ -466,7 +598,7 @@ export class YokohamaWorld {
     const spots = [];
     for (const R of YK.roads) {
       const P = R.p; let acc = 0, sideS = 1;
-      if (P.some(isBridge)) continue;
+      if (P.some(isBridge) || R.pm) continue;
       for (let i = 0; i < P.length - 1; i++) {
         const a = P[i], b = P[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (Math.floor((acc + len) / 36) > Math.floor(acc / 36)) {

@@ -77,7 +77,7 @@ for (const f of fs.readdirSync(path.join(dataDir, 'rdcl16'))) {
     for (const l of ls) {
       const P = l.map(toXZ);
       if (p.rdCtg === '高速自動車国道等') hwyLines.push({ P, lv: p.lvOrder || 0, w: p.rnkWidth });
-      else if (p.type !== '石段' && p.type !== '徒歩道') rdLines.push({ P, hw: HW[p.rnkWidth] ?? 3.6, w: p.rnkWidth, lv: p.lvOrder || 0, type: p.type, tunnel: p.state === 'トンネル' });
+      else if (p.type !== '石段' && p.type !== '徒歩道') rdLines.push({ P, hw: HW[p.rnkWidth] ?? 3.6, w: p.rnkWidth, lv: p.lvOrder || 0, type: p.type, tunnel: p.state === 'トンネル', bridge: p.state === '橋・高架' });
     }
   }
 }
@@ -148,6 +148,16 @@ const robust = (A, win, q) => A.map((_, i) => {
 // ---- コース（TIME ATTACK）：中心線（courses.json）。コースの通る細い道は道路網に入れ、無い所は補った道（extra）を足す ----
 const COURSE_SRC = (() => { const f = path.join(path.dirname(cfgFile), 'courses.json'); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { courses: {}, extra: [] }; })();
 for (const P of COURSE_SRC.extra || []) rdLines.push({ P, hw: 3.6, w: '3m-5.5m未満', lv: 0, type: '補った道', tunnel: false });
+// 汽車道（遊歩道＝タイル敷きのプロムナード）：config.promenade の範囲の庭園路と補った道。道幅は一定（promenade.hw）、橋・高架の区間はトラス橋
+const PROM = CFG.promenade;
+if (PROM) { const [ax, az, bx, bz] = PROM.box; for (const L of rdLines) if (L.lv === 0 && (L.type === '庭園路' || L.type === '補った道') && L.P.filter(([x, z]) => x > ax && x < bx && z > az && z < bz).length >= L.P.length * 0.6) L.pm = true; }
+// 汽車道の路面の高さ：運河の上の橋で標高の場が下がらないよう、線の近く（7m 以内）を promenade.y 以上に（14m までなめらかに）
+if (PROM) {
+  const segs = []; for (const L of rdLines) if (L.pm) for (let i = 0; i < L.P.length - 1; i++) segs.push([L.P[i], L.P[i + 1]]);
+  const dSeg = (x, z) => { let m = 1e9; for (const [a, b] of segs) { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); m = Math.min(m, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t)); } return m; };
+  const [ax, az, bx, bz] = PROM.box;
+  for (let j = 0; j < T.nz; j++) for (let i = 0; i < T.nx; i++) { const x = T.x0 + i * T.cell, z = T.z0 + j * T.cell; if (x < ax - 20 || x > bx + 20 || z < az - 20 || z > bz + 20) continue; const d = dSeg(x, z), k = j * T.nx + i; if (d < 7) G[k] = Math.max(G[k], PROM.y); else if (d < 14) G[k] = Math.max(G[k], PROM.y + (G[k] - PROM.y) * ((d - 7) / 7)); }
+}
 const CRG = 10, cogrid = new Map();
 for (const P of Object.values(COURSE_SRC.courses)) for (let i = 0; i < P.length; i += 2) { const k = Math.floor(P[i][0] / CRG) * 7919 + Math.floor(P[i][1] / CRG); (cogrid.get(k) || cogrid.set(k, []).get(k)).push(P[i]); }
 const nearCourse = (x, z, r = 8) => { const gx = Math.floor(x / CRG), gz = Math.floor(z / CRG); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of cogrid.get((gx + a) * 7919 + gz + b) || []) if (Math.hypot(q[0] - x, q[1] - z) < r) return true; return false; };
@@ -221,11 +231,29 @@ const CONNECTORS = [], TURNS = [];
 // ---- 道路：中心と幅（基盤地図情報の道路縁・歩道の線から実測）、路面の高さ ----
 const roads = [];
 let measured = 0, total = 0;
+// 中心線のたわみを取る：線の端（交差点）を動かさず、元の線から tube[m] 以内で張った糸のようにまっすぐにする（ゆるいカーブはそのまま）
+const taut = (P0, tube, iters = 40, closed = false, lock = null) => {
+  const n = P0.length; let Q = P0.map((q) => [q[0], q[1]]);
+  const lim = P0.map((_, i) => (lock && lock(i) ? 0 : closed ? tube : i === 0 || i === n - 1 ? 0 : Math.min(i, n - 1 - i) <= 3 ? Math.max(tube, 2.5) : tube)); // 端の点だけ固定（端の近くの小さなジグザグも取る）
+  for (let it = 0; it < iters; it++) {
+    Q = Q.map((q, i) => {
+      if (lim[i] <= 0) return q;
+      let sx = 0, sz = 0, c = 0;
+      for (let k = -2; k <= 2; k++) { let j = i + k; if (closed) j = (j + n) % n; else if (j < 0 || j >= n) continue; sx += Q[j][0]; sz += Q[j][1]; c++; }
+      let x = sx / c, z = sz / c; const dx = x - P0[i][0], dz = z - P0[i][1], d = Math.hypot(dx, dz);
+      if (d > lim[i]) { x = P0[i][0] + (dx / d) * lim[i]; z = P0[i][1] + (dz / d) * lim[i]; }
+      return [x, z];
+    });
+  }
+  return Q;
+};
+// 1本ずつ：中心線（たわみ取り）・実測の道幅（中央値）・歩道
+const RL = [];
 for (const L of rdLines) {
   if (!inc.has(L)) continue;
   const P0 = L.P.filter(([x, z]) => inBox(x, z, 40));
   if (P0.length < 2) continue;
-  const P = resample(P0, 3), n = P.length;
+  const P = taut(resample(P0, 3), 1.0), n = P.length;
   const maxD = (HWMAX[L.w] || 4.5) + 6;
   const dL = [], dR = [], oL = [], oR = [], wL = [], wR = [];
   for (let i = 0; i < n; i++) {
@@ -240,27 +268,48 @@ for (const L of rdLines) {
   const vote = (A) => A.map((_, i) => { let s = 0, c = 0; for (let k = -5; k <= 5; k++) { if (A[i + k] == null) continue; s += A[i + k]; c++; } return s / c >= 0.5 ? 1 : 0; });
   const SWL = vote(wL), SWR = vote(wR);
   const sL = robust(dL, 6, 0.3), sR = robust(dR, 6, 0.3), qL = robust(oL, 6, 0.3), qR = robust(oR, 6, 0.3);
-  const lenS = (i) => i * 3, Ltot = (n - 1) * 3;
-  const pts = [], OFF = [], HWS = [];
+  const ws = [], walk = [], OFF = [];
   for (let i = 0; i < n; i++) {
     total++;
-    let l = sL[i], r = sR[i];
-    if (l == null || r == null || l + r < (L.hw >= 4.8 ? 4.5 : 3.0) || l + r > 2 * (HWMAX[L.w] || 4.5)) { l = r = L.hw; } else measured++;
-    OFF.push((r - l) / 2); HWS.push((l + r) / 2);
+    const l = sL[i], r = sR[i];
+    if (!(l == null || r == null || l + r < (L.hw >= 4.8 ? 4.5 : 3.0) || l + r > 2 * (HWMAX[L.w] || 4.5))) { measured++; ws.push((l + r) / 2); OFF.push((r - l) / 2); } else OFF.push(null);
+    const ll = l ?? L.hw, rr = r ?? L.hw;
+    const wl = qL[i] != null && qL[i] > ll ? qL[i] - ll : 2, wr = qR[i] != null && qR[i] > rr ? qR[i] - rr : 2;
+    walk.push(Math.min(6, (wl + wr) / 2));
   }
-  const smooth = (A) => A.map((_, i) => { let s = 0, w = 0; for (let k = -4; k <= 4; k++) { const j = i + k; if (j < 0 || j >= n) continue; const wt = 5 - Math.abs(k); s += A[j] * wt; w += wt; } return s / w; });
-  const OFFs = smooth(OFF), HWs = smooth(HWS);
-  for (let i = 0; i < n; i++) {
-    const l = HWs[i] - OFFs[i], r = HWs[i] + OFFs[i];
-    let off = OFFs[i], hw = HWs[i];
-    const taper = Math.min(1, lenS(i) / 8, (Ltot - lenS(i)) / 8);
-    const offT = off * taper; hw += Math.abs(off - offT);
-    const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], ll = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const nx = -(b[1] - a[1]) / ll, nz = (b[0] - a[0]) / ll;
-    const wl = qL[i] != null && qL[i] > l ? qL[i] - l : 2, wr = qR[i] != null && qR[i] > r ? qR[i] - r : 2;
-    pts.push([r1(P[i][0] + nx * offT), r1(P[i][1] + nz * offT), r1(Math.max(L.hw >= 4.8 ? 2.6 : 2.2, hw)), r1(Math.min(6, (wl + wr) / 2))]);
+  ws.sort((x, y) => x - y);
+  const hw0 = ws.length >= Math.max(3, n * 0.3) ? ws[Math.floor(ws.length / 2)] : L.hw;
+  // 中心のずれ（実測の道路縁の中央と中心線の差）：前後 ±24m の中央値と平均で大きくならし（たわまないように）、ずれは 1.5m まで・両端 30m でなめらかに 0 へ（交差点で線がつながったまま）
+  const offM = robust(OFF, 8, 0.5).map((v) => v ?? 0), Ltot = (n - 1) * 3;
+  const offS = offM.map((_, i) => { let s = 0, c = 0; for (let k = -8; k <= 8; k++) { const j = i + k; if (j < 0 || j >= n) continue; s += offM[j]; c++; } return s / c; });
+  const ss = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+  const Pc = L.pm ? P : P.map((q, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], ll = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = Math.max(-1.5, Math.min(1.5, offS[i])) * ss(Math.min(i * 3, Ltot - i * 3) / 30); return [q[0] - ((b[1] - a[1]) / ll) * o, q[1] + ((b[0] - a[0]) / ll) * o]; });
+  RL.push({ L, P: Pc, n, hw0, len: Ltot, walk, sw: P.map((_, i) => SWL[i] | (SWR[i] << 1)) });
+}
+// 同じ通りは同じ道幅：端がつながり、ほぼまっすぐ続く同じ幅員区分の線を1本の通りにまとめ、通りの道幅＝長さで重みをつけた中央値
+{
+  const par = RL.map((_, k) => k), find = (k) => (par[k] === k ? k : (par[k] = find(par[k])));
+  const nodes = new Map(), key = ([x, z]) => Math.round(x) + ',' + Math.round(z);
+  RL.forEach((R, k) => { for (const end of [0, 1]) { const P = R.P, a = end ? P.at(-1) : P[0], b = end ? P[Math.max(0, P.length - 4)] : P[Math.min(P.length - 1, 3)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; (nodes.get(key(a)) || nodes.set(key(a), []).get(key(a))).push({ k, dx: (b[0] - a[0]) / l, dz: (b[1] - a[1]) / l }); } });
+  for (const list of nodes.values()) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const A = list[i], Bb = list[j], RA = RL[A.k], RB = RL[Bb.k];
+    if (RA.L.w !== RB.L.w || !!RA.L.pm !== !!RB.L.pm || RA.L.lv !== RB.L.lv) continue;
+    if (A.dx * Bb.dx + A.dz * Bb.dz < -0.9) par[find(A.k)] = find(Bb.k); // 向かい合う＝まっすぐ続く（25°以内）
   }
-  roads.push({ w: L.w, lv: L.lv, link: !!L.link, p: pts, sw: pts.map((_, i) => SWL[i] | (SWR[i] << 1)) });
+  const groups = new Map(); RL.forEach((R, k) => (groups.get(find(k)) || groups.set(find(k), []).get(find(k))).push(R));
+  for (const G of groups.values()) {
+    const S = G.slice().sort((a, b) => a.hw0 - b.hw0), half = S.reduce((s, R) => s + R.len, 0) / 2;
+    let acc = 0, hw = S.at(-1).hw0; for (const R of S) { acc += R.len; if (acc >= half) { hw = R.hw0; break; } }
+    // コース（TIME ATTACK）の通る通りは車道を 8.6m 以上に（すれ違える幅）
+    const oc = G.some((R) => onCourse(R.L));
+    for (const R of G) R.hw = R.L.pm ? PROM.hw : Math.max(R.L.hw >= 4.8 ? 2.6 : 2.2, oc ? 4.3 : 0, hw);
+  }
+  console.log('streets', groups.size, 'from', RL.length, 'lines');
+}
+for (const R of RL) {
+  const road = { w: R.L.w, lv: R.L.lv, link: !!R.L.link, p: R.P.map((q, i) => [r1(q[0]), r1(q[1]), r1(R.hw), r1(R.walk[i])]), sw: R.sw };
+  if (R.L.pm) { road.pm = 1; road.sw = R.sw.map(() => 0); if (R.L.bridge) road.tb = 1; }
+  roads.push(road);
 }
 for (const [a, b] of CONNECTORS) {
   const P = resample([a, b], 3);
@@ -307,9 +356,15 @@ const courses = {};
     const UT = (COURSE_SRC.uturn || {})[id];
     // 交差点で折れ曲がる角を丸める（前後 ±6m の移動平均を3回）
     for (let it = 0; it < 3; it++) P = P.map((_, i) => { if (kept(i)) return P[i]; let sx = 0, sz = 0; for (let k = -3; k <= 3; k++) { const q = P[(i + k + N) % N]; sx += q[0]; sz += q[1]; } return [sx / 7, sz / 7]; });
+    // たわみ取り：直線とゆるいカーブを、元の線から 1.2m 以内で張った糸のようにまっすぐに（U ターンの区間とその前後 6m は動かさない）、最後に軽くならす
+    // 曲がり角（前後 ±16m で 20° 以上向きが変わる所）は丸めた形のまま
+    const turnAt = P.map((_, i) => { const a = P[(i - 8 + N) % N], b = P[i], c = P[(i + 8) % N]; return Math.abs(Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]))); });
+    const corner = P.map((_, i) => { for (let k = -4; k <= 4; k++) if (turnAt[(i + k + N) % N] > 0.35) return true; return false; });
+    P = taut(P, 1.2, 80, true, (i) => corner[i] || KEEP.some(([a, b]) => i >= a - 3 && i <= b + 3));
+    P = P.map((_, i) => { if (kept(i)) return P[i]; let sx = 0, sz = 0; for (let k = -2; k <= 2; k++) { const q = P[(i + k + N) % N]; sx += q[0]; sz += q[1]; } return [sx / 5, sz / 5]; });
     const near = P.map(([x, z], i) => { const a = P[(i - 2 + N) % N], c = P[(i + 2) % N], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, tx = (c[0] - a[0]) / l, tz = (c[1] - a[1]) / l;
       let b = null, bd = 1e9; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const [q, dx, dz] of grid.get((Math.floor(x / RG) + u) * 7919 + Math.floor(z / RG) + v) || []) { if (Math.abs(dx * tx + dz * tz) < 0.7) continue; const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; b = q; } }
-      return b && bd < 8 ? [b[2] + 0.6 + Math.min(bd, 2.5) * 0.8, b[4]] : null; });
+      return b && bd < 8 ? [b[2] + 0.6 + Math.min(Math.max(0, bd - 1.2), 2.5) * 0.8, b[4]] : null; });
     const raw = near.map((n) => (n ? n[0] : 3.6));
     const med = raw.map((_, i) => { const w = []; for (let k = -6; k <= 6; k++) w.push(raw[(i + k + N) % N]); w.sort((a, b) => a - b); return w[6]; });
     const hs = med.map((_, i) => { let s = 0; for (let k = -4; k <= 4; k++) s += med[(i + k + N) % N]; return Math.max(3.2, s / 9); });
