@@ -212,9 +212,12 @@ export class QuestRunner {
       if (this.chatCool.hit <= 0) { this.chat('hit'); this.chatCool.hit = 3; }
     }
     e.impact = 0;
-    // 横G・急ブレーキ（ゆっくり平均）
+    // 横G・急ブレーキ（ゆっくり平均）。横Gは約0.6秒でならす：キーボードのハンドルは押した瞬間にいっぱいまで切れて
+    // 一瞬だけ横Gが跳ねるので、その瞬間の値で判定すると短い修正舵でも減ってしまう。長く強く曲がったときだけ減らす
     const v = car.vu;
-    const lat = Math.abs(v * car.w) / 9.81;
+    const latNow = Math.abs(v) > 3 ? Math.abs(v * car.w) / 9.81 : 0;
+    this.lat = (this.lat || 0) + (latNow - (this.lat || 0)) * Math.min(1, dt / 0.6);
+    const lat = this.lat;
     const dec = dt > 0 ? (this.prevV - v) / dt / 9.81 : 0;
     this.prevV = v;
     this.brake += (dec - this.brake) * Math.min(1, dt / 0.15);

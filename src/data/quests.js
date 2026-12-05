@@ -33,8 +33,8 @@ export const QUEST_TYPES = {
 export const QUEST_RULES = {
   delivery: { hit: 4.0, latG: 0, brakeG: 0, overKmh: 0 }, // 壁ヒット：速度[m/s]×4
   taxi: { hit: 0, latG: 0, brakeG: 0, overKmh: 0, tipPerSec: 600, hitTip: 0.15 },
-  daiko: { hit: 5.0, latG: 0.42, latRate: 60, brakeG: 0.5, brakeRate: 70, overKmh: 60, overRate: 8 },
-  uver: { hit: 5.0, latG: 0.55, latRate: 45, brakeG: 0.6, brakeRate: 55, overKmh: 0 },
+  daiko: { hit: 5.0, latG: 0.45, latRate: 45, brakeG: 0.5, brakeRate: 70, overKmh: 60, overRate: 8 },
+  uver: { hit: 5.0, latG: 0.6, latRate: 35, brakeG: 0.6, brakeRate: 55, overKmh: 0 },
 };
 
 // イベントバトルの相手（街には流していない。依頼のときだけ現れる）
