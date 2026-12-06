@@ -66,13 +66,13 @@ module.exports = async (pg, OUT) => {
   // 羽田空港TT
   await pg.evaluate(() => {
     const { game } = window.__dbg; const { ShutoFreeMode } = window.__dbgModes; const s = game.story; s.wins = 13; s.visited = { c1: true }; s.quests.posted = ['s_airport'];
-    const P = window.__dbgCircuit.SHINKAN; const pose = window.__dbgLanePose(P.RING, P.PO2.fromS - 120);
+    const C = window.__dbgCircuit, q = C.paSpot('quest'); const pose = { x: q.x, z: q.z, h: C.PA_HEADING_U, y: C.SHINKAN.RING.y[0] }; // 大黒PA の駐車場の依頼人の待つ所
     game.setMode(new ShutoFreeMode(game, { story: true, area: 'shinkan', pose, speed: 0 }));
   });
   await pg.waitForTimeout(1500); await step(1);
   await pg.screenshot({ path: OUT + '/q7_pa.png' });
-  await pg.evaluate(() => window.__dbg.game.mode.openPA()); await pg.waitForTimeout(200);
-  await pg.keyboard.press('ArrowDown'); await pg.waitForTimeout(100); // GS → （給油は満タンで飛ばす）→ ★依頼
+  console.log('pa prompt', await pg.evaluate(() => { const m = window.__dbg.game.mode; return m.atPA + ' ' + m.hud.prompt.textContent; }));
+  await pg.keyboard.press('Enter'); await pg.waitForTimeout(200); // 依頼人の所で止まって決定キー → ★依頼
   await pg.screenshot({ path: OUT + '/q8_pamenu.png' });
   await pg.keyboard.press('Enter'); await pg.waitForTimeout(200);
   for (let i = 0; i < 7 && !(await pg.evaluate(() => !!window.__dbg.game.mode.quest)); i++) { await pg.keyboard.press('Enter'); await pg.waitForTimeout(150); }

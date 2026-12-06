@@ -691,7 +691,40 @@ export const SHINKAN = {
   RING: buildHighwayLane('sk_RING', SK.RING.road, { open: false, hw: 3.6, terrain: SKT, extra: { lane: 'skRING', pa: true } }),
 };
 for (const k of [...SK_RAMPS, ...SK_PA_RAMPS, ...SK_TOWN_RAMPS]) SHINKAN[k] = skLane(k, { hw: rampHw, extra: { ramp: true } });
-export const SHINKAN_LANES = ['CW', 'CCW', ...SK_RAMPS, 'RING', ...SK_PA_RAMPS, ...SK_TOWN_RAMPS].map((k) => SHINKAN[k]);
+// ---- 大黒PA の駐車場（周回路の内側。実在の大黒PA のように、駐車場の中に休憩施設と GS がある）----
+// PA の座標：u＝長手方向（北東向き）・v＝南東向き。周回路の中心線は 半長 130・半幅 55・角の半径 40 の角の丸い長方形
+const PAD = SK.pa, [pux, puz] = PAD.u, pvx = -puz, pvz = pux;
+export const paXZ = (u, v) => [PAD.center[0] + pux * u + pvx * v, PAD.center[1] + puz * u + pvz * v];
+export const PA_HEADING_U = Math.atan2(pux, puz); // +u を向く車の向き（car.h）
+export const PA_LAYOUT = {
+  building: { u: -15, v: -8, L: 64, D: 16 }, // 休憩施設（売店・パーツショップ・中古車店）。正面は +v 側
+  gs: { u: 80, v: -4, L: 30, D: 16 }, // GS の屋根（給油機の島は屋根の中央を u 方向に）
+  // 止まると案内が出る場所：shop＝休憩施設の正面、gs＝GS の屋根の下、quest＝依頼人が待つ所（休憩施設の南西）
+  spots: { shop: { u: -15, v: 7, r: 14 }, gs: { u: 80, v: -4, r: 13 }, quest: { u: -84, v: -6, r: 10 } },
+  // 照明の柱（背中合わせの駐車ますの間）
+  poles: [-60, -20, 20, 60].map((u) => [u, 27]).concat([-40, 0].map((u) => [u, -31])),
+};
+{
+  // 走れる範囲：v=±15 の2本の線（u=-90〜90）から半径 40 の範囲の和＝周回路の中心線の角の丸い長方形（周回路とつながる。間に壁はない）
+  const R0 = SK.RING.road[0], y = R0[2];
+  const road = [[-90, -15], [90, -15], [90, 15], [-90, 15]].flatMap(([u0, v0], k, A) => {
+    if (k === A.length - 1) return [[...paXZ(u0, v0), y, R0[3], R0[4]]];
+    const [u1, v1] = A[k + 1], n = Math.ceil(Math.hypot(u1 - u0, v1 - v0) / 4);
+    return Array.from({ length: n }, (_, j) => [...paXZ(u0 + ((u1 - u0) * j) / n, v0 + ((v1 - v0) * j) / n), y, R0[3], R0[4]]);
+  });
+  SHINKAN.LOT = buildHighwayLane('sk_LOT', road, { open: true, hw: 40, run: 0, terrain: SKT, extra: { lane: 'skLOT', lot: true, pa: true } });
+  // 建物・給油機の島・柱は壁（障害物：線分＋半径）
+  const L = PA_LAYOUT, B = L.building, G = L.gs, cap = (u0, v0, u1, v1, hw) => { const [ax, az] = paXZ(u0, v0), [bx, bz] = paXZ(u1, v1); return { ax, az, bx, bz, hw, y }; };
+  SHINKAN.paBlocks = [
+    cap(B.u - B.L / 2 + B.D / 2, B.v, B.u + B.L / 2 - B.D / 2, B.v, B.D / 2),
+    cap(G.u - 9, G.v, G.u + 9, G.v, 0.9),
+    ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => cap(G.u + a * 13, G.v + b * 6, G.u + a * 13, G.v + b * 6, 0.35)),
+    ...L.poles.map(([u, v]) => cap(u, v, u, v, 0.3)),
+  ];
+}
+// 止まると案内が出る場所（ワールド座標）
+export function paSpot(name) { const p = PA_LAYOUT.spots[name], [x, z] = paXZ(p.u, p.v); return { x, z, r: p.r }; }
+export const SHINKAN_LANES = ['CW', 'CCW', ...SK_RAMPS, 'RING', ...SK_PA_RAMPS, ...SK_TOWN_RAMPS, 'LOT'].map((k) => SHINKAN[k]);
 // 本線の案内標識：JCT・名所の手前 300m（その本線で一番近い点）
 for (const M of [SHINKAN.CW, SHINKAN.CCW]) {
   M.signs = SK.places.map(([name, x, z]) => { let bi = 0, bd = 1e18; for (let i = 0; i < M.n; i += 2) { const d = (M.x[i] - x) ** 2 + (M.z[i] - z) ** 2; if (d < bd) { bd = d; bi = i; } } return bd < 600 ** 2 ? { name, s: M.s[bi], i: bi } : null; }).filter((g) => g && g.s > 400).sort((a, b) => a.s - b.s);
@@ -731,7 +764,7 @@ CIRCUITS.shinkan_ccw = skLoop('shinkan_ccw', 'CCW', 'UI', 'c1_inner', 'XI');
 // 走行ネットワーク：5号エリア（全6車線）／新環状エリア（全車線）／C1エリア（その車線＋連絡路の端）
 const netCache = {};
 export function shuto5Net() { return (netCache.s5 ||= makeNet('net_s5', [SHUTO5.U, SHUTO5.D, SHUTO5.UO, SHUTO5.UI, SHUTO5.DO, SHUTO5.DI])); }
-export function shinkanNet() { return (netCache.sk ||= makeNet('net_sk', SHINKAN_LANES)); }
+export function shinkanNet() { if (!netCache.sk) { netCache.sk = makeNet('net_sk', SHINKAN_LANES); netCache.sk.blocks = SHINKAN.paBlocks; } return netCache.sk; } // 大黒PA の建物などは壁
 export const C1_LINK_LEN = 220; // C1 エリアで走れる連絡路の長さ（合流側は終わりの、分岐側は始まりの 220m）
 // C1 の各車線へ合流する連絡路／C1 の各車線から分かれる連絡路
 export const C1_MERGES = { c1_outer: [SHUTO5.UO, SHINKAN.UO, SHINKAN.EO], c1_inner: [SHUTO5.UI, SHINKAN.UI, SHINKAN.EI] };
