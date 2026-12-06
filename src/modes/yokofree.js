@@ -93,6 +93,8 @@ export class YokoFreeMode {
     return best;
   }
   rivalFilter(r) { return r.area === 'yokohama'; }
+  // r.course のあるライバル（本牧の辻本アキラなど）は、そのコースを流しているときだけ
+  rivalOnTrack(r, track) { if (!r.course) return true; const T = this.tracks.find((x) => x.path === track); return !!T && T.L.base === `yk_${r.course}`; }
 
   // パッシング：池袋と同じく、その場で止まって会話 → スタンディングスタートのレース（首都高の SP バトルの代わり）
   challenge(e) {

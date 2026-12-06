@@ -4,6 +4,7 @@
 //   this.game / this.session / this.P / this.hud / this.labels / this.bt / this.dialog / this.spawnT
 //   rivalTrack()      … 今ライバルを出すコース（プレイヤーが走っているコース。無ければ null）
 //   rivalFilter(r)    … このエリアのライバルか
+//   rivalOnTrack(r,t) … （省略可）そのコースに出してよいライバルか（特定のコースだけに現れるライバル）
 //   battleCourse()    … バトル開始のウィンドウに出す [コース名, 引き分けの条件]
 //   battleGap(bt)     … 差（+ = プレイヤーが前）を bt.gap に入れる。バトルが終わったら true
 //   battleCheck(bt)   … SP の判定のあとのエリアごとの判定（分岐・コースアウトで引き分けなど）
@@ -47,7 +48,7 @@ export const RIVAL_METHODS = {
     const track = this.rivalTrack();
     if (!track) return;
     const present = new Set(s.entries.filter((e) => e.rival).map((e) => e.rival.id));
-    const pool = ALL_RIVALS.filter((r) => this.rivalFilter(r) && r.minWins <= st.wins && !present.has(r.id));
+    const pool = ALL_RIVALS.filter((r) => this.rivalFilter(r) && r.minWins <= st.wins && !present.has(r.id) && (!this.rivalOnTrack || this.rivalOnTrack(r, track)));
     if (!pool.length) return;
     pool.sort((a, b) => (st.defeated[a.id] || 0) - (st.defeated[b.id] || 0) + (Math.random() - 0.5) * 0.8); // 未撃破を優先
     const r = pool[0];

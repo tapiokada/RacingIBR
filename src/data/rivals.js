@@ -261,7 +261,16 @@ export const YOKOHAMA_RIVALS = [
     { meet: 'スーパーチャージャーのハチロク。横浜で一番古くて、一番速い。', win: '……時代は、変わったな。', lose: '古いクルマを速く走らせる。それが腕だ。' }),
   R('yk_reiji', '零司レイジ', 'ベイサイドクラウン', 'R35-GTR', 0x1a1a1a, 19, 0.95, 750000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', muffler: 'muf_straight', aero: 'aero_full', wheel: 'wh_plus1_forged', tirewidth: 'tw_20' }, { freqF: 2.6, freqR: 2.7, toeR: 0.25, lsdAccF: 15, lsdAccR: 40 },
     { meet: '南横浜の王冠は、黒いGT-Rの上にある。', win: '……王冠は、お前のものだ。', lose: '港の夜は、まだ俺のものだ。' }),
+  // 本牧ホームコースだけに現れる（course：そのコースを流しているときだけ出現）
+  R('yk_akira', '辻本アキラ', '本牧ストリート', '180-SX', 0x1b2a55, 16, 0.93, 560000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_2', muffler: 'muf_straight', aero: 'aero_lip' }, { freqF: 2.6, freqR: 2.8, camberF: 2.5, lsdAccR: 42, lsdDecR: 28 },
+    { meet: '本牧は俺の地元だ。ここで負けたことはない。', win: '……本牧で抜かれたのは、初めてだ。', lose: '本牧の路面のクセ、全部この足に入ってる。' }),
+  // 横浜最速の男たち（南横浜のどのコースにも現れる）
+  R('yk_fujisawa', '藤沢一輝', '横浜最速', 'R30-RS', 0xb3121b, 20, 0.97, 900000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_3', muffler: 'muf_straight', aero: 'aero_full', wheel: 'wh_plus1_forged', tirewidth: 'tw_20' }, { freqF: 2.6, freqR: 2.8, arbF: 5, toeR: 0.2, lsdAccR: 45, lsdDecR: 25 },
+    { meet: '赤と黒の鉄仮面。横浜で一番速いのは、この色だ。', win: '……鉄仮面の時代が、終わる音がした。', lose: '三十年前のクルマでも、横浜じゃ誰にも負けない。' }),
+  R('yk_akasaki', '赤崎翔', '横浜最速', 'Z-32', 0x8a8d92, 21, 0.98, 1000000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_3', muffler: 'muf_straight', aero: 'aero_full', wheel: 'wh_plus1_forged', tirewidth: 'tw_20' }, { freqF: 2.6, freqR: 2.8, toeR: 0.25, lsdAccR: 45, lsdDecR: 28 },
+    { meet: '横浜最速。その看板、欲しけりゃ獲ってみろ。', win: '……今夜から、横浜最速はお前だ。', lose: 'グレイのZの後ろ姿、よく覚えておけ。' }),
 ];
+YOKOHAMA_RIVALS.find((r) => r.id === 'yk_akira').course = 'honmoku';
 for (const r of C1_OUTER_RIVALS) { r.area = 'c1'; r.lane = 'c1_outer'; }
 for (const r of C1_INNER_RIVALS) { r.area = 'c1'; r.lane = 'c1_inner'; }
 for (const r of HARUNA_RIVALS) r.area = 'haruna';
@@ -271,7 +280,7 @@ for (const r of SHINKAN_RIVALS) r.area = 'shinkan';
 for (const r of YOKOHAMA_RIVALS) r.area = 'yokohama';
 export const ALL_RIVALS = [...RIVALS, ...EAST_RIVALS, ...HARUNA_RIVALS, ...C1_OUTER_RIVALS, ...C1_INNER_RIVALS, ...SHINKAN_RIVALS, ...YOKOHAMA_RIVALS];
 // 走りの性格（他車との間隔）：aggressive＝ギリギリまで寄せる、cautious＝大きめに避ける、それ以外はフェア
-const STYLE = { sk_douji: 'aggressive', yk_gonzo: 'aggressive', yk_hikari: 'cautious', sk_saki: 'cautious', c1o_gen: 'aggressive', c1o_taiga: 'aggressive', c1i_bunta: 'aggressive', c1i_mitsuki: 'cautious', c1o_shion: 'cautious', gou: 'aggressive', kenji: 'aggressive', ryuu: 'aggressive', zero: 'aggressive', yuuri: 'cautious', kanade: 'cautious', sakura: 'cautious', mio: 'cautious', kaede: 'cautious' };
+const STYLE = { sk_douji: 'aggressive', yk_gonzo: 'aggressive', yk_akira: 'aggressive', yk_hikari: 'cautious', sk_saki: 'cautious', c1o_gen: 'aggressive', c1o_taiga: 'aggressive', c1i_bunta: 'aggressive', c1i_mitsuki: 'cautious', c1o_shion: 'cautious', gou: 'aggressive', kenji: 'aggressive', ryuu: 'aggressive', zero: 'aggressive', yuuri: 'cautious', kanade: 'cautious', sakura: 'cautious', mio: 'cautious', kaede: 'cautious' };
 for (const r of ALL_RIVALS) { r.style = STYLE[r.id] || 'fair'; r.margin = { aggressive: 0.35, cautious: 1.4, fair: 0.8 }[r.style]; }
 // 賞金は実勢の中古車価格に合わせて2倍に
 for (const r of ALL_RIVALS) r.reward *= 2;
