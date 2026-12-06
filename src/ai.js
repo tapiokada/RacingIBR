@@ -1,5 +1,5 @@
 // AIドライバー（レース用 / 街流し用）
-import { steerLimit } from './physics/vehicle.js';
+import { steerLimit, BRAKE_SYSTEM } from './physics/vehicle.js';
 import { NODES, townRoadBetween, laneOffset, roadPolyline } from './data/map.js';
 
 const polyCache = new Map();
@@ -268,7 +268,7 @@ export class RaceAI {
     }
     if (car.gear < 1) car.gear = 1;
     if (this.level === 'easy') { throttle = Math.min(throttle, AI_EASY.throttle); brake = Math.min(brake, AI_EASY.brake); }
-    car.input = { throttle, brake, steer };
+    car.input = { throttle, brake: brake / BRAKE_SYSTEM, steer }; // AI のペダル量は BRAKE_SYSTEM 導入前の効き（目標速度・ペダルの調整はその効きで合わせてある）
     this.started = true;
   }
 }
@@ -526,6 +526,6 @@ export class CruiseAI {
     }
     if (vt > 1.5 && car.speed < 0.8) { this.stuck += dt; if (this.stuck > 2.5) { this.stuck = 0; this.reverseT = 1.5; } } else this.stuck = 0;
     if (car.gear < 1) car.gear = 1;
-    car.input = { throttle, brake, steer };
+    car.input = { throttle, brake: brake / BRAKE_SYSTEM, steer }; // AI のペダル量は BRAKE_SYSTEM 導入前の効き（目標速度・ペダルの調整はその効きで合わせてある）
   }
 }

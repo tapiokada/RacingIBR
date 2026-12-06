@@ -7,6 +7,7 @@ import { buildSpec } from '../physics/spec.js';
 import { defaultSetup, rideRange, aeroRange, autoGears, gearSpeeds } from '../physics/setup.js';
 import { powerGraph, gearChart } from './graph.js';
 import { keyLabel } from '../input.js';
+import { BRAKE_SYSTEM } from '../physics/vehicle.js';
 
 const AX = { F: '前', R: '後' };
 
@@ -97,7 +98,7 @@ export function openSetup(game, opts) {
     if (brk) {
       sep('ブレーキ（フルカスタマイズブレーキキット）');
       num('brakeBal', 'ブレーキバランス', -5, 5, 1, 0, '', `−で前寄り／＋で後寄り（現在 前${Math.round(spec.brakeBias * 100)}%）`);
-      num('brakeStr', 'ブレーキ力', 70, 130, 1, 0, ' %', `最大制動トルク ${Math.round(spec.brakeTorque)} N·m`);
+      num('brakeStr', 'ブレーキ力', 70, 130, 1, 0, ' %', `最大制動トルク ${Math.round(spec.brakeTorque * BRAKE_SYSTEM)} N·m`);
     }
     if (tm) {
       const drive = car.drive;

@@ -4,6 +4,10 @@
 
 const G = 9.81;
 export const FUEL_RATE = 2; // 燃料の減り方（実燃費の何倍で減るか）
+// ブレーキ装置の容量：車種データの brakeTorque（≒ ブレーキだけで出せる減速度[G]×質量×3.4）に掛ける倍率。
+// 実車はペダルを踏み切ればタイヤの限界を超える（ABS が効く）だけの容量があり、乾燥路の 100→0km/h は約 35〜38m（平均 1.05〜1.1G）。
+// 1.0 ではブレーキの方が先に頭打ちになり 39〜40m（1.0G）と実車より止まらなかった。AI の目標速度（speedProfile）は従来の brakeTorque のまま
+export const BRAKE_SYSTEM = 1.35;
 
 // トラクションコントロールの段階配分：許容スリップ＝ピークスリップ比×1.1×10^((10-L)/9)
 // （L10≒ピーク付近、L1≒ピークの約11倍＝かなり空転を許す）
@@ -467,8 +471,15 @@ export class Vehicle {
 
     // ブレーキ（各輪）
     const bk = [0, 0, 0, 0];
-    bk[0] = bk[1] = s.brakeTorque * brake * s.brakeBias / 2;
-    bk[2] = bk[3] = s.brakeTorque * brake * (1 - s.brakeBias) / 2;
+    bk[0] = bk[1] = s.brakeTorque * BRAKE_SYSTEM * brake * s.brakeBias / 2;
+    bk[2] = bk[3] = s.brakeTorque * BRAKE_SYSTEM * brake * (1 - s.brakeBias) / 2;
+    // EBD（電子制御制動力配分。ABS の一部。ABS OFF では効かない）：減速で後輪の荷重が抜けた分だけ後輪のブレーキを弱め、
+    // 後輪が前輪より先に限界に達しない（強いブレーキで後輪が滑ってスピンしない）。前後の荷重比までに制限
+    if (this.absLevel > 0 && brake > 0) {
+      const nF = loads[0] + loads[1], nR = loads[2] + loads[3], tF = bk[0] + bk[1], tR = bk[2] + bk[3];
+      const lim = nF > 1 ? tF * (nR / nF) * 1.05 : tR;
+      if (tR > lim) { const k = lim / tR; bk[2] *= k; bk[3] *= k; }
+    }
 
     // ---- タイヤ力 ----
     let Fu = 0, Fv = 0, Tz = 0;
