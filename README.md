@@ -581,17 +581,18 @@ src/data/              車両・パーツ・ライバル・マップ
 src/physics/           車両運動 / 道路・コース形状 / 峠道（touge.js）/ サーキット（circuit.js）/ スペック計算 / セッティング（setup.js）
 src/ai.js              レースAI（レーシングライン＋速度プロファイル）/ 街流しAI
 src/render/            シーン・車モデル（実車GLBモデル glbCars.js。モデルのない車種は手続き生成）・カメラ
-assets/models/         実車の3Dモデル（変換済みGLB。esbuildでバンドルに埋め込み、file://でも動作）
+assets/models/         実車の3Dモデル（変換済みGLB。esbuildでバンドルに埋め込み、file://でも動作）。`tools/car_slim.mjs` で軽量化済み（下の「車の3Dモデルの軽量化」）
 src/modes/             タイトル / 街 / バトル / Practice / リプレイ / ガレージ（garage.js）/ サーキット走行会（trackday.js）/ 本編 TEAM OVERTAKE（story.js）
 story/                 本編の原稿（TEAM_OVERTAKE_EventQuests/EQ001〜EQ034.md）
 src/ui/                HUD / ショップ / 設定 / セッティング（setup.js）/ パワー・トルク曲線（graph.js）/ メニュー
-tools/                 物理・AI・ブラウザのテストスクリプト、車両GLBの変換（car_model.mjs）・調査（glb_inspect.mjs）、榛名山データ生成（haruna_data.py）、つくば山麓サーキットのデータ生成（tsukuba_data.mjs）、鈴鹿・富士のデータ生成（circuit_data.mjs・circuits.json）、サーキットの中心線の補正（recenter_circuit.mjs・recenter.json）、首都高C1のデータ生成（c1_data.mjs・c1_route.json・c1_buildings.mjs）、5号池袋線のデータ生成（shuto5_data.mjs）、尼崎タウンのデータ生成（amagasaki_data.mjs・amagasaki/）、南横浜タウンのデータ生成（yokohama_data.mjs・yokohama/）
+tools/                 物理・AI・ブラウザのテストスクリプト、車両GLBの変換（car_model.mjs）・軽量化（car_slim.mjs）・調査（glb_inspect.mjs）、榛名山データ生成（haruna_data.py）、つくば山麓サーキットのデータ生成（tsukuba_data.mjs）、鈴鹿・富士のデータ生成（circuit_data.mjs・circuits.json）、サーキットの中心線の補正（recenter_circuit.mjs・recenter.json）、首都高C1のデータ生成（c1_data.mjs・c1_route.json・c1_buildings.mjs）、5号池袋線のデータ生成（shuto5_data.mjs）、尼崎タウンのデータ生成（amagasaki_data.mjs・amagasaki/）、南横浜タウンのデータ生成（yokohama_data.mjs・yokohama/）
 ```
 
 テスト：`npm test`（加速・制動・旋回の性能確認と、全レイアウトをAIが完走できるか）。`node tools/setup_test.mjs`（セッティング・勾配・クレストの物理）、`node tools/touge_test.mjs`（峠8レイアウトのAI走行）、`node tools/circuit_test.mjs`（サーキットの路面判定とAIの周回）。
 
 ## 出典
 
+- **車の3Dモデルの軽量化**（`dist/game.js` に埋め込むため。全21車種で 29MB → 20MB、`dist/game.js` は 57MB → 約45MB）：`node tools/car_slim.mjs <入力フォルダ> <出力フォルダ> 60000 0.0005`。メッシュ圧縮を meshopt の high（法線・UV などもフィルタで圧縮）に、テクスチャを 512px の WebP に。三角形が 6万を超えるモデル（86-GR・R34・Supra・BRZ など）は、形の誤差の上限（大きさの 0.05%）の範囲で間引く。形だけで間引くと法線・UV がくずれて塗装の映り込みが白くまだらになるので、法線と UV も保つ（meshopt の `simplifyWithAttributes`）。小さくならないモデルは元のまま。各モデルの変換（`tools/car_model.mjs`）の後に実行します。
 - **86-GR の3Dモデル**："Toyota GR86 (ZN8)" by Mona x Supercars（https://sketchfab.com/3d-models/toyota-gr86-zn8-4919d14eba9640599e838230e8e5ed74）、ライセンス CC BY 4.0（http://creativecommons.org/licenses/by/4.0/）。ゲーム用に縮尺・向きの変換、4輪の分離（回転・操舵用）、テクスチャの縮小（WebP 1024px）、メッシュ圧縮（meshopt）を行っています（`tools/car_model.mjs gr86` → `assets/models/gr86.glb`）。ボディ色は車ごとの塗装色に置き換え。このモデルは左ハンドルのため、86-GRの運転席視点は左側の席になります。
 - **Z-32 の3Dモデル**："Nissan Fairlady 300ZX (Z32) 1989" by Lexyc16（https://sketchfab.com/3d-models/nissan-fairlady-300zx-z32-1989-8c04336a4ed84f6f836760db8256f9f0）、ライセンス **CC BY-NC 4.0**（http://creativecommons.org/licenses/by-nc/4.0/）＝**非営利利用のみ**。このモデルを含む配布物を有償にしたり商用で使ったりはできません。ゲーム用に縮尺・向きの変換、4輪の分離、透過ガラスの半透明化、テクスチャ縮小、メッシュ圧縮を行っています（`tools/car_model.mjs z32` → `assets/models/z32.glb`）。右ハンドル。
 - **RS-RS の3Dモデル**："2016 Mazda MX-5 Miata" by Galaxy Car Showroom（https://sketchfab.com/3d-models/2016-mazda-mx-5-miata-922ff6fec90340ed8cf5aabe38dd1ad2）、ライセンス CC BY 4.0（http://creativecommons.org/licenses/by/4.0/）。ゲーム用に向きの変換（ホイールベース2310mm）、4輪の分離（車輪の部品名が重複しているので位置で分離）、テクスチャ縮小、メッシュ圧縮を行っています（`tools/car_model.mjs nd`）。ソフトトップを閉じた状態。左ハンドル。
