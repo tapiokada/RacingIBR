@@ -25,7 +25,7 @@ function steerToward(car, tx, tz) {
 // easy（初級）：アクセル・ブレーキの開度を低く保ち（早めにゆっくりブレーキ）、ラインにゆっくり揺らぐランダムなずれを入れる
 // mid（中級）：これまでの AI（道の端から約 2.1〜2.2m 内側までを使う最小曲率に近いライン）
 // pro（上級）：アウト・イン・アウト。サーキットで道幅いっぱい（端から約 1.45m）を使い、外から入ってイン側の縁石をかすめ外へ立ち上がる、
-//   半径の大きい最小曲率ラインを走る（はらんだらアクセルを戻し、滑り始めたらブレーキを抜く）。壁に囲まれた道（首都高・街・峠）では中級と同じ
+//   半径の大きい最小曲率ラインを走る（はらんだら切り増し・アクセルを戻し、滑り始めたらブレーキを抜く）。壁に囲まれた道（首都高・街・峠・ニュル北コース）では中級と同じ
 export const AI_LEVELS = ['easy', 'mid', 'pro'];
 export const AI_LEVEL_NAME = { easy: '初級', mid: '中級', pro: '上級' };
 let aiLevel = 'mid';
@@ -63,7 +63,8 @@ export function minCurvatureOffsets(path, edge = PRO_EDGE, closed = !path.open) 
 }
 const proPaths = new WeakMap();
 // 上級のラインを使える経路か：サーキット（コースの外がランオフ）だけ。首都高・街・峠（両側が壁・ガードレールで道幅が狭い）は中級と同じ走り
-export function proCapable(path) { return !!(path.circuit && path.C && !path.C.highway && path.buildRacingLine && path.lineOff); }
+// 北コース（ガードレールに囲まれた狭い区間 zone=1 を含むコース）は首都高・峠と同じ扱い：道幅いっぱいのラインは壁に当たる
+export function proCapable(path) { return !!(path.circuit && path.C && !path.C.highway && !(path.C.zone && path.C.zone.some((z) => z === 1)) && path.buildRacingLine && path.lineOff); }
 export function proPath(path) {
   if (!proCapable(path)) return path;
   let p = proPaths.get(path);
@@ -195,8 +196,15 @@ export class RaceAI {
     // 上級：ラインよりコーナーの外側へはらんだら（限界を超えている）アクセルを戻す（ブレーキは踏まない：曲がりながらのブレーキでスライドする）
     let lift = 0;
     if (this.level === 'pro') {
-      const k = path.curv[pr.i], out = Math.abs(k) > 0.002 ? -Math.sign(k) * (pr.lat - path.lineOff[pr.i]) : 0;
+      const k = path.curv[pr.i], out = Math.abs(k) > 0.001 ? -Math.sign(k) * (pr.lat - path.lineOff[pr.i]) : 0;
       lift = clamp(out - 1.2, 0, 1); // 1.2m を超えてはらんだら、1m ごとに全開→全閉
+      // 目標速度より十分遅い（曲がりきれずに速度が落ちた・立ち上がりで目標が上がった）ときは戻さない：ヘアピンで止まってしまう・遅くなる。
+      // ただし外側の端（壁・コース外）まで 1.5m を切ったら速度に関係なく戻す
+      const room = Math.abs(k) > 0.001 ? path.hw[pr.i] + Math.sign(k) * pr.lat - car.spec.car.width / 2 : 1e9;
+      lift = Math.max(lift * clamp((v / Math.max(vt, 1) - 0.85) / 0.1, 0, 1), out > 1.2 && v > 14 ? clamp(1.5 - room, 0, 1) : 0);
+      // はらんだ分だけイン側へ切り増す（先読みだけでは戻りきらない）。ブレーキ中・リアが滑っているときは切り増さない（スピンする）
+      const beta = Math.atan2(car.vv, Math.max(Math.abs(car.vu), 3));
+      if (out > 1 && v > 14 && !(car.input && car.input.brake > 0) && Math.abs(beta) < 0.05) steer = clamp(steer + Math.sign(k) * clamp((out - 1) * 0.15, 0, 0.4), -1, 1);
     }
     // ---- ミス（オーバーラン・立ち上がりでアクセルを開けすぎる）----
     {
