@@ -316,7 +316,8 @@ export class Vehicle {
     // 減りを実燃費の FUEL_RATE 倍にするのは、走って距離を稼いでいるとき（駆動輪に仕事をしている）だけ。
     // 停車中のアイドリングや空ぶかしは実際の燃費どおり（すぐにガス欠にならないように）
     const rate = loaded && Math.abs(this.vu) > 1 ? (this.fuelRate ?? FUEL_RATE) : 1;
-    this.fuel.liters = Math.max(0, this.fuel.liters - (lph / 3600) * dt * rate);
+    const used = (lph / 3600) * dt * rate;
+    if (Number.isFinite(used)) this.fuel.liters = Math.max(0, this.fuel.liters - used); // 物理が一瞬 NaN になっても燃料を壊さない
   }
 
   step(dt) {

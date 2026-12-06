@@ -470,11 +470,12 @@ export class ShutoFreeMode {
     // 首都高どうしの切り替え：暗転している間も車は走り続けるので、位置と速度は切り替える瞬間のものを使う（後ろへ戻ったり減速したりしない）
     const pose = () => ({ x: car.x, z: car.z, h: car.h, y: car.y }), keep = () => Math.max(LINK_SPEED, car.speed);
     // ショップを閉じたら（装着・乗り換えを反映して）PA で作り直す
-    const shop = (tab) => { menu.destroy(); dlg.remove(); openShop(g, g.story, 'daikoku', () => g.setMode(new ShutoFreeMode(g, { story: true, area: 'shinkan', pose, speed: 0 })), { tab }); };
+    // （pose は関数。PA で止まっている今の位置を取ってから渡す。関数のまま渡すと位置が NaN になり、燃料も NaN になっていた）
+    const shop = (tab) => { const p0 = pose(); menu.destroy(); dlg.remove(); openShop(g, g.story, 'daikoku', () => g.setMode(new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: p0, speed: 0 })), { tab }); };
     const items = story ? [
       {
         label: 'GS：セーブする', sub: '大黒PA からつづきを始められます', action: () => {
-          g.story.pos = { ...pose, area: 'shinkan' };
+          g.story.pos = { ...pose(), area: 'shinkan' };
           g.story.area = 'shinkan';
           const ok = saveGame(g.story);
           g.story.area = 'west'; // 首都高の上（セーブ後）の扱いは今まで通り

@@ -32,8 +32,20 @@ export function loadGame() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
-    return JSON.parse(raw);
+    return repairState(JSON.parse(raw));
   } catch (e) { return null; }
+}
+
+// 壊れた値の修復（以前の不具合で NaN になったものは JSON で null になって保存されている）
+// - 所持金が数でない → 0（失われた額は戻せない）
+// - 燃料が数でない → 満タン扱い（fuelState が入れ直す）
+// - 大黒PA でのセーブで位置が入っていない → 西池袋から
+export function repairState(st) {
+  if (!st) return st;
+  if (!Number.isFinite(st.money)) st.money = 0;
+  for (const c of st.garage || []) if (!Number.isFinite(c.fuel)) delete c.fuel;
+  if (st.pos && !(Number.isFinite(st.pos.x) && Number.isFinite(st.pos.z))) { st.pos = null; if (st.area === 'shinkan') st.area = 'west'; }
+  return st;
 }
 
 export function saveGame(state) {
@@ -57,7 +69,7 @@ export function activeCar(state) { return state.garage[state.active]; }
 // ガレージの車の燃料（未設定＝満タン）。Vehicle に渡すとそのまま残量が書き換わる
 export function fuelState(rec) {
   const tank = CARS[rec.carId].tank || 50;
-  if (typeof rec.fuel !== 'number') rec.fuel = tank;
+  if (!Number.isFinite(rec.fuel)) rec.fuel = tank;
   return { get liters() { return rec.fuel; }, set liters(v) { rec.fuel = v; }, tank };
 }
 
