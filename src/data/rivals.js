@@ -279,6 +279,15 @@ for (const r of EAST_RIVALS) r.area = 'east';
 for (const r of SHINKAN_RIVALS) r.area = 'shinkan';
 for (const r of YOKOHAMA_RIVALS) r.area = 'yokohama';
 export const ALL_RIVALS = [...RIVALS, ...EAST_RIVALS, ...HARUNA_RIVALS, ...C1_OUTER_RIVALS, ...C1_INNER_RIVALS, ...SHINKAN_RIVALS, ...YOKOHAMA_RIVALS];
+// 軽量化（パーツ「軽量化 Lv1〜5」）：出現に必要な勝利数で段階を決め、各エリアの頂点（王・女王・主・横浜最速など）は1段上。
+// 個別に parts.lightweight を書いたライバルはそのまま（null を書けば軽量化なし）
+const BOSS = new Set(['zero', 'gai', 'kanata', 'c1o_raiden', 'c1o_akatsuki', 'c1i_kyouka', 'c1i_jin', 'c1i_kokuyo', 'sk_kai', 'sk_tsubasa', 'yk_fujisawa', 'yk_akasaki']);
+const lwLevel = (w) => (w <= 2 ? 0 : w <= 5 ? 1 : w <= 9 ? 2 : w <= 13 ? 3 : 4);
+for (const r of ALL_RIVALS) {
+  if ('lightweight' in r.parts && r.parts.lightweight !== undefined) continue;
+  const lv = Math.min(5, lwLevel(r.minWins) + (BOSS.has(r.id) ? 1 : 0));
+  r.parts.lightweight = lv ? `lw_${lv}` : null;
+}
 // 走りの性格（他車との間隔）：aggressive＝ギリギリまで寄せる、cautious＝大きめに避ける、それ以外はフェア
 const STYLE = { sk_douji: 'aggressive', yk_gonzo: 'aggressive', yk_akira: 'aggressive', yk_hikari: 'cautious', sk_saki: 'cautious', c1o_gen: 'aggressive', c1o_taiga: 'aggressive', c1i_bunta: 'aggressive', c1i_mitsuki: 'cautious', c1o_shion: 'cautious', gou: 'aggressive', kenji: 'aggressive', ryuu: 'aggressive', zero: 'aggressive', yuuri: 'cautious', kanade: 'cautious', sakura: 'cautious', mio: 'cautious', kaede: 'cautious' };
 for (const r of ALL_RIVALS) { r.style = STYLE[r.id] || 'fair'; r.margin = { aggressive: 0.35, cautious: 1.4, fair: 0.8 }[r.style]; }
