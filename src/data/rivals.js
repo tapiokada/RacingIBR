@@ -265,9 +265,9 @@ export const YOKOHAMA_RIVALS = [
   R('yk_akira', '辻本アキラ', '本牧ストリート', '180-SX', 0x1b2a55, 16, 0.93, 560000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_2', muffler: 'muf_straight', aero: 'aero_lip' }, { freqF: 2.6, freqR: 2.8, camberF: 2.5, lsdAccR: 42, lsdDecR: 28 },
     { meet: '本牧は俺の地元だ。ここで負けたことはない。', win: '……本牧で抜かれたのは、初めてだ。', lose: '本牧の路面のクセ、全部この足に入ってる。' }),
   // 横浜最速の男たち（南横浜のどのコースにも現れる）
-  R('yk_fujisawa', '藤沢一輝', '横浜最速', 'R30-RS', 0xb3121b, 20, 0.97, 900000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_3', muffler: 'muf_straight', aero: 'aero_full', wheel: 'wh_plus1_forged', tirewidth: 'tw_20' }, { freqF: 2.6, freqR: 2.8, arbF: 5, toeR: 0.2, lsdAccR: 45, lsdDecR: 25 },
+  R('yk_fujisawa', '藤沢一輝', '横浜最速', 'R30-RS', 0xb3121b, 20, 0.97, 900000, { ...FULL, engine: 'eng_v6_38t', turbo: 'tb_twin', intercooler: 'ic_front', boreup: null, muffler: 'muf_straight', aero: 'aero_full', wheel: 'wh_plus1_forged', tirewidth: 'tw_20' }, { freqF: 2.6, freqR: 2.8, arbF: 5, toeR: 0.2, lsdAccR: 45, lsdDecR: 25 },
     { meet: '赤と黒の鉄仮面。横浜で一番速いのは、この色だ。', win: '……鉄仮面の時代が、終わる音がした。', lose: '三十年前のクルマでも、横浜じゃ誰にも負けない。' }),
-  R('yk_akasaki', '赤崎翔', '横浜最速', 'Z-32', 0x8a8d92, 21, 0.98, 1000000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_3', muffler: 'muf_straight', aero: 'aero_full', wheel: 'wh_plus1_forged', tirewidth: 'tw_20' }, { freqF: 2.6, freqR: 2.8, toeR: 0.25, lsdAccR: 45, lsdDecR: 28 },
+  R('yk_akasaki', '赤崎翔', '横浜最速', 'Z-32', 0x8a8d92, 21, 0.98, 1000000, { ...FULL, engine: 'eng_v6_38t', turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_3', muffler: 'muf_straight', aero: 'aero_full', wheel: 'wh_plus1_forged', tirewidth: 'tw_20' }, { freqF: 2.6, freqR: 2.8, toeR: 0.25, lsdAccR: 45, lsdDecR: 28 },
     { meet: '横浜最速。その看板、欲しけりゃ獲ってみろ。', win: '……今夜から、横浜最速はお前だ。', lose: 'グレイのZの後ろ姿、よく覚えておけ。' }),
 ];
 YOKOHAMA_RIVALS.find((r) => r.id === 'yk_akira').course = 'honmoku';
