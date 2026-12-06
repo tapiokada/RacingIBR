@@ -3,10 +3,10 @@
 // - 4輪を車体から分離（回転・操舵用に車輪中心を原点としたノード wheel_FL/FR/RL/RR）
 // - 透過（transmission）ガラスは半透明に置き換え（描画負荷対策）
 // - テクスチャを1024px WebPに縮小、メッシュをmeshopt圧縮
-// usage: node tools/car_model.mjs <gr86|z32|wrx|nd|supra|swift|s2k|brz|evo|r34|na1|na2|fc|fd|r33|r32|s180> <in.glb> <out.glb>
+// usage: node tools/car_model.mjs <gr86|z32|wrx|nd|supra|swift|s2k|brz|evo|r34|na1|na2|fc|fd|r33|r32|s180|r35|r30> <in.glb> <out.glb>
 import { NodeIO, getBounds } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
-import { dedup, prune, weld, textureCompress, meshopt, reorder, simplify } from '@gltf-transform/functions';
+import { dedup, prune, weld, textureCompress, meshopt, reorder, simplify, join } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 
@@ -121,6 +121,25 @@ const CONFIGS = {
     wheels: [{ name: 'wheel_FL', p: [0.9644, 0.4134, 1.6421] }, { name: 'wheel_FR', p: [-0.9644, 0.4134, 1.6422] }, { name: 'wheel_RL', p: [0.9644, 0.4134, -1.6715] }, { name: 'wheel_RR', p: [-0.9644, 0.4134, -1.6714] }],
     side: (x, y, z) => x, along: (x, y, z) => [z, y],
   },
+  // "Nissan GT-R Spec V (R35)" by Mona x Supercars (CC BY 4.0)：Y-up・前が−z・原点がずれていて縮尺約3.8倍。
+  // 4輪は1つのメッシュ（Object_2）なので位置で分離。ほかのノードは車体
+  r35: {
+    world: true, map: (x, y, z) => [-x, y, -z], wb: 2.78, cut: 1.25, inner: 1.0, centerX: true, ground: 0.718, noWheel: /^Object_(?!2$)\d+$/,
+    wheels: [{ name: 'wheel_FL', p: [-400.5045, 1.8611, -44.8068] }, { name: 'wheel_FR', p: [-394.5795, 1.8611, -44.8068] }, { name: 'wheel_RL', p: [-400.5045, 1.8611, -34.2864] }, { name: 'wheel_RR', p: [-394.5795, 1.8611, -34.2864] }],
+    side: (x, y, z) => x + 397.542, along: (x, y, z) => [z, y],
+  },
+  // "81' Nissan Skyline DR30 (Police Interceptor)" by ashminggu (CC BY 4.0)：Y-up・前が−z・左が−x。
+  // 約1400個の小さな部品＋1枚のテクスチャ。パトカーの装備（屋根の赤色灯・無線アンテナ）は使わず、ドアの「警察当局」の文字はテクスチャから消す。
+  // 車輪：部品の中心が車輪の円内（|x|>1.0）にあるものを車輪側に（キャリパーは車体側）。
+  // 塗装：テクスチャが白〜黒の無彩色だけで白い部分を含む面を「塗装」マテリアル（テクスチャ×塗装色）に分ける → 下半分の黒は黒のまま（ツートン）
+  r30: {
+    world: true, map: (x, y, z) => [-x, y, -z], wb: 2.615, cut: 0.42, inner: 1.0, ground: 0, wheelWhole: true, oneBody: true,
+    drop: /^Object_(15(08|12|14)|22(7[5-9]|[89]\d)|23(0\d|1\d))$/,
+    wheels: [{ name: 'wheel_FL', p: [-1.063, 0.4375, -1.5625] }, { name: 'wheel_FR', p: [1.063, 0.4375, -1.5625] }, { name: 'wheel_RL', p: [-1.063, 0.4375, 1.4375] }, { name: 'wheel_RR', p: [1.063, 0.4375, 1.4375] }],
+    side: (x, y, z) => x, along: (x, y, z) => [z, y],
+    texErase: [[371, 442, 457, 460], [391, 509, 478, 529]], paintTex: { white: 0.7, frac: 0.12 },
+    noPaint: (x, y, z) => z > 2.5 && Math.abs(x) < 0.3 && y > 0.6 && y < 1.05, // 後ろのナンバープレート（テクスチャで描かれているので、それを含む面は塗らない）
+  },
 };
 const C = CONFIGS[model];
 if (C.wheelRe) {
@@ -164,6 +183,44 @@ const wheelOf = (x, y, z) => {
   return -1;
 };
 
+// wheelWhole：部品（ノード）単位で、外接箱の中心が車輪の円内にあれば車輪、そうでなければ車体
+const wholeWheel = (n) => { const b = getBounds(n); return wheelOf(...b.min.map((v, i) => (v + b.max[i]) / 2)); };
+// texErase：テクスチャの矩形内の暗い画素（文字）を、その矩形内のいちばん明るい色で塗りつぶす
+// paintTex：面のUV範囲の画素が無彩色だけで、白い画素を一定以上含む面を塗装にする（テクスチャ×塗装色）
+const texRaw = new Map();
+if (C.texErase || C.paintTex) {
+  for (const t of root.listTextures()) {
+    const { data, info } = await sharp(Buffer.from(t.getImage())).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const lum = (i) => (data[i] + data[i + 1] + data[i + 2]) / 765;
+    for (const [x0, y0, x1, y1] of C.texErase || []) {
+      let best = 0, bi = -1;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = (y * info.width + x) * 4; if (lum(i) > best) { best = lum(i); bi = i; } }
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = (y * info.width + x) * 4; if (lum(i) < best - 0.04) for (let c = 0; c < 3; c++) data[i + c] = data[bi + c]; }
+    }
+    t.setImage(await sharp(data, { raw: info }).png().toBuffer()).setMimeType('image/png');
+    texRaw.set(t, { data, w: info.width, h: info.height });
+  }
+}
+
+const paintByTex = (prim, uv, ids) => {
+  const tex = texRaw.get(prim.getMaterial()?.getBaseColorTexture());
+  if (!tex || !uv) return false;
+  const q = ids.map((i) => uv.getElement(i, []));
+  const u0 = Math.min(...q.map((v) => v[0])), u1 = Math.max(...q.map((v) => v[0])), v0 = Math.min(...q.map((v) => v[1])), v1 = Math.max(...q.map((v) => v[1]));
+  let white = 0, cnt = 0, colored = 0;
+  for (let a = 0; a <= 6; a++) for (let b = 0; a + b <= 6; b++) {
+    // 三角形内の格子点（重心座標）で画素を調べる
+    const w0 = a / 6, w1 = b / 6, w2 = 1 - w0 - w1;
+    const u = q[0][0] * w0 + q[1][0] * w1 + q[2][0] * w2, v = q[0][1] * w0 + q[1][1] * w1 + q[2][1] * w2;
+    const px = Math.min(tex.w - 1, Math.max(0, Math.floor((u - Math.floor(u)) * tex.w))), py = Math.min(tex.h - 1, Math.max(0, Math.floor((v - Math.floor(v)) * tex.h)));
+    const i = (py * tex.w + px) * 4, r = tex.data[i], g = tex.data[i + 1], bl = tex.data[i + 2];
+    if (Math.max(r, g, bl) - Math.min(r, g, bl) > 24) colored++; // 色のある画素（ランプ・赤い部品など。端のにじみは少しだけ許す）
+    if ((r + g + bl) / 765 > C.paintTex.white) white++;
+    cnt++;
+  }
+  return colored <= cnt * 0.15 && white / cnt >= C.paintTex.frac;
+};
+
 // 新しいドキュメントへ素材をコピーする代わりに、元ドキュメント内で新しいノード構成を作る
 const buffer = root.listBuffers()[0];
 const scene = doc.createScene(model);
@@ -181,7 +238,7 @@ let tris = 0, wtris = 0;
 // 処理単位：world=true ならメッシュを持つノードごと（ワールド行列と車輪の所属を付ける）、そうでなければメッシュごと
 const isAnc = (anc, n) => { for (let p = n; p; p = p.getParentNode()) if (p === anc) return true; return false; };
 const items = C.world
-  ? root.listNodes().filter((n) => n.getMesh() && !(C.drop && C.drop.test(n.getName()))).map((n) => ({ mesh: n.getMesh(), M: n.getWorldMatrix(), wheel: C.wheelRe ? C.wheelRe.findIndex((re) => re.test(n.getName())) : C.wheelNodes ? C.wheels.findIndex((w) => isAnc(w.node, n)) : C.noWheel && C.noWheel.test(n.getName()) ? -1 : null }))
+  ? root.listNodes().filter((n) => n.getMesh() && !(C.drop && C.drop.test(n.getName()))).map((n) => ({ mesh: n.getMesh(), M: n.getWorldMatrix(), wheel: C.wheelWhole ? wholeWheel(n) : C.wheelRe ? C.wheelRe.findIndex((re) => re.test(n.getName())) : C.wheelNodes ? C.wheels.findIndex((w) => isAnc(w.node, n)) : C.noWheel && C.noWheel.test(n.getName()) ? -1 : null }))
   : root.listMeshes().map((mesh) => ({ mesh, M: null, wheel: null }));
 const xf = (M, v, dir) => {
   if (!M) return v;
@@ -190,12 +247,14 @@ const xf = (M, v, dir) => {
   if (dir) { const l = Math.hypot(...r) || 1; return r.map((c) => c / l); }
   return r;
 };
-let paintM = null, glassM = null;
+let paintM = null, glassM = null, sharedBody = null;
 const glassMat = () => (glassM ||= doc.createMaterial('Glass').setBaseColorFactor([0.02, 0.03, 0.04, 0.35]).setAlphaMode('BLEND').setMetallicFactor(0.2).setRoughnessFactor(0.05).setDoubleSided(true));
-const paintMat = () => (paintM ||= doc.createMaterial('Paint').setBaseColorFactor([0.2, 0.25, 0.75, 1]).setMetallicFactor(0.3).setRoughnessFactor(0.35));
+// paintTex のときは元のマテリアル（テクスチャ付き）を複製して塗装にする
+const paintMat = (src) => C.paintTex ? (paintM ||= src.clone().setName('Paint').setMetallicFactor(0.15).setRoughnessFactor(0.45)) : (paintM ||= doc.createMaterial('Paint').setBaseColorFactor([0.2, 0.25, 0.75, 1]).setMetallicFactor(0.3).setRoughnessFactor(0.35));
 for (const item of items) {
   const mesh = item.mesh;
-  const bodyMesh = doc.createMesh('b_' + mesh.getName());
+  // oneBody：部品が多いモデルは車体を1つのメッシュにまとめ、最後に同じマテリアルのプリミティブを結合（描画回数を減らす）
+  const bodyMesh = C.oneBody ? (sharedBody ||= doc.createMesh('b_body')) : doc.createMesh('b_' + mesh.getName());
   for (const prim of mesh.listPrimitives()) {
     const pos = prim.getAttribute('POSITION'), nor = prim.getAttribute('NORMAL'), uv = prim.getAttribute('TEXCOORD_0'), col = prim.getAttribute('COLOR_0');
     const idx = prim.getIndices();
@@ -207,6 +266,7 @@ for (const item of items) {
       const ws = item.wheel != null ? [item.wheel, item.wheel, item.wheel] : ids.map((i) => { pos.getElement(i, a); return wheelOf(...xf(item.M, a, false)); });
       let g = ws[0] >= 0 && ws[0] === ws[1] && ws[1] === ws[2] ? ws[0] : 4;
       if (g === 4 && C.paint && col && ids.every((i) => { col.getElement(i, cc); return C.paint(cc); })) g = 5;
+      if (g === 4 && C.paintTex && paintByTex(prim, uv, ids) && !(C.noPaint && ids.every((i) => { pos.getElement(i, a); return C.noPaint(...xf(item.M, a, false)); }))) g = 5;
       if (g === 4 && C.glass && col && ids.every((i) => { col.getElement(i, cc); pos.getElement(i, a); return C.glass(cc, xf(item.M, a, false)); })) g = 6;
       groups[g].push(...ids);
     }
@@ -246,7 +306,7 @@ for (const item of items) {
         put(P, P2); put(N, N2); put(I, idx2); U.length = 0; K.length = 0;
       }
       if (g < 4) wtris += I.length / 3;
-      const np = doc.createPrimitive().setMaterial(g === 5 ? paintMat() : g === 6 ? glassMat() : prim.getMaterial()).setMode(prim.getMode());
+      const np = doc.createPrimitive().setMaterial(g === 5 ? paintMat(prim.getMaterial()) : g === 6 ? glassMat() : prim.getMaterial()).setMode(prim.getMode());
       if (K.length) np.setAttribute('COLOR_0', doc.createAccessor().setType('VEC4').setArray(new Float32Array(K)).setBuffer(buffer));
       np.setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(new Float32Array(P)).setBuffer(buffer));
       if (N.length) np.setAttribute('NORMAL', doc.createAccessor().setType('VEC3').setArray(new Float32Array(N)).setBuffer(buffer));
@@ -255,9 +315,11 @@ for (const item of items) {
       (g < 4 ? wheelNodes[g].mesh : bodyMesh).addPrimitive(np);
     });
   }
+  if (C.oneBody) continue;
   if (bodyMesh.listPrimitives().length) bodyNode.addChild(doc.createNode('b_' + mesh.getName()).setMesh(bodyMesh));
   else bodyMesh.dispose();
 }
+if (sharedBody) bodyNode.addChild(doc.createNode('b_body').setMesh(sharedBody));
 for (const w of wheelNodes) w.node.setMesh(w.mesh);
 // 元のシーン・ノード・メッシュを削除
 for (const s of root.listScenes()) if (s !== scene) s.dispose();
@@ -271,7 +333,7 @@ for (const m of root.listMaterials()) {
   if (tr) { const f = tr.getTransmissionFactor(); m.setExtension('KHR_materials_transmission', null); m.setAlphaMode('BLEND'); const c = m.getBaseColorFactor(); m.setBaseColorFactor([c[0], c[1], c[2], Math.min(c[3], 1 - 0.7 * f)]); }
 }
 await doc.transform(
-  prune(), dedup(), weld(),
+  prune(), dedup(), weld(), ...(C.oneBody ? [join({ keepMeshes: true })] : []),
   ...(C.simplify ? [simplify({ simplifier: MeshoptSimplifier, ratio: C.simplify, error: C.simplifyError || 0.0008 })] : []),
   reorder({ encoder: MeshoptEncoder }),
   textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [1024, 1024], quality: 82 }),

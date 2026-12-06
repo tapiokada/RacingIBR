@@ -16,7 +16,9 @@
 //  R33-GTR："Nissan Skyline GTR r33" by Black Snow（Sketchfab, CC BY 4.0）
 //  R32-GTR："1989 Nissan Skyline GT-R (R32)" by Ddiaz Design（Sketchfab, CC BY-NC-SA 4.0 — 非営利・継承）
 //  180-SX："Nissan 180SX 1989 [Updated]" by Lexyc16（Sketchfab, CC BY-NC 4.0 — 非営利のみ）
-// 3Dモデル未登録（簡易モデルで仮置き）：R35-GTR・R30-RS・EK9-CTR・AE86-LV
+//  R35-GTR："Nissan GT-R Spec V (R35)" by Mona x Supercars（Sketchfab, CC BY 4.0）
+//  R30-RS ："81' Nissan Skyline DR30 (Police Interceptor)" by ashminggu（Sketchfab, CC BY 4.0）— パトカー装備を外して使用
+// 3Dモデル未登録（簡易モデルで仮置き）：EK9-CTR・AE86-LV
 //  モデルを入手したら tools/car_model.mjs で変換して assets/models/ に置き、下の import と GLB_CARS に追加する
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -38,6 +40,8 @@ import FD from '../../assets/models/fd.glb';
 import R33 from '../../assets/models/r33.glb';
 import R32 from '../../assets/models/r32.glb';
 import S180 from '../../assets/models/s180.glb';
+import R35 from '../../assets/models/r35.glb';
+import R30 from '../../assets/models/r30.glb';
 
 // paint: 塗装色を置き換えるマテリアル名、head/tail: ヘッドライト・テールランプのマテリアル名
 // glass: 不透明で作られている窓ガラスのマテリアル名（半透明にする）
@@ -112,6 +116,16 @@ export const GLB_CARS = {
   '180-SX': {
     data: S180, paint: /^body_paint$/, head: /(?!)/, tail: /^headlight_brake(\.002)?$/, driverX: -0.36, belt: 0.64, wsBase: 0.64, wingY: 0.85,
     credit: '180-SXの3Dモデル："Nissan 180SX 1989 [Updated]" by Lexyc16 (Sketchfab) — CC BY-NC 4.0（非営利）',
+  },
+  // ライトは1つのマテリアル（R350081Mtl）に前後とも入っていて元から発光している
+  'R35-GTR': {
+    data: R35, paint: /^R350511Mtl$/, finish: { metalness: 0.45, roughness: 0.32 }, glass: /^R351Mtl$/, head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.66, wsBase: 0.35, wingY: 0.95,
+    credit: 'R35-GTRの3Dモデル："Nissan GT-R Spec V (R35)" by Mona x Supercars (Sketchfab) — CC BY 4.0',
+  },
+  // 1枚のテクスチャのモデル。白い部分を「Paint」（テクスチャ×塗装色）に分けてあるので、下半分の黒はそのまま（鉄仮面のツートン風）。窓ガラスなし
+  'R30-RS': {
+    data: R30, paint: /^Paint$/, head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.72, wsBase: 0.78, wingY: 0.98,
+    credit: 'R30-RSの3Dモデル："81\' Nissan Skyline DR30 (Police Interceptor)" by ashminggu (Sketchfab) — CC BY 4.0（パトカー装備を除いて改変）',
   },
 };
 export const GLB_CREDITS = Object.values(GLB_CARS).map((c) => c.credit);
