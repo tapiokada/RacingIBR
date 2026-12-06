@@ -285,7 +285,7 @@ const BOSS = new Set(['zero', 'gai', 'kanata', 'c1o_raiden', 'c1o_akatsuki', 'c1
 const lwLevel = (w) => (w <= 2 ? 0 : w <= 5 ? 1 : w <= 9 ? 2 : w <= 13 ? 3 : 4);
 for (const r of ALL_RIVALS) {
   if ('lightweight' in r.parts && r.parts.lightweight !== undefined) continue;
-  const lv = Math.min(5, lwLevel(r.minWins) + (BOSS.has(r.id) ? 1 : 0));
+  const lv = Math.min(4, lwLevel(r.minWins) + (BOSS.has(r.id) ? 1 : 0));
   r.parts.lightweight = lv ? `lw_${lv}` : null;
 }
 // 走りの性格（他車との間隔）：aggressive＝ギリギリまで寄せる、cautious＝大きめに避ける、それ以外はフェア
