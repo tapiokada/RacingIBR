@@ -309,7 +309,8 @@ const TOWN_Y = 2.3; // 新山下の街路の路面の高さ（南横浜タウン
     const endO = side(CW, aE + 8, -12), endO2 = side(CW, aE + 16, -12);
     PAR.SYO = { P: resample([...shift(CW, 'CW', a0 - 30, a0 + 1, -1), ...spline([lside(CW, 'CW', a0, -1), side(CW, a0 + 40, -3 - da), side(CW, a0 + 90, -9 - da), side(CW, aE - 40, -12), endO, endO2]).slice(1)], 2), from: 'CW', to: 'TOWN', fromI: a0 - 30, yEnd: TOWN_Y };
     const b0 = near(CCW, [-8330, 25845]), m0 = near(CCW, [-8635, 25515]), db = HWM.CCW[m0] - HW2;
-    PAR.SYI = { P: resample([...spline([side(CCW, b0 - 10, -14), side(CCW, b0, -14), side(CCW, b0 + 50, -13.5), side(CCW, m0 - 70, -10 - db), side(CCW, m0 - 30, -3 - db), lside(CCW, 'CCW', m0, -1)]), ...shift(CCW, 'CCW', m0 + 1, m0 + 31, -1)], 2), from: 'TOWN', to: 'CCW', toI: m0 + 30, yStart: TOWN_Y };
+    // 並行する街路（中心は本線の左 約18.5m・半幅 4.3m）の上で始まり、すぐに街路と本線の間（左 9.5m）へ寄って街路と分かれてから上る
+    PAR.SYI = { P: resample([...spline([side(CCW, b0 - 10, -16.5), side(CCW, b0, -16), side(CCW, b0 + 25, -12.5), side(CCW, b0 + 50, -9.5), side(CCW, m0 - 110, -9.5), side(CCW, m0 - 70, -8 - db), side(CCW, m0 - 30, -3 - db), lside(CCW, 'CCW', m0, -1)]), ...shift(CCW, 'CCW', m0 + 1, m0 + 31, -1)], 2), from: 'TOWN', to: 'CCW', toI: m0 + 30, yStart: TOWN_Y };
   }
   for (const k of ['PI1', 'PI2']) { const m = mergeInto(resample(PAR[k].P, 2), RING); PAR[k].P = m.P; PAR[k].attach = m.attach; }
   for (const k of ['PO1', 'PO2']) { const d = divergeFrom(resample(PAR[k].P, 2), RING); PAR[k].P = d.P; PAR[k].attach = d.attach; }
