@@ -464,12 +464,14 @@ export class ShutoFreeMode {
     const w = this.where();
     if (!w) return;
     this.cur = w;
-    const car = this.P.car, pose = { x: car.x, z: car.z, h: car.h, y: car.y };
+    const car = this.P.car;
+    // 首都高どうしの切り替え：暗転している間も車は走り続けるので、位置と速度は切り替える瞬間のものを使う（後ろへ戻ったり減速したりしない）
+    const pose = () => ({ x: car.x, z: car.z, h: car.h, y: car.y }), keep = () => Math.max(LINK_SPEED, car.speed);
     if (this.area === 'shuto5') {
       // 竹橋JCT：連絡路の終わりの区間（C1 エリアで走れる部分）に入ったら C1 へ
       if ((w.lane === 'UO' || w.lane === 'UI') && w.s > w.C.length - C1_LINK_LEN + 30) {
         const lane = w.lane === 'UO' ? 'c1_outer' : 'c1_inner';
-        this.switchTo(() => new ShutoFreeMode(this.game, { ...this.carOpts(), area: 'c1', lane, pose, speed: LINK_SPEED }));
+        this.switchTo(() => new ShutoFreeMode(this.game, { ...this.carOpts(), area: 'c1', lane, pose: pose(), speed: keep() }));
       }
       // 北池袋出口：下りの終わりで西池袋タウンへ
       if (w.lane === 'D' && w.s > w.C.length - 20) {
@@ -481,12 +483,12 @@ export class ShutoFreeMode {
     } else if (this.area === 'shinkan') {
       // 浜崎橋JCT・江戸橋JCT：C1 への連絡路の終わりの区間に入ったら C1 へ
       if (['skUO', 'skUI', 'skEO', 'skEI'].includes(w.lane) && w.s > w.C.length - C1_LINK_LEN + 30) {
-        this.switchTo(() => new ShutoFreeMode(this.game, { ...this.carOpts(), area: 'c1', lane: w.C.to, pose, speed: LINK_SPEED }));
+        this.switchTo(() => new ShutoFreeMode(this.game, { ...this.carOpts(), area: 'c1', lane: w.C.to, pose: pose(), speed: keep() }));
       }
       // 新山下出口：連絡路を半分以上下りたら南横浜タウンへ（バトル中なら引き分け）
       if (w.lane === 'skSYO' && w.s > w.C.length * 0.55) {
         if (this.bt) this.endBattle('draw', 'バトル終了：高速を降りた（引き分け）');
-        this.switchTo(() => new YokoFreeMode(this.game, { ...this.carOpts(), pose, speed: Math.max(8, Math.min(25, car.speed)) }), '南横浜');
+        this.switchTo(() => new YokoFreeMode(this.game, { ...this.carOpts(), pose: pose(), speed: Math.max(8, Math.min(25, car.speed)) }), '南横浜');
         return;
       }
       // 大黒PA：周回路で止まったら案内
@@ -495,7 +497,7 @@ export class ShutoFreeMode {
       // C1 から新環状への分岐（浜崎橋JCT・江戸橋JCT）に入ったら新環状エリアへ（バトル中なら引き分け）
       if (['skHO', 'skHI', 'skXO', 'skXI'].includes(w.lane) && w.s > 120) {
         if (this.bt) this.endBattle('draw', 'バトル終了：別の路線へ分かれた（引き分け）');
-        this.switchTo(() => new ShutoFreeMode(this.game, { ...this.carOpts(), area: 'shinkan', pose, speed: LINK_SPEED }));
+        this.switchTo(() => new ShutoFreeMode(this.game, { ...this.carOpts(), area: 'shinkan', pose: pose(), speed: keep() }));
         return;
       }
       // C1 から 5号への分岐に入ったら 5号エリアへ（バトル中でライバルも分岐に入っていれば、バトルごと）
@@ -510,7 +512,7 @@ export class ShutoFreeMode {
           const gap = rS > 1 ? w.s - rS : Math.max(w.s, bt.gap);
           battle = { rivalId: R.rival.id, lane: w.lane, spP: bt.spP, spR: bt.spR, gap, t: bt.t };
         } else if (bt) this.endBattle('draw', `${R.rival.name}は C1 をそのまま進んだ（引き分け）`);
-        this.switchTo(() => new ShutoFreeMode(this.game, { ...this.carOpts(), area: 'shuto5', pose, speed: battle ? AUTO_V : LINK_SPEED, battle }));
+        this.switchTo(() => new ShutoFreeMode(this.game, { ...this.carOpts(), area: 'shuto5', pose: pose(), speed: battle ? AUTO_V : keep(), battle }));
       }
       // 分岐に入ったライバルが C1 エリアの端まで行った（バトル以外）→ 消す
       for (const e of this.session.entries) if (e.rival && e.branch && (!bt || bt.e !== e) && e.ai.path.project(e.car.x, e.car.z, -1).s > 180) this.removeRival(e);
@@ -667,7 +669,9 @@ export class ShutoFreeMode {
     const box = panel('大黒PA', el('div', { class: 'hint' }, '首都高 B湾岸線　大黒パーキングエリア'));
     const dlg = el('div', { class: 'screen dialog' }, box);
     const close = (msg) => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; s.controlsEnabled = true; s.frozen = false; if (msg) this.hud.flash(msg, 1.6); };
-    const car = this.P.car, pose = { x: car.x, z: car.z, h: car.h, y: car.y };
+    const car = this.P.car;
+    // 首都高どうしの切り替え：暗転している間も車は走り続けるので、位置と速度は切り替える瞬間のものを使う（後ろへ戻ったり減速したりしない）
+    const pose = () => ({ x: car.x, z: car.z, h: car.h, y: car.y }), keep = () => Math.max(LINK_SPEED, car.speed);
     // ショップを閉じたら（装着・乗り換えを反映して）PA で作り直す
     const shop = (tab) => { menu.destroy(); dlg.remove(); openShop(g, g.story, 'daikoku', () => g.setMode(new ShutoFreeMode(g, { story: true, area: 'shinkan', pose, speed: 0 })), { tab }); };
     const items = story ? [

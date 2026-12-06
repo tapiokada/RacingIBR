@@ -94,7 +94,8 @@ export class Corridor {
 // 車両を壁から押し戻す
 export function resolveWalls(car, corridor) {
   let hit = 0;
-  if (corridor.leveled) corridor.levelY = car.y;
+  // 高さの目安は車の下の路面（跳ねて車体が浮いていても自分の路面を別の高さと取り違えない）
+  if (corridor.leveled) corridor.levelY = car.yr && Number.isFinite(car.gy) && Math.abs(car.y - car.gy) < 6 ? car.gy : car.y;
   for (const [px, pz] of car.corners()) {
     const q = corridor.query(px, pz);
     if (q.d > 0) {

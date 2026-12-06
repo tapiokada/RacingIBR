@@ -359,6 +359,9 @@ export function circuitCorridor(C) {
   }
   const corr = new Corridor(segs, 20, C.blocks || []);
   if (C.crossings.length || C.leveled) corr.leveled = true; // 立体交差：車体の高さの路面だけを壁判定に使う
+  // 首都高のネットワーク：高さが 1.5m 以上違う車線は壁の判定に使わない（並んで分かれていく連絡路の一方が上り・一方が下りのとき、間の分岐の所が壁になる。
+  // 3.5m だと、まっすぐ突っ込んだ車が隣の上っていく連絡路の路面へ乗り上げて飛ぶ）
+  if (C.levelTol) corr.levelTol = C.levelTol;
   return (corrCache[C.id] = corr);
 }
 
@@ -554,7 +557,7 @@ export function makeNet(id, lanes) {
   let N = 0; for (const c of lanes) N += c.n;
   const keys = ['x', 'z', 'y', 'hw', 's', 'tx', 'tz', 'curv', 'ground', 'runL', 'runR'];
   const ukeys = ['kind', 'kerbL', 'kerbR', 'gravelL', 'gravelR', 'pavedL', 'pavedR'];
-  const C = { id, highway: true, net: true, leveled: true, n: N, lanes, laneOf: new Int16Array(N), nxt: new Int32Array(N), crossings: [], pitWall: [0, 0], stand: [0, 0], peaks: [], signs: [], terrain: lanes[0].terrain };
+  const C = { id, highway: true, net: true, leveled: true, levelTol: 1.5, n: N, lanes, laneOf: new Int16Array(N), nxt: new Int32Array(N), crossings: [], pitWall: [0, 0], stand: [0, 0], peaks: [], signs: [], terrain: lanes[0].terrain };
   for (const k of keys) C[k] = new Float64Array(N);
   for (const k of ukeys) C[k] = new Uint8Array(N);
   let o = 0;
@@ -596,8 +599,60 @@ for (const [id, P] of Object.entries(YK.courses || {})) {
 
 // ---------------- 首都高速5号池袋線（北池袋〜竹橋JCT）と竹橋JCTの連絡路 ----------------
 // 座標は C1 と同じ。U：上り本線 / D：下り本線 / UO・UI：上り→C1外回り・内回り / DO・DI：C1外回り・内回り→下り
+// 分岐・合流の連絡路の高さ：本線（や並んで分かれていくもう1本の連絡路）と横に重なっている間は同じ高さにし、
+// 横に離れていくにつれて元の高さへ（データでは重なったまま上り・下りに分かれ始める所があり、まっすぐ突っ込むと隣の路面の斜面に乗り上げて飛ぶ）。
+// 連絡路の端（分かれ始め・合流する所）から、相手の車線と重ならなくなるまでの区間だけ直す（途中の立体交差は直さない）
+function alignSplitHeights(lanes) {
+  const G = 8, grid = new Map(), key = (x, z) => Math.floor(x / G) * 73856093 ^ Math.floor(z / G) * 19349663;
+  lanes.forEach((L, li) => L.road.forEach((q, j) => { const k = key(q[0], q[1]); let a = grid.get(k); if (!a) grid.set(k, (a = [])); a.push([li, j]); }));
+  const orig = lanes.map((L) => L.road.map((q) => q[2]));
+  const nearestOn = (li, x, z) => { let bd = 1e9, bj = -1; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [l, j] of grid.get(key(x + a * G, z + b * G)) || []) { if (l !== li) continue; const q = lanes[l].road[j], d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; bj = j; } } return [bd, bj]; };
+  lanes.forEach((A, ai) => {
+    if (!A.ramp) return;
+    const R = A.road, n = R.length, ny = orig[ai].slice(), lock = new Uint8Array(n);
+    lock[0] = lock[n - 1] = 1;
+    for (const [i0, step] of [[0, 1], [n - 1, -1]]) {
+      lanes.forEach((B, bi) => {
+        if (bi === ai || nearestOn(bi, R[i0][0], R[i0][1])[0] > 1.5) return;
+        for (let i = i0; i >= 0 && i < n; i += step) {
+          const [d, j] = nearestOn(bi, R[i][0], R[i][1]); if (j < 0) break;
+          // 平面で重なっている間（d < 幅の和＋0.5）は高さをそろえる（相手が本線ならその高さ、ランプ同士なら平均）
+          if (d >= A.hw(i, n) + B.hw(j, B.road.length) + 0.5) break;
+          if (lock[i]) continue;
+          lock[i] = 1;
+          const yB = orig[bi][j];
+          ny[i] = B.ramp ? (orig[ai][i] + yB) / 2 : yB;
+        }
+      });
+    }
+    // 離れてから元の高さへ戻る所は勾配 6.5% までに抑える（山・谷をならした後で 9% を超えないように）（前から・後ろから）
+    const g = 0.065, dsAt = (i, j) => Math.hypot(R[i][0] - R[j][0], R[i][1] - R[j][1]);
+    for (let i = 1; i < n; i++) if (!lock[i]) { const m = g * dsAt(i, i - 1); ny[i] = Math.max(ny[i - 1] - m, Math.min(ny[i - 1] + m, ny[i])); }
+    for (let i = n - 2; i >= 0; i--) if (!lock[i]) { const m = g * dsAt(i, i + 1); ny[i] = Math.max(ny[i + 1] - m, Math.min(ny[i + 1] + m, ny[i])); }
+    // 縦断の折れ（山・谷）をゆるめる：高速で入っても頂点で大きく跳ばないよう、曲率が kMax を超える所だけならす。そろえた点と端の点は動かさない
+    const kMax = 0.0018;
+    for (let it = 0; it < 4000; it++) {
+      let ch = false;
+      for (let i = 1; i < n - 1; i++) {
+        if (lock[i]) continue;
+        const ds = dsAt(i + 1, i - 1) / 2 || 1, lim = kMax * ds * ds;
+        const e = ny[i - 1] + ny[i + 1] - 2 * ny[i];
+        if (Math.abs(e) > lim * 1.01) { ny[i] += (e - Math.sign(e) * lim) * 0.5; ch = true; }
+        // 隣が固定点のとき、その点での折れも（固定点は動かせないので）こちら側で吸収する
+        for (const j of [i - 1, i + 1]) {
+          if (!lock[j] || j <= 0 || j >= n - 1) continue;
+          const ej = ny[j - 1] + ny[j + 1] - 2 * ny[j];
+          if (Math.abs(ej) > lim * 1.01) { ny[i] -= (ej - Math.sign(ej) * lim) * 0.5; ch = true; }
+        }
+      }
+      if (!ch) break;
+    }
+    for (let i = 0; i < n; i++) R[i][2] = ny[i];
+  });
+}
 const S5T = decodeTerrain(S5.terrain);
 const rampHw = (i, n) => { const e = Math.min(i, n - 1 - i) * 2; return 1.75 + 1.5 * Math.max(0, 1 - e / 60); }; // 1車線。本線との接続部は広げる
+alignSplitHeights([...['U', 'D'].map((k) => ({ road: S5[k].road, hw: () => 3.25 })), ...['UO', 'UI', 'DO', 'DI'].map((k) => ({ road: S5[k].road, hw: rampHw, ramp: true }))]);
 export const SHUTO5 = {
   terrain: S5T,
   U: buildHighwayLane('s5_U', S5.U.road, { open: true, terrain: S5T, extra: { lane: 'U' } }),
@@ -627,6 +682,7 @@ export const SK_RAMPS = ['HO', 'HI', 'UO', 'UI', 'EO', 'EI', 'XO', 'XI'];
 export const SK_PA_RAMPS = ['PI1', 'PI2', 'PO1', 'PO2'];
 // 新山下 出口（SYO：CW → 南横浜タウン）・入口（SYI：南横浜タウン → CCW）。地上側の端は街路の上
 export const SK_TOWN_RAMPS = ['SYO', 'SYI'];
+alignSplitHeights([...['CW', 'CCW'].map((k) => ({ road: SK[k].road, hw: (i) => SK[k].road[i][5] ?? 3.25 })), ...[...SK_RAMPS, ...SK_PA_RAMPS].map((k) => ({ road: SK[k].road, hw: rampHw, ramp: true }))]);
 export const SHINKAN = {
   terrain: SKT, places: SK.places, pa: SK.pa,
   // 本線の半幅：road[i][5]（B湾岸線は3車線 5.25m、ほかは2車線 3.25m）

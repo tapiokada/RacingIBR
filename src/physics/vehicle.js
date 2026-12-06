@@ -361,7 +361,11 @@ export class Vehicle {
       const wh = this.wheels[i];
       const yb = this.y + wh.pu * this.th - wh.pv * this.ph;
       const c = yr[i] - yb;
-      const cd = this.fresh ? 0 : (yr[i] - yp[i]) / dt - (this.vy + wh.pu * this.dth - wh.pv * this.dph);
+      // 路面の段差（隣の高い路面・立体交差の切り替わり）で、車輪の位置の路面が急に車体より大きく上になったとき：
+      // そこはばねで押し上げず（壁と同じ扱い。高速で突っ込むと何十 m/s で打ち上げられて吹っ飛ぶ）、路面の上下の速さも ±10m/s まで
+      if (c > wh.travel + 0.4) { comp[i] = wh.travel; loads[i] = 0; continue; }
+      let cd = this.fresh ? 0 : (yr[i] - yp[i]) / dt - (this.vy + wh.pu * this.dth - wh.pv * this.dph);
+      cd = cd > 10 ? 10 : cd < -10 ? -10 : cd;
       comp[i] = c;
       let F = wh.fs + wh.k * c + (cd > 0 ? wh.cc : wh.ce) * cd;
       if (c > wh.travel) { // バンプラバー→底打ち

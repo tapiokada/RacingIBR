@@ -152,10 +152,34 @@ export class DriveSession {
         }
     }
     this.time += dt;
+    this.watchdog(dt);
     for (const e of this.entries) {
       if (e.flash > 0) e.flash -= dt;
       const fl = e.flash > 0 ? (Math.sin(e.flash * 40) > 0 ? 1 : 0) : 0;
       syncCarModel(e.model, e.car, { flash: fl });
+    }
+  }
+
+  // 変な状態の自動リセット：物理の値が壊れた（NaN・無限大・ありえない速さ）、長く宙に浮いている、ひっくり返ったまま。
+  // 直前の正常な位置（全輪接地・姿勢が普通）に戻してから、いつものリセット（道路中央・進行方向・0km/h）をする
+  watchdog(dt) {
+    for (const e of this.entries) {
+      const c = e.car;
+      const broken = ![c.x, c.z, c.y, c.h, c.vu, c.vv, c.vy].every(Number.isFinite) || c.speed * 3.6 > 500;
+      const flipped = Math.abs(c.ph) > 1.1 || Math.abs(c.th) > 1.1;
+      if (!broken && c.air === 0 && !flipped) { e.lastGood = { x: c.x, z: c.z, y: c.y, h: c.h }; e.weirdT = 0; continue; }
+      e.weirdT = (e.weirdT || 0) + dt;
+      const fly = c.air > 2.5, stuckFlip = flipped && e.weirdT > 1.5;
+      if (!(broken || fly || stuckFlip) || this.frozen) continue;
+      const g = e.lastGood;
+      if (g) { c.x = g.x; c.z = g.z; c.y = g.y; c.h = g.h; }
+      c.vu = 0; c.vv = 0; c.vy = 0; c.w = 0; c.th = 0; c.dth = 0; c.ph = 0; c.dph = 0; c.air = 0;
+      e.weirdT = 0;
+      if (e === this.player) {
+        this.resetPlayer();
+        const hud = this.game.mode && this.game.mode.hud;
+        if (hud && hud.flash) hud.flash('自動リセット', 1.5, broken ? '車の挙動が壊れたため' : fly ? '長く宙に浮いたため' : 'ひっくり返ったため');
+      } else if (g) c.place(g.x, g.z, g.h, 0, g.y);
     }
   }
 
