@@ -169,6 +169,64 @@ function fairZones(P, zones = []) {
   return zones.length ? resample(P, 2) : P;
 }
 CW = prep(CW); CCW = prep(CCW);
+// ---- 本線の蛇行をとる ----
+// 国土地理院の中心線は、上下線を1本で表す区間（B湾岸線・K1横羽線など）で数十 m ごとに ±1〜2m の折れがあり、そのままたどると
+// 直線のはずの所で小さく蛇行する。トンネルなどで中心線が途切れる所（羽田付近）では、近くのランプの線へ寄り道して 10m 以上ジグザグになる。
+// 3階差分（曲率の変化）を罰するならし（直線と一定半径の曲線はそのまま残り、波長 約300m より短い揺れが消える）で本線をならす。
+// 元の線から大きく（3m 以上）離れた点はランプへの寄り道とみなして重みを下げ（繰り返し）、端（C1 との JCT）は動かさない。
+// ならす強さは曲線の半径で決める：消す揺れの波長 Lc = 半径の 0.15 倍（90〜600m）。直線ほど長い波まで消し、
+// JCT などのきつい曲線は弱く（曲線を内側へ切らないように）。λ = (Lc / 4π)^6（点は 2m 間隔）
+function fairLine(P, { c = 3, iters = 5, fix = 12 } = {}) {
+  const n = P.length, w = new Float64Array(n).fill(1);
+  for (let i = 0; i < n; i++) if (i < fix || i >= n - fix) w[i] = 1e6;
+  const hd = (i, k) => { const a = P[Math.max(0, i - k)], b = P[Math.min(n - 1, i + k)]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+  // 向きのある曲率を前後 100m で平均（左右に振れるジグザグは打ち消し合い、同じ向きに曲がり続ける本当の曲線だけが残る）
+  const ks = P.map((_, i) => { let d = hd(i + 15, 15) - hd(i - 15, 15); while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d / 60; });
+  const kap = ks.map((_, i) => { let s = 0, m = 0; for (let j = Math.max(0, i - 50); j <= Math.min(n - 1, i + 50); j++) { s += ks[j]; m++; } return Math.abs(s / m); });
+  const ll = kap.map((k) => Math.log(Math.pow(Math.max(90, Math.min(600, 0.15 / Math.max(k, 1e-6))) / (4 * Math.PI), 6)));
+  // 曲線の手前から弱める：前後 200m の最小 → 前後 100m で平均
+  const lmin = ll.map((_, i) => { let m = Infinity; for (let j = Math.max(0, i - 100); j <= Math.min(n - 1, i + 100); j++) m = Math.min(m, ll[j]); return m; });
+  const lsm = lmin.map((_, i) => { let s = 0, m = 0; for (let j = Math.max(0, i - 50); j <= Math.min(n - 1, i + 50); j++) { s += lmin[j]; m++; } return s / m; });
+  const lamAt = (r) => Math.exp(lsm[Math.min(n - 1, r + 2)]);
+  // A = diag(w) + lam·DᵀD（D：3階差分 [-1,3,-3,1]）。7重対角の対称正定値 → 帯行列の LDLᵀ で解く
+  const solve = (rhsK) => {
+    const B = 3, A = Array.from({ length: B + 1 }, () => new Float64Array(n)); // A[k][i] = A(i, i+k)
+    const d = [-1, 3, -3, 1];
+    for (let r = 0; r + 3 < n; r++) for (let a = 0; a < 4; a++) for (let b = a; b < 4; b++) A[b - a][r + a] += lamAt(r) * d[a] * d[b];
+    for (let i = 0; i < n; i++) A[0][i] += w[i];
+    // LDLᵀ（その場で）：L(i+k,i) を A[k][i] に、D を A[0] に
+    for (let j = 0; j < n; j++) {
+      for (let k = 1; k <= B && j - k >= 0; k++) { const i = j - k; A[0][j] -= A[k][i] * A[k][i] * A[0][i]; }
+      for (let k = 1; k <= B && j + k < n; k++) {
+        let v = A[k][j];
+        for (let m = 1; m + k <= B && j - m >= 0; m++) { const i = j - m; v -= A[m][i] * A[m + k][i] * A[0][i]; }
+        A[k][j] = v / A[0][j];
+      }
+    }
+    return rhsK.map((rhs) => {
+      const y = Float64Array.from(rhs);
+      for (let i = 0; i < n; i++) for (let k = 1; k <= B && i - k >= 0; k++) y[i] -= A[k][i - k] * y[i - k];
+      for (let i = 0; i < n; i++) y[i] /= A[0][i];
+      for (let i = n - 1; i >= 0; i--) for (let k = 1; k <= B && i + k < n; k++) y[i] -= A[k][i] * y[i + k];
+      return y;
+    });
+  };
+  let Q;
+  for (let it = 0; it < iters; it++) {
+    const [X, Z] = solve([P.map((p, i) => p[0] * w[i]), P.map((p, i) => p[1] * w[i])]);
+    Q = P.map((_, i) => [X[i], Z[i]]);
+    for (let i = fix; i < n - fix; i++) { const r = Math.hypot(P[i][0] - Q[i][0], P[i][1] - Q[i][1]); w[i] = 1 / (1 + (r / c) ** 4); }
+  }
+  return resample(Q, 2);
+}
+const FAIR_RAW = { CW, CCW };
+CW = fairLine(CW); CCW = fairLine(CCW);
+for (const [k, A, B] of [['CW', FAIR_RAW.CW, CW], ['CCW', FAIR_RAW.CCW, CCW]]) { // どれだけ動いたか（大きい所を表示）
+  const G = 20, grid = new Map(); B.forEach((p, i) => { const q = Math.floor(p[0] / G) * 100003 + Math.floor(p[1] / G); (grid.get(q) || grid.set(q, []).get(q)).push(i); });
+  const dist = (x, z) => { let bd = 1e9; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of grid.get((Math.floor(x / G) + a) * 100003 + Math.floor(z / G) + b) || []) bd = Math.min(bd, Math.hypot(B[i][0] - x, B[i][1] - z)); return bd; };
+  const big = []; for (let i = 0; i < A.length; i += 25) { const d = dist(A[i][0], A[i][1]); if (d > 2.5) big.push(`${Math.round(A[i][0])},${Math.round(A[i][1])}:${d.toFixed(1)}`); }
+  console.log('fair', k, 'moved>2.5m', big.length, big.slice(0, 40).join(' '));
+}
 CW = fairZones(CW, CFG.fair); CCW = fairZones(CCW, CFG.fair);
 for (let it = 0; it < 3; it++) { const a = separate(CW, CCW, sepOf(hwCW(CW))), b = separate(CCW, CW, sepOf(hwCCW(CCW))); CW = resample(smooth(a, 4), 2); CCW = resample(smooth(b, 4), 2); }
 CW = dewiggle(CW); CCW = dewiggle(CCW);

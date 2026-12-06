@@ -6,8 +6,10 @@
 import * as THREE from 'three';
 import { carveTerrain, meshHeight, tunnelIndex, buildingBase, SK_CARVE_MARGIN } from './carve.js';
 import { AREAS } from '../data/map.js';
-import { CIRCUITS, SHUTO5, SHINKAN, SHINKAN_LANES, PA_LAYOUT, paXZ, CircuitGround, circuitCorridor, makeNet, terrainAt } from '../physics/circuit.js';
+import { CIRCUITS, SHUTO5, SHINKAN, SHINKAN_LANES, PA_LAYOUT, PA_ROWS, PA_PARKED, paXZ, CircuitGround, circuitCorridor, makeNet, terrainAt } from '../physics/circuit.js';
 import BLD from '../data/c1_buildings.js';
+import { CARS } from '../data/cars.js';
+import { buildCarModel } from './carModel.js';
 import { canvasTex, asphaltTex, textSprite, rng } from './world.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
@@ -441,8 +443,8 @@ export class C1World {
     };
     // 駐車ます：v0＝ますの入口側、v1＝奥。u0〜u1 に 2.6m 間隔
     const row = (u0, u1, v0, v1) => { for (let u = u0; u <= u1 + 1e-6; u += 2.6) strip(u, v0, u, v1); strip(u0, v1, u1, v1); };
-    row(-78, 78, 21, 27); row(-78, 78, 33, 27); row(-70, 70, 43, 49); // 北西側（+v）：背中合わせ＋周回路沿い
-    row(-62, 22, -25, -31); row(-62, 22, -37, -31); row(-72, 44, -43, -49); // 南東側（−v）
+    // 北西側（+v）：A・B 背中合わせ＋C 周回路沿い、南東側（−v）：D・E 背中合わせ＋F 周回路沿い（PA_ROWS）
+    for (const [u0, u1, v0, v1] of Object.values(PA_ROWS)) row(u0, u1, v0, v1);
     // 休憩施設の前の横断歩道（ゼブラ）
     for (let k = -3; k <= 3; k++) strip(-15 + k * 1.2, 1, -15 + k * 1.2, 5, 0.6);
     // 周回路から駐車場への一方通行の矢印（+v 側は +u、−v 側は −u へ。周回路と同じ反時計回り）
@@ -498,6 +500,13 @@ export class C1World {
       const [ix, iz] = at(Q.u + 2, Q.v - 9.5), w = 7;
       const board = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 6.4), new THREE.MeshBasicMaterial({ map: textSprite('依頼　待ち合わせ', '#ffffff', '#6b4bbf', 90, '#6b4bbf') }));
       board.position.set(ix, y + 2.4, iz); board.rotation.y = FACE_V; g.add(board);
+    }
+    // 停まっている車（PA_PARKED。同じ所に壁がある）
+    for (const P of PA_PARKED) {
+      const m = buildCarModel(CARS[P.carId], P.color, {});
+      const [x, z] = at(P.u, P.v);
+      m.position.set(x, y, z); m.rotation.y = P.dir > 0 ? FACE_V : FACE_V + Math.PI;
+      g.add(m);
     }
     // 照明（駐車場の高い柱）
     const poleMat = new THREE.MeshLambertMaterial({ color: 0x6a6e74 }), headMat = new THREE.MeshBasicMaterial({ color: 0xffc27a });

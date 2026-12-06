@@ -21,6 +21,7 @@ import SK from '../data/shinkan.js';
 import AMA from '../data/amagasaki.js';
 import YK from '../data/yokohama.js';
 import NRING from '../data/nring.js';
+import { CARS } from '../data/cars.js';
 import { Corridor, CoursePath } from './track.js';
 import { TougePath } from './touge.js';
 
@@ -703,7 +704,19 @@ export const PA_LAYOUT = {
   spots: { shop: { u: -15, v: 7, r: 14 }, gs: { u: 80, v: -4, r: 13 }, quest: { u: -84, v: -6, r: 10 } },
   // 照明の柱（背中合わせの駐車ますの間）
   poles: [-60, -20, 20, 60].map((u) => [u, 27]).concat([-40, 0].map((u) => [u, -31])),
+  // 停まっている車 [駐車ますの列, 何番目のます, 頭の向き（+1＝+v／−1＝−v）, 車種, 色]。列は描画の駐車ます（C1World.buildPA）と同じ
+  parked: [
+    ['A', 5, 1, 'R34-GTR', 0x2a4b9b], ['A', 6, -1, '86-GR', 0xb8bec6], ['A', 9, 1, 'NSX-NA1', 0xc0141c], ['A', 22, 1, 'RX7-FD', 0xd8a417],
+    ['A', 40, -1, 'R35-GTR', 0x2b2d31], ['A', 47, 1, 'EK9-CTR', 0xf2f2ee],
+    ['B', 3, -1, '80-Supra', 0xe7e9ec], ['B', 14, -1, 'Z-32', 0x7b1e22], ['B', 15, 1, 'EVO-IX', 0xf2f2ee], ['B', 30, -1, 'S2K-AP', 0x1e1f22], ['B', 52, -1, 'R32-GTR', 0x3c3f44],
+    ['C', 8, 1, 'WRX-IMP', 0x1b3d8f], ['C', 26, 1, 'RX7-FC', 0xb51a1a], ['C', 27, 1, 'AE86-LV', 0xeeeeea],
+    ['D', 4, -1, '180-SX', 0x6a7078], ['D', 18, 1, 'R33-GTR', 0x4d5a66], ['E', 11, 1, 'BRZ-ZD', 0x2a62c9], ['F', 30, -1, 'SWIFT-S', 0xe0c000],
+  ],
 };
+// 駐車ますの列（u0〜u1 に 2.6m 間隔。v0＝ますの入口側、v1＝奥）
+export const PA_ROWS = { A: [-78, 78, 21, 27], B: [-78, 78, 33, 27], C: [-70, 70, 43, 49], D: [-62, 22, -25, -31], E: [-62, 22, -37, -31], F: [-72, 44, -43, -49] };
+// 停まっている車の位置（PA の座標）：{ u, v（ますの中央）, dir, carId, color }
+export const PA_PARKED = PA_LAYOUT.parked.map(([row, k, dir, carId, color]) => { const [u0, , v0, v1] = PA_ROWS[row]; return { u: u0 + 1.3 + 2.6 * k, v: (v0 + v1) / 2, dir, carId, color }; });
 {
   // 走れる範囲：v=±15 の2本の線（u=-90〜90）から半径 40 の範囲の和＝周回路の中心線の角の丸い長方形（周回路とつながる。間に壁はない）
   const R0 = SK.RING.road[0], y = R0[2];
@@ -720,6 +733,8 @@ export const PA_LAYOUT = {
     cap(G.u - 9, G.v, G.u + 9, G.v, 0.9),
     ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => cap(G.u + a * 13, G.v + b * 6, G.u + a * 13, G.v + b * 6, 0.35)),
     ...L.poles.map(([u, v]) => cap(u, v, u, v, 0.3)),
+    // 停まっている車（車体の長さ方向の線分＋半幅）
+    ...PA_PARKED.map(({ u, v, carId }) => { const c = CARS[carId], h = c.length / 2 - c.width / 2; return cap(u, v - h, u, v + h, c.width / 2 + 0.3); }),
   ];
 }
 // 止まると案内が出る場所（ワールド座標）
