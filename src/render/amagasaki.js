@@ -92,6 +92,8 @@ let corrCache = null;
 const elevated = (q) => q[4] > 0.05;
 const EDGE = 0.6; // 車道の半幅の外の路肩（走れる範囲の端）
 const RAMP_Y = 0.3; // これより高い所は橋（高欄）
+const LEVEL_TOL = 0.5; // 立体交差：この高さの差までを同じ路面とみなす（走行範囲・路面の高さで共通）
+const BANK_Y0 = 1.0; // 跨線橋の坂がこの高さを超えた所から、地上の車に対して擁壁（障害物）
 // 中央分離帯の点の高さ（跨線橋の上の分離帯は橋の高さ）
 const roadY = (x, z) => { let best = 1e9, y = 0; for (const R of AMA.roads) for (const q of R.p) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < best) { best = d; y = q[4]; } } return y; };
 let medY = null, medP = null;
@@ -109,8 +111,23 @@ export function amagasakiCorridor() {
   for (const [x, z, r] of junctionDiscs()) segs.push({ ax: x, az: z, bx: x, bz: z, hw: r, y: 0, road: 'junction' });
   const MY = medianYs();
   medians().forEach((P, m) => { for (let i = 0; i < P.length - 1; i++) obs.push({ ax: P[i][0], az: P[i][1], bx: P[i + 1][0], bz: P[i + 1][1], hw: 0.35, y: (MY[m][i] + MY[m][i + 1]) / 2 }); });
+  // 跨線橋の盛土・擁壁（路面の高さ BANK_Y0〜4m の所は地面から路面まで壁。描画の bridge.wall と同じ外縁）と、高い所の橋脚：
+  // 地上（y=0）を走る車にだけ効く障害物。並んで走る側道から擁壁の中へすり抜けない・横から乗り上げて飛ばない
+  for (const R of AMA.roads) {
+    const P = R.p;
+    if (!P.some(elevated)) continue;
+    let acc = 0;
+    for (let i = 0; i < P.length - 1; i++) {
+      const a = P[i], b = P[i + 1], ya = a[4], yb = b[4];
+      if (Math.min(ya, yb) >= BANK_Y0 && (ya + yb) / 2 <= 4.2) obs.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], hw: Math.max(a[2], b[2]) + EDGE + 0.15, y: 0 });
+      acc += Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (ya > 4 && Math.floor(acc / 24) !== Math.floor((acc - 3) / 24)) obs.push({ ax: a[0], az: a[1], bx: a[0], bz: a[1], hw: 0.8, y: 0 });
+    }
+  }
   const c = new Corridor(segs, 24, obs);
-  c.leveled = true; c.levelTol = 1.5;
+  // 立体交差：今の路面と高さが LEVEL_TOL 以内の路面だけ走れる（区間は約3m なので坂の途中でも隣の区間とは 0.3m 以内。
+  // 側道と跨線橋の坂は、坂の高さが LEVEL_TOL を超えた所から別の路面＝境目は壁）
+  c.leveled = true; c.levelTol = LEVEL_TOL;
   return (corrCache = c);
 }
 // 跨線橋の路面の高さ（Vehicle の ground）。refY＝車体の高さに近い路面を選び、なければ地面（0）
@@ -120,7 +137,7 @@ export class AmaGround {
     for (const R of AMA.roads) for (let i = 0; i < R.p.length - 1; i++) {
       const a = R.p[i], b = R.p[i + 1];
       if (!elevated(a) && !elevated(b)) continue;
-      const k = this.segs.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], ya: a[4], yb: b[4], hw: Math.max(a[2], b[2]) + 1.0 }) - 1;
+      const k = this.segs.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], ya: a[4], yb: b[4], hw: Math.max(a[2], b[2]) + EDGE + 0.15 }) - 1;
       for (let gx = Math.floor((Math.min(a[0], b[0]) - 12) / 20); gx <= Math.floor((Math.max(a[0], b[0]) + 12) / 20); gx++)
         for (let gz = Math.floor((Math.min(a[1], b[1]) - 12) / 20); gz <= Math.floor((Math.max(a[1], b[1]) + 12) / 20); gz++) {
           const key = gx * 7919 + gz; (this.grid.get(key) || this.grid.set(key, []).get(key)).push(k);
@@ -131,14 +148,14 @@ export class AmaGround {
     const arr = this.grid.get(Math.floor(x / 20) * 7919 + Math.floor(z / 20));
     if (!arr) return 0;
     const ref = this.refY;
-    let best = 0, bs = Infinity; // 橋・盛土の上なら、車体の高さに近い（2m以内の）路面。なければ地面
+    let best = 0, bs = Infinity; // 橋・盛土の上なら、車体の高さに近い路面（上へは LEVEL_TOL まで、下へは跳ねて浮いた分を見て 2.5m まで）。なければ地面
     for (const k of arr) {
       const s = this.segs[k], dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz || 1;
       const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2));
       const dist = Math.hypot(x - s.ax - dx * t, z - s.az - dz * t);
       if (dist > s.hw) continue;
       const y = s.ya + (s.yb - s.ya) * t;
-      if (ref == null || Math.abs(y - ref) > 2) continue; // 置き直し直後は地面を優先。高さの違う路面（橋の上・下）は選ばない
+      if (ref == null || y - ref > LEVEL_TOL || ref - y > 2.5) continue; // 置き直し直後は地面を優先。高さの違う路面（橋の上・下）は選ばない：横から段差を一気に乗り上げない
       if (dist < bs) { bs = dist; best = y; } // 重なる区間のうち一番近い中心線の区間
     }
     return best;
