@@ -23,6 +23,7 @@ module.exports = async (pg, OUT) => {
           const car = m.P.car, pr = st.ai.path.project(car.x, car.z, -1);
           if (st.stage === 'main' && pr.s > P.SHINKAN[main].length - 15) { st.stage = 'ramp'; st.ai = mk(R, m); }
           if (st.stage === 'tail' && pr.s > st.tail.length - 15) { st.stage = 'c1'; st.ai = mk(st.c1, m); }
+          if (st.stage === 'c1' && pr.s > st.c1.length - 40) st.stage = 'lapend'; // 周回の終わり（スタートライン）まで来た：確認はここまで
           st.ai.update(dt, []);
         };
       };
@@ -42,15 +43,16 @@ module.exports = async (pg, OUT) => {
       for (let i = 0; i < 40 && !sw; i++) { await pg.waitForTimeout(50); await pg.evaluate(() => window.__hook()); const s = await snap(); if (s.area !== prev.area) sw = { before: prev, after: s }; else prev = s; }
     }
     if (!sw) { console.log('NG', ramp, 'C1 へ切り替わらない', JSON.stringify(prev)); continue; }
+    // before は数フレーム前の値なので、その間に進んだ分（80km/h で 0.3 秒弱）は許す。後ろへ戻っていないことは高さ・車線で見る
     const d = Math.hypot(sw.after.x - sw.before.x, sw.after.z - sw.before.z);
-    console.log(Math.abs(sw.after.v - sw.before.v) < 3 && d < 4 && Math.abs(sw.after.gy - sw.before.gy) < 0.3 ? 'ok' : 'NG', `${main}→${ramp} 切り替え 前`, JSON.stringify(sw.before), '後', JSON.stringify(sw.after), `移動 ${d.toFixed(2)}m`);
+    console.log(Math.abs(sw.after.v - sw.before.v) < 3 && d < 8 && Math.abs(sw.after.gy - sw.before.gy) < 0.1 * d + 0.1 ? 'ok' : 'NG', `${main}→${ramp} 切り替え 前`, JSON.stringify(sw.before), '後', JSON.stringify(sw.after), `移動 ${d.toFixed(2)}m`);
     await pg.waitForTimeout(500);
     await pg.screenshot({ path: `${OUT}/sk_c1_${ramp}_switch.png` });
     let vmin = 1e9, vmax = 0, last = null;
-    for (let i = 0; i < 25; i++) { await pg.evaluate(() => { window.__hook(); window.__dbg.game.debugStep(1); }); last = await snap(); vmin = Math.min(vmin, last.v); vmax = Math.max(vmax, last.v); }
+    for (let i = 0; i < 25; i++) { await pg.evaluate(() => { window.__hook(); window.__dbg.game.debugStep(1); }); const s = await snap(); if (s.stage === 'lapend') break; last = s; vmin = Math.min(vmin, last.v); vmax = Math.max(vmax, last.v); }
     const flash = await pg.evaluate(() => { const h = window.__dbg.game.mode.hud; return h && h.sub ? h.sub.textContent : ''; });
     const want = ramp.endsWith('O') ? 'c1_outer' : 'c1_inner';
-    console.log(last.area === 'c1' && last.lane === want && last.stage === 'c1' && vmin > 30 ? 'ok' : 'NG', `${ramp}: 25 秒後`, JSON.stringify(last), `速度 ${vmin}〜${vmax} km/h`, flash.includes('自動リセット') ? '（自動リセットあり）' : '');
+    console.log(last.area === 'c1' && last.lane === want && last.stage === 'c1' && vmin > 30 ? 'ok' : 'NG', `${ramp}: 走行後`, JSON.stringify(last), `速度 ${vmin}〜${vmax} km/h`, flash.includes('自動リセット') ? '（自動リセットあり）' : '');
     await pg.screenshot({ path: `${OUT}/sk_c1_${ramp}_c1.png` });
   }
 };
