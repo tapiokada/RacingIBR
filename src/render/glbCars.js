@@ -18,8 +18,9 @@
 //  180-SX："Nissan 180SX 1989 [Updated]" by Lexyc16（Sketchfab, CC BY-NC 4.0 — 非営利のみ）
 //  R35-GTR："Nissan GT-R Spec V (R35)" by Mona x Supercars（Sketchfab, CC BY 4.0）
 //  R30-RS ："81' Nissan Skyline DR30 (Police Interceptor)" by ashminggu（Sketchfab, CC BY 4.0）— パトカー装備を外して使用
-// 3Dモデル未登録（簡易モデルで仮置き）：EK9-CTR・AE86-LV
-//  モデルを入手したら tools/car_model.mjs で変換して assets/models/ に置き、下の import と GLB_CARS に追加する
+//  EK9-CTR："2000 Honda Civic Type-R EK9" by OUTPISTON（Sketchfab, CC BY-NC-SA 4.0 — 非営利・継承）
+//  AE86-LV："AE86 Levin Hatchback (White - Doors/Hood open)" by ashminggu（Sketchfab, CC BY 4.0）— ドア・ボンネットを閉じて使用
+// 新しい車種を追加するとき： tools/car_model.mjs で変換して assets/models/ に置き、下の import と GLB_CARS に追加する
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -42,6 +43,8 @@ import R32 from '../../assets/models/r32.glb';
 import S180 from '../../assets/models/s180.glb';
 import R35 from '../../assets/models/r35.glb';
 import R30 from '../../assets/models/r30.glb';
+import EK9 from '../../assets/models/ek9.glb';
+import AE86 from '../../assets/models/ae86.glb';
 
 // paint: 塗装色を置き換えるマテリアル名、head/tail: ヘッドライト・テールランプのマテリアル名
 // glass: 不透明で作られている窓ガラスのマテリアル名（半透明にする）
@@ -126,6 +129,15 @@ export const GLB_CARS = {
   'R30-RS': {
     data: R30, paint: /^Paint$/, head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.72, wsBase: 0.78, wingY: 0.98,
     credit: 'R30-RSの3Dモデル："81\' Nissan Skyline DR30 (Police Interceptor)" by ashminggu (Sketchfab) — CC BY 4.0（パトカー装備を除いて改変）',
+  },
+  'EK9-CTR': {
+    data: EK9, paint: /^hM_CarPaint_Max1$/, head: /^hM_LightGlassNormal_Clear_Low1$/, tail: /^hM_LightGlassNormal_Red_Low1$/, driverX: -0.37, belt: 0.72, wsBase: 0.78, wingY: 1.0,
+    credit: 'EK9-CTRの3Dモデル："2000 Honda Civic Type-R EK9" by OUTPISTON (Sketchfab) — CC BY-NC-SA 4.0（非営利・継承）',
+  },
+  // R30-RS と同じ作り方（白い部分を「Paint」に分離）。窓ガラスなし
+  'AE86-LV': {
+    data: AE86, paint: /^Paint$/, head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.7, wsBase: 0.72, wingY: 0.95,
+    credit: 'AE86-LVの3Dモデル："AE86 Levin Hatchback (White - Doors/Hood open)" by ashminggu (Sketchfab) — CC BY 4.0（ドア・ボンネットを閉じて改変）',
   },
 };
 export const GLB_CREDITS = Object.values(GLB_CARS).map((c) => c.credit);

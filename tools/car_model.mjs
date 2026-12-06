@@ -3,7 +3,7 @@
 // - 4輪を車体から分離（回転・操舵用に車輪中心を原点としたノード wheel_FL/FR/RL/RR）
 // - 透過（transmission）ガラスは半透明に置き換え（描画負荷対策）
 // - テクスチャを1024px WebPに縮小、メッシュをmeshopt圧縮
-// usage: node tools/car_model.mjs <gr86|z32|wrx|nd|supra|swift|s2k|brz|evo|r34|na1|na2|fc|fd|r33|r32|s180|r35|r30> <in.glb> <out.glb>
+// usage: node tools/car_model.mjs <gr86|z32|wrx|nd|supra|swift|s2k|brz|evo|r34|na1|na2|fc|fd|r33|r32|s180|r35|r30|ae86|ek9> <in.glb> <out.glb>
 import { NodeIO, getBounds } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { dedup, prune, weld, textureCompress, meshopt, reorder, simplify, join } from '@gltf-transform/functions';
@@ -140,8 +140,30 @@ const CONFIGS = {
     texErase: [[371, 442, 457, 460], [391, 509, 478, 529]], paintTex: { white: 0.7, frac: 0.12 },
     noPaint: (x, y, z) => z > 2.5 && Math.abs(x) < 0.3 && y > 0.6 && y < 1.05, // 後ろのナンバープレート（テクスチャで描かれているので、それを含む面は塗らない）
   },
+  // "AE86 Levin Hatchback (White - Doors/Hood open)" by ashminggu (CC BY 4.0)：Y-up・前が−z・左が−x。DR30と同じ作者・作り方（小さな部品＋1枚のテクスチャ）。
+  // ドア・ボンネットが開いた状態なので、回転を戻して閉じる。ボンネットの支え棒と、閉じると見えないエンジンルームは使わない。
+  // 車輪は名前の付いたグループ（fronttire1/2・backtire1/2）。ブレーキディスクは車体側
+  // "2000 Honda Civic Type-R EK9" by OUTPISTON (CC BY-NC-SA 4.0)：EVO-IX と同じ作者・作り方（Y-up・前が+z・左が+x・縮尺1/100程度）。車輪は名前付きノード
+  ek9: {
+    world: true, map: (x, y, z) => [x, y, z], wb: 2.62,
+    wheelNodes: ['3DWheel Front L_201', '3DWheel Front R_210', '3DWheel Rear L_219', '3DWheel Rear R_228'],
+    extraWheel: /^Combined3DWheel/, // タイヤ（4輪分が別グループ）：いちばん近い車輪へ
+  },
+  ae86: {
+    world: true, map: (x, y, z) => [-x, y, -z], wb: 2.4, oneBody: true,
+    wheelNodes: ['fronttire1_1616', 'fronttire2_1730', 'backtire1_1845', 'backtire2_1959'],
+    fix: (root) => {
+      for (const n of root.listNodes()) {
+        if (/^(hood_112|rightdoor_332|leftdoor_346)$/.test(n.getName())) n.setRotation([0, 0, 0, 1]);
+        if (/^(hood_strut_191|enginebay_1502)$/.test(n.getName())) { const kill = (m) => { m.listChildren().forEach(kill); m.dispose(); }; kill(n); }
+      }
+    },
+    paintTex: { white: 0.7, frac: 0.12 },
+    noPaint: (x, y, z) => Math.abs(z) > 2.3 && Math.abs(x) < 0.32 && y < (z > 0 ? 1.05 : 0.85), // 前後のナンバープレート（テクスチャで描かれている）
+  },
 };
 const C = CONFIGS[model];
+if (C.fix) C.fix(root);
 if (C.wheelRe) {
   // 車輪の部品をノード名で振り分け、タイヤの外接箱の中心を車輪中心にする
   C.wheels = C.wheelRe.map((re, k) => {
@@ -183,6 +205,17 @@ const wheelOf = (x, y, z) => {
   return -1;
 };
 
+// wheelNodes：車輪ノードの子孫ならその車輪。extraWheel に合うグループの子孫は外接箱の中心がいちばん近い車輪
+const wheelOfNode = (n) => {
+  const k = C.wheels.findIndex((w) => w.node && isAnc(w.node, n));
+  if (k >= 0 || !C.extraWheel) return k;
+  let p = n; while (p && !C.extraWheel.test(p.getName())) p = p.getParentNode();
+  if (!p) return -1;
+  const b = getBounds(n), c = b.min.map((v, i) => (v + b.max[i]) / 2);
+  let best = -1, bd = Infinity;
+  C.wheels.forEach((w, i) => { const d = Math.hypot(...w.p.map((v, j) => v - c[j])); if (d < bd) { bd = d; best = i; } });
+  return best;
+};
 // wheelWhole：部品（ノード）単位で、外接箱の中心が車輪の円内にあれば車輪、そうでなければ車体
 const wholeWheel = (n) => { const b = getBounds(n); return wheelOf(...b.min.map((v, i) => (v + b.max[i]) / 2)); };
 // texErase：テクスチャの矩形内の暗い画素（文字）を、その矩形内のいちばん明るい色で塗りつぶす
@@ -238,7 +271,7 @@ let tris = 0, wtris = 0;
 // 処理単位：world=true ならメッシュを持つノードごと（ワールド行列と車輪の所属を付ける）、そうでなければメッシュごと
 const isAnc = (anc, n) => { for (let p = n; p; p = p.getParentNode()) if (p === anc) return true; return false; };
 const items = C.world
-  ? root.listNodes().filter((n) => n.getMesh() && !(C.drop && C.drop.test(n.getName()))).map((n) => ({ mesh: n.getMesh(), M: n.getWorldMatrix(), wheel: C.wheelWhole ? wholeWheel(n) : C.wheelRe ? C.wheelRe.findIndex((re) => re.test(n.getName())) : C.wheelNodes ? C.wheels.findIndex((w) => isAnc(w.node, n)) : C.noWheel && C.noWheel.test(n.getName()) ? -1 : null }))
+  ? root.listNodes().filter((n) => n.getMesh() && !(C.drop && C.drop.test(n.getName()))).map((n) => ({ mesh: n.getMesh(), M: n.getWorldMatrix(), wheel: C.wheelWhole ? wholeWheel(n) : C.wheelRe ? C.wheelRe.findIndex((re) => re.test(n.getName())) : C.wheelNodes ? wheelOfNode(n) : C.noWheel && C.noWheel.test(n.getName()) ? -1 : null }))
   : root.listMeshes().map((mesh) => ({ mesh, M: null, wheel: null }));
 const xf = (M, v, dir) => {
   if (!M) return v;
