@@ -371,7 +371,7 @@ export class CoursePath {
     const lx = new Float32Array(n), lz = new Float32Array(n);
     const nrm = [];
     for (let i = 0; i < n; i++) nrm.push(this.normal(i));
-    const margin = this.lineMargin ?? 2.2; // 道の端からライン（車の中心）までの最小距離（上級AIは小さく：道幅を使い切る）
+    const margin = 2.2;
     // 鋭角コーナー（ヘアピン）は頂点の外側を回り込むラインに固定
     const fixed = new Uint8Array(n);
     for (const c of this.corners || []) {

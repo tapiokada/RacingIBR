@@ -252,7 +252,7 @@ export class TougePath {
     const lx = new Float32Array(n), lz = new Float32Array(n);
     const nrm = [];
     for (let i = 0; i < n; i++) nrm.push(this.normal(i));
-    const margin = this.lineMargin ?? 2.1; // 道の端からライン（車の中心）までの最小距離（上級AIは小さく：道幅を使い切る）
+    const margin = 2.1;
     for (const span of [16, 8, 4]) {
       for (let it = 0; it < 120; it++) {
         for (let i = 0; i < n; i++) { lx[i] = this.x[i] + nrm[i][0] * off[i]; lz[i] = this.z[i] + nrm[i][1] * off[i]; }

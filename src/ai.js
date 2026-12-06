@@ -24,7 +24,8 @@ function steerToward(car, tx, tz) {
 // ---- AI レベル（CommonSetting の「AIレベル」）----
 // easy（初級）：アクセル・ブレーキの開度を低く保ち（早めにゆっくりブレーキ）、ラインにゆっくり揺らぐランダムなずれを入れる
 // mid（中級）：これまでの AI（道の端から約 2.1〜2.2m 内側までを使う最小曲率に近いライン）
-// pro（上級）：アウト・イン・アウト。道幅いっぱい（端から約 1.3m）を使い、外から入ってイン側の縁石をかすめ外へ立ち上がる、より半径の大きいラインを走る
+// pro（上級）：アウト・イン・アウト。サーキットで道幅いっぱい（端から約 1.45m）を使い、外から入ってイン側の縁石をかすめ外へ立ち上がる、
+//   半径の大きい最小曲率ラインを走る（はらんだらアクセルを戻し、滑り始めたらブレーキを抜く）。壁に囲まれた道（首都高・街・峠）では中級と同じ
 export const AI_LEVELS = ['easy', 'mid', 'pro'];
 export const AI_LEVEL_NAME = { easy: '初級', mid: '中級', pro: '上級' };
 let aiLevel = 'mid';
@@ -33,7 +34,7 @@ export function getAiLevel() { return aiLevel; }
 export const AI_EASY = { throttle: 0.6, brake: 0.45, skill: 0.85, wander: 0.45 }; // 初級：開度の上限、目標速度の腕前の係数、ラインのずれ（道の余裕に対する割合）
 // 上級のライン：同じ経路を元に、ラインだけ引き直したもの（経路ごとにキャッシュ）。
 // サーキット・街のコース：最小曲率ライン（曲率の2乗の和が最小になる線＝アウトから入ってインの縁石をかすめ、アウトへ立ち上がる）を
-// 勾配法で求める（道の端から PRO_EDGE m まで。カルッセルのバンクなど決まった線はそのまま）。峠・首都高（両側が壁）は中級のラインを少し広げるだけ
+// 勾配法で求める（道の端から PRO_EDGE m まで。カルッセルのバンクなど決まった線はそのまま）。峠・首都高・街（両側が壁）は中級と同じ
 const PRO_EDGE = 1.45;
 export function minCurvatureOffsets(path, edge = PRO_EDGE, closed = !path.open) {
   const n = path.n, off = Float64Array.from(path.lineOff), nx = new Float64Array(n), nz = new Float64Array(n);
@@ -61,19 +62,17 @@ export function minCurvatureOffsets(path, edge = PRO_EDGE, closed = !path.open) 
   return off;
 }
 const proPaths = new WeakMap();
+// 上級のラインを使える経路か：サーキット（コースの外がランオフ）だけ。首都高・街・峠（両側が壁・ガードレールで道幅が狭い）は中級と同じ走り
+export function proCapable(path) { return !!(path.circuit && path.C && !path.C.highway && path.buildRacingLine && path.lineOff); }
 export function proPath(path) {
-  if (!path.buildRacingLine || path.lineOff == null) return path;
+  if (!proCapable(path)) return path;
   let p = proPaths.get(path);
   if (!p) {
     p = Object.create(path);
-    const walled = !path.circuit || (path.C && path.C.highway);
-    if (walled || !('forceOff' in path || path.circuit)) { p.lineMargin = 1.65; p.buildRacingLine(); }
-    else {
-      // 求めた線を「決まった線」として渡し、ライン上の距離・曲率などを引き直す
-      p.forceOff = Float32Array.from(minCurvatureOffsets(path));
-      p.frictionCircle = true;
-      p.buildRacingLine();
-    }
+    // 求めた線を「決まった線」として渡し、ライン上の距離・曲率・目標速度の元を引き直す
+    p.forceOff = Float32Array.from(minCurvatureOffsets(path));
+    p.frictionCircle = true; // 曲がりながらのブレーキは横に使う分だけ減速度を落とす
+    p.buildRacingLine();
     proPaths.set(path, p);
   }
   return p;
@@ -86,9 +85,10 @@ export function proPath(path) {
 export class RaceAI {
   constructor(car, path, skill = 0.85, opts = {}) {
     this.level = opts.level || aiLevel;
-    if (this.level === 'pro') path = proPath(path);
+    if (this.level === 'pro') { if (proCapable(path)) path = proPath(path); else this.level = 'mid'; }
     this.car = car; this.path = path; this.skill = skill;
-    this.profile = path.speedProfile(car.spec, this.level === 'easy' ? skill * AI_EASY.skill : skill);
+    // 初級はブレーキを AI_EASY.brake までしか踏まないので、その分だけ早めにブレーキを始める目標速度にする
+    this.profile = this.level === 'easy' ? path.speedProfile({ ...car.spec, brakeTorque: car.spec.brakeTorque * AI_EASY.brake }, skill * AI_EASY.skill) : path.speedProfile(car.spec, skill);
     this.wander = 0; this.wanderTo = 0; this.wanderT = 0; // 初級：ラインのランダムなずれ（ゆっくり動く）
     this.hint = -1; this.offset = 0; this.offTarget = 0;
     this.stuck = 0; this.reverseT = 0;
@@ -224,6 +224,7 @@ export class RaceAI {
     if (vCap < 1e8 && v > vCap) { throttle = 0; brake = Math.max(brake, clamp((v - vCap) * 0.45, 0, 1)); } // 前の車に追突しない
     if (brake > 0) throttle = 0;
     throttle *= 1 - lift;
+    if (this.level === 'pro' && brake > 0 && car.slip > 1.0) brake *= clamp(1.6 - car.slip * 0.6, 0.3, 1); // 上級：タイヤが滑り始めたらブレーキを抜く（スピンしない）
     // スライド時のカウンターステア（車体スリップ角の方向へ当て舵）とアクセルオフ
     {
       const beta = Math.atan2(car.vv, Math.max(Math.abs(car.vu), 3));

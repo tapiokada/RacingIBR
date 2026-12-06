@@ -4,7 +4,8 @@ import { getCoursePath, resolveWalls } from '../src/physics/track.js';
 import { HarunaGround } from '../src/physics/touge.js';
 import { buildSpec, stockEquip } from '../src/physics/spec.js';
 import { Vehicle } from '../src/physics/vehicle.js';
-import { RaceAI } from '../src/ai.js';
+import { RaceAI, setAiLevel } from '../src/ai.js';
+if (process.env.LEVEL) setAiLevel(process.env.LEVEL); // AI レベル（easy|mid|pro）
 const dt = 1 / 500;
 const ground = new HarunaGround();
 for (const L of TOUGE_LAYOUTS.filter((l) => !process.env.ONLY || l.key.startsWith(process.env.ONLY))) {

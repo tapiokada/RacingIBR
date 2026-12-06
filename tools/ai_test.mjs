@@ -2,7 +2,8 @@ import { LAYOUTS } from '../src/data/map.js';
 import { CoursePath, resolveWalls } from '../src/physics/track.js';
 import { buildSpec, stockEquip } from '../src/physics/spec.js';
 import { Vehicle } from '../src/physics/vehicle.js';
-import { RaceAI } from '../src/ai.js';
+import { RaceAI, setAiLevel } from '../src/ai.js';
+if (process.env.LEVEL) setAiLevel(process.env.LEVEL); // AI レベル（easy|mid|pro）
 const dt=1/500;
 for (const L of LAYOUTS.filter((l) => !l.course.touge && !l.course.circuit && (!process.env.ONLY || l.key.startsWith(process.env.ONLY)))) {
   const path = new CoursePath(L);
