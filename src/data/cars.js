@@ -180,6 +180,63 @@ export const CARS = {
     body: { style: 'sedan', hood: 0.4, cabin: 0.4, roof: 0.29, tail: 0.22, wing: 'high' },
     stock: { engine: 'eng_s6_26t_33', boreup: null, muffler: 'muf_stock', intercooler: 'ic_stock', turbo: 'tb_twin', tire: 'tire_street', suspension: 'sus_stock', brake: 'brk_stock', transmission: 'tm_stock', aero: null },
   },
+  // ===== 南横浜・新環状で登場する車種（3Dモデルは仮の簡易モデル） =====
+  'R35-GTR': {
+    id: 'R35-GTR', name: 'R35-GTR', ref: 'ニッサン GT-R (R35型 2007年 前期 6速DCT)',
+    drive: 'AWD', awdFront: 0.35, mass: 1740, frontWeight: 0.54, cgHeight: 0.48,
+    length: 4.655, width: 1.895, height: 1.37, wheelbase: 2.78, trackF: 1.59, trackR: 1.6,
+    tireRadius: 0.354, cd: 0.27, area: 2.2, steerLock: 0.53,
+    gears: [4.056, 2.301, 1.595, 1.248, 1.001, 0.796], reverse: 3.383, final: 3.7,
+    brakeTorque: 6400, brakeBias: 0.6, rollFront: 0.55, inertiaK: 1.15,
+    published: '480PS/6400rpm, 588N·m/3200-5200rpm, 1740kg',
+    body: { style: 'gt', hood: 0.4, cabin: 0.38, roof: 0.27, tail: 0.24, wing: 'duck' },
+    stock: { engine: 'eng_v6_38t', boreup: null, muffler: 'muf_stock', intercooler: 'ic_stock', turbo: 'tb_twin_lo', tire: 'tire_street', suspension: 'sus_stock', brake: 'brk_stock', transmission: 'tm_stock', aero: null },
+  },
+  '180-SX': {
+    id: '180-SX', name: '180-SX', ref: 'ニッサン 180SX タイプX (RPS13型 後期 5MT)',
+    drive: 'FR', mass: 1220, frontWeight: 0.55, cgHeight: 0.47,
+    length: 4.54, width: 1.695, height: 1.29, wheelbase: 2.475, trackF: 1.465, trackR: 1.46,
+    tireRadius: 0.303, cd: 0.32, area: 1.85, steerLock: 0.57,
+    gears: [3.321, 1.902, 1.308, 1.0, 0.759], reverse: 3.382, final: 4.111,
+    brakeTorque: 4000, brakeBias: 0.64, rollFront: 0.55, inertiaK: 1.0,
+    published: '205PS/6000rpm, 275N·m/4000rpm, 1220kg',
+    body: { style: 'gt', hood: 0.42, cabin: 0.36, roof: 0.26, tail: 0.2, wing: 'duck' },
+    stock: { engine: 'eng_s4_20t_sr', boreup: null, muffler: 'muf_stock', intercooler: 'ic_stock', turbo: 'tb_mid', tire: 'tire_street', suspension: 'sus_stock', brake: 'brk_stock', transmission: 'tm_stock', aero: null },
+  },
+  // R30型にGT-Rは設定されていないため、最強グレードの「2000ターボインタークーラーRS-X」（通称 鉄仮面）を再現
+  'R30-RS': {
+    id: 'R30-RS', name: 'R30-RS', ref: 'ニッサン スカイライン 2000ターボインタークーラーRS-X (DR30型 後期 5MT)',
+    drive: 'FR', mass: 1235, frontWeight: 0.56, cgHeight: 0.5,
+    length: 4.595, width: 1.675, height: 1.36, wheelbase: 2.615, trackF: 1.42, trackR: 1.42,
+    tireRadius: 0.308, cd: 0.4, area: 1.9, steerLock: 0.55,
+    gears: [3.321, 1.902, 1.308, 1.0, 0.759], reverse: 3.382, final: 3.9,
+    brakeTorque: 3700, brakeBias: 0.65, rollFront: 0.56, inertiaK: 1.05,
+    published: '205PS/6400rpm, 245N·m/4400rpm（グロス）, 1235kg',
+    body: { style: 'sedan', hood: 0.36, cabin: 0.44, roof: 0.3, tail: 0.22, wing: 'duck' },
+    stock: { engine: 'eng_s4_20t_fj', boreup: null, muffler: 'muf_stock', intercooler: 'ic_stock', turbo: 'tb_mid', tire: 'tire_street', suspension: 'sus_stock', brake: 'brk_stock', transmission: 'tm_stock', aero: null },
+  },
+  'EK9-CTR': {
+    id: 'EK9-CTR', name: 'EK9-CTR', ref: 'ホンダ シビック タイプR (EK9型 5MT)',
+    drive: 'FF', mass: 1050, frontWeight: 0.62, cgHeight: 0.5,
+    length: 4.18, width: 1.695, height: 1.36, wheelbase: 2.62, trackF: 1.475, trackR: 1.47,
+    tireRadius: 0.298, cd: 0.34, area: 1.95, steerLock: 0.57,
+    gears: [3.23, 2.105, 1.458, 1.107, 0.848], reverse: 3.0, final: 4.4,
+    brakeTorque: 3500, brakeBias: 0.7, rollFront: 0.6, inertiaK: 0.9,
+    published: '185PS/8200rpm, 160N·m/7500rpm, 1050kg',
+    body: { style: 'hatch', hood: 0.3, cabin: 0.52, roof: 0.4, tail: 0.1, wing: 'roof' },
+    stock: { engine: 'eng_s4_16v', boreup: null, muffler: 'muf_stock', intercooler: null, turbo: null, tire: 'tire_street', suspension: 'sus_stock', brake: 'brk_stock', transmission: 'tm_stock', aero: null },
+  },
+  'AE86-LV': {
+    id: 'AE86-LV', name: 'AE86-LV', ref: 'トヨタ カローラレビン GT-APEX (AE86型 後期 2ドア 5MT)',
+    drive: 'FR', mass: 940, frontWeight: 0.53, cgHeight: 0.5,
+    length: 4.205, width: 1.625, height: 1.335, wheelbase: 2.4, trackF: 1.355, trackR: 1.365,
+    tireRadius: 0.289, cd: 0.38, area: 1.8, steerLock: 0.58,
+    gears: [3.587, 2.022, 1.384, 1.0, 0.861], reverse: 3.484, final: 4.3,
+    brakeTorque: 3000, brakeBias: 0.66, rollFront: 0.55, inertiaK: 0.9,
+    published: '130PS/6600rpm, 149N·m/5200rpm（グロス）, 940kg',
+    body: { style: 'coupe', hood: 0.38, cabin: 0.44, roof: 0.3, tail: 0.22, wing: 'none' },
+    stock: { engine: 'eng_s4_16', boreup: null, muffler: 'muf_stock', intercooler: null, turbo: null, tire: 'tire_street', suspension: 'sus_stock', brake: 'brk_stock', transmission: 'tm_stock', aero: null },
+  },
 };
 
 // ---- シャシー・ボディの物理データ（推定値） ----
@@ -205,15 +262,20 @@ const CHASSIS = {
   'NSX-NA2': { liftF: 0.03, liftR: 0.05, yawK: 0.86, rideH: 125 },
   'R32-GTR': { liftF: 0.05, liftR: 0.04, yawK: 1.02, rideH: 140, center: { split: 0.0, pre: 0, acc: 0, visc: 1100, capK: 0.5 } },
   'R33-GTR': { liftF: 0.03, liftR: 0.02, yawK: 1.04, rideH: 135, center: { split: 0.0, pre: 0, acc: 0, visc: 1200, capK: 0.5 } },
+  'R35-GTR': { liftF: 0.01, liftR: -0.02, yawK: 1.0, rideH: 130, center: { split: 0.0, pre: 0, acc: 0, visc: 1400, capK: 0.5 } }, // トランスアクスル：前後配分が良くヨー慣性は中程度
+  '180-SX': { liftF: 0.07, liftR: 0.08, yawK: 0.95, rideH: 135 },
+  'R30-RS': { liftF: 0.08, liftR: 0.1, yawK: 1.0, rideH: 145 },
+  'EK9-CTR': { liftF: 0.06, liftR: 0.1, yawK: 0.92, rideH: 140 },
+  'AE86-LV': { liftF: 0.08, liftR: 0.1, yawK: 0.93, rideH: 140 },
 };
 for (const [id, c] of Object.entries(CHASSIS)) Object.assign(CARS[id], c);
 
 // 純正タイヤサイズ（公表値。前後異径は平均）：幅[mm]・リム径[inch]
-const TIRES = { '86-GR': [215, 18], 'BRZ-ZD': [215, 18], 'RS-RS': [205, 17], 'SWIFT-S': [195, 17], '80-Supra': [245, 17], 'S2K-AP': [230, 17], 'WRX-IMP': [245, 18], 'EVO-IX': [235, 17], 'Z-32': [235, 16], 'R34-GTR': [245, 18], 'RX7-FD': [245, 17], 'RX7-FC': [205, 15], 'NSX-NA1': [215, 16], 'NSX-NA2': [235, 17], 'R32-GTR': [225, 16], 'R33-GTR': [245, 17] };
+const TIRES = { '86-GR': [215, 18], 'BRZ-ZD': [215, 18], 'RS-RS': [205, 17], 'SWIFT-S': [195, 17], '80-Supra': [245, 17], 'S2K-AP': [230, 17], 'WRX-IMP': [245, 18], 'EVO-IX': [235, 17], 'Z-32': [235, 16], 'R34-GTR': [245, 18], 'RX7-FD': [245, 17], 'RX7-FC': [205, 15], 'NSX-NA1': [215, 16], 'NSX-NA2': [235, 17], 'R32-GTR': [225, 16], 'R33-GTR': [245, 17], 'R35-GTR': [270, 20], '180-SX': [205, 15], 'R30-RS': [195, 15], 'EK9-CTR': [195, 15], 'AE86-LV': [185, 14] };
 for (const [id, [w, r]] of Object.entries(TIRES)) { CARS[id].tireW = w; CARS[id].rimIn = r; CARS[id].stock.wheel = 'wh_stock'; CARS[id].stock.tirewidth = 'tw_stock'; }
 
 // 燃料タンク容量[L]（公表値）。いずれもハイオク指定
-const TANKS = { '86-GR': 50, 'BRZ-ZD': 50, 'RS-RS': 40, 'S2K-AP': 50, 'SWIFT-S': 37, '80-Supra': 70, 'Z-32': 72, 'WRX-IMP': 60, 'EVO-IX': 55, 'R34-GTR': 65, 'RX7-FD': 76, 'RX7-FC': 70, 'NSX-NA1': 70, 'NSX-NA2': 70, 'R32-GTR': 72, 'R33-GTR': 65 };
+const TANKS = { '86-GR': 50, 'BRZ-ZD': 50, 'RS-RS': 40, 'S2K-AP': 50, 'SWIFT-S': 37, '80-Supra': 70, 'Z-32': 72, 'WRX-IMP': 60, 'EVO-IX': 55, 'R34-GTR': 65, 'RX7-FD': 76, 'RX7-FC': 70, 'NSX-NA1': 70, 'NSX-NA2': 70, 'R32-GTR': 72, 'R33-GTR': 65, 'R35-GTR': 74, '180-SX': 60, 'R30-RS': 65, 'EK9-CTR': 45, 'AE86-LV': 50 };
 for (const [id, t] of Object.entries(TANKS)) CARS[id].tank = t;
 export const FUEL_PRICE = 185; // ハイオク 円/L
 
@@ -223,6 +285,7 @@ export const CAR_COLORS = {
   '86-GR': 0xd9dde3, 'BRZ-ZD': 0x1e4fa8, 'RS-RS': 0xb3121b, 'S2K-AP': 0xe8e4d8, 'SWIFT-S': 0xf2c40f,
   '80-Supra': 0xd8d8d8, 'Z-32': 0x9a1b1f, 'WRX-IMP': 0x1d3f9a, 'EVO-IX': 0xeaeaea, 'R34-GTR': 0x3a4f9e,
   'RX7-FD': 0xd8c000, 'RX7-FC': 0xeaeaea, 'NSX-NA1': 0xc8102e, 'NSX-NA2': 0xe8e4d8, 'R32-GTR': 0x2b2d33, 'R33-GTR': 0x4a3f7a,
+  'R35-GTR': 0x8a8f96, '180-SX': 0xeaeaea, 'R30-RS': 0xb3121b, 'EK9-CTR': 0xf1f0e8, 'AE86-LV': 0xeaeaea,
 };
 
 export const PLAYER = { name: '黒碕カケル', car: '86-GR', color: 0xd9dde3 };

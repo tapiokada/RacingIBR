@@ -220,14 +220,58 @@ export const C1_INNER_RIVALS = [
   R('c1i_kokuyo', '黒曜コクヨウ', '内回りの王', 'R33-GTR', 0x1a1a1a, 20, 0.97, 900000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_3', muffler: 'muf_straight', aero: 'aero_full', wheel: 'wh_plus1_forged', tirewidth: 'tw_30' }, { freqF: 2.7, freqR: 2.8, toeR: 0.3, lsdAccF: 15, lsdAccR: 45 },
     { meet: '黒い33を見たら、道を譲れ――そう言われてる。', win: '……内回りは、お前のものだ。', lose: '首都高の闇は、深いぞ。' }),
 ];
+// ===== 首都高 新環状（1号羽田・K1横羽・B湾岸・9号深川）：長い直線と高速コーナー。最高速仕様が多い =====
+export const SHINKAN_RIVALS = [
+  R('sk_tetsu', '早瀬テツ', '大黒ナイトクルーズ', '180-SX', 0xeaeaea, 13, 0.88, 320000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_sport', turbo: 'tb_large', intercooler: 'ic_large' }, null,
+    { meet: '大黒で見ない顔だな。ワンエイティ、ついてこいよ。', win: '…湾岸の風に、置いていかれた。', lose: '軽さとターボ、それが湾岸の答えだ。' }),
+  R('sk_mai', '神楽マイ', '羽田ランウェイ', 'R30-RS', 0xb3121b, 13, 0.88, 300000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_straight', turbo: 'tb_large', intercooler: 'ic_large', boreup: 'bore_2' }, null,
+    { meet: '鉄仮面をナメないでね。羽田まで一気よ。', win: 'さすがに…古さが出たかな。', lose: '旧車は、踏める人が乗るから速いの。' }),
+  R('sk_kou', '鏑木コウ', '大黒ナイトクルーズ', '80-Supra', 0xeaeaea, 14, 0.9, 440000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', muffler: 'muf_straight' }, { freqF: 2.3, freqR: 2.5, lsdAccR: 35 },
+    { meet: 'つばさ橋の上りで、全部わかる。', win: '…直6が、息切れした。', lose: '湾岸は、トルクで走るんだよ。' }),
+  R('sk_saki', '白鷺サキ', '羽田ランウェイ', 'R35-GTR', 0xeaeaea, 15, 0.9, 500000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_sport', intercooler: 'ic_large' }, null,
+    { meet: '新しいGT-Rの速さ、見せてあげる。', win: '機械に頼りすぎたのかしら…', lose: 'ノーマルに毛が生えた程度で、これよ。' }),
+  R('sk_douji', '剛田ドウジ', '湾岸ブルーライン', 'Z-32', 0x1a1a1a, 15, 0.91, 480000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_2', muffler: 'muf_straight', aero: 'aero_wing' }, { freqF: 2.4, freqR: 2.6, lsdAccR: 40 },
+    { meet: '東京港トンネルの出口で、勝負は決まる。', win: '黒いZが…負けた、か。', lose: '湾岸線は、俺の庭だ。' }),
+  R('sk_nagi', '汐見ナギ', '湾岸ブルーライン', 'R34-GTR', 0x3a4f9e, 16, 0.92, 560000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', muffler: 'muf_straight', aero: 'aero_lip' }, { freqF: 2.5, freqR: 2.6, toeR: 0.2 },
+    { meet: 'ベイサイドブルーは、湾岸で一番映える色。', win: '…海が、遠くなった。', lose: '凪の日の湾岸は、もっと速いよ。' }),
+  R('sk_hibiki', '響ヒビキ', '湾岸ブルーライン', 'RX7-FD', 0x2c3a5a, 17, 0.93, 620000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_2', muffler: 'muf_straight', aero: 'aero_full' }, { freqF: 2.7, freqR: 2.9, arbF: 5, arbR: 4, lsdAccR: 38 },
+    { meet: 'ロータリーの音、ベイブリッジに響かせる。', win: '…音だけじゃ、勝てないか。', lose: '高回転の伸び、聴こえた？' }),
+  R('sk_kai', '海堂カイ', 'ベイブリッジの王', 'R35-GTR', 0x1a1a1a, 21, 0.97, 850000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_3', muffler: 'muf_straight', aero: 'aero_full', wheel: 'wh_plus1_forged', tirewidth: 'tw_20' }, { freqF: 2.6, freqR: 2.7, toeR: 0.25, lsdAccF: 15, lsdAccR: 40 },
+    { meet: '新環状を一周。それが俺の挨拶だ。', win: '……王の座は、預けておく。', lose: '700馬力オーバーの世界へ、ようこそ。湾岸の頂点はここだ。' }),
+  R('sk_tsubasa', '鶴見ツバサ', 'ベイブリッジの王', '80-Supra', 0xd8c000, 19, 0.96, 950000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_3', muffler: 'muf_straight', aero: 'aero_wing', wheel: 'wh_plus1_forged', tirewidth: 'tw_30' }, { freqF: 2.6, freqR: 2.8, toeR: 0.3, lsdAccR: 45, lsdDecR: 25 },
+    { meet: 'つばさ橋の上で、翼を広げるのは俺だけだ。', win: '……空が、低く見えた。', lose: 'この先には、もっと速い奴がいる。' }),
+];
+// ===== 南横浜（本牧ホームコース・横浜GPコース）：街のコースを流している =====
+export const YOKOHAMA_RIVALS = [
+  R('yk_kenta', '港ケンタ', '本牧ストリート', 'AE86-LV', 0xeaeaea, 12, 0.87, 240000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_sport', brake: 'brk_pad' }, null,
+    { meet: 'ハチロクで本牧を回る。それだけで十分だろ？', win: 'パワーの差…じゃないよな、今のは。', lose: 'コーナーは、軽い方が勝つんだよ。' }),
+  R('yk_hikari', '灯ヒカリ', '元町ガールズ', 'EK9-CTR', 0xf1f0e8, 12, 0.88, 260000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_sport', aero: 'aero_lip' }, null,
+    { meet: 'VTEC、入ったら止まらないよ。', win: '…回しきれなかった。', lose: '8000回転の先、見たことある？' }),
+  R('yk_daichi', '大地ダイチ', '本牧ストリート', '180-SX', 0x1a1a1a, 13, 0.88, 300000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_sport', turbo: 'tb_large', intercooler: 'ic_large' }, null,
+    { meet: '本牧通りの直線、こいつで一気に行く。', win: 'ターボが掛かる前に…やられた。', lose: 'ワンエイティは、横浜の走り屋の基本だぜ。' }),
+  R('yk_sena', '瀬名セナ', '山手ヒルクライマーズ', 'S2K-AP', 0xc8102e, 13, 0.89, 320000, { tire: 'tire_high', suspension: 'sus_circuit', muffler: 'muf_sport', brake: 'brk_pad' }, null,
+    { meet: '街の中でも、オープンは気持ちいいよ。', win: '…髪が乱れただけね。', lose: '風を感じる余裕、なかったでしょ？' }),
+  R('yk_gonzo', '権藤ゴンゾウ', '新山下ドック', 'R30-RS', 0x1a1a1a, 14, 0.89, 340000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_straight', turbo: 'tb_large', intercooler: 'ic_large' }, null,
+    { meet: '鉄仮面、まだまだ現役よ。', win: '…年には勝てんな。', lose: '昭和のターボ、舐めんなよ。' }),
+  R('yk_mirai', '未来ミライ', 'みなとみらいエクスプレス', 'R35-GTR', 0x8a8f96, 15, 0.9, 460000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_sport' }, null,
+    { meet: 'GPコース、汽車道の先で待ってる。', win: 'GT-Rで負けるなんて…', lose: '最新の四駆は、街でも速いの。' }),
+  R('yk_asuka', '飛鳥アスカ', '山手ヒルクライマーズ', 'EK9-CTR', 0xd8b000, 16, 0.91, 500000, { ...FULL, boreup: 'bore_2', muffler: 'muf_straight', aero: 'aero_full' }, { freqF: 2.9, freqR: 3.2, camberF: 3.0, camberR: 2.0, lsdAccF: 25 },
+    { meet: 'FFの限界、見せてあげる。', win: '…前輪が、泣いてた。', lose: 'FFは、曲がらないなんて誰が言ったの？' }),
+  R('yk_ryoma', '竜崎リョウマ', 'ベイサイドクラウン', 'AE86-LV', 0xb3121b, 17, 0.93, 580000, { ...FULL, turbo: 'tb_sc', intercooler: 'ic_large', boreup: 'bore_2', muffler: 'muf_straight', aero: 'aero_lip' }, { freqF: 2.8, freqR: 3.0, arbF: 5, arbR: 4, lsdAccR: 40, lsdDecR: 25 },
+    { meet: 'スーパーチャージャーのハチロク。横浜で一番古くて、一番速い。', win: '……時代は、変わったな。', lose: '古いクルマを速く走らせる。それが腕だ。' }),
+  R('yk_reiji', '零司レイジ', 'ベイサイドクラウン', 'R35-GTR', 0x1a1a1a, 19, 0.95, 750000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', muffler: 'muf_straight', aero: 'aero_full', wheel: 'wh_plus1_forged', tirewidth: 'tw_20' }, { freqF: 2.6, freqR: 2.7, toeR: 0.25, lsdAccF: 15, lsdAccR: 40 },
+    { meet: '南横浜の王冠は、黒いGT-Rの上にある。', win: '……王冠は、お前のものだ。', lose: '港の夜は、まだ俺のものだ。' }),
+];
 for (const r of C1_OUTER_RIVALS) { r.area = 'c1'; r.lane = 'c1_outer'; }
 for (const r of C1_INNER_RIVALS) { r.area = 'c1'; r.lane = 'c1_inner'; }
 for (const r of HARUNA_RIVALS) r.area = 'haruna';
 for (const r of RIVALS) r.area = 'west';
 for (const r of EAST_RIVALS) r.area = 'east';
-export const ALL_RIVALS = [...RIVALS, ...EAST_RIVALS, ...HARUNA_RIVALS, ...C1_OUTER_RIVALS, ...C1_INNER_RIVALS];
+for (const r of SHINKAN_RIVALS) r.area = 'shinkan';
+for (const r of YOKOHAMA_RIVALS) r.area = 'yokohama';
+export const ALL_RIVALS = [...RIVALS, ...EAST_RIVALS, ...HARUNA_RIVALS, ...C1_OUTER_RIVALS, ...C1_INNER_RIVALS, ...SHINKAN_RIVALS, ...YOKOHAMA_RIVALS];
 // 走りの性格（他車との間隔）：aggressive＝ギリギリまで寄せる、cautious＝大きめに避ける、それ以外はフェア
-const STYLE = { c1o_gen: 'aggressive', c1o_taiga: 'aggressive', c1i_bunta: 'aggressive', c1i_mitsuki: 'cautious', c1o_shion: 'cautious', gou: 'aggressive', kenji: 'aggressive', ryuu: 'aggressive', zero: 'aggressive', yuuri: 'cautious', kanade: 'cautious', sakura: 'cautious', mio: 'cautious', kaede: 'cautious' };
+const STYLE = { sk_douji: 'aggressive', yk_gonzo: 'aggressive', yk_hikari: 'cautious', sk_saki: 'cautious', c1o_gen: 'aggressive', c1o_taiga: 'aggressive', c1i_bunta: 'aggressive', c1i_mitsuki: 'cautious', c1o_shion: 'cautious', gou: 'aggressive', kenji: 'aggressive', ryuu: 'aggressive', zero: 'aggressive', yuuri: 'cautious', kanade: 'cautious', sakura: 'cautious', mio: 'cautious', kaede: 'cautious' };
 for (const r of ALL_RIVALS) { r.style = STYLE[r.id] || 'fair'; r.margin = { aggressive: 0.35, cautious: 1.4, fair: 0.8 }[r.style]; }
 // 賞金は実勢の中古車価格に合わせて2倍に
 for (const r of ALL_RIVALS) r.reward *= 2;

@@ -15,6 +15,8 @@
 //  RX7-FD："1999 Mazda RX-7 FD" by OUTPISTON（Sketchfab, CC BY-NC-SA 4.0 — 非営利・継承）
 //  R33-GTR："Nissan Skyline GTR r33" by Black Snow（Sketchfab, CC BY 4.0）
 //  R32-GTR："1989 Nissan Skyline GT-R (R32)" by Ddiaz Design（Sketchfab, CC BY-NC-SA 4.0 — 非営利・継承）
+// 3Dモデル未登録（簡易モデルで仮置き）：R35-GTR・180-SX・R30-RS・EK9-CTR・AE86-LV
+//  モデルを入手したら tools/car_model.mjs で変換して assets/models/ に置き、下の import と GLB_CARS に追加する
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';

@@ -1,0 +1,295 @@
+// 公道バトル（SP ゲージ式）：首都高 C1・新環状、南横浜の街で共通
+// ライバルはコース（e.track：周回路または一方通行の車線）を流していて、後ろからパッシングするとバトル。
+// 使う側（ShutoFreeMode・YokoFreeMode）が用意するもの：
+//   this.game / this.session / this.P / this.hud / this.labels / this.bt / this.dialog / this.spawnT
+//   rivalTrack()      … 今ライバルを出すコース（プレイヤーが走っているコース。無ければ null）
+//   rivalFilter(r)    … このエリアのライバルか
+//   battleCourse()    … バトル開始のウィンドウに出す [コース名, 引き分けの条件]
+//   battleGap(bt)     … 差（+ = プレイヤーが前）を bt.gap に入れる。バトルが終わったら true
+//   battleCheck(bt)   … SP の判定のあとのエリアごとの判定（分岐・コースアウトで引き分けなど）
+//   autoV             … パッシング後の自動走行の速度（省略時 AUTO_V）
+//   cruiseRange       … ライバルの巡航速度[km/h]（省略時 CRUISE）
+import * as THREE from 'three';
+import { el, Menu, panel } from '../ui/ui.js';
+import { RaceAI } from '../ai.js';
+import { ALL_RIVALS } from '../data/rivals.js';
+import { CARS } from '../data/cars.js';
+import { PART_BY_ID, CATEGORY_NAME, RANK_STARS } from '../data/parts.js';
+import { buildSpec } from '../physics/spec.js';
+import { addPart, fmtMoney, fmtTime } from '../save.js';
+import { Countdown } from './common.js';
+import { lanePose } from '../physics/circuit.js';
+
+export const AUTO_V = 80 / 3.6; // パッシング後の自動走行（並走）の速度
+export const MAX_HWY_RIVALS = 3; // 同時に流しているライバルの数
+export const CRUISE = [70, 95]; // ライバルの巡航速度[km/h]
+// SP ゲージ（100で満タン）：後ろの車は差に応じて減る（差 GAP_FREE m までは減らない）。壁に当たると減る
+export const SP_GAP = { free: 3, base: 0.8, perM: 0.07 }; // [%/s] = base + perM × 差[m]
+export const SP_WALL = { base: 3, perV: 0.2, cool: 0.5 }; // 1回 [%] = base + perV × 速度[m/s]（cool 秒に1回まで）
+export function spDrain(gap) { return gap > SP_GAP.free ? SP_GAP.base + SP_GAP.perM * gap : 0; }
+export function spWall(v) { return SP_WALL.base + SP_WALL.perV * v; }
+const v3 = new THREE.Vector3();
+
+// 一方通行の車線の距離 s（範囲外は端に寄せる）。周回路は折り返す
+const wrapD = (path, d) => { if (path.open) return d; const L = path.length; if (d > L / 2) d -= L; if (d < -L / 2) d += L; return d; };
+
+export function rivalTag(e) {
+  const r = e.rival;
+  e.rating = buildSpec(r.car, r.parts, r.setup || null).rating;
+  e.label = el('div', { class: 'rival-tag' }, el('b', {}, r.name), el('span', {}, `${CARS[r.car].name}　戦闘力 ${e.rating}`));
+  return e.label;
+}
+
+export const RIVAL_METHODS = {
+  // ライバルが、プレイヤーから見えない前後の位置に現れて巡航している
+  spawnRival(initial = false) {
+    const st = this.game.story, s = this.session, P = this.P.car;
+    const track = this.rivalTrack();
+    if (!track) return;
+    const present = new Set(s.entries.filter((e) => e.rival).map((e) => e.rival.id));
+    const pool = ALL_RIVALS.filter((r) => this.rivalFilter(r) && r.minWins <= st.wins && !present.has(r.id));
+    if (!pool.length) return;
+    pool.sort((a, b) => (st.defeated[a.id] || 0) - (st.defeated[b.id] || 0) + (Math.random() - 0.5) * 0.8); // 未撃破を優先
+    const r = pool[0];
+    const ps = track.project(P.x, P.z, -1).s;
+    const [c0, c1] = this.cruiseRange || CRUISE;
+    for (let tries = 0; tries < 20; tries++) {
+      const ahead = Math.random() < 0.65;
+      const ds = (ahead ? 1 : -1) * (initial ? 220 + Math.random() * 450 : 380 + Math.random() * 300);
+      const s1 = ps + ds;
+      if (track.open && (s1 < 200 || s1 > track.length - 1200)) continue; // 車線の端の近く（JCT・出口）には出さない
+      const lat = (Math.random() - 0.5) * 3;
+      const lp = lanePose(track.C, s1); // 路面の高さ（立体交差で別の高さの道に置かない）
+      const pos = { x: lp.x + Math.cos(lp.h) * lat, z: lp.z - Math.sin(lp.h) * lat, h: lp.h, y: lp.y };
+      if (s.entries.some((e) => Math.hypot(e.car.x - pos.x, e.car.z - pos.z) < 40)) continue;
+      const cruise = (c0 + Math.random() * (c1 - c0)) / 3.6;
+      const e = s.addCar({ carId: r.car, equipped: r.parts, setup: r.setup || null, color: r.color, name: r.name });
+      e.car.place(pos.x, pos.z, pos.h, cruise, pos.y);
+      e.ai = new RaceAI(e.car, track, r.skill, { margin: r.margin, vmax: cruise });
+      e.track = track; e.cruise = cruise; e.rival = r; e.cool = 0;
+      this.labels.appendChild(rivalTag(e));
+      return;
+    }
+  },
+
+  removeRival(e) { e.label?.remove(); this.session.removeCar(e); },
+
+  // コース上の前後の差（+ = b が前）。周回コースは半周で折り返す
+  dsOf(a, b, path = this.path) {
+    return wrapD(path, path.project(b.x, b.z, -1).s - path.project(a.x, a.z, -1).s);
+  },
+
+  // プレイヤーがそのコースの上にいるか（街では交差する道からパッシングしても挑めない）
+  onTrack(track, car = this.P.car, margin = 2) {
+    const pr = track.project(car.x, car.z, -1);
+    return Math.abs(pr.lat) < track.hw[pr.i] + margin;
+  },
+
+  findFlashTarget() {
+    const P = this.P.car;
+    const [f0, f1] = P.fwd();
+    let best = null, bd = 1e9;
+    for (const e of this.session.entries) {
+      if (!e.rival || e.cool > 0) continue;
+      const dx = e.car.x - P.x, dz = e.car.z - P.z, d = Math.hypot(dx, dz);
+      if (d > 75 || (dx * f0 + dz * f1) / (d || 1) < 0.8 || Math.abs(e.car.y - P.y) > 4) continue;
+      if (e.track && !this.onTrack(e.track)) continue;
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  },
+
+  // プレイヤーの車も AI が運転する（パッシング後の並走・バトル後）
+  autoOn() {
+    const track = this.bt?.e?.track || this.path;
+    if (!this.P.ai && !track) this.autoLaneAI?.();
+    if (!this.P.ai) this.P.ai = new RaceAI(this.P.car, track, 0.9, { vmax: this.autoV ?? AUTO_V, mistakes: false, margin: 1.2, level: 'mid' });
+    this.P.ai.vmax = this.autoV ?? AUTO_V;
+    this.session.controlsEnabled = false;
+  },
+  autoOff() { this.P.ai = null; this.P.laneKey = null; this.session.controlsEnabled = true; this.game.input.pressed.clear(); },
+
+  // パッシング → 双方 自動走行 → ウィンドウ
+  challenge(e) {
+    e.flash = 1.0;
+    e.ai.vmax = this.autoV ?? AUTO_V;
+    this.bt = { e, phase: 'auto', t: 1.4 };
+    this.autoOn();
+    this.hud.flash('', 1.4, `${e.rival.name}にパッシング！`);
+  },
+
+  openEncounter() {
+    const g = this.game, e = this.bt.e, r = e.rival;
+    this.bt.phase = 'dialog';
+    const [course, drawHint] = this.battleCourse(e);
+    const box = panel(null,
+      el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
+      el('div', { class: 'enc-car' }, `${CARS[r.car].name}　（${CARS[r.car].ref}）`),
+      el('div', { class: 'enc-line' }, `「${r.lines.meet}」`),
+      el('div', { class: 'enc-vs' },
+        el('div', {}, el('small', {}, 'YOU'), el('b', {}, String(this.P.car.spec.rating))),
+        el('div', { class: 'vs' }, 'VS'),
+        el('div', {}, el('small', {}, 'RIVAL'), el('b', {}, String(e.rating)))),
+      el('div', { class: 'enc-course' }, `${course}　— ゴールなし`, el('br'), el('small', {}, '負けている方のSPゲージが減る（差が大きいほど速く・壁に当たっても減る）。ゼロになった方の負け')),
+      el('div', { class: 'hint' }, drawHint));
+    const dlg = el('div', { class: 'screen dialog encounter hwy' }, box);
+    const close = () => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; };
+    const menu = new Menu(g, [
+      { label: 'バトルする', sub: 'その場でスタート（カウントダウンのあと操作が戻る）', action: () => { close(); this.startBattle(); } },
+      { label: 'やめておく', action: () => { close(); this.cancelBattle(); } },
+    ], { onBack: () => { close(); this.cancelBattle(); } });
+    box.appendChild(menu.root);
+    g.ui.appendChild(dlg);
+    this.dialog = dlg;
+  },
+
+  cancelBattle() {
+    const e = this.bt.e;
+    e.ai.vmax = e.cruise; e.cool = 20;
+    this.bt = null;
+    this.autoOff();
+  },
+
+  startBattle() {
+    const g = this.game, bt = this.bt;
+    bt.phase = 'count';
+    g.audio.playBgm('battle');
+    bt.countdown = new Countdown(g, this.hud, () => {
+      const T = bt.e.track;
+      bt.phase = 'race'; bt.t = 0;
+      bt.spP = 100; bt.spR = 100; bt.wallP = 0; bt.wallR = 0;
+      bt.gap = this.dsOf(bt.e.car, this.P.car, T); // + = プレイヤーが前
+      bt.sP = T.project(this.P.car.x, this.P.car.z, -1).s; bt.sR = T.project(bt.e.car.x, bt.e.car.z, -1).s;
+      this.P.impact = 0; bt.e.impact = 0;
+      bt.e.ai.vmax = Infinity;
+      this.session.resetRule = 'battle';
+      this.autoOff();
+    });
+  },
+
+  // ライバルのコースに沿って進んだ距離の差（周回の折り返しを考慮して積算）
+  trackGap(bt) {
+    const T = bt.e.track;
+    const adv = (car, key) => { const s = T.project(car.x, car.z, -1).s; const d = wrapD(T, s - bt[key]); bt[key] = s; return d; };
+    bt.gap += adv(this.P.car, 'sP') - adv(bt.e.car, 'sR');
+    return false;
+  },
+
+  // バトル中：差・SP ゲージ・決着
+  updateBattle(dt) {
+    const bt = this.bt, P = this.P, R = bt.e;
+    bt.t += dt;
+    if (this.battleGap(bt)) return;
+    const gap = Math.abs(bt.gap), drain = spDrain(gap) * dt;
+    if (bt.gap > 0) bt.spR -= drain; else bt.spP -= drain;
+    // 壁への接触
+    bt.wallP -= dt; bt.wallR -= dt;
+    if (P.impact > 2 && bt.wallP <= 0) { bt.spP -= spWall(P.impact); bt.wallP = SP_WALL.cool; this.hud.flash('', 0.6, '壁に接触！ SPダウン'); }
+    if (R.impact > 2 && bt.wallR <= 0) { bt.spR -= spWall(R.impact); bt.wallR = SP_WALL.cool; }
+    P.impact = 0; R.impact = 0;
+    bt.spP = Math.max(0, bt.spP); bt.spR = Math.max(0, bt.spR);
+    if (bt.spP <= 0) return this.endBattle('lose');
+    if (bt.spR <= 0) return this.endBattle('win');
+    return this.battleCheck(bt);
+  },
+
+  endBattle(res, drawMsg = null) {
+    const g = this.game, st = g.story, bt = this.bt, e = bt.e, r = e.rival;
+    bt.phase = 'result';
+    this.session.resetRule = null;
+    g.audio.playBgm('town');
+    e.cool = 60;
+    e.ai.vmax = res === 'win' ? 60 / 3.6 : e.cruise; // 負けたライバルはペースを落として離れていく
+    if (res === 'draw') {
+      this.hud.flash('DRAW', 2.5, drawMsg || `${r.name}と別の方向へ分かれた（引き分け）`);
+      g.audio.beep(800, 0.4, 0.25);
+      this.bt = null;
+      return;
+    }
+    const win = res === 'win';
+    g.audio.beep(win ? 1320 : 330, 0.5, 0.3);
+    this.hud.flash(win ? 'YOU WIN!' : 'YOU LOSE…', 2.2, win ? 'ライバルのSPがゼロになった！' : 'SPがゼロになった…');
+    this.autoOn(); // 結果のウィンドウの間は自動走行
+    if (win) { st.wins++; st.money += r.reward; st.defeated[r.id] = (st.defeated[r.id] || 0) + 1; } else st.losses++;
+    const box = panel(win ? 'BATTLE WIN' : 'BATTLE LOSE',
+      el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
+      el('div', { class: 'enc-line' }, `「${win ? r.lines.win : r.lines.lose}」`),
+      el('div', { class: 'hint' }, `バトル時間 ${fmtTime(bt.t)}　SP 残り YOU ${bt.spP.toFixed(0)}% / RIVAL ${bt.spR.toFixed(0)}%`));
+    const dlg = el('div', { class: 'screen dialog result hwy' }, box);
+    const close = (msg) => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; this.bt = null; this.autoOff(); if (msg) this.hud.flash(msg, 1.6); };
+    let menu;
+    if (win) {
+      box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(r.reward)} 獲得！`));
+      box.appendChild(el('div', { class: 'hint' }, '戦利品：ライバルのマシンからパーツを1つ選んで持ち帰れます'));
+      const parts = Object.entries(r.parts).filter(([, id]) => id).map(([cat, id]) => ({ cat, p: PART_BY_ID[id] }));
+      menu = new Menu(g, parts.map(({ cat, p }) => ({
+        label: `${CATEGORY_NAME[cat]}：${p.name}`, sub: `${RANK_STARS(p.rank)}　${p.desc}　（所持 ${st.owned[p.id] || 0}）`,
+        action: () => { addPart(st, p.id); close(`${p.name} を手に入れた！`); },
+      })), { className: 'scroll' });
+    } else menu = new Menu(g, [{ label: '走り続ける', action: () => close('次は負けない…') }]);
+    box.appendChild(menu.root);
+    g.ui.appendChild(dlg);
+    this.dialog = dlg;
+  },
+
+  // 離れたライバルを消し、足りなければ出す
+  updateRivals(dt) {
+    const s = this.session, P = this.P.car;
+    for (const e of s.entries.filter((x) => x.rival)) {
+      e.cool -= dt;
+      if (this.bt && this.bt.e === e) continue;
+      const far = Math.hypot(e.car.x - P.x, e.car.z - P.z) > 1000 || (e.track && Math.abs(this.dsOf(P, e.car, e.track)) > 950);
+      const end = e.track && e.track.open && e.track.project(e.car.x, e.car.z, -1).s > e.track.length - 250; // 車線の終わり（JCT・出口）
+      if (far || end) this.removeRival(e);
+    }
+    this.spawnT -= dt;
+    if (this.spawnT <= 0 && s.entries.filter((x) => x.rival).length < MAX_HWY_RIVALS) { this.spawnRival(); this.spawnT = 3; }
+  },
+
+  // パッシング・自動走行・カウントダウン・バトル（毎フレーム）
+  updateRivalBattle(dt) {
+    const g = this.game;
+    this.updateRivals(dt);
+    if (g.input.hit('flash') && !this.bt && !this.dialog) {
+      this.P.flash = 0.35;
+      const tgt = this.findFlashTarget();
+      if (tgt) this.challenge(tgt);
+    }
+    const bt = this.bt;
+    // 自動走行の間はライバルの斜め後ろ（約8m）まで詰めて並走する
+    if (bt && bt.phase !== 'race' && bt.phase !== 'result' && this.P.ai) {
+      const d = this.dsOf(this.P.car, bt.e.car, bt.e.track); // + = ライバルが前
+      this.P.ai.vmax = (this.autoV ?? AUTO_V) + Math.max(-3, Math.min(5, (d - 8) * 0.25));
+    }
+    if (bt && bt.phase === 'auto') { bt.t -= dt; if (bt.t <= 0) this.openEncounter(); }
+    else if (bt && bt.phase === 'count') bt.countdown.update(dt);
+    else if (bt && bt.phase === 'race') this.updateBattle(dt);
+  },
+
+  updateLabels() {
+    const cam = this.game.rig.camera, P = this.P.car;
+    for (const e of this.session.entries) {
+      if (!e.label) continue;
+      const d = Math.hypot(e.car.x - P.x, e.car.z - P.z);
+      v3.set(e.car.x, e.car.y + 2.4, e.car.z).project(cam);
+      const vis = d < 140 && v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1 && !(this.bt && this.bt.phase === 'race');
+      e.label.style.display = vis ? 'block' : 'none';
+      if (vis) {
+        e.label.style.left = `${((v3.x + 1) / 2) * window.innerWidth}px`;
+        e.label.style.top = `${((1 - v3.y) / 2) * window.innerHeight}px`;
+        e.label.style.opacity = String(Math.max(0.3, 1 - d / 140));
+        e.label.classList.toggle('near', d < 75 && !(e.cool > 0));
+      }
+    }
+  },
+
+  gaugeHtml() {
+    const bt = this.bt, ahead = bt.gap >= 0;
+    const bar = (v, col) => `<div class="spbar"><div class="fill" style="width:${v.toFixed(1)}%;background:${v < 25 ? '#ff3b3b' : col}"></div></div>`;
+    return `<div class="pos ${ahead ? 'p1' : 'p2'}">${ahead ? 'LEAD' : 'CHASE'}</div>
+      <div class="gap">${ahead ? '+' : '−'}${Math.abs(bt.gap).toFixed(0)} m</div>
+      <div class="sp"><span>YOU</span>${bar(bt.spP, '#33e1ff')}<span>${bt.spP.toFixed(0)}</span></div>
+      <div class="sp"><span>RIVAL</span>${bar(bt.spR, '#ff4d6d')}<span>${bt.spR.toFixed(0)}</span></div>
+      <div class="rival">${bt.e.rival.name}（${CARS[bt.e.rival.car].name}）</div>`;
+  },
+};

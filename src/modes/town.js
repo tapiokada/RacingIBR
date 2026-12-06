@@ -23,6 +23,7 @@ import { VIEW_NAMES } from '../render/cameras.js';
 import { BattleMode } from './battle.js';
 import { TitleMode } from './title.js';
 import { ShutoFreeMode, lanePose, LINK_SPEED, c1StartPose, c1Visited } from './shutofree.js';
+import { YokoFreeMode, YOKO_STORY_SPOT } from './yokofree.js';
 import { SHUTO5 } from '../physics/circuit.js';
 import { QUEST_RIVALS } from '../data/quests.js';
 import { EQ_COLOR, EQ_START_R, currentEQ, eqSpot, eqState, openEQ, eqMenuItems } from './story.js';
@@ -491,6 +492,16 @@ export class TownMode {
           g.transition(() => g.setMode(new ShutoFreeMode(g, { story: true, area: 'c1', lane, pose: c1StartPose(lane), speed: 0 })), 300);
         },
       })),
+      // 南横浜：首都高の解放後（新環状の新山下出口から入る）
+      {
+        label: 'エリア切り替え：南横浜へ', disabled: st.wins < SHUTO_UNLOCK_WINS,
+        sub: st.wins < SHUTO_UNLOCK_WINS ? `首都高と同じく${SHUTO_UNLOCK_WINS}勝で解放（あと${SHUTO_UNLOCK_WINS - st.wins}勝）` : '新山下（首都高 新環状の出入口）へ移動します。本牧・GPコースにライバルが流している（セーブは大黒PA）',
+        action: () => {
+          menu.destroy(); dlg.remove(); this.paused = false;
+          this.leaving = true; this.session.controlsEnabled = false;
+          g.transition(() => g.setMode(new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })), 300);
+        },
+      },
       {
         label: 'サーキットレース（8台出走）', sub: '筑波・鈴鹿・富士でクラス別のレース。プラクティス・予選・決勝。順位に応じて賞金',
         action: () => {
