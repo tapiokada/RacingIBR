@@ -80,12 +80,27 @@ export class Countdown {
   }
 }
 
-export function pauseMenu(game, title, items, onResume) {
+// opts.select：最初にカーソルを置く項目のラベル（サブメニューから戻ったとき元の項目に）
+export function pauseMenu(game, title, items, onResume, opts = {}) {
   const box = panel(title);
   const dlg = el('div', { class: 'screen dialog' }, box);
   const close = () => { game.input.pressed.clear(); menu.destroy(); dlg.remove(); };
-  const menu = new Menu(game, items.map((it) => ({ ...it, action: () => { close(); it.action(); } })), { onBack: () => { close(); onResume(); } });
+  const menu = new Menu(game, items.map((it) => ({ ...it, action: () => { close(); it.action(); } })), { onBack: () => { close(); onResume(); }, index: opts.select });
   box.appendChild(menu.root);
   game.ui.appendChild(dlg);
   return close;
+}
+
+// ポーズメニューの中のまとまり（エリア切り替え・サーキット走行会など）：選ぶと一覧のサブメニューを開く。
+// 「戻る」・Esc で reopen(label)（元のポーズメニューを、この項目にカーソルを置いて開き直す）。
+// 親のメニューは項目を選んだ時点で閉じている（pauseMenu は action の前に閉じる。独自の Menu は beforeOpen で閉じる）。
+export function subMenuItem(game, { label, sub, title, items, reopen, beforeOpen, disabled }) {
+  return {
+    label: `${label}　▶`, sub, disabled,
+    action: () => {
+      beforeOpen && beforeOpen();
+      const back = () => reopen(`${label}　▶`);
+      pauseMenu(game, title || label, [...(items.length ? items : [{ label: '（選べる行き先がありません）', disabled: true }]), { label: '戻る', action: back }], back);
+    },
+  };
 }

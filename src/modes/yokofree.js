@@ -3,7 +3,7 @@
 import { DriveSession } from '../session.js';
 import { Hud } from '../ui/hud.js';
 import { VIEW_NAMES } from '../render/cameras.js';
-import { pauseMenu } from './common.js';
+import { pauseMenu, subMenuItem } from './common.js';
 import { openSetup } from '../ui/setup.js';
 import { savePracticeSetup, activeCar, fuelState, fmtTime } from '../save.js';
 import { yokohamaMapLines, yokoNearestRoad, YOKO_PLACES, YOKO_ENTRY } from '../render/yokohama.js';
@@ -210,10 +210,11 @@ export class YokoFreeMode {
     this.updateLabels();
   }
 
-  pause() {
+  pause(select) {
     const g = this.game;
     this.paused = true;
     const base = this.carOpts(), story = !!this.opts.story;
+    const reopen = (label) => this.pause(label);
     const inRace = this.bt && this.bt.phase === 'race';
     if (story && inRace) {
       pauseMenu(g, 'PAUSE', [
@@ -226,18 +227,28 @@ export class YokoFreeMode {
     pauseMenu(g, 'PAUSE', [
       { label: '再開', action: () => { this.paused = false; } },
       { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整とパワー/トルク曲線', action: () => this.openSetting() },
-      ...(story ? [
-        { label: '首都高 新環状 大黒PA へ', sub: 'GS（給油・セーブ）・パーツショップ・中古車店。南横浜ではセーブできません', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: paPose(), speed: 0 })) },
-        ...['c1_outer', 'c1_inner'].map((lane) => ({ label: `首都高 C1 ${lane === 'c1_outer' ? '外回り' : '内回り'}へ`, sub: 'スタート地点（江戸橋JCT付近）へ移動', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'c1', lane, pose: c1StartPose(lane), speed: 0 })) })),
-        ...Object.values(AREAS).filter((a) => !a.hidden && (a.unlockWins || 0) <= st.wins).flatMap((a) => (a.starts || [null]).map((sp) => ({
-          label: `エリア切り替え：${a.name}へ${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id, sp?.id) })),
-        }))),
-      ] : []),
-      ...YOKO_SPOTS.map((sp, k) => ({ label: `${sp.label}へ`, sub: sp.sub, action: () => g.transition(() => g.setMode(new YokoFreeMode(g, { ...base, spot: k }))) })),
-      { label: '首都高 新環状へ（新山下入口から）', sub: 'K1横羽線 東京方面（CCW）に合流', action: () => g.transition(() => g.setMode(new ShutoFreeMode(g, { ...base, area: 'shinkan', pose: lanePose(SHINKAN.SYI, SHINKAN.SYI.length * 0.62), speed: 16 }))) },
+      subMenuItem(g, {
+        label: '南横浜の中で移動', sub: '山下公園通り・元町・本牧・みなとみらい・GPコースなど', reopen,
+        items: YOKO_SPOTS.map((sp, k) => ({ label: sp.label, sub: sp.sub, action: () => g.transition(() => g.setMode(new YokoFreeMode(g, { ...base, spot: k }))) })),
+      }),
+      subMenuItem(g, {
+        label: 'エリア切り替え', sub: story ? '首都高 新環状・C1・西池袋・東池袋・榛名山などへ移動' : '首都高 新環状へ', reopen,
+        items: [
+          ...(story ? [
+            { label: '首都高 新環状 大黒PA', sub: 'GS（給油・セーブ）・パーツショップ・中古車店。南横浜ではセーブできません', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: paPose(), speed: 0 })) },
+          ] : []),
+          { label: '首都高 新環状（新山下入口から）', sub: 'K1横羽線 東京方面（CCW）に合流', action: () => g.transition(() => g.setMode(new ShutoFreeMode(g, { ...base, area: 'shinkan', pose: lanePose(SHINKAN.SYI, SHINKAN.SYI.length * 0.62), speed: 16 }))) },
+          ...(story ? [
+            ...['c1_outer', 'c1_inner'].map((lane) => ({ label: `首都高 C1 ${lane === 'c1_outer' ? '外回り' : '内回り'}`, sub: 'スタート地点（江戸橋JCT付近）へ移動', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'c1', lane, pose: c1StartPose(lane), speed: 0 })) })),
+            ...Object.values(AREAS).filter((a) => !a.hidden && (a.unlockWins || 0) <= st.wins).flatMap((a) => (a.starts || [null]).map((sp) => ({
+              label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id, sp?.id) })),
+            }))),
+          ] : []),
+        ],
+      }),
       story ? { label: 'タイトルへ戻る', sub: `未セーブの進行は失われます　（所持金 ${fmtMoney(st.money)}　${st.wins}勝${st.losses}敗）`, action: () => go(() => new TitleMode(g)) }
         : { label: 'PRACTICEメニューへ', action: () => g.transition(() => g.setMode(new TitleMode(g, 'practice'))) },
-    ], () => { this.paused = false; });
+    ], () => { this.paused = false; }, { select });
   }
 
   openSetting() {

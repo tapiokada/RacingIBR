@@ -6,7 +6,7 @@ import { el, Menu, panel } from '../ui/ui.js';
 import { NODES, AREAS, LAYOUTS, COURSES, TOUGE_LAYOUTS, HARUNA_UNLOCK_WINS, SHUTO_UNLOCK_WINS, CIRCUIT_LAYOUTS, STORY_CIRCUIT_LAYOUTS, townRoadBetween, laneOffset, areaStart, arriveSpot } from '../data/map.js';
 import { TrackDayMode, SESSION_TIME } from './trackday.js';
 import { raceEntryItems } from './raceweekend.js';
-import { pauseMenu } from './common.js';
+import { pauseMenu, subMenuItem } from './common.js';
 import { ALL_RIVALS } from '../data/rivals.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { CruiseAI } from '../ai.js';
@@ -22,7 +22,7 @@ import { openRanking } from '../ui/ranking.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { BattleMode } from './battle.js';
 import { TitleMode } from './title.js';
-import { ShutoFreeMode, lanePose, LINK_SPEED, c1StartPose, c1Visited } from './shutofree.js';
+import { ShutoFreeMode, lanePose, LINK_SPEED, c1StartPose, c1Visited, paPose } from './shutofree.js';
 import { YokoFreeMode, YOKO_STORY_SPOT } from './yokofree.js';
 import { SHUTO5 } from '../physics/circuit.js';
 import { QUEST_RIVALS } from '../data/quests.js';
@@ -442,10 +442,12 @@ export class TownMode {
     ];
   }
 
-  pause() {
+  pause(select) {
     const g = this.game;
     this.paused = true;
     const st = g.story;
+    const closeMain = () => { menu.destroy(); dlg.remove(); };
+    const reopen = (label) => this.pause(label);
     const box = panel('PAUSE',
       el('div', { class: 'hint' }, `所持金 ${fmtMoney(st.money)}　/　${st.wins}勝${st.losses}敗　/　プレイ時間 ${Math.floor(st.playtime / 60)}分`),
       el('div', { class: 'hint' }, `現在地：${AREAS[this.area].name}エリア　／　セーブは各エリアのGSで行えます`));
@@ -474,35 +476,47 @@ export class TownMode {
         },
       }]),
       { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整（★5フルカスタマイズパーツ）とパワー/トルク曲線', action: () => { menu.destroy(); dlg.remove(); this.openSetting(); } },
-      ...Object.values(AREAS).filter((a) => a.id !== this.area && !a.hidden).flatMap((a) => {
-        const locked = (a.unlockWins || 0) > st.wins;
-        // 榛名山は峠の両端のどちらから始めるか選べる
-        return (a.starts || [null]).map((sp) => ({
-          label: `エリア切り替え：${a.name}へ${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, disabled: locked,
-          sub: locked ? `${a.unlockWins}勝で解放（あと${a.unlockWins - st.wins}勝）` : sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`,
-          action: () => { menu.destroy(); dlg.remove(); this.paused = false; this.changeArea(a.id, areaStart(a.id, sp?.id)); },
-        }));
+      subMenuItem(g, {
+        label: 'エリア切り替え', sub: '東池袋・榛名山・首都高（C1・新環状 大黒PA）・南横浜などへ移動', reopen, beforeOpen: closeMain,
+        items: [
+          ...Object.values(AREAS).filter((a) => a.id !== this.area && !a.hidden).flatMap((a) => {
+            const locked = (a.unlockWins || 0) > st.wins;
+            // 榛名山は峠の両端のどちらから始めるか選べる
+            return (a.starts || [null]).map((sp) => ({
+              label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, disabled: locked,
+              sub: locked ? `${a.unlockWins}勝で解放（あと${a.unlockWins - st.wins}勝）` : sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`,
+              action: () => { this.paused = false; this.changeArea(a.id, areaStart(a.id, sp?.id)); },
+            }));
+          }),
+          // 首都高 C1：一度行ったあとはここから移動できる
+          ...['c1_outer', 'c1_inner'].map((lane) => ({
+            label: `首都高 C1 ${lane === 'c1_outer' ? '外回り' : '内回り'}`, disabled: !c1Visited(st),
+            sub: c1Visited(st) ? 'C1 のスタート地点（江戸橋JCT付近）へ移動します。ライバルの後ろでパッシングしてバトル' : `一度 C1 に行くと選べます（西池袋の北池袋入口から5号上り → 竹橋JCT${st.wins < SHUTO_UNLOCK_WINS ? `。首都高は${SHUTO_UNLOCK_WINS}勝で解放` : ''}）`,
+            action: () => {
+              this.paused = false; this.leaving = true; this.session.controlsEnabled = false;
+              g.transition(() => g.setMode(new ShutoFreeMode(g, { story: true, area: 'c1', lane, pose: c1StartPose(lane), speed: 0 })), 300);
+            },
+          })),
+          // 首都高 新環状：C1 と同じく一度 C1 に行ったあと
+          {
+            label: '首都高 新環状（大黒PA）', disabled: !c1Visited(st),
+            sub: c1Visited(st) ? 'B湾岸線の大黒PA（GS・パーツショップ・中古車店・依頼）へ移動します' : '一度 C1 に行くと選べます（C1 の浜崎橋JCT・江戸橋JCT から新環状へ）',
+            action: () => {
+              this.paused = false; this.leaving = true; this.session.controlsEnabled = false;
+              g.transition(() => g.setMode(new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: paPose(), speed: 0 })), 300);
+            },
+          },
+          // 南横浜：首都高の解放後（新環状の新山下出口から入る）
+          {
+            label: '南横浜', disabled: st.wins < SHUTO_UNLOCK_WINS,
+            sub: st.wins < SHUTO_UNLOCK_WINS ? `首都高と同じく${SHUTO_UNLOCK_WINS}勝で解放（あと${SHUTO_UNLOCK_WINS - st.wins}勝）` : '新山下（首都高 新環状の出入口）へ移動します。本牧・GPコースにライバルが流している（セーブは大黒PA）',
+            action: () => {
+              this.paused = false; this.leaving = true; this.session.controlsEnabled = false;
+              g.transition(() => g.setMode(new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })), 300);
+            },
+          },
+        ],
       }),
-      // 首都高 C1：一度行ったあとはここから移動できる
-      ...['c1_outer', 'c1_inner'].map((lane) => ({
-        label: `エリア切り替え：首都高 C1 ${lane === 'c1_outer' ? '外回り' : '内回り'}へ`, disabled: !c1Visited(st),
-        sub: c1Visited(st) ? 'C1 のスタート地点（江戸橋JCT付近）へ移動します。ライバルの後ろでパッシングしてバトル' : `一度 C1 に行くと選べます（西池袋の北池袋入口から5号上り → 竹橋JCT${st.wins < SHUTO_UNLOCK_WINS ? `。首都高は${SHUTO_UNLOCK_WINS}勝で解放` : ''}）`,
-        action: () => {
-          menu.destroy(); dlg.remove(); this.paused = false;
-          this.leaving = true; this.session.controlsEnabled = false;
-          g.transition(() => g.setMode(new ShutoFreeMode(g, { story: true, area: 'c1', lane, pose: c1StartPose(lane), speed: 0 })), 300);
-        },
-      })),
-      // 南横浜：首都高の解放後（新環状の新山下出口から入る）
-      {
-        label: 'エリア切り替え：南横浜へ', disabled: st.wins < SHUTO_UNLOCK_WINS,
-        sub: st.wins < SHUTO_UNLOCK_WINS ? `首都高と同じく${SHUTO_UNLOCK_WINS}勝で解放（あと${SHUTO_UNLOCK_WINS - st.wins}勝）` : '新山下（首都高 新環状の出入口）へ移動します。本牧・GPコースにライバルが流している（セーブは大黒PA）',
-        action: () => {
-          menu.destroy(); dlg.remove(); this.paused = false;
-          this.leaving = true; this.session.controlsEnabled = false;
-          g.transition(() => g.setMode(new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })), 300);
-        },
-      },
       {
         label: 'サーキットレース（8台出走）', sub: '筑波・鈴鹿・富士でクラス別のレース。プラクティス・予選・決勝。順位に応じて賞金',
         action: () => {
@@ -513,14 +527,16 @@ export class TownMode {
           pauseMenu(g, 'サーキットレース', [...raceEntryItems(g, { returnPos, townMode: TownMode, close: () => {}, onCancel: cancel }), { label: '戻る', action: cancel }], cancel);
         },
       },
-      ...STORY_CIRCUIT_LAYOUTS.map((L) => {
+      subMenuItem(g, {
+        label: 'サーキット走行会', sub: `今のマシンでサーキットを${SESSION_TIME / 60}分間走ってタイム計測（参加費が必要）`, reopen, beforeOpen: closeMain,
+        items: STORY_CIRCUIT_LAYOUTS.map((L) => {
         const best = st.trackday?.[L.key]?.best;
         const fee = L.course.fee, poor = st.money < fee;
         return {
-          label: `サーキット走行会：${L.course.name.replace(/ .*$/, '')}`, disabled: poor,
+          label: L.course.name.replace(/ .*$/, ''), disabled: poor,
           sub: `参加費 ${fmtMoney(fee)}／1枠${SESSION_TIME / 60}分。今のマシン（チューニング・燃料そのまま）で周回タイムを計測${best ? `　自己ベスト ${fmtTime(best)}` : ''}${poor ? '　（所持金が足りません）' : ''}`,
           action: () => {
-            menu.destroy(); dlg.remove(); this.paused = false;
+            this.paused = false;
             st.money -= fee;
             const P = this.session.player.car;
             const pos = { x: P.x, z: P.z, h: P.h, area: this.area };
@@ -529,8 +545,9 @@ export class TownMode {
           },
         };
       }),
+      }),
       { label: 'タイトルへ戻る', sub: '未セーブの進行は失われます', action: () => { menu.destroy(); g.transition(() => g.setMode(new TitleMode(g))); } },
-    ], { onBack: resume });
+    ], { onBack: resume, index: select });
     box.appendChild(menu.root);
     g.ui.appendChild(dlg);
   }

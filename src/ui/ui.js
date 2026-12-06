@@ -21,7 +21,9 @@ export class Menu {
   constructor(game, items, opts = {}) {
     this.game = game;
     this.items = items;
-    this.index = opts.index != null && items[opts.index] && !items[opts.index].disabled ? opts.index : Math.max(0, items.findIndex((i) => !i.disabled));
+    // opts.index：最初にカーソルを置く項目（番号、またはラベルの文字列）
+    const want = typeof opts.index === 'string' ? items.findIndex((i) => i.label === opts.index) : opts.index;
+    this.index = want != null && items[want] && !items[want].disabled ? want : Math.max(0, items.findIndex((i) => !i.disabled));
     this.onBack = opts.onBack;
     this.root = el('div', { class: 'menu ' + (opts.className || '') });
     this.render();
