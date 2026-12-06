@@ -3,7 +3,7 @@
 // - 4輪を車体から分離（回転・操舵用に車輪中心を原点としたノード wheel_FL/FR/RL/RR）
 // - 透過（transmission）ガラスは半透明に置き換え（描画負荷対策）
 // - テクスチャを1024px WebPに縮小、メッシュをmeshopt圧縮
-// usage: node tools/car_model.mjs <gr86|z32|wrx|nd|supra|swift|s2k|brz|evo|r34|na1|na2|fc|fd|r33|r32> <in.glb> <out.glb>
+// usage: node tools/car_model.mjs <gr86|z32|wrx|nd|supra|swift|s2k|brz|evo|r34|na1|na2|fc|fd|r33|r32|s180> <in.glb> <out.glb>
 import { NodeIO, getBounds } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { dedup, prune, weld, textureCompress, meshopt, reorder, simplify } from '@gltf-transform/functions';
@@ -112,6 +112,13 @@ const CONFIGS = {
   r33: {
     world: true, map: (x, y, z) => [x, y, z], wb: 2.72, cut: 0.262, inner: 0.62, ground: 0.107, simplify: 0.25, simplifyError: 0.003,
     wheels: [{ name: 'wheel_FL', p: [0.7695, 0.359, 1.2925] }, { name: 'wheel_FR', p: [-0.7635, 0.359, 1.2925] }, { name: 'wheel_RL', p: [0.7695, 0.359, -1.2985] }, { name: 'wheel_RR', p: [-0.7635, 0.359, -1.2985] }],
+    side: (x, y, z) => x, along: (x, y, z) => [z, y],
+  },
+  // "Nissan 180SX 1989 [Updated]" by Lexyc16 (CC BY-NC 4.0)：Y-up・前が+z・左が+x・メートル（実車より約1.34倍）。
+  // 4輪は1つのメッシュ（wheel_tire・wheel_rims・wheel_focus の3ノード）なので位置で分離。ほかのノードは車体（フェンダーを車輪に取り込まない）
+  s180: {
+    world: true, map: (x, y, z) => [x, y, z], wb: 2.475, cut: 0.46, inner: 0.5, ground: -0.005, noWheel: /^Object_(?!2[567]$)\d+$/,
+    wheels: [{ name: 'wheel_FL', p: [0.9644, 0.4134, 1.6421] }, { name: 'wheel_FR', p: [-0.9644, 0.4134, 1.6422] }, { name: 'wheel_RL', p: [0.9644, 0.4134, -1.6715] }, { name: 'wheel_RR', p: [-0.9644, 0.4134, -1.6714] }],
     side: (x, y, z) => x, along: (x, y, z) => [z, y],
   },
 };

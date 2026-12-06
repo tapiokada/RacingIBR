@@ -205,7 +205,7 @@ npx esbuild --servedir=. --serve=8080   # http://localhost:8080
 | EK9-CTR ※仮モデル | ホンダ シビック タイプR（EK9 5MT）B16B | 185PS/8200rpm・160N·m/7500rpm | 1050kg | FF |
 | AE86-LV ※仮モデル | トヨタ カローラレビン GT-APEX（AE86 後期 2ドア 5MT）4A-GE | 130PS/6600rpm・149N·m/5200rpm（グロス。ネット換算 約120PS・142N·m） | 940kg | FR |
 
-RX-7（FD/FC）・NSX（NA1/NA2）・スカイラインGT-R（R32/R33）は実車の3Dモデルです（下の「出典」）。※仮モデル の5車種（R35・180SX・R30・EK9・AE86）は3Dモデルが未登録で、箱形の簡易モデルで仮置きしています（`src/render/glbCars.js` の `GLB_CARS` に追加すると差し替わる）。
+RX-7（FD/FC）・NSX（NA1/NA2）・スカイラインGT-R（R32/R33）は実車の3Dモデルです（下の「出典」）。180SX も実車の3Dモデルです。※仮モデル の4車種（R35・R30・EK9・AE86）は3Dモデルが未登録で、箱形の簡易モデルで仮置きしています（`src/render/glbCars.js` の `GLB_CARS` に追加すると差し替わる）。
 - **R30 について**：R30型スカイラインには GT-R の設定がないため、最強グレードの「2000ターボインタークーラーRS-X」（DR30 後期・通称 鉄仮面）を再現しています。R30・AE86 はグロス表示の時代の車なので、エンジンはネット換算（約0.85倍）の出力で計算しています。
 - **R35 の純正ターボ**：低回転から最大過給を保つ「パラレルツインターボ（低回転型）」（`tb_twin_lo`、非売品）。過給前トルクカーブは `tools/na_curve_new.mjs` で逆算（R35・180SX・R30）。R35 は DCT ですが、ゲームでは他の車と同じ6速の変速として扱います。
 - 0-100km/h（`tools/launch_test.mjs`、実車の目安）：R35 3.76s（3.6s）、180SX 6.62s（6.8s）、R30 7.25s（7.4s）、EK9 7.49s（6.9s）、AE86 7.95s（8.5s）。100→0km/h の制動距離は 34.9〜36.2m（`tools/brake_test.mjs`）。NSX はミッドシップ（前後重量配分 42:58・ヨー慣性小さめ）の後輪駆動として計算しています。
@@ -604,6 +604,7 @@ tools/                 物理・AI・ブラウザのテストスクリプト、�
 - **RX7-FD の3Dモデル**："1999 Mazda RX-7 FD" by OUTPISTON（https://sketchfab.com/3d-models/1999-mazda-rx-7-fd-6ea4245c67c1438189fe37ca91516d78）、ライセンス **CC BY-NC-SA 4.0**＝**非営利利用のみ・改変物（`assets/models/fd.glb`）も同ライセンス**。ゲーム用に縮尺（約0.28倍・ホイールベース2425mm）・位置による4輪の分離、約65万ポリゴンを約11万に間引き（タイヤは頂点を共有しない三角形の集まりなので、頂点をまとめて法線を作り直してから間引く）、メッシュ圧縮（`tools/car_model.mjs fd`）。リトラクタブルライトは上げた状態。
 - **R33-GTR の3Dモデル**："Nissan Skyline GTR r33" by Black Snow（https://sketchfab.com/3d-models/nissan-skyline-gtr-r33-6df98cc48f5a4c3192950e5a91e74b96）、CC BY 4.0。ゲーム用に縮尺（ホイールベース2720mm）・位置による4輪の分離・約29万ポリゴンを約14万に間引き・テクスチャ縮小・メッシュ圧縮（`tools/car_model.mjs r33`）。エアロ付きの外観。
 - **R32-GTR の3Dモデル**："1989 Nissan Skyline GT-R (R32)" by Ddiaz Design（https://sketchfab.com/3d-models/1989-nissan-skyline-gt-r-r32-ba48a6529b8e47eeb43a6e19c227abfd）、ライセンス **CC BY-NC-SA 4.0**＝**非営利利用のみ・改変物（`assets/models/r32.glb`）も同ライセンス**。ゲーム用に縮尺（約100倍・ホイールベース2615mm）・部品名による4輪の分離（キャリパーは車体側）、ボンネット内のエンジン（約5.7万ポリゴン）を除いて約35万ポリゴンを約10万に間引き、テクスチャ縮小・メッシュ圧縮（`tools/car_model.mjs r32`）。塗装は元の鏡のような金属感を通常のメタリックに調整。
+- **180-SX の3Dモデル**："Nissan 180SX 1989 [Updated]" by Lexyc16（https://sketchfab.com/3d-models/nissan-180sx-1989-updated-562b13e0e8ff40ecb39202b57811b5ef）、ライセンス **CC BY-NC 4.0**（http://creativecommons.org/licenses/by-nc/4.0/）＝**非営利利用のみ**。ゲーム用に縮尺（約0.75倍・ホイールベース2475mm）・位置による4輪の分離（車輪の3部品だけを対象にし、フェンダーは車体側）・テクスチャ縮小・メッシュ圧縮（`tools/car_model.mjs s180`）。リトラクタブルライトは閉じた状態。右ハンドル。
 
 
 榛名山の道路・標高データは、国土地理院のベクトルタイル（道路中心線）および基盤地図情報 数値標高モデル（5mメッシュ）を加工して作成しました（国土地理院コンテンツ利用規約に基づく）。

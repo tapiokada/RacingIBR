@@ -15,7 +15,8 @@
 //  RX7-FD："1999 Mazda RX-7 FD" by OUTPISTON（Sketchfab, CC BY-NC-SA 4.0 — 非営利・継承）
 //  R33-GTR："Nissan Skyline GTR r33" by Black Snow（Sketchfab, CC BY 4.0）
 //  R32-GTR："1989 Nissan Skyline GT-R (R32)" by Ddiaz Design（Sketchfab, CC BY-NC-SA 4.0 — 非営利・継承）
-// 3Dモデル未登録（簡易モデルで仮置き）：R35-GTR・180-SX・R30-RS・EK9-CTR・AE86-LV
+//  180-SX："Nissan 180SX 1989 [Updated]" by Lexyc16（Sketchfab, CC BY-NC 4.0 — 非営利のみ）
+// 3Dモデル未登録（簡易モデルで仮置き）：R35-GTR・R30-RS・EK9-CTR・AE86-LV
 //  モデルを入手したら tools/car_model.mjs で変換して assets/models/ に置き、下の import と GLB_CARS に追加する
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -36,6 +37,7 @@ import FC from '../../assets/models/fc.glb';
 import FD from '../../assets/models/fd.glb';
 import R33 from '../../assets/models/r33.glb';
 import R32 from '../../assets/models/r32.glb';
+import S180 from '../../assets/models/s180.glb';
 
 // paint: 塗装色を置き換えるマテリアル名、head/tail: ヘッドライト・テールランプのマテリアル名
 // glass: 不透明で作られている窓ガラスのマテリアル名（半透明にする）
@@ -105,6 +107,11 @@ export const GLB_CARS = {
     data: R32, paint: /^R32MI_1221010001_004$/, finish: { metalness: 0.45, roughness: 0.32 }, // 元は鏡のような金属（metalness 1）
     head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.72, wsBase: 0.82, wingY: 0.95,
     credit: 'R32-GTRの3Dモデル："1989 Nissan Skyline GT-R (R32)" by Ddiaz Design (Sketchfab) — CC BY-NC-SA 4.0（非営利・継承）',
+  },
+  // リトラクタブルライトは閉じた状態のモデル（ヘッドライトのマテリアルなし）
+  '180-SX': {
+    data: S180, paint: /^body_paint$/, head: /(?!)/, tail: /^headlight_brake(\.002)?$/, driverX: -0.36, belt: 0.64, wsBase: 0.64, wingY: 0.85,
+    credit: '180-SXの3Dモデル："Nissan 180SX 1989 [Updated]" by Lexyc16 (Sketchfab) — CC BY-NC 4.0（非営利）',
   },
 };
 export const GLB_CREDITS = Object.values(GLB_CARS).map((c) => c.credit);
