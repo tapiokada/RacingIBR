@@ -36,6 +36,7 @@ export function buildSpec(carId, equipped, setup = null) {
   const brk = get('brake') || PART_BY_ID.brk_stock;
   const tm = get('transmission') || PART_BY_ID.tm_stock;
   const aero = get('aero');
+  const lw = get('lightweight');
 
   // 重量は純正装着パーツとの差分
   let partsWeight = 0;
@@ -54,7 +55,7 @@ export function buildSpec(carId, equipped, setup = null) {
   const W0 = car.tireW || 215, Wn = W0 + tw.dw;
   const wheelMass = 4 * (wheel.wmass + tw.dw * 0.062);
   partsWeight += wheelMass;
-  const mass = car.mass + partsWeight;
+  const mass = car.mass * (1 - (lw?.massCut || 0)) + partsWeight; // 軽量化は車体（車種の車重）を減らす
   // グリップ：接地面積（幅）に対して頭打ちで増える（荷重感度のため約0.25乗）。扁平化で横剛性↑
   const widthGrip = Math.pow(Wn / W0, 0.25);
   const inchGrip = 1 + 0.015 * wheel.inch - 0.0025 * wheel.inch * (wheel.inch - 1);

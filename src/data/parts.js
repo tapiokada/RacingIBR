@@ -14,6 +14,7 @@ export const CATEGORIES = [
   { id: 'brake', name: 'ブレーキ', required: true },
   { id: 'transmission', name: 'トランスミッション', required: true },
   { id: 'aero', name: 'エアロ', required: false },
+  { id: 'lightweight', name: '軽量化', required: false },
   { id: 'wheel', name: 'ホイール', required: true },
   { id: 'tirewidth', name: 'タイヤ幅', required: true },
 ];
@@ -215,6 +216,14 @@ export const PARTS = [
   P({ id: 'aero_lip', cat: 'aero', name: 'フロントリップスポイラー', rank: 1, price: 60000, weight: 2, desc: 'フロントダウンフォース小', clF: 0.10, clR: 0.0, cd: 0.005 }),
   P({ id: 'aero_wing', cat: 'aero', name: 'GTウイング', rank: 3, price: null, weight: 5, desc: 'リアダウンフォース大。空気抵抗増。ダウンフォース調整可', clF: 0.0, clR: 0.38, cd: 0.03, adjustable: true }),
   P({ id: 'aero_full', cat: 'aero', name: 'フルエアロキット', rank: 4, price: null, weight: 8, desc: '前後バランスの取れたダウンフォース。前後とも調整可', clF: 0.2, clR: 0.34, cd: 0.02, adjustable: true }),
+
+  // ---------------- 軽量化（見た目は変わらない。車体の重さ＝車種の車重の massCut 分を減らす） ----------------
+  // 内装・遮音材の撤去 → 樹脂・カーボン部品への置き換え → ドンガラ化。パーツの重さ（エンジン載せ替え・エアロ等）には掛からない
+  P({ id: 'lw_1', cat: 'lightweight', name: '軽量化 Lv1（内装の簡素化）', rank: 1, price: 40000, weight: 0, desc: '車重−1%。スペアタイヤ・工具・フロアマットなどを降ろす', massCut: 0.01 }),
+  P({ id: 'lw_2', cat: 'lightweight', name: '軽量化 Lv2（遮音材・後席の撤去）', rank: 2, price: 120000, weight: 0, desc: '車重−3%。遮音材・後席・内張りの一部を撤去', massCut: 0.03 }),
+  P({ id: 'lw_3', cat: 'lightweight', name: '軽量化 Lv3（軽量シート・バッテリー）', rank: 3, price: 300000, weight: 0, desc: '車重−6%。フルバケットシート・軽量バッテリー・エアコン撤去', massCut: 0.06 }),
+  P({ id: 'lw_4', cat: 'lightweight', name: '軽量化 Lv4（カーボン・樹脂パネル）', rank: 4, price: 650000, weight: 0, desc: '車重−10%。ボンネット・トランク・ドア内骨格を軽量素材に、アクリルウインドウ', massCut: 0.10 }),
+  P({ id: 'lw_5', cat: 'lightweight', name: '軽量化 Lv5（ドンガラ・フルカーボン）', rank: 5, price: 1500000, weight: 0, desc: '車重−20%。内装を全撤去し、外板をカーボンに置き換えた競技車並みの軽量化', massCut: 0.20 }),
 
   // ---------------- ホイール（純正サイズ基準。外径は変えずに扁平率で合わせる） ----------------
   // inch: 純正からのリム径差、wmass: 1輪あたりの重量差[kg]（ホイール＋タイヤ）、inertia: 回転慣性の倍率
