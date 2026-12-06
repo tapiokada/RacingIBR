@@ -39,6 +39,14 @@ const CHINA_GATES = [[-9909, 25307], [-9441, 25254], [-9640, 25200], [-9760, 254
 const MOTOMACHI_STREET = [[-9416, 25672], [-9554, 25671], [-9664, 25664], [-9743, 25702], [-9843, 25811]];
 // ラグーンタワー（山下ふ頭）：中心・敷地の半径
 const LAGOON = { x: -9050, z: 24860, r: 175 };
+// ラグーンタワーの基壇（ピロティ）の範囲：中心 (x, z+45)、230m × 120m、向き 0.12rad。下を道路が通り抜ける（天井の下に街灯・木は置かない）
+const LAGOON_POD = { dz: 45, hu: 115, hv: 60, rot: 0.12 };
+const LAGOON_TOWERS = [[0, 0, 30], [-95, 70, 25], [85, 80, 22]];
+function underLagoon(x, z, m = 2) {
+  const dx = x - LAGOON.x, dz = z - LAGOON.z - LAGOON_POD.dz, c = Math.cos(LAGOON_POD.rot), s = Math.sin(LAGOON_POD.rot);
+  if (Math.abs(dx * c - dz * s) < LAGOON_POD.hu + m && Math.abs(dx * s + dz * c) < LAGOON_POD.hv + m) return true;
+  return LAGOON_TOWERS.some(([tx, tz, r]) => Math.hypot(x - LAGOON.x - tx, z - LAGOON.z - tz) < r + m);
+}
 // 係留船（船体の船尾 → 船首）
 const SHIP = { a: [-9430, 24980], b: [-9340, 24851], w: 20 };
 // 大観覧車（中心・車輪の半径・向き）とロープウェイ（桜木町 → 運河の公園）
@@ -639,7 +647,7 @@ export class YokohamaWorld {
           const rx = -(b[1] - a[1]) / (len || 1), rz = (b[0] - a[0]) / (len || 1), o = (a[2] + a[3] - 1.2 + 1.6) * sideS;
           const x = a[0] + rx * o, z = a[1] + rz * o;
           this.corridor.levelY = a[4];
-          if (this.corridor.query(x, z).d > 0.6) spots.push([x, z, Math.atan2(-rx * sideS, -rz * sideS), yokoH(x, z)]);
+          if (this.corridor.query(x, z).d > 0.6 && !underLagoon(x, z)) spots.push([x, z, Math.atan2(-rx * sideS, -rz * sideS), yokoH(x, z)]);
           sideS = -sideS;
         }
         acc += len;
@@ -944,10 +952,41 @@ export class YokohamaWorld {
       { dx: -95, dz: 70, h: 245, r: 25, rot: 0.6, crown: 0xff5adc },
       { dx: 85, dz: 80, h: 190, r: 22, rot: -0.2, crown: 0x5aa0ff },
     ];
-    // 基壇（3 棟をつなぐ低層部）と広場の照明
-    const pod = new THREE.Mesh(new THREE.BoxGeometry(230, 18, 120), new THREE.MeshLambertMaterial({ color: 0x2a3440, emissive: 0x0c1218 }));
-    pod.position.set(cx, y0 + 9, cz + 45); pod.rotation.y = 0.12; S.add(pod);
-    const podBand = new THREE.Mesh(new THREE.BoxGeometry(232, 1.2, 122), new THREE.MeshBasicMaterial({ color: 0x3cf0dc })); podBand.position.set(cx, y0 + 15, cz + 45); podBand.rotation.y = 0.12; S.add(podBand);
+    // 基壇（3 棟をつなぐ低層部）：1階は道路が通り抜けられるピロティ（天井高 CLEAR m）。柱は道路の上に立てない。道路の上の天井には照明
+    const CLEAR = 7.5, POD_TOP = 18, ROT = 0.12;
+    const offRoad = (x, z, m) => this.corridor.query(x, z).d > m;
+    const pcx = cx, pcz = cz + 45;
+    const podMat = new THREE.MeshLambertMaterial({ color: 0x2a3440, emissive: 0x0c1218 });
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(230, POD_TOP - CLEAR, 120), podMat);
+    pod.position.set(pcx, y0 + (POD_TOP + CLEAR) / 2, pcz); pod.rotation.y = ROT; S.add(pod);
+    const podBand = new THREE.Mesh(new THREE.BoxGeometry(232, 1.2, 122), new THREE.MeshBasicMaterial({ color: 0x3cf0dc })); podBand.position.set(pcx, y0 + 15, pcz); podBand.rotation.y = ROT; S.add(podBand);
+    // 天井（暗いグレー）と、通り抜ける入口の上の光る縁取り
+    const ceil = new THREE.Mesh(new THREE.BoxGeometry(229, 0.4, 119), new THREE.MeshLambertMaterial({ color: 0x1c242c, emissive: 0x0a0e12 })); ceil.position.set(pcx, y0 + CLEAR + 0.15, pcz); ceil.rotation.y = ROT; S.add(ceil);
+    const edgeM = new THREE.MeshBasicMaterial({ color: 0x3cf0dc });
+    for (const [w, d, u, v] of [[231, 0.6, 0, 60.3], [231, 0.6, 0, -60.3], [0.6, 121, 115.3, 0], [0.6, 121, -115.3, 0]]) { const e = new THREE.Mesh(new THREE.BoxGeometry(w, 0.6, d), edgeM); const ex = pcx + u * Math.cos(ROT) + v * Math.sin(ROT), ez = pcz - u * Math.sin(ROT) + v * Math.cos(ROT); e.position.set(ex, y0 + CLEAR + 0.3, ez); e.rotation.y = ROT; S.add(e); }
+    const cR = Math.cos(ROT), sR = Math.sin(ROT), toW = (u, v) => [pcx + u * cR + v * sR, pcz - u * sR + v * cR];
+    const cols = [], lamps = [];
+    for (let u = -108; u <= 108; u += 18) for (let v = -54; v <= 54; v += 18) { const [x, z] = toW(u, v); if (offRoad(x, z, 3.5)) cols.push([x, z, ROT]); }
+    for (let u = -112; u <= 112; u += 8) for (let v = -56; v <= 56; v += 8) { const [x, z] = toW(u, v); if (!offRoad(x, z, -0.5)) lamps.push([x, z]); }
+    // 塔：基壇と同じ高さ CLEAR から上に建て、足元は外周の柱（道路の上は除く）
+    for (const t of towers) {
+      const x = cx + t.dx, z = cz + t.dz;
+      for (let k = 0; k < 8; k++) { const a = t.rot + (k + 0.5) * Math.PI / 4, px = x + Math.cos(a) * t.r * 0.82, pz = z + Math.sin(a) * t.r * 0.82; if (offRoad(px, pz, 3)) cols.push([px, pz, -a]); }
+      if (offRoad(x, z, 3)) cols.push([x, z, t.rot]); // 中心のコア
+      for (let u = -t.r + 4; u <= t.r - 4; u += 8) for (let v = -t.r + 4; v <= t.r - 4; v += 8) if (Math.hypot(u, v) < t.r - 3 && !offRoad(x + u, z + v, -0.5)) lamps.push([x + u, z + v]);
+    }
+    {
+      const cg = new THREE.BoxGeometry(1.8, CLEAR, 1.8), cm = new THREE.MeshLambertMaterial({ color: 0x3a4652, emissive: 0x10161c });
+      const im = new THREE.InstancedMesh(cg, cm, cols.length), o = new THREE.Object3D();
+      cols.forEach(([x, z, h], i) => { o.position.set(x, yokoH(x, z) + CLEAR / 2 - 0.3, z); o.rotation.set(0, h, 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
+      S.add(im);
+      const lg = new THREE.BoxGeometry(3.2, 0.15, 0.7), lm = new THREE.MeshBasicMaterial({ color: 0xdff8ff });
+      const il = new THREE.InstancedMesh(lg, lm, lamps.length);
+      lamps.forEach(([x, z], i) => { o.position.set(x, y0 + CLEAR - 0.1, z); o.rotation.set(0, ROT, 0); o.updateMatrix(); il.setMatrixAt(i, o.matrix); });
+      S.add(il);
+      // ピロティの下の明るさ（数灯のポイントライト）
+      for (const [u, v] of [[-60, 0], [0, 0], [60, 0]]) { const [x, z] = toW(u, v); const L = new THREE.PointLight(0xcfefff, 60, 70, 1.6); L.position.set(x, y0 + CLEAR - 1, z); S.add(L); }
+    }
     for (const t of towers) {
       const x = cx + t.dx, z = cz + t.dz, g = new THREE.Group();
       // 上へ行くほど細くなる八角柱を 3 段に（段の境目に光の帯）
@@ -965,13 +1004,13 @@ export class YokohamaWorld {
       const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 1.6, 0.12 * t.h, 8), new THREE.MeshLambertMaterial({ color: 0xd0d8e0, emissive: 0x404850 }));
       spire.position.y = t.h + 0.06 * t.h; g.add(spire);
       const beam = new THREE.PointLight(t.crown, 400, 220, 1.5); beam.position.y = 0.95 * t.h; g.add(beam);
-      g.position.set(x, y0, z); g.rotation.y = t.rot; S.add(g);
-      this.blink.push(this.redLight(x, y0 + t.h * 1.12 + 1, z));
+      g.position.set(x, y0 + CLEAR, z); g.rotation.y = t.rot; S.add(g);
+      this.blink.push(this.redLight(x, y0 + CLEAR + t.h * 1.12 + 1, z));
     }
     this.sign('LAGOON TOWER  ラグーンタワー', cx, y0 + 22, cz + 106, 0.12, 40, 4, '#e8fffd', 'rgba(4,30,40,0.95)', '#3cf0dc');
     // 敷地の植栽と照明
     const trees = [], r = rng(88);
-    for (let k = 0; k < 60; k++) { const a = r() * Math.PI * 2, d = 120 + r() * 45, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (this.corridor.query(x, z).d > 3) trees.push([x, z, 6 + r() * 4, yokoH(x, z)]); }
+    for (let k = 0; k < 60; k++) { const a = r() * Math.PI * 2, d = 120 + r() * 45, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (this.corridor.query(x, z).d > 3 && !underLagoon(x, z, 4)) trees.push([x, z, 6 + r() * 4, yokoH(x, z)]); }
     this.addTrees(trees);
   }
 
