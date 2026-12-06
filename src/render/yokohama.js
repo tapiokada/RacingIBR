@@ -684,8 +684,10 @@ export class YokohamaWorld {
         const elev = (k) => Y(k) - gnd(k) > 1.2;
         deck.ribbon(P, HW, (k) => Y(k) + 0.02);
         deck.ribbon(P, HW, (k) => (elev(k) ? Y(k) - 1.6 : gnd(k)));
+        // 出入口の連絡路の地上の区間（街路と同じ高さ・街路の上）には壁を立てない（物理の擁壁と同じく、地面から 0.3m 以上の所だけ）
+        const atGrade = C === SHINKAN.SYO || C === SHINKAN.SYI ? (k) => Y(k) - gnd(k) < 0.3 : null;
         for (const sd of [-1, 1]) {
-          wall.wall(P, (k) => sd * HW(k), (k) => (elev(k) ? Y(k) - 1.6 : gnd(k)), (k) => Y(k) + 1.1);
+          wall.wall(P, (k) => sd * HW(k), (k) => (elev(k) ? Y(k) - 1.6 : gnd(k)), (k) => Y(k) + 1.1, atGrade);
           line.ribbon(P, 0.08, (k) => Y(k) + 0.05, { off: (k) => sd * (HW(k) - 0.9) });
         }
         let acc = 0;

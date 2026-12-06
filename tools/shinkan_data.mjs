@@ -367,8 +367,10 @@ const TOWN_Y = 2.3; // 新山下の街路の路面の高さ（南横浜タウン
     const endO = side(CW, aE + 8, -12), endO2 = side(CW, aE + 16, -12);
     PAR.SYO = { P: resample([...shift(CW, 'CW', a0 - 30, a0 + 1, -1), ...spline([lside(CW, 'CW', a0, -1), side(CW, a0 + 40, -3 - da), side(CW, a0 + 90, -9 - da), side(CW, aE - 40, -12), endO, endO2]).slice(1)], 2), from: 'CW', to: 'TOWN', fromI: a0 - 30, yEnd: TOWN_Y };
     const b0 = near(CCW, [-8330, 25845]), m0 = near(CCW, [-8635, 25515]), db = HWM.CCW[m0] - HW2;
-    // 並行する街路（中心は本線の左 約18.5m・半幅 4.3m）の上で始まり、すぐに街路と本線の間（左 9.5m）へ寄って街路と分かれてから上る
-    PAR.SYI = { P: resample([...spline([side(CCW, b0 - 10, -16.5), side(CCW, b0, -16), side(CCW, b0 + 25, -12.5), side(CCW, b0 + 50, -9.5), side(CCW, m0 - 110, -9.5), side(CCW, m0 - 70, -8 - db), side(CCW, m0 - 30, -3 - db), lside(CCW, 'CCW', m0, -1)]), ...shift(CCW, 'CCW', m0 + 1, m0 + 31, -1)], 2), from: 'TOWN', to: 'CCW', toI: m0 + 30, yStart: TOWN_Y };
+    // 街路（本線の高架の下から北西へ向かって本線の左へ離れていく、半幅 4.3m）の上で始まり、本線の左 8m をまっすぐ進む（街路は左へ離れていく）。
+    // 街路から離れきる（連絡路の擁壁が街路の端から 1m 以上離れる）まで（始まりから約 70m、flat）は街路と同じ高さで、その先で上る。
+    // ※以前は左 16.5m から始めて 9.5m へ寄せていたため、上り始めた所が街路の左端に 1〜2m 重なり、街路を走る車が持ち上げられたり擁壁に挟まったりしていた
+    PAR.SYI = { P: resample([...spline([side(CCW, b0 - 10, -6.5), side(CCW, b0, -7.5), side(CCW, b0 + 20, -8), side(CCW, m0 - 110, -9.5), side(CCW, m0 - 70, -8 - db), side(CCW, m0 - 30, -3 - db), lside(CCW, 'CCW', m0, -1)]), ...shift(CCW, 'CCW', m0 + 1, m0 + 31, -1)], 2), from: 'TOWN', to: 'CCW', toI: m0 + 30, yStart: TOWN_Y, flat: 36 };
   }
   for (const k of ['PI1', 'PI2']) { const m = mergeInto(resample(PAR[k].P, 2), RING); PAR[k].P = m.P; PAR[k].attach = m.attach; }
   for (const k of ['PO1', 'PO2']) { const d = divergeFrom(resample(PAR[k].P, 2), RING); PAR[k].P = d.P; PAR[k].attach = d.attach; }
@@ -501,7 +503,7 @@ for (const [k, r] of Object.entries(PAR)) {
   } else if (r.from === 'TOWN') {
     const [, pm] = mainOf[r.to], pr = profile(r.P, { y0: r.yStart, y1: pm.y[r.toI], grade: 0.07, win: 12 });
     glueEnd(pr, (i) => pm.y[Math.max(0, Math.min(pm.y.length - 1, i))], r.toI - 30);
-    const a = 12, b = N - 31, yb = pr.y[b];
+    const a = r.flat || 12, b = N - 31, yb = pr.y[b]; // a までは街路の高さ（街路から離れてから上る）
     for (let i = 0; i <= b; i++) { const t = Math.max(0, (i - a) / (b - a)); pr.y[i] = r.yStart + (yb - r.yStart) * t * t * (3 - 2 * t); }
     PROF[k] = pr;
   } else if (r.from === 'CW' || r.from === 'CCW') {
