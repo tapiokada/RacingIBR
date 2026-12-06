@@ -169,7 +169,7 @@ export class BattleMode {
   endPos() {
     const ret = this.opts.returnPos, c = this.P.car;
     if (!ret || this.area !== ret.area || AREAS[this.area]?.circuit) return ret;
-    return { x: c.x, z: c.z, h: c.h, area: this.area };
+    return { x: c.x, z: c.z, h: c.h, y: c.y, area: this.area };
   }
 
   // 本編の結果：lead はゴールまで走れば成功、win / final は先着で成功。リタイア・負けは再挑戦
@@ -207,7 +207,8 @@ export class BattleMode {
     const dlg = el('div', { class: 'screen dialog result' }, box);
     g.ui.appendChild(dlg);
     const back = (msg) => {
-      g.transition(() => g.setMode(new TownMode(g, { returnPos: this.endPos(), message: msg })));
+      // 南横浜などタウン以外の街から来たときは、その街のモードへ戻す（opts.backMode(戻る位置, メッセージ)）
+      g.transition(() => g.setMode(this.opts.backMode ? this.opts.backMode(this.endPos(), msg) : new TownMode(g, { returnPos: this.endPos(), message: msg })));
     };
     if (win) {
       box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(r.reward)} 獲得！`));

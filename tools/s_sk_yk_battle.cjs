@@ -1,4 +1,5 @@
-// ストーリーの新環状・南横浜のバトル：ライバルが流している → パッシング → ウィンドウ → バトル（負け・勝ち）→ 分岐で引き分け
+// ストーリーの新環状・南横浜のバトル。新環状：ライバルが流している → パッシング → ウィンドウ → SP バトル（負け・勝ち）→ 分岐で引き分け
+// 南横浜：6つのバトルコースでライバルの出現 → パッシング → 会話 → スタンディングスタートのレース → 勝って南横浜へ戻る → やめておく
 module.exports = async (pg, OUT) => {
   const st = () => pg.evaluate(() => { const g = window.__dbg.game, m = g.mode, c = m.P?.car; const bt = m.bt; return { mode: m.constructor.name, area: m.area, lane: m.cur?.lane, v: c ? +(c.speed * 3.6).toFixed(0) : null, rivals: m.session?.entries.filter((e) => e.rival).map((e) => e.rival.id + ':' + (e.car.speed * 3.6).toFixed(0) + (e.track?.C?.id ? '@' + e.track.C.id : '')), bt: bt && { phase: bt.phase, gap: bt.gap && +bt.gap.toFixed(1), spP: bt.spP && +bt.spP.toFixed(1), spR: bt.spR && +bt.spR.toFixed(1), rv: +(bt.e.car.speed * 3.6).toFixed(0) }, dialog: !!m.dialog, wins: g.story.wins, money: g.story.money }; });
   const step = (t) => pg.evaluate((t) => window.__dbg.game.debugStep(t), t);
@@ -46,26 +47,41 @@ module.exports = async (pg, OUT) => {
   const draw = await pg.evaluate(() => { const m = window.__dbg.game.mode; const S = window.__dbgCircuit.SHINKAN; const C = S.PI1 || S.RING; const p = window.__dbgLanePose(C, 40); m.P.car.place(p.x, p.z, p.h, 20, p.y); window.__dbg.game.debugStep(1); return { lane: m.cur?.lane, bt: !!m.bt }; });
   console.log('sk draw (bt should be false)', JSON.stringify(draw));
 
-  // ===== 南横浜 =====
-  await pg.evaluate(() => { const { game } = window.__dbg; const { YokoFreeMode, newGameState } = window.__dbgModes; game.story = newGameState(); game.story.wins = 16; game.story.money = 100000; game.setMode(new YokoFreeMode(game, { story: true, spot: 4 })); });
-  await pg.waitForTimeout(2500);
-  console.log('yokohama', JSON.stringify(await st()));
-  await pg.evaluate(() => { const m = window.__dbg.game.mode; const T = m.tracks[0].path; const p = T.posAt(400, 0); m.P.car.place(p.x, p.z, p.h, 12, T.y ? T.y[T.project(p.x, p.z, -1).i] : null); });
-  for (let k = 0; k < 4; k++) { await step(1.5); }
-  console.log('yk spawn', JSON.stringify(await st()));
-  await pg.screenshot({ path: OUT + '/yk_rivals.png' });
-  await challenge(25);
-  console.log('yk start', JSON.stringify(await st()));
-  await lose('yk');
-  console.log('yk after lose', JSON.stringify(await st()));
-  await challenge(20);
-  await win('yk');
-  console.log('yk after win', JSON.stringify(await st()));
-  // コースを外れたら引き分け
-  await challenge(20);
-  await pg.evaluate(() => { const m = window.__dbg.game.mode; const T = m.bt.e.track; let i = 0; for (let k = 0; k < T.n; k += 5) { const d = Math.hypot(T.x[k] - m.P.car.x, T.z[k] - m.P.car.z); } const c = m.P.car; c.place(c.x + Math.cos(c.h) * 60, c.z - Math.sin(c.h) * 60, c.h, 0); m.session.readPlayerInput = () => { m.P.car.input = { throttle: 0, brake: 1, steer: 0 }; }; });
-  for (let k = 0; k < 4; k++) await step(1);
-  console.log('yk off course (bt should be null)', JSON.stringify(await st()));
+  // ===== 南横浜：池袋と同じスタンディングスタートのレース。バトルコース（6コース）のどれかを流すライバル → パッシング → 会話 → BattleMode → 南横浜へ戻る =====
+  const bst = () => pg.evaluate(() => { const g = window.__dbg.game, m = g.mode; return { mode: m.constructor.name, layout: m.opts?.layout?.key, state: m.state, laps: m.laps, pd: m.tp && +m.tp.dist.toFixed(0), rd: m.tr && +m.tr.dist.toFixed(0), wins: g.story.wins, x: m.P?.car && +m.P.car.x.toFixed(0), z: m.P?.car && +m.P.car.z.toFixed(0) }; });
+  for (const [ci, course] of ['yk_honmoku', 'yk_yamashita', 'yk_motomachi', 'yk_shinyama', 'yk_futo', 'yk_mm'].entries()) {
+    await pg.evaluate(() => { const { game } = window.__dbg; const { YokoFreeMode, newGameState } = window.__dbgModes; game.story = newGameState(); game.story.wins = 16; game.story.money = 100000; game.setMode(new YokoFreeMode(game, { story: true, spot: 4 })); });
+    await pg.waitForTimeout(1500);
+    const rev = ci % 2 === 1;
+    const on = await pg.evaluate(([course, rev]) => { const m = window.__dbg.game.mode; for (const e of m.session.entries.filter((x) => x.rival)) m.removeRival(e); const T = m.tracks.find((t) => t.L.key === `${course}_${rev ? 'r' : 'f'}`); const P = T.path; const p = P.posAt(300, 0); m.P.car.place(p.x, p.z, p.h, 12, P.y ? P.y[P.project(p.x, p.z, -1).i] : null); return T.L.key; }, [course, rev]);
+    for (let k = 0; k < 4; k++) await step(1.5);
+    console.log('yk', on, JSON.stringify(await st()));
+    if (ci === 0) await pg.screenshot({ path: OUT + '/yk_rivals.png' });
+    // ライバルの 15m 後ろ（同じ路面の高さ）に置いてパッシング
+    const ok = await pg.evaluate(() => { const m = window.__dbg.game.mode; const e = m.session.entries.find((x) => x.rival); const T = e.track; const pr = T.project(e.car.x, e.car.z, -1); const p = T.posAt(pr.s - 15, pr.lat); m.P.car.place(p.x, p.z, p.h, e.car.speed, e.car.y); window.__dbg.game.debugStep(0.05); const t = m.findFlashTarget(); if (t) m.challenge(t); return !!t; });
+    await step(1.2);
+    console.log(' flash target', ok, JSON.stringify(await st()));
+    await pg.keyboard.press('Enter'); await pg.waitForTimeout(1200);
+    console.log(' after Enter', JSON.stringify(await bst()));
+    if (ci === 0 || ci === 2) await pg.screenshot({ path: `${OUT}/yk_start_${course}.png` });
+    await step(8);
+    console.log(' race', JSON.stringify(await bst()));
+    if (ci === 2) await pg.screenshot({ path: `${OUT}/yk_race_${course}.png` });
+    // 勝ち（ちぎり）→ 戦利品 → 南横浜へ戻る
+    await pg.evaluate(() => { const m = window.__dbg.game.mode; m.result = { win: true, how: 'snap' }; m.state = 'result'; m.showResult(); });
+    await pg.waitForTimeout(300);
+    await pg.keyboard.press('Enter'); await pg.waitForTimeout(1200);
+    await step(0.5);
+    console.log(' back', JSON.stringify(await st()));
+  }
+  // やめておく → そのまま走り続ける
+  await step(6);
+  console.log('yk rivals after 6s (speed km/h)', JSON.stringify((await st()).rivals));
+  await pg.evaluate(() => { const m = window.__dbg.game.mode; const e = m.session.entries.find((x) => x.rival); const T = e.track; const pr = T.project(e.car.x, e.car.z, -1); const p = T.posAt(pr.s - 15, pr.lat); m.P.car.place(p.x, p.z, p.h, e.car.speed, e.car.y); window.__dbg.game.debugStep(0.05); m.challenge(m.findFlashTarget()); });
+  await step(1.2);
+  await pg.keyboard.press('ArrowDown'); await pg.waitForTimeout(100); await pg.keyboard.press('Enter'); await pg.waitForTimeout(200);
+  await step(1);
+  console.log('yk cancel (mode YokoFreeMode, bt null)', JSON.stringify(await st()));
   // ポーズメニュー
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
   await pg.screenshot({ path: OUT + '/yk_pause.png' });

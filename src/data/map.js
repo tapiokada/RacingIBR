@@ -299,9 +299,17 @@ for (const [id, name, laps, desc] of AMA_COURSES) if (AMA_TA_ENABLED.has(id)) fo
 const YK_COURSES = [
   ['honmoku', '本牧ホームコース', 3, '本牧十二天の交差点から本牧通りの広い直線を北西へ、小港の丘の下を回って本牧ふ頭の方へ戻り、ヘアピンから首都高の高架沿いの細い道を南へ駆け下りる（約2.9km）'],
   ['gp', '横浜GPコース', 2, '馬車道から万国橋通りを北へ、汽車道を桜木町へ抜け、みなとみらいの大通りを北東へ。運河沿いを大観覧車の脇へ下り、新港の交差点で U ターン、海岸通り・日本大通りを回る市街地コース（約3.9km）'],
+  // 以下はストーリーの公道バトル用（池袋と同じスタンディングスタート）にも使う。本牧ホームコースも含めて、パッシングした場所に一番近いコースで走る
+  ['yamashita', '山下ふ頭・山下公園コース', 2, '山下公園通りの並木道を南東へ、山下ふ頭をぐるりと回り、港華街の北の通りを戻る（約3.6km）'],
+  ['motomachi', '港華街・元浜・山手の丘コース', 2, '港華街の路地を抜けて川を渡り、元浜の通りから港見ヶ丘公園への坂を上って山手の尾根道を西へ、坂を下って港華街へ戻る高低差のあるコース（約3.0km）'],
+  ['shinyama', '新山下コース', 3, '運河沿いの新山下の通りから倉庫街の外周を回る中高速コース（約2.0km）'],
+  ['futo', '本牧ふ頭コース', 2, 'ふ頭の大通りの長い直線を北東へ、ふ頭の先端をぐるりと回って岸壁沿いを戻り、倉庫の間の直角コーナーを抜ける（約2.8km）'],
+  ['mm', 'みなとみらいコース', 2, 'みなとみらいの斜めの大通りを北東へ、首都高沿いから並木の大通りを南西へ戻り、運河沿いのカーブを下る（約2.4km）'],
 ];
+// 公道バトルに使うコース（横浜GPコースは TIME ATTACK だけ）
+export const YK_BATTLE_COURSES = ['honmoku', 'yamashita', 'motomachi', 'shinyama', 'futo', 'mm'];
 for (const [id, name, laps, desc] of YK_COURSES) for (const d of ['f', 'r']) {
-  CIRCUIT_COURSES.push({ id: `yk_${id}_${d}`, area: 'yokohama', name: `${name}（${d === 'f' ? '順走' : '逆走'}）`, laps, circuit: `yk_${id}_${d}`, practiceOnly: true, desc, base: `yk_${id}`, baseName: name, dirName: d === 'f' ? '順走' : '逆走' });
+  CIRCUIT_COURSES.push({ id: `yk_${id}_${d}`, area: 'yokohama', name: `${name}（${d === 'f' ? '順走' : '逆走'}）`, laps, circuit: `yk_${id}_${d}`, practiceOnly: true, desc, base: `yk_${id}`, baseName: name, dirName: d === 'f' ? '順走' : '逆走', ykBattle: YK_BATTLE_COURSES.includes(id) });
 }
 export const CIRCUIT_LAYOUTS = CIRCUIT_COURSES.map((c) => ({ key: c.id === 'tsukuba' ? 'tsukuba_2000' : c.practiceOnly ? c.id : `${c.id}_gp`, course: c, area: c.area, reverse: false, name: c.name, base: c.base || c.id, baseName: c.baseName || c.name, dirName: c.dirName || null }));
 COURSES.push(...CIRCUIT_COURSES);

@@ -11,16 +11,17 @@ import { SHINKAN, lanePose } from '../physics/circuit.js';
 import { TitleMode } from './title.js';
 import { ShutoFreeMode, paPose, c1StartPose } from './shutofree.js';
 import { RIVAL_METHODS, MAX_HWY_RIVALS } from './rivalbattle.js';
-import { el } from '../ui/ui.js';
+import { el, Menu, panel } from '../ui/ui.js';
+import { BattleMode } from './battle.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { fmtMoney } from '../save.js';
 import { LAYOUTS, AREAS, areaStart } from '../data/map.js';
 import { getCoursePath } from '../physics/track.js';
 import { TownMode, keyName } from './town.js';
 
-// ストーリー：ライバルは本牧ホームコース・横浜GPコース（順走・逆走）を流している。プレイヤーがそのコースを同じ向きに走っているときに現れる
-const YK_TRACKS = () => LAYOUTS.filter((l) => l.area === 'yokohama').map((L) => ({ L, path: getCoursePath(L) }));
-const OFF_COURSE_DRAW = 2.5; // バトル中にコースを外れて引き分けになるまでの時間[s]
+// ストーリー：ライバルは公道バトル用のコース（本牧ホーム・山下ふ頭・港華街〜山手・新山下・本牧ふ頭・みなとみらい。順走・逆走）を流している。
+// プレイヤーがそのコースを同じ向きに走っているときに現れ、パッシングすると池袋と同じスタンディングスタートのレース（BattleMode）。コースはライバルが流していたコース
+const YK_TRACKS = () => LAYOUTS.filter((l) => l.area === 'yokohama' && l.course.ykBattle).map((L) => ({ L, path: getCoursePath(L) }));
 
 // 主な出発地点（その地点に一番近い道路の上。向きは道路に沿って flip で反転）
 export const YOKO_SPOTS = [
@@ -65,13 +66,13 @@ export class YokoFreeMode {
     this.hud = new Hud(g.ui);
     this.hud.setMapLines(yokohamaMapLines());
     this.session.onReset = () => this.hud.flash('RESET', 0.8);
-    this.hud.flash('南横浜', 2, o.story ? `本牧・GPコースを流すライバルの後ろでパッシング（${keyName(g, 'flash')}）してバトル` : o.pose ? '首都高 新山下出口' : 'FREE RUN　山下・元町・山手・本牧を自由に走行（新山下入口から首都高 新環状へ）　Escでメニュー');
+    this.hud.flash(o.message || '南横浜', 2, o.story ? `バトルコースを流すライバルの後ろでパッシング（${keyName(g, 'flash')}）してバトル` : o.pose ? '首都高 新山下出口' : 'FREE RUN　山下・元町・山手・本牧を自由に走行（新山下入口から首都高 新環状へ）　Escでメニュー');
     this.leaving = false;
     this.t = 0;
     // ストーリー：ライバル・バトル（rivalbattle.js）
     this.labels = el('div', { class: 'labels' });
     g.ui.appendChild(this.labels);
-    this.bt = null; this.dialog = null; this.spawnT = 0; this.offCourseT = 0;
+    this.bt = null; this.dialog = null; this.spawnT = 0;
     this.tracks = o.story ? YK_TRACKS() : [];
     if (o.story) for (let i = 0; i < MAX_HWY_RIVALS; i++) this.spawnRival(true);
   }
@@ -92,15 +93,53 @@ export class YokoFreeMode {
     return best;
   }
   rivalFilter(r) { return r.area === 'yokohama'; }
-  battleCourse(e) {
-    const T = this.tracks.find((x) => x.path === e.track);
-    return [`南横浜 ${T ? T.L.name : ''}`, `コースを外れて${OFF_COURSE_DRAW}秒走ると引き分け（首都高に乗っても引き分け）`];
+
+  // パッシング：池袋と同じく、その場で止まって会話 → スタンディングスタートのレース（首都高の SP バトルの代わり）
+  challenge(e) {
+    e.flash = 1.0;
+    e.ai.paused = true;
+    this.session.controlsEnabled = false;
+    this.bt = { e, phase: 'auto', t: 0.7 }; // 0.7秒後に openEncounter（rivalbattle.js の updateRivalBattle）
   }
-  battleGap(bt) { return this.trackGap(bt); }
-  battleCheck(bt) {
-    const dt = bt.t - (bt.lastT ?? bt.t); bt.lastT = bt.t;
-    this.offCourseT = this.onTrack(bt.e.track, this.P.car, 4) ? 0 : this.offCourseT + dt;
-    if (this.offCourseT > OFF_COURSE_DRAW) { this.offCourseT = 0; return this.endBattle('draw', 'コースを外れた（引き分け）'); }
+
+  openEncounter() {
+    const g = this.game, e = this.bt.e, r = e.rival;
+    this.bt.phase = 'dialog';
+    const T = this.tracks.find((x) => x.path === e.track), layout = T.L;
+    const box = panel(null,
+      el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
+      el('div', { class: 'enc-car' }, `${CARS[r.car].name}　（${CARS[r.car].ref}）`),
+      el('div', { class: 'enc-line' }, `「${r.lines.meet}」`),
+      el('div', { class: 'enc-vs' },
+        el('div', {}, el('small', {}, 'YOU'), el('b', {}, String(this.P.car.spec.rating))),
+        el('div', { class: 'vs' }, 'VS'),
+        el('div', {}, el('small', {}, 'RIVAL'), el('b', {}, String(e.rating)))),
+      el('div', { class: 'enc-course' }, `COURSE：${layout.name}　${layout.course.laps}周`, el('br'), el('small', {}, layout.course.desc)),
+      el('div', { class: 'hint' }, '先にゴールするか、200m以上引き離せば勝利（スタンディングスタート）'));
+    const dlg = el('div', { class: 'screen dialog encounter' }, box);
+    const close = () => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; };
+    const menu = new Menu(g, [
+      { label: 'バトル開始', sub: `${layout.name}のスタート地点へ移動`, action: () => { close(); this.startRace(e, layout); } },
+      { label: 'やめておく', action: () => { close(); this.cancelBattle(); } },
+    ], { onBack: () => { close(); this.cancelBattle(); } });
+    box.appendChild(menu.root);
+    g.ui.appendChild(dlg);
+    this.dialog = dlg;
+  }
+
+  cancelBattle() {
+    const e = this.bt.e;
+    e.ai.paused = false; e.cool = 20;
+    this.bt = null;
+    this.session.controlsEnabled = true;
+  }
+
+  // レース（BattleMode）へ。終わったら南横浜のストーリーへ、レースが終わった場所から
+  startRace(e, layout) {
+    const g = this.game;
+    this.leaving = true;
+    const back = (pos, message) => new YokoFreeMode(g, { story: true, pose: pos, speed: 0, message });
+    g.transition(() => g.setMode(new BattleMode(g, { rival: e.rival, layout, returnPos: { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, y: this.P.car.y, area: 'yokohama' }, backMode: back })));
   }
 
   // 近くのランドマーク（HUD 表示用）
