@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS = {
   keysRev: 1,
   brightness: 1.0,
   hudScale: 1.3, // HUD の大きさ（1.0 / 1.15 / 1.3 / 1.5 / 1.7）
+  aiLevel: 'mid', // AI レベル（easy 初級 / mid 中級 / pro 上級）
 };
 
 export function loadSettings() {

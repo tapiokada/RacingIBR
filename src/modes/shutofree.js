@@ -246,8 +246,8 @@ export class ShutoFreeMode {
   }
 
   autoOn() {
-    if (!this.P.ai && !this.path) { const w = this.where(); this.laneAI(this.P, w && ['DO', 'DI', 'D'].includes(w.lane) ? w.lane : 'D', 0.9, { vmax: AUTO_V, mistakes: false, margin: 1.2 }); }
-    if (!this.P.ai) this.P.ai = new RaceAI(this.P.car, this.path, 0.9, { vmax: AUTO_V, mistakes: false, margin: 1.2 });
+    if (!this.P.ai && !this.path) { const w = this.where(); this.laneAI(this.P, w && ['DO', 'DI', 'D'].includes(w.lane) ? w.lane : 'D', 0.9, { vmax: AUTO_V, mistakes: false, margin: 1.2, level: 'mid' }); }
+    if (!this.P.ai) this.P.ai = new RaceAI(this.P.car, this.path, 0.9, { vmax: AUTO_V, mistakes: false, margin: 1.2, level: 'mid' });
     this.P.ai.vmax = AUTO_V;
     this.session.controlsEnabled = false;
   }

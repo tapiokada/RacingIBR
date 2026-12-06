@@ -1,6 +1,7 @@
 // CommonSetting（キー配置変更ほか）
 import { el, panel } from './ui.js';
 import { ACTIONS, DEFAULT_SETTINGS, keyLabel, saveSettings } from '../input.js';
+import { AI_LEVELS, AI_LEVEL_NAME, setAiLevel } from '../ai.js';
 
 export function openSettings(game, onClose) {
   const s = game.settings;
@@ -57,6 +58,9 @@ export function openSettings(game, onClose) {
     };
     opt('スピン防止アシスト（初心者用）', () => (s.spinAssist ? 'ON' : 'OFF'), () => { s.spinAssist = !s.spinAssist; });
     list.appendChild(el('div', { class: 'hint' }, 'ON：アクセル＋ハンドル操作中、タイヤの限界を超えない最適なアクセル開度に自動で調整し、スピンせずに曲がりながら加速します。※ABS・トラクションコントロール・パーシャルアクセル/ブレーキの開度は、ポーズメニューの「セッティング」で車ごとに設定します。'));
+    list.appendChild(el('div', { class: 'key-sep' }, 'AI（ライバル）'));
+    opt('AIレベル', () => AI_LEVEL_NAME[s.aiLevel || 'mid'], () => { s.aiLevel = AI_LEVELS[(AI_LEVELS.indexOf(s.aiLevel || 'mid') + 1) % AI_LEVELS.length]; setAiLevel(s.aiLevel); });
+    list.appendChild(el('div', { class: 'hint' }, '初級：アクセル・ブレーキを控えめに踏み、走行ラインも揺らぐ。中級：標準。上級：道幅をいっぱいに使うアウト・イン・アウトのライン（最小曲率ライン）で、コーナーを速く抜ける。※次のレース・走行の開始から反映。'));
     list.appendChild(el('div', { class: 'key-sep' }, '画面'));
     {
       const lbl = el('span', { class: 'key-val' }, `${Math.round(s.brightness * 100)}%`);

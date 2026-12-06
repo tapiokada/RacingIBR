@@ -1,4 +1,5 @@
 // ゲーム本体：レンダラ・ループ・モード切替
+import { setAiLevel } from './ai.js';
 import * as THREE from 'three';
 import { World } from './render/world.js';
 import { HarunaWorld } from './render/haruna.js';
@@ -16,6 +17,7 @@ export class Game {
   constructor(container) {
     this.container = container;
     this.settings = loadSettings();
+    setAiLevel(this.settings.aiLevel);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     this.renderer.setSize(window.innerWidth, window.innerHeight);

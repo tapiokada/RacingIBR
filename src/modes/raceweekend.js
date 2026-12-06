@@ -360,7 +360,7 @@ export class RaceWeekendMode {
     g.audio.beep(pos === 1 ? 1320 : 880, 0.5, 0.3);
     // ゴール後はAIでクールダウン走行
     this.session.controlsEnabled = false;
-    this.P.ai = new RaceAI(this.P.car, this.path, 0.8);
+    this.P.ai = new RaceAI(this.P.car, this.path, 0.8, { level: 'mid' }); // プレイヤーの車は AI レベルの設定に関係なく標準
     this.P.ai.boost = 0.75;
   }
 

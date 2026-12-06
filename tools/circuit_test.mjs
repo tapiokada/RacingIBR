@@ -5,7 +5,8 @@ import { getCoursePath, resolveWalls } from '../src/physics/track.js';
 import { CircuitGround, CIRCUITS, SURF } from '../src/physics/circuit.js';
 import { buildSpec } from '../src/physics/spec.js';
 import { Vehicle } from '../src/physics/vehicle.js';
-import { RaceAI } from '../src/ai.js';
+import { RaceAI, setAiLevel } from '../src/ai.js';
+if (process.env.LEVEL) setAiLevel(process.env.LEVEL); // AI レベル（easy|mid|pro）
 import { CARS } from '../src/data/cars.js';
 const dt = 1 / 500;
 const KEY = process.env.KEY || 'tsukuba_2000';

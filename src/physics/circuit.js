@@ -436,7 +436,8 @@ export class CircuitPath {
       const gr = (this.y[j] - this.y[k]) / ds;
       let a = Math.max(0.4 * brakeA, brakeA + 9.81 * Math.min(0, gr));
       // 下りでコーナーに向かって曲がりながらのブレーキは、横グリップに使う分だけ減速度を落とす（摩擦円。後輪が軽くなって巻き込むのを防ぐ）
-      if (gr < -0.03) { const u = Math.min(0.9, (v[j] * v[j] * Math.abs(this.curv[k])) / (mu * 9.81)); a *= Math.sqrt(1 - u * u); }
+      // 上級 AI のライン（frictionCircle）は全区間で：コーナーの手前から曲がりながら減速する区間が長いので
+      if (gr < -0.03 || this.frictionCircle) { const u = Math.min(0.9, (v[j] * v[j] * Math.abs(this.curv[k])) / (mu * 9.81)); a *= Math.sqrt(1 - u * u); }
       v[k] = Math.min(v[k], Math.sqrt(v[j] * v[j] + 2 * a * ds));
     }
     return v;
