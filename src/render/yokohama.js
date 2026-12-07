@@ -66,7 +66,7 @@ const G = new Float32Array(T.nx * T.nz), WET = new Uint8Array(T.nx * T.nz);
 // 速い速度では路面の継ぎ目で車が跳ねる（横浜GPコースなど）
 const crw = (t, w) => { const t2 = t * t, t3 = t2 * t; w[0] = (-t3 + 2 * t2 - t) / 2; w[1] = (3 * t3 - 5 * t2 + 2) / 2; w[2] = (-3 * t3 + 4 * t2 + t) / 2; w[3] = (t3 - t2) / 2; return w; };
 const WU = [0, 0, 0, 0], WV = [0, 0, 0, 0];
-export function yokoH(x, z) {
+function baseH(x, z) {
   const fx = Math.max(0, Math.min(T.nx - 1.001, (x - T.x0) / T.cell)), fz = Math.max(0, Math.min(T.nz - 1.001, (z - T.z0) / T.cell));
   const i = Math.floor(fx), j = Math.floor(fz), n = T.nx;
   crw(fx - i, WU); crw(fz - j, WV);
@@ -80,6 +80,52 @@ export function yokoH(x, z) {
   return h;
 }
 const isBridge = (q) => q[6] > 0.05;
+// 道路の横断の傾きを XS 以内に：斜面（山手の丘など）を横切る道路は、地形のままだと横に大きく傾くので、道路の中心線の高さから
+// 横へ ±XS×距離 の範囲に収める（歩道の外まで）。その外 RAMP m で元の地形へなめらかに戻す（切土・盛土）。
+// 地面の高さ（yokoH）そのものに入れるので、車の路面・道路と歩道の見た目・地形の面・街灯や建物の足元がそろう。橋の区間は除く
+const XS = 0.03, RAMP = 15, RG = 20, rgrid = new Map(), rsegs = [];
+for (const R of YK.roads) {
+  const P = R.p;
+  for (let i = 0; i < P.length - 1; i++) {
+    const a = P[i], b = P[i + 1];
+    if (isBridge(a) || isBridge(b)) continue;
+    const flat = Math.max(a[2], b[2]) + 0.3 + (a[5] || b[5] ? Math.min(5, Math.max(1.2, Math.max(a[3], b[3]))) : 0.6);
+    const sg = { ax: a[0], az: a[1], bx: b[0], bz: b[1], ha: baseH(a[0], a[1]), hb: baseH(b[0], b[1]), flat, reach: flat + RAMP };
+    const k = rsegs.push(sg) - 1;
+    for (let gx = Math.floor((Math.min(sg.ax, sg.bx) - sg.reach) / RG); gx <= Math.floor((Math.max(sg.ax, sg.bx) + sg.reach) / RG); gx++)
+      for (let gz = Math.floor((Math.min(sg.az, sg.bz) - sg.reach) / RG); gz <= Math.floor((Math.max(sg.az, sg.bz) + sg.reach) / RG); gz++) {
+        const key = gx * 7919 + gz; (rgrid.get(key) || rgrid.set(key, []).get(key)).push(k);
+      }
+  }
+}
+// 橋の取り付け部は橋の路面（元の地面に合わせて作ってある）と段差が出ないよう、補正を橋の端の近くで消す
+const BF0 = 6, BF1 = 30, bgrid = new Map();
+for (const R of YK.roads) for (const q of R.p) if (isBridge(q)) {
+  const key = Math.floor(q[0] / RG) * 7919 + Math.floor(q[1] / RG); (bgrid.get(key) || bgrid.set(key, []).get(key)).push(q);
+}
+const bridgeFade = (x, z) => {
+  let d2 = BF1 * BF1; const gx = Math.floor(x / RG), gz = Math.floor(z / RG);
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const a = bgrid.get((gx + i) * 7919 + gz + j); if (a) for (const q of a) { const e = (q[0] - x) ** 2 + (q[1] - z) ** 2; if (e < d2) d2 = e; } }
+  const t = Math.max(0, Math.min(1, (Math.sqrt(d2) - BF0) / (BF1 - BF0))); return t * t * (3 - 2 * t);
+};
+export function yokoH(x, z) {
+  const b = baseH(x, z), arr = rgrid.get(Math.floor(x / RG) * 7919 + Math.floor(z / RG));
+  if (!arr) return b;
+  let sw = 0, sf = 0, wmax = 0;
+  for (const k of arr) {
+    const sg = rsegs[k], dx = sg.bx - sg.ax, dz = sg.bz - sg.az, l2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - sg.ax) * dx + (z - sg.az) * dz) / l2)), o = Math.hypot(x - sg.ax - dx * t, z - sg.az - dz * t);
+    if (o >= sg.reach) continue;
+    const hc = sg.ha + (sg.hb - sg.ha) * t, lim = XS * Math.min(o, sg.flat);
+    const f = hc + Math.max(-lim, Math.min(lim, b - hc));
+    let w = o <= sg.flat ? 1 : 1 - (o - sg.flat) / RAMP; w = w * w * (3 - 2 * w);
+    if (w <= 0) continue;
+    sw += w; sf += w * f; if (w > wmax) wmax = w;
+  }
+  if (sw <= 0) return b;
+  const bf = bridgeFade(x, z);
+  return bf > 0 ? b + bf * wmax * (sf / sw - b) : b;
+}
 const wetAt = (x, z) => { const i = Math.round((x - T.x0) / T.cell), j = Math.round((z - T.z0) / T.cell); return i >= 0 && j >= 0 && i < T.nx && j < T.nz && WET[j * T.nx + i] === 1; };
 // 路面の高さ：跨線橋（持ち上げのある点）は橋の路面の高さ、それ以外は地面の格子
 const roadY = (q, x, z) => (isBridge(q) ? q[4] : yokoH(x, z));
@@ -285,7 +331,8 @@ export class YokohamaWorld {
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const k = j * nx + i, h = G[k];
       pos[3 * k] = T.x0 + i * T.cell; pos[3 * k + 2] = T.z0 + j * T.cell;
-      pos[3 * k + 1] = WET[k] ? -5 : nearProm(pos[3 * k], pos[3 * k + 2]) ? h - 0.9 : h - 0.12; // 汽車道の下は地面を下げる（格子の三角形がタイルの上に出ないように）
+      const hy = WET[k] ? h : yokoH(pos[3 * k], pos[3 * k + 2]); // 道路の近くは横断の傾きを抑えた高さ（yokoH）
+      pos[3 * k + 1] = WET[k] ? -5 : nearProm(pos[3 * k], pos[3 * k + 2]) ? hy - 0.9 : hy - (hy < h - 0.05 || hy > h + 0.05 ? 0.3 : 0.12); // 切土・盛土の所は格子の面が路面の上に出ないよう少し下げる // 汽車道の下は地面を下げる（格子の三角形がタイルの上に出ないように）
       // 丘（山手・本牧の高台）は木の多い暗い緑、低地は舗装の灰色
       const t = Math.max(0, Math.min(1, (h - 8) / 20));
       c.setRGB(0.09 + 0.0 * t, 0.095 + 0.03 * t, 0.1 - 0.03 * t); if (WET[k]) c.setRGB(0.05, 0.06, 0.07);
