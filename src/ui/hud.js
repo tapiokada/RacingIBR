@@ -15,7 +15,9 @@ export class Hud {
     this.map = el('canvas', { class: 'hud-map', width: 480, height: 480 });
     this.mirrorFrame = el('div', { class: 'hud-mirror' });
     this.viewLabel = el('div', { class: 'hud-view' });
-    this.root.append(this.tl, this.tc, this.tr, this.msg, this.sub, this.prompt, this.tach, this.map, this.mirrorFrame, this.viewLabel);
+    // 左上：コース名などの枠の下に LAP・タイム（中央の上はバックミラーと重なるので左へ）
+    this.left = el('div', { class: 'hud-left' }, this.tl, this.tc);
+    this.root.append(this.left, this.tr, this.msg, this.sub, this.prompt, this.tach, this.map, this.mirrorFrame, this.viewLabel);
     parent.appendChild(this.root);
     this.msgT = 0;
     this.mapBounds = null;

@@ -343,7 +343,7 @@ export class RaceWeekendMode {
     this.hud.tc.innerHTML = `<div class="lap">LAP <b>${this.state === 'grid' ? 1 : lap}</b>/${this.laps}</div><div class="time">${fmtTime(this.raceT)}</div>`;
     const myD = po.tr.dist;
     const gapOf = (x) => { if (x.o.finish != null && po.finish != null) return `${(x.o.finish - po.finish >= 0 ? '+' : '−')}${Math.abs(x.o.finish - po.finish).toFixed(1)}s`; const d = x.o.tr.dist - myD; const v = Math.max(15, this.P.car.speed); return `${d >= 0 ? '−' : '+'}${Math.abs(d / v).toFixed(1)}s`; };
-    this.hud.tr.innerHTML = `<div class="pos ${pi === 0 ? 'p1' : 'p2'}">P${pi + 1}<small>/${this.cars.length}</small></div><div class="laps standings">${rank.map((x, i) => `<div class="${x.e === this.P ? 'best' : ''}">${i + 1}. ${this.nameOf(x.e.id)}${x.e === this.P ? '' : ` <span>${gapOf(x)}</span>`}${x.o.finish != null ? ' 🏁' : ''}</div>`).join('')}</div>`;
+    this.hud.tr.innerHTML = `<div class="pos ${pi === 0 ? 'p1' : 'p2'}">P${pi + 1}<small>/${this.cars.length}</small></div><div class="laps standings">${rank.map((x, i) => `<div class="${x.e === this.P ? 'best' : ''}">${i + 1}. ${this.nameOf(x.e.id)}${x.e === this.P ? '' : ((g) => ` <span class="${g[0] === '+' ? 'behind' : 'ahead'}">${g}</span>`)(gapOf(x))}${x.o.finish != null ? ' 🏁' : ''}</div>`).join('')}</div>`;
     this.hud.tl.innerHTML = `<div class="who">${this.wk.layout.name}　決勝</div><div class="hint">Esc：ポーズ／リタイア</div>`;
   }
 

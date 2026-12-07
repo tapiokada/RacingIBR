@@ -44,7 +44,7 @@ module.exports = async (pg, OUT) => {
   console.log('startS', await pg.evaluate(() => window.__dbg.game.mode.startS));
   if (process.env.SHORT) { // スタートから 25 秒だけ（長いコース用）：順位と走った距離
     await pg.evaluate(() => { const { game, RaceAI } = window.__dbg; const m = game.mode; const ai = new RaceAI(m.P.car, m.path, 1.0); m.P.car.auto = true; m.P.ai = ai; });
-    await pg.evaluate(() => window.__dbg.game.debugStep(13));
+    await pg.evaluate(() => { window.__dbg.game.mirrorOn = true; window.__dbg.game.debugStep(13); });
     await pg.screenshot({ path: `${OUT}/arcade_start.png` });
     await pg.evaluate(() => window.__dbg.game.debugStep(12));
     console.log('after', JSON.stringify(await pg.evaluate(() => { const m = window.__dbg.game.mode; return [...m.trk].map(([e, o]) => `${e.id}:${o.tr.dist | 0}m/${(e.car.speed * 3.6) | 0}`); })));

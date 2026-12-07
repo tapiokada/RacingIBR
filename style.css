@@ -97,7 +97,11 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .hud-tach { right: 6px; bottom: 4px; width: 320px; height: 200px; transform: scale(var(--hud, 1.3)); transform-origin: 100% 100%; }
 .hud-map { left: 14px; bottom: 14px; width: 200px; height: 200px; transform: scale(var(--hud, 1.3)); transform-origin: 0 100%; }
 /* HUD の大きさ（CommonSetting：--hud）。四隅を基点に拡大 */
-.hud-tl { transform: scale(var(--hud, 1.3)); transform-origin: 0 0; }
+.hud-left { top: 16px; left: 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; transform: scale(var(--hud, 1.3)); transform-origin: 0 0; }
+.hud-left > .hud-tl, .hud-left > .hud-tc { position: static; top: auto; left: auto; transform: none; }
+.hud-left > .hud-tc { text-align: left; }
+.hud-left > .hud-tc:not(:empty) { background: rgba(5,10,20,.45); padding: 4px 14px 6px; border-radius: 8px; border-left: 3px solid var(--yellow); }
+.hud-left > .hud-tl:empty { display: none; }
 .hud-tr { transform: scale(var(--hud, 1.3)); transform-origin: 100% 0; }
 .hud-mirror { display: none; top: 10px; left: 50%; transform: translateX(-50%); width: 30vw; height: calc(30vw / 3.2); border: 3px solid #111; border-radius: 10px; box-shadow: 0 0 0 1px #444, 0 4px 14px rgba(0,0,0,.6); margin-top: 4px; }
 .hud-view { bottom: 30px; left: 50%; transform: translateX(-50%); font-size: 14px; color: #fff; background: rgba(0,0,0,.5); padding: 4px 14px; border-radius: 6px; opacity: 0; }
@@ -206,8 +210,11 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .rank-table tr.me td { background: rgba(51,225,255,.18); color: #fff; font-weight: 700; }
 .rank-table tr.beaten td:last-child { color: #3ddc6a; }
 /* サーキットレース：順位表 */
-.hud-tr .standings div { font-size: 13px; white-space: nowrap; }
-.hud-tr .standings span { color: var(--dim); }
+.hud-tr .standings { background: rgba(5,10,20,.5); padding: 4px 10px; border-radius: 8px; margin-top: 4px; }
+.hud-tr .standings div { font-size: 17px; font-weight: 700; white-space: nowrap; line-height: 1.45; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+.hud-tr .standings span { color: #fff; font-weight: 800; }
+.hud-tr .standings span.ahead { color: #ffd23f; } /* 前の車との差（−） */
+.hud-tr .standings span.behind { color: #4fe6ff; } /* 後ろの車との差（＋） */
 .hud-tr .pos small { font-size: 20px; color: var(--dim); }
 
 /* 首都高バトル：ウィンドウは走行中の画面を隠さないよう右下に小さく出す */
