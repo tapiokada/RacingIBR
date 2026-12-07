@@ -8,6 +8,7 @@
 // 標高（山手の丘など）を加える：路面の高さは DEM をならした高さの場（同じ場所は同じ高さなので交差点で段差ができない）
 import fs from 'fs';
 import path from 'path';
+import { splitCourse } from './yokohama/split_lanes.mjs';
 
 const [dataDir, cfgFile, outFile] = process.argv.slice(2);
 const CFG = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
@@ -558,10 +559,14 @@ const rivers = joinRings(riverSegs).map(simpL).filter((P) => P.length >= 2);
 // ---- 首都高（描画用。新環状の車線は別に描くので、それ以外：B湾岸線の本牧JCT より南・狩場線など）----
 const expressway = hwyLines.filter((L) => L.P.some(([x, z]) => inBox(x, z, 200)) && L.w === '19.5m以上').map((L) => L.P.map(([x, z]) => [r1(x), r1(z), r1(Math.max(roadH(x, z), 2) + 14)]));
 
+// 行きと帰りで同じ道を通るコース：中央の仕切りで車線を分ける（山下ふ頭へ渡る道。奥の周回は逆向きに回る。tools/yokohama/split_lanes.mjs）
+const courseBlocks = { ...(COURSE_SRC.blocks || {}) };
+for (const id of ['yamashita']) if (courses[id]) { const r = splitCourse(courses[id]); courses[id] = r.P; courseBlocks[id] = [...(courseBlocks[id] || []), ...r.blocks]; }
+
 const out = {
   source: '国土地理院 ベクトルタイル（道路中心線・基盤地図情報 道路縁・道路構成線・建築物の外周線・鉄道中心線・海岸線・桟橋）と標高タイル（DEM5A）を加工して作成',
   origin: CFG.origin, box: [X0, Z0, X1, Z1], boxes: BOXES,
-  courses, courseBlocks: COURSE_SRC.blocks || {}, roads, junctions, medians, rails, coast, piers, rivers, expressway, terrain: T,
+  courses, courseBlocks, roads, junctions, medians, rails, coast, piers, rivers, expressway, terrain: T,
   buildings: { count: bld.length, data: buf.toString('base64') },
 };
 fs.writeFileSync(outFile, `// 自動生成（tools/yokohama_data.mjs）。${out.source}\n// courses: { id: [[x, z, 路面の半幅, 高さ], ...] }（2m間隔・順走の向き）/ courseBlocks: { id: [[ax, az, bx, bz, 半幅, 名前], ...] }（コースの中のバリケード）/ roads: [{ w: 幅員区分, lv: 階層, link, p: [[x, z, 車道の半幅, 歩道の幅, 路面の高さ, 歩道の有無(1=左 2=右), 橋の高さ（地面から）], ...] }]（3m間隔）/ junctions: [x, z, 半径, 高さ] / medians: [[x, z, y], ...] / terrain: 10m格子（uint16、min + v*scale）/ buildings: Int32（dm）[種別, 高さ, 地盤, 点数, x0, z0, ...] の base64\nexport default ${JSON.stringify(out)};\n`);

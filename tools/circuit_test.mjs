@@ -39,7 +39,7 @@ for (const id of ids) {
   const ai = new RaceAI(car, path, +(process.env.SKILL || 1.0), { mistakes: false });
   let t = 0, dist = -30, hint = -1, prevS = null, laps = [], lapT = null, hits = 0, maxOff = 0, offT = 0, vmax = 0;
   while (t < (CIRCUIT.length > 10000 ? 1500 : 900) && laps.length < LAPS) {
-    ai.update(dt); car.step(dt); if (resolveWalls(car, path.corridor) > 0) { hits++; if (process.env.WHERE && hits % 10 === 1) console.log('  wall at s', path.project(car.x, car.z, hint).s.toFixed(0), (car.speed * 3.6).toFixed(0) + 'km/h'); } t += dt;
+    ai.update(dt); car.step(dt); if (resolveWalls(car, path.corridor) > 0) { hits++; if (process.env.WHERE && hits % 10 === 1) console.log('  wall at s', path.project(car.x, car.z, hint).s.toFixed(0), 'i', path.project(car.x, car.z, hint).i, 'lat', path.project(car.x, car.z, hint).lat.toFixed(2), car.x.toFixed(1), car.z.toFixed(1), 'blk', Math.min(99, ...(path.C.blocks || []).map((B) => { const dx = B.bx - B.ax, dz = B.bz - B.az, t = Math.max(0, Math.min(1, ((car.x - B.ax) * dx + (car.z - B.az) * dz) / (dx * dx + dz * dz))); return Math.hypot(car.x - B.ax - dx * t, car.z - B.az - dz * t) - B.hw; })).toFixed(2), (car.speed * 3.6).toFixed(0) + 'km/h'); } t += dt;
     const pr = path.project(car.x, car.z, hint); hint = pr.i;
     if (prevS != null) { let ds = pr.s - prevS; if (ds < -path.length / 2) ds += path.length; if (ds > path.length / 2) ds -= path.length; if (Math.abs(ds) < 30) dist += ds; }
     prevS = pr.s;
