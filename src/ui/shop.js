@@ -27,6 +27,7 @@ export function specSummary(spec) {
 }
 
 // opts.tab：最初に開くタブ（equip・buy・sell・car）
+// opts.free：PRACTICE・ARCADE のフルチューン（全パーツから無料で選べる。パーツ交換のタブだけ）。opts.title：見出し
 export function openShop(game, state, area, onClose, opts = {}) {
   if (typeof area === 'function') { onClose = area; area = null; }
   const shopId = area || 'west';
@@ -35,10 +36,11 @@ export function openShop(game, state, area, onClose, opts = {}) {
   let index = 0;
   let rows = [];
   const car = activeCar(state);
+  const free = !!opts.free;
 
   const options = (cat) => {
     const c = CATEGORIES.find((x) => x.id === cat);
-    const ids = PARTS.filter((p) => p.cat === cat && (p.free || freeCount(state, p.id) > 0 || car.equipped[cat] === p.id)).map((p) => p.id); // 純正ホイール・純正幅はいつでも戻せる
+    const ids = PARTS.filter((p) => p.cat === cat && (opts.free || p.free || freeCount(state, p.id) > 0 || car.equipped[cat] === p.id)).map((p) => p.id); // 純正ホイール・純正幅はいつでも戻せる
     if (!c.required) ids.unshift(null);
     return ids;
   };
@@ -58,7 +60,7 @@ export function openShop(game, state, area, onClose, opts = {}) {
     rows = [];
     const spec = buildSpec(car.carId, car.equipped, car.setup || null);
     const tabs = el('div', { class: 'tabs' },
-      ...[['equip', 'パーツ交換'], ['buy', 'パーツ購入'], ['sell', 'パーツ売却'], ['car', '中古車']].map(([id, name]) =>
+      ...[['equip', 'パーツ交換'], ['buy', 'パーツ購入'], ['sell', 'パーツ売却'], ['car', '中古車']].filter(([id]) => !free || id === 'equip').map(([id, name]) =>
         el('button', { class: 'tab' + (tab === id ? ' on' : ''), onclick: () => { tab = id; index = 0; build(); } }, name)));
     const list = el('div', { class: 'part-list' });
     if (tab === 'equip') {
@@ -78,7 +80,7 @@ export function openShop(game, state, area, onClose, opts = {}) {
           el('button', { class: 'arrow', onclick: () => shift(-1) }, '◀'),
           el('span', { class: 'pname' }, p ? p.name : '（なし）', el('small', {}, p ? `　${RANK_STARS(p.rank)}　${p.desc}` : '')),
           el('button', { class: 'arrow', onclick: () => shift(1) }, '▶'),
-          el('span', { class: 'cnt' }, `${opts.length - (c.required ? 0 : 1)}種所持`));
+          el('span', { class: 'cnt' }, `${opts.length - (c.required ? 0 : 1)}種${free ? '' : '所持'}`));
         rows.push({ row, left: () => shift(-1), right: () => shift(1), act: () => shift(1) });
         list.appendChild(row);
       }
@@ -150,11 +152,11 @@ export function openShop(game, state, area, onClose, opts = {}) {
         list.appendChild(row);
       }
     }
-    const close = el('button', { class: 'menu-item small' }, 'ショップを出る');
+    const close = el('button', { class: 'menu-item small' }, free ? '決定（セッティングへ）' : 'ショップを出る');
     close.onclick = () => done();
     index = Math.min(index, rows.length - 1);
-    wrap.appendChild(panel(`TUNE SHOP — ${CARS[car.carId].name}`,
-      el('div', { class: 'shop-head' }, el('span', {}, `所持金 ${fmtMoney(state.money)}`), el('span', { class: 'hint' }, 'Tab:タブ切替　↑↓:選択　←→:パーツ変更　Enter:購入/売却　Esc:出る')),
+    wrap.appendChild(panel(opts.title || `TUNE SHOP — ${CARS[car.carId].name}`,
+      el('div', { class: 'shop-head' }, el('span', {}, free ? '全パーツから自由に装着（無料）' : `所持金 ${fmtMoney(state.money)}`), el('span', { class: 'hint' }, free ? '↑↓:選択　←→:パーツ変更　Esc/決定:セッティングへ' : 'Tab:タブ切替　↑↓:選択　←→:パーツ変更　Enter:購入/売却　Esc:出る')),
       tabs,
       el('div', { class: 'shop-body' }, list, tab === 'car' ? el('div', { class: 'shop-side' }, previewBox()) : el('div', { class: 'shop-side' }, statsBox(spec, buildSpec(car.carId, CARS[car.carId].stock)), el('div', { class: 'key-sep' }, 'パワー・トルク曲線（点線：純正）'), powerGraph(spec, buildSpec(car.carId, CARS[car.carId].stock), { w: 330, h: 180 }))),
       close));
@@ -181,7 +183,7 @@ export function openShop(game, state, area, onClose, opts = {}) {
 
   const off = game.input.onKey((e) => {
     if (!wrap.isConnected) return;
-    if (e.code === 'Tab') { const order = ['equip', 'buy', 'sell', 'car']; tab = order[(order.indexOf(tab) + 1) % 4]; index = 0; build(); }
+    if (e.code === 'Tab' && !free) { const order = ['equip', 'buy', 'sell', 'car']; tab = order[(order.indexOf(tab) + 1) % 4]; index = 0; build(); }
     else if (e.code === 'ArrowDown' && rows.length) { index = (index + 1) % rows.length; hl(); rows[index].row.scrollIntoView({ block: 'nearest' }); }
     else if (e.code === 'ArrowUp' && rows.length) { index = (index - 1 + rows.length) % rows.length; hl(); rows[index].row.scrollIntoView({ block: 'nearest' }); }
     else if (e.code === 'ArrowLeft') rows[index]?.left?.();

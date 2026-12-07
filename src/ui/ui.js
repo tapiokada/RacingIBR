@@ -61,11 +61,15 @@ export class Menu {
     const it = this.items[this.index];
     if (!it || it.disabled) return;
     this.game.audio.beep(990, 0.06, 0.1);
+    if (it.adjust && !it.action) { it.adjust(1); this.render(); return; } // クリック・Enter でも値を送る
     it.action && it.action();
   }
 
   key(e) {
     if (!this.root.isConnected) return;
+    const it = this.items[this.index];
+    // adjust のある項目（周回数など）は ←→ で値を変える
+    if (it?.adjust && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { it.adjust(e.code === 'ArrowLeft' ? -1 : 1); this.game.audio.beep(720, 0.04, 0.08); this.render(); return; }
     if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') this.move(-1);
     else if (e.code === 'ArrowDown' || e.code === 'ArrowRight') this.move(1);
     else if (e.code === 'Enter' || e.code === 'Space') this.activate();

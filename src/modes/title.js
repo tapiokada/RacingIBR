@@ -36,6 +36,14 @@ function practiceMode(g, o, L, kind) {
   return new PracticeMode(g, { ...o, layout: L, kind });
 }
 import { GLB_CREDITS } from '../render/glbCars.js';
+import { openFullTune } from '../ui/fulltune.js';
+import { buildSpec } from '../physics/spec.js';
+import { ALL_RIVALS, RIVAL_BY_ID } from '../data/rivals.js';
+import { ARCADE_LAYOUTS, defaultLaps, MAX_RIVALS, GRID_MODES, autoRivals, arcadeGrid, rivalRating, levelTarget } from '../data/arcade.js';
+import { RaceWeekendMode } from './raceweekend.js';
+
+// ARCADE の設定（タイトルに戻っても残す）
+const arcadeState = { car: null, layout: null, laps: 3, grid: 'last', count: 7, level: 5, rivals: null };
 
 export class TitleMode {
   constructor(game, sub = null) { this.game = game; this.sub = sub; }
@@ -52,9 +60,12 @@ export class TitleMode {
       el('div', { class: 'logo-sub' }, '西池袋ナイトレーサーズ'),
       el('div', { class: 'logo-ver' }, 'v0.1 — Encounter Battle Build'));
     this.menuWrap = el('div', { class: 'title-menu' });
-    this.root.append(this.logo, this.menuWrap, el('div', { class: 'title-foot' }, '↑↓ 選択　Enter 決定　Esc 戻る　｜　クリック操作も可', el('br'), el('small', {}, GLB_CREDITS.join('　／　') + '（いずれもゲーム用に縮尺・向き・車輪分離・圧縮を変更）')));
+    // 3Dモデルのクレジットはメインメニューだけに出す（長い一覧のメニューと重ならないように）
+    this.credits = el('small', {}, el('br'), GLB_CREDITS.join('　／　') + '（いずれもゲーム用に縮尺・向き・車輪分離・圧縮を変更）');
+    this.root.append(this.logo, this.menuWrap, el('div', { class: 'title-foot' }, '↑↓ 選択　←→ 値の変更　Enter 決定　Esc 戻る　｜　クリック操作も可', this.credits));
     g.ui.appendChild(this.root);
     if (this.sub === 'practice') this.showPractice();
+    else if (this.sub === 'arcade' && arcadeState.layout) this.arcadeSetup();
     else this.showMain();
   }
 
@@ -62,6 +73,8 @@ export class TitleMode {
     if (this.menu) this.menu.destroy();
     this.menuWrap.innerHTML = '';
     if (title) this.menuWrap.appendChild(el('div', { class: 'menu-title' }, title));
+    this.credits.style.display = title ? 'none' : '';
+    this.menuWrap.classList.toggle('tall', !!title);
     this.menu = new Menu(this.game, items, { onBack, index });
     this.menuWrap.appendChild(this.menu.root);
   }
@@ -69,6 +82,7 @@ export class TitleMode {
   showMain() {
     this.setMenu([
       { label: 'STORY', sub: 'レーシングRPGモード', action: () => this.showStory() },
+      { label: 'ARCADE', sub: '好きなサーキットでストーリーのライバル最大7台とレース', action: () => this.arcadeStart() },
       { label: 'PRACTICE', sub: 'タイムアタック／フリーラン', action: () => this.showPractice() },
       { label: 'COMMON SETTING', sub: 'キー配置・操作設定', action: () => this.showSettings() },
     ]);
@@ -161,39 +175,108 @@ export class TitleMode {
   }
 
   pickSetup(kind, L, area = 'west') {
-    const save = hasSave() ? loadGame() : null;
-    const car = save ? save.garage[save.active] : null;
-    const start = (equipped, color, setupKey, baseSetup = null) => {
-      const g = this.game;
-      const setup = loadPracticeSetup(setupKey) || baseSetup;
-      const o = { carId: car && setupKey === 'story' ? car.carId : PLAYER.car, equipped, color, setup, setupKey };
-      g.transition(() => g.setMode(kind === 'town'
-        ? (area === 'amagasaki' ? new AmaFreeMode(g, { ...o }) : area === 'yokohama' ? new YokoFreeMode(g, { ...o }) : new TownFreeMode(g, { ...o, area }))
-        : practiceMode(g, o, L, kind)));
-    };
-    // ★5フルカスタマイズパーツを組んだ練習用の86-GR（フリーランのポーズメニューからセッティング可能）
-    const fullEquip = { ...CARS[PLAYER.car].stock, tire: 'tire_high', suspension: 'sus_full', brake: 'brk_full', transmission: 'tm_full', aero: 'aero_wing', muffler: 'muf_sport' };
-    this.setMenu([
-      { label: 'ストーリーのマシン', disabled: !car, sub: car ? 'セーブデータのチューニング状態で走行' : 'セーブデータなし', action: () => start(car.equipped, car.color, 'story', car.setup || null) },
-      { label: 'ノーマル 86-GR', sub: CARS[PLAYER.car].ref + ' 相当', action: () => start({ ...CARS[PLAYER.car].stock }, PLAYER.color, 'stock') },
-      { label: 'ノーマル車（車種を選ぶ）', sub: '全10車種の純正状態から選んで走行', action: () => this.pickStockCar(kind, L, area) },
-      { label: 'フルカスタム 86-GR', sub: '★5フルカスタマイズ車高調・ブレーキ・ミッション＋GTウイング。FREE RUNのポーズメニューでセッティング可能', action: () => start(fullEquip, PLAYER.color, 'full86') },
-      { label: '戻る', action: () => this.goBack(kind) },
-    ], () => this.goBack(kind), `${L ? L.name : AREAS[area].name + '（全道路）'} — マシン選択`);
+    this.pickCar((o) => this.startPractice(kind, L, area, o), () => this.goBack(kind), `${L ? L.name : AREAS[area].name + '（全道路）'} — マシン選択`);
+  }
+
+  startPractice(kind, L, area, o) {
+    const g = this.game;
+    g.transition(() => g.setMode(kind === 'town'
+      ? (area === 'amagasaki' ? new AmaFreeMode(g, { ...o }) : area === 'yokohama' ? new YokoFreeMode(g, { ...o }) : new TownFreeMode(g, { ...o, area }))
+      : practiceMode(g, o, L, kind)));
   }
 
   goBack(kind) { if (this.back) this.back(); else this.pickLayout(kind === 'town' ? 'free' : kind); }
 
-  pickStockCar(kind, L, area) {
-    const go = (id) => {
-      const g = this.game;
-      const o = { carId: id, equipped: { ...CARS[id].stock }, color: CAR_COLORS[id], setup: null, setupKey: null };
-      g.transition(() => g.setMode(kind === 'town' ? (area === 'amagasaki' ? new AmaFreeMode(g, { ...o }) : area === 'yokohama' ? new YokoFreeMode(g, { ...o }) : new TownFreeMode(g, { ...o, area })) : practiceMode(g, o, L, kind)));
-    };
+  // マシン選択（PRACTICE・ARCADE 共通）：onPick({ carId, equipped, color, setup, setupKey })
+  pickCar(onPick, back, title) {
+    const save = hasSave() ? loadGame() : null;
+    const car = save ? save.garage[save.active] : null;
+    const again = () => this.pickCar(onPick, back, title);
+    const keyed = (carId, equipped, color, setupKey, baseSetup = null) => onPick({ carId, equipped, color, setup: loadPracticeSetup(setupKey) || baseSetup, setupKey });
+    this.setMenu([
+      { label: 'ストーリーのマシン', disabled: !car, sub: car ? `${CARS[car.carId].name}　セーブデータのチューニング状態で走行` : 'セーブデータなし', action: () => keyed(car.carId, { ...car.equipped }, car.color, 'story', car.setup || null) },
+      { label: 'ノーマル 86-GR', sub: CARS[PLAYER.car].ref + ' 相当', action: () => keyed(PLAYER.car, { ...CARS[PLAYER.car].stock }, PLAYER.color, 'stock') },
+      { label: 'ノーマル車（車種を選ぶ）', sub: `全${CAR_IDS.length}車種の純正状態から選んで走行`, action: () => this.pickCarModel((id) => onPick({ carId: id, equipped: { ...CARS[id].stock }, color: CAR_COLORS[id], setup: null, setupKey: null }), again, '車種選択（ノーマル）') },
+      { label: 'フルチューン（車種を選ぶ）', sub: `全${CAR_IDS.length}車種から選び、全パーツから自由に装着 → セッティング。組んだ内容は車種ごとに保存`, action: () => this.pickCarModel((id) => this.fullTune(id, onPick), again, '車種選択（フルチューン）') },
+      { label: '戻る', action: back },
+    ], back, title);
+  }
+
+  pickCarModel(go, back, title) {
     this.setMenu([
       ...CAR_IDS.map((id) => ({ label: CARS[id].name, sub: `${CARS[id].ref}　${CARS[id].driveName || CARS[id].drive}・${CARS[id].mass}kg`, action: () => go(id) })),
-      { label: '戻る', action: () => this.pickSetup(kind, L, area) },
-    ], () => this.pickSetup(kind, L, area), '車種選択');
+      { label: '戻る', action: back },
+    ], back, title);
+  }
+
+  // フルチューン：パーツ（ショップと同じ画面・全パーツ無料）→ セッティング → onPick
+  fullTune(carId, onPick) {
+    if (this.menu) this.menu.destroy();
+    this.menuWrap.innerHTML = '';
+    this.root.style.display = 'none';
+    openFullTune(this.game, carId, (o) => { this.root.style.display = ''; onPick(o); });
+  }
+
+  // ---------------- ARCADE ----------------
+  arcadeStart() {
+    this.pickCar((car) => { arcadeState.car = car; arcadeState.rivals = null; this.arcadeCourse(); }, () => this.showMain(), 'ARCADE — マシン選択');
+  }
+
+  arcadeCourse(selBase = null) {
+    const bases = [...new Set(ARCADE_LAYOUTS.map((L) => L.base))].map((b) => ARCADE_LAYOUTS.filter((L) => L.base === b));
+    const back = () => this.arcadeStart();
+    this.setMenu([
+      ...bases.map((Ls) => ({
+        label: Ls[0].baseName, sub: Ls[0].course.desc,
+        action: () => (Ls.length > 1 ? this.setMenu([
+          ...Ls.map((L) => ({ label: L.dirName, action: () => this.arcadeSetup(L) })),
+          { label: '戻る', action: () => this.arcadeCourse(Ls[0].base) },
+        ], () => this.arcadeCourse(Ls[0].base), `ARCADE — ${Ls[0].baseName} — 向き`) : this.arcadeSetup(Ls[0])),
+      })),
+      { label: '戻る', action: back },
+    ], back, 'ARCADE — コース選択', selBase ? bases.findIndex((Ls) => Ls[0].base === selBase) : null);
+  }
+
+  // レース設定：周回数・スタート位置・台数・自動選択の強さ・ライバル（1台ずつ選ぶ／自動）
+  arcadeSetup(L = arcadeState.layout, sel = null) {
+    const A = arcadeState;
+    if (L !== A.layout) { A.layout = L; A.laps = defaultLaps(L); }
+    const pr = buildSpec(A.car.carId, A.car.equipped, A.car.setup || null).rating;
+    if (!A.rivals) A.rivals = autoRivals(A.count, A.level, pr);
+    const re = (label) => this.arcadeSetup(L, label);
+    const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+    const gm = () => GRID_MODES.find((m) => m.id === A.grid);
+    const items = [
+      { get label() { return `周回数：◀ ${A.laps}周 ▶`; }, sub: '←→で変更', adjust: (d) => { A.laps = cl(A.laps + d, 1, 20); } },
+      { get label() { return `スタート位置：◀ ${gm().name} ▶`; }, get sub() { return gm().desc; }, adjust: (d) => { const i = GRID_MODES.indexOf(gm()); A.grid = GRID_MODES[(i + d + GRID_MODES.length) % GRID_MODES.length].id; } },
+      { label: `ライバルの台数：◀ ${A.rivals.length}台 ▶`, sub: `1〜${MAX_RIVALS}台（増やした分は自動で選ぶ）`, adjust: (d) => { const n = cl(A.rivals.length + d, 1, MAX_RIVALS); A.count = n; A.rivals = n < A.rivals.length ? A.rivals.slice(0, n) : autoRivals(n, A.level, pr, A.rivals); setTimeout(() => re(`ライバルの台数：◀ ${n}台 ▶`)); } },
+      { get label() { return `自動で選ぶ強さ：◀ Lv${A.level} ▶`; }, get sub() { return `Lv5 が自分の車（戦闘力 ${pr}）と同じくらい。目安の戦闘力 ${Math.round(levelTarget(pr, A.level))}`; }, adjust: (d) => { A.level = cl(A.level + d, 1, 10); } },
+      { label: 'ライバルを自動で選ぶ', sub: `強さ Lv${A.level} で ${A.rivals.length}台を選び直す`, action: () => { A.rivals = autoRivals(A.rivals.length, A.level, pr); re('ライバルを自動で選ぶ'); } },
+      ...A.rivals.map((id, k) => { const r = RIVAL_BY_ID[id]; return { label: `ライバル${k + 1}：${r.name}`, sub: `${CARS[r.car].name}　戦闘力 ${rivalRating(id)}　${r.team}　（Enter で変更）`, action: () => this.arcadePickRival(k, pr) }; }),
+      { label: 'レース開始', sub: `${L.name}　${A.laps}周・${A.rivals.length + 1}台　スタンディングスタート`, action: () => this.arcadeGo() },
+      { label: '戻る', action: () => this.arcadeCourse(L.base) },
+    ];
+    this.setMenu(items, () => this.arcadeCourse(L.base), `ARCADE — ${L.name}　｜　${CARS[A.car.carId].name}（戦闘力 ${pr}）`, sel);
+  }
+
+  arcadePickRival(k, pr) {
+    const A = arcadeState;
+    const others = A.rivals.filter((_, i) => i !== k);
+    const list = ALL_RIVALS.filter((r) => !others.includes(r.id)).sort((a, b) => rivalRating(b.id) - rivalRating(a.id));
+    const back = () => this.arcadeSetup(A.layout, `ライバル${k + 1}：${RIVAL_BY_ID[A.rivals[k]].name}`);
+    const cur = list.findIndex((r) => r.id === A.rivals[k]);
+    this.setMenu([
+      ...list.map((r) => ({ label: `${r.name}（${r.team}）`, sub: `${CARS[r.car].name}　戦闘力 ${rivalRating(r.id)}　${AREAS[r.area]?.name || ''}`, action: () => { A.rivals[k] = r.id; back(); } })),
+      { label: '戻る', action: back },
+    ], back, `ライバル${k + 1}を選ぶ（戦闘力の高い順。あなた：${pr}）`, cur);
+  }
+
+  arcadeGo() {
+    const g = this.game, A = arcadeState;
+    const pr = buildSpec(A.car.carId, A.car.equipped, A.car.setup || null).rating;
+    const wk = { layout: A.layout, entrants: [...A.rivals], laps: A.laps, grid: arcadeGrid(A.grid, A.rivals, pr), done: {}, money: null,
+      arcade: { car: A.car, back: () => new TitleMode(g, 'arcade') } };
+    g.transition(() => g.setMode(new RaceWeekendMode(g, { wk, phase: 'race' })), 450);
   }
 
   showRecords(L) {

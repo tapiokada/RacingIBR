@@ -83,9 +83,10 @@ export class RaceWeekendMode {
     g.world.setCourse(path);
     g.rig.setGallerySpots(path);
     this.session = new DriveSession(g, { corridor: path.corridor, path });
-    const mine = (this.mine = activeCar(g.story));
+    // ARCADE（wk.arcade）：タイトルで選んだ車（ストーリーのセーブは使わない・燃料は減らない）
+    const mine = (this.mine = wk.arcade ? { ...wk.arcade.car, fuel: CARS[wk.arcade.car.carId].tank || 50 } : activeCar(g.story));
     const P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine) });
-    P.car.fuelRate = 1; // サーキットでは燃料は実燃費どおりに減る
+    P.car.fuelRate = wk.arcade ? 0 : 1; // サーキットでは燃料は実燃費どおりに減る
     P.id = 'player';
     this.P = P;
     this.cars = [P];
@@ -277,7 +278,7 @@ export class RaceWeekendMode {
     const g = this.game, wk = this.wk, path = this.path;
     g.audio.playBgm('battle');
     this.laps = wk.laps || RACE_FORMAT[wk.layout.course.circuit].laps;
-    const grid = this.order(wk.qualify || {});
+    const grid = wk.grid ? [...wk.grid] : this.order(wk.qualify || {}); // ARCADE：グリッド順は設定画面で決めたもの
     this.grid = grid;
     const hw = path.hw[0];
     const lat = Math.min(2.8, hw - 1.6);
@@ -301,7 +302,7 @@ export class RaceWeekendMode {
   }
 
   updateRace(dt) {
-    const g = this.game, s = this.session;
+    const g = this.game, s = this.session, wk = this.wk;
     if (this.state === 'grid') {
       this.lightT += dt;
       const n = Math.max(0, Math.min(5, Math.floor(this.lightT - 0.6)));
@@ -318,7 +319,7 @@ export class RaceWeekendMode {
       const ev = o.tr.update(e.car, this.raceT);
       if (ev && ev.type === 'lap' && this.state !== 'grid') {
         o.laps.push(ev.time);
-        if (e === this.P && o.finish == null) recordCircuitLap(this.game.story, this.wk.layout.key, ev.time, this.mine, 'race', this.P.car.spec.pwr);
+        if (e === this.P && o.finish == null && !wk.arcade) recordCircuitLap(this.game.story, this.wk.layout.key, ev.time, this.mine, 'race', this.P.car.spec.pwr);
         if (o.finish == null && o.tr.lap >= this.laps) {
           o.finish = this.raceT;
           if (e === this.P) this.playerFinished();
@@ -339,7 +340,7 @@ export class RaceWeekendMode {
     this.hud.tc.innerHTML = `<div class="lap">LAP <b>${this.state === 'grid' ? 1 : lap}</b>/${this.laps}</div><div class="time">${fmtTime(this.raceT)}</div>`;
     const myD = po.tr.dist;
     const gapOf = (x) => { if (x.o.finish != null && po.finish != null) return `${(x.o.finish - po.finish >= 0 ? '+' : '−')}${Math.abs(x.o.finish - po.finish).toFixed(1)}s`; const d = x.o.tr.dist - myD; const v = Math.max(15, this.P.car.speed); return `${d >= 0 ? '−' : '+'}${Math.abs(d / v).toFixed(1)}s`; };
-    this.hud.tr.innerHTML = `<div class="pos ${pi === 0 ? 'p1' : 'p2'}">P${pi + 1}<small>/8</small></div><div class="laps standings">${rank.map((x, i) => `<div class="${x.e === this.P ? 'best' : ''}">${i + 1}. ${this.nameOf(x.e.id)}${x.e === this.P ? '' : ` <span>${gapOf(x)}</span>`}${x.o.finish != null ? ' 🏁' : ''}</div>`).join('')}</div>`;
+    this.hud.tr.innerHTML = `<div class="pos ${pi === 0 ? 'p1' : 'p2'}">P${pi + 1}<small>/${this.cars.length}</small></div><div class="laps standings">${rank.map((x, i) => `<div class="${x.e === this.P ? 'best' : ''}">${i + 1}. ${this.nameOf(x.e.id)}${x.e === this.P ? '' : ` <span>${gapOf(x)}</span>`}${x.o.finish != null ? ' 🏁' : ''}</div>`).join('')}</div>`;
     this.hud.tl.innerHTML = `<div class="who">${this.wk.layout.name}　決勝</div><div class="hint">Esc：ポーズ／リタイア</div>`;
   }
 
@@ -379,8 +380,8 @@ export class RaceWeekendMode {
     if (retired) this.trk.get(this.P).finish = null;
     const rows = [...this.trk.entries()].map(([e, o]) => ({ e, o })).sort((a, b) => (a.o.finish ?? 1e9) - (b.o.finish ?? 1e9));
     const pos = retired ? null : rows.findIndex((x) => x.e === this.P) + 1;
-    const prize = pos ? wk.money.prize[pos - 1] : 0;
-    if (!wk.story) { // 本編のレースは賞金・戦績に数えない
+    const prize = pos && wk.money ? wk.money.prize[pos - 1] : 0;
+    if (!wk.story && !wk.arcade) { // 本編のレースは賞金・戦績に数えない
       st.money += prize;
       const key = `${wk.layout.key}_${wk.cls}`;
       st.raceRecords ||= {};
@@ -390,17 +391,22 @@ export class RaceWeekendMode {
     }
     this.session.controlsEnabled = false;
     const win = rows[0].o.finish;
-    const table = el('table', { class: 'rec-table' }, el('tr', {}, el('th', {}, '#'), el('th', {}, 'ドライバー'), el('th', {}, '車'), el('th', {}, 'タイム'), el('th', {}, 'ベストラップ'), el('th', {}, '賞金')),
+    const table = el('table', { class: 'rec-table' }, el('tr', {}, el('th', {}, '#'), el('th', {}, 'ドライバー'), el('th', {}, '車'), el('th', {}, 'タイム'), el('th', {}, 'ベストラップ'), el('th', {}, wk.money ? '賞金' : '')),
       ...rows.map((x, i) => el('tr', { class: x.e === this.P ? 'best' : '' },
         el('td', {}, x.o.finish == null ? 'DNF' : String(i + 1)), el('td', {}, this.nameOf(x.e.id)), el('td', {}, this.carOf(x.e.id)),
         el('td', { class: 'hl' }, x.o.finish == null ? 'リタイア' : i === 0 ? fmtTime(x.o.finish) : `+${(x.o.finish - win).toFixed(3)}${x.o.estimated ? '*' : ''}`),
         el('td', {}, x.o.laps.length ? fmtTime(Math.min(...x.o.laps)) : '--'),
-        el('td', {}, x.o.finish == null ? '' : fmtMoney(wk.money.prize[i])))));
+        el('td', {}, x.o.finish == null || !wk.money ? '' : fmtMoney(wk.money.prize[i])))));
     const box = panel(wk.story ? `本編 ${wk.story.eq.id} — 決勝 結果` : '決勝 結果',
-      el('div', { class: 'reward' }, pos ? `${pos}位${pos === 1 ? '　優勝！' : ''}${wk.story ? '　完走！' : `　賞金 ${fmtMoney(prize)}`}` : 'リタイア'),
+      el('div', { class: 'reward' }, pos ? `${pos}位${pos === 1 ? '　優勝！' : ''}${wk.story ? '　完走！' : wk.arcade ? '' : `　賞金 ${fmtMoney(prize)}`}` : 'リタイア'),
       table, el('div', { class: 'hint' }, '* はゴール前の車のペースから見積もったタイム'));
     const dlg = el('div', { class: 'screen dialog result' }, box);
-    const menu = new Menu(g, wk.story
+    const menu = new Menu(g, wk.arcade
+      ? [
+        { label: 'もう一度（同じ条件で）', action: () => { menu.destroy(); dlg.remove(); g.transition(() => g.setMode(new RaceWeekendMode(g, { wk: { ...wk, done: {} }, phase: 'race' }))); } },
+        { label: 'レース設定に戻る', sub: 'コース・周回数・ライバルを変える', action: () => { menu.destroy(); dlg.remove(); this.leave(); } },
+      ]
+      : wk.story
       ? [{ label: pos ? '次へ' : '結果を閉じる', action: () => { menu.destroy(); dlg.remove(); if (pos) eqDriveDone(g, wk.story, `初参戦　${pos}位で完走`); else eqFailDialog(g, wk.story, 'リタイアしました。完走が条件です。', () => g.transition(() => g.setMode(new RaceWeekendMode(g, { wk, phase: 'race' })))); } }]
       : [{ label: '街へ戻る', action: () => { menu.destroy(); dlg.remove(); this.leave(pos ? `決勝 ${pos}位　賞金 ${fmtMoney(prize)}` : 'リタイア…'); } }]);
     box.appendChild(menu.root);
@@ -413,7 +419,7 @@ export class RaceWeekendMode {
     if (this.paused) return;
     if (g.input.hitCode('Escape') && (this.state === 'run' || this.state === 'checker' || this.state === 'race' || this.state === 'grid')) { this.pause(); return; }
     this.t += dt;
-    if (this.phase !== 'hub') g.story.playtime = (g.story.playtime || 0) + dt;
+    if (this.phase !== 'hub' && g.story) g.story.playtime = (g.story.playtime || 0) + dt;
     this.session.update(dt);
     if (this.phase === 'race') this.updateRace(dt);
     else if (this.phase !== 'hub') this.updateTimed(dt);
@@ -434,7 +440,7 @@ export class RaceWeekendMode {
     if (this.phase === 'race') {
       pauseMenu(g, '決勝', [
         { label: '再開', action: resume },
-        { label: 'リタイア', sub: '賞金なし。街へ戻ります', action: () => { this.paused = false; this.showRaceResult(true); } },
+        { label: 'リタイア', sub: this.wk.arcade ? 'レース設定に戻ります' : '賞金なし。街へ戻ります', action: () => { this.paused = false; this.showRaceResult(true); } },
       ], resume);
       return;
     }
@@ -478,6 +484,7 @@ export class RaceWeekendMode {
   leave(msg) {
     const g = this.game, wk = this.wk, Town = wk.townMode, pos = wk.returnPos;
     if (this.hubDlg) { this.hubDlg.menu.destroy(); this.hubDlg.dlg.remove(); this.hubDlg = null; }
+    if (wk.arcade) { g.transition(() => g.setMode(wk.arcade.back())); return; }
     g.transition(() => g.setMode(new Town(g, { area: pos.area, returnPos: pos, message: msg })));
   }
 

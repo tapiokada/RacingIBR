@@ -88,7 +88,7 @@ function carListing(r, carId, extra = {}) {
 }
 
 // スペシャルカー：純正以外のパーツ付き。パーツ価値の約40%で買える
-const SPECIAL_SETS = [
+export const SPECIAL_SETS = [
   { name: 'ストリート仕様', cats: { muffler: 'muf_sport', suspension: 'sus_street', tire: 'tire_high', brake: 'brk_pad' } },
   { name: '峠仕様', cats: { suspension: 'sus_circuit', tire: 'tire_high', brake: 'brk_big', aero: 'aero_lip', muffler: 'muf_sport', wheel: 'wh_plus1', tirewidth: 'tw_10' } },
   { name: 'パワー仕様', cats: { boreup: 'bore_2', muffler: 'muf_straight', intercooler: 'ic_large', tire: 'tire_high' }, turbo: 'tb_mid' },
