@@ -53,7 +53,7 @@ const SHIP = { a: [-9430, 24980], b: [-9340, 24851], w: 20 };
 const WHEEL = { x: -10652, z: 23962, r: 50, rot: 0.62 };
 const ROPEWAY = { a: [-11195, 24488], b: [-10570, 24165], h: 38 };
 
-// ---- 地面の高さ（10m 格子の双一次補間。路面の点の高さも同じ）----
+// ---- 地面の高さ（10m 格子の Catmull-Rom 補間。路面の点の高さも同じ）----
 const T = YK.terrain;
 const G = new Float32Array(T.nx * T.nz), WET = new Uint8Array(T.nx * T.nz);
 {
@@ -62,10 +62,22 @@ const G = new Float32Array(T.nx * T.nz), WET = new Uint8Array(T.nx * T.nz);
   const wb = typeof atob === 'function' ? atob(T.wet) : Buffer.from(T.wet, 'base64').toString('binary');
   for (let k = 0; k < G.length; k++) WET[k] = (wb.charCodeAt(k >> 3) >> (k & 7)) & 1;
 }
+// 格子の間は 3 次の Catmull-Rom 補間（格子点の高さを通り、勾配が格子点で折れない）。双一次補間だと 10m ごとに勾配が急に変わり、
+// 速い速度では路面の継ぎ目で車が跳ねる（横浜GPコースなど）
+const crw = (t, w) => { const t2 = t * t, t3 = t2 * t; w[0] = (-t3 + 2 * t2 - t) / 2; w[1] = (3 * t3 - 5 * t2 + 2) / 2; w[2] = (-3 * t3 + 4 * t2 + t) / 2; w[3] = (t3 - t2) / 2; return w; };
+const WU = [0, 0, 0, 0], WV = [0, 0, 0, 0];
 export function yokoH(x, z) {
   const fx = Math.max(0, Math.min(T.nx - 1.001, (x - T.x0) / T.cell)), fz = Math.max(0, Math.min(T.nz - 1.001, (z - T.z0) / T.cell));
-  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = T.nx;
-  return G[j * n + i] * (1 - u) * (1 - v) + G[j * n + i + 1] * u * (1 - v) + G[(j + 1) * n + i] * (1 - u) * v + G[(j + 1) * n + i + 1] * u * v;
+  const i = Math.floor(fx), j = Math.floor(fz), n = T.nx;
+  crw(fx - i, WU); crw(fz - j, WV);
+  let h = 0;
+  for (let b = 0; b < 4; b++) {
+    const jj = Math.max(0, Math.min(T.nz - 1, j - 1 + b)) * n;
+    let r = 0;
+    for (let a = 0; a < 4; a++) r += WU[a] * G[jj + Math.max(0, Math.min(n - 1, i - 1 + a))];
+    h += WV[b] * r;
+  }
+  return h;
 }
 const isBridge = (q) => q[6] > 0.05;
 const wetAt = (x, z) => { const i = Math.round((x - T.x0) / T.cell), j = Math.round((z - T.z0) / T.cell); return i >= 0 && j >= 0 && i < T.nx && j < T.nz && WET[j * T.nx + i] === 1; };
