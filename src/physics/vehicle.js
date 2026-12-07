@@ -743,6 +743,12 @@ export function collideCars(A, B) {
   return total;
 }
 
+// 2台の車体が重なっているか（margin：余裕 m）。リセット直後のすり抜け（ghostT）を、重なりが解けるまで続けるのに使う
+export function carsOverlap(A, B, margin = 0.3) {
+  for (const a of circles(A)) for (const b of circles(B)) if (Math.hypot(a[0] - b[0], a[1] - b[1]) < a[2] + b[2] + margin) return true;
+  return false;
+}
+
 function circles(c) {
   const s = c.spec.car;
   const r = s.width / 2;

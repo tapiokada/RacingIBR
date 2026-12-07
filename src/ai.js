@@ -263,7 +263,7 @@ export class RaceAI {
     if ((this.stuckLong || 0) > 8 && Math.abs(pr.lat) > path.hw[pr.i] - 0.5) {
       this.stuckLong = 0; this.reverseT = 0;
       const p = path.posAt(pr.s - 6, path.lineOff[pr.i]);
-      car.place(p.x, p.z, p.h, 0); car.gear = 1;
+      car.place(p.x, p.z, p.h, 0); car.gear = 1; car.ghostT = 3; // リセット直後はすり抜け（DriveSession の GHOST_T）
       return;
     }
     if (car.gear < 1) car.gear = 1;

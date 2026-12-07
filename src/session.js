@@ -1,12 +1,14 @@
 import { updateDraft } from './physics/draft.js';
 // 走行セッション：車両・物理・カメラ・音の管理
-import { Vehicle, collideCars } from './physics/vehicle.js';
+import { Vehicle, collideCars, carsOverlap } from './physics/vehicle.js';
 import { resolveWalls } from './physics/track.js';
 import { buildSpec } from './physics/spec.js';
 import { buildCarModel, syncCarModel, addHeadlights } from './render/carModel.js';
 import { CARS } from './data/cars.js';
 
 const PHYS_DT = 1 / 500;
+// リセット直後の車：GHOST_T 秒は点滅して、ほかの車とぶつからない（すり抜ける）。その時点でまだ重なっていれば、離れるまで続ける
+export const GHOST_T = 3;
 
 export class DriveSession {
   constructor(game, { corridor, path = null }) {
@@ -119,6 +121,7 @@ export class DriveSession {
       if (lev && best.y != null) y = best.y;
     }
     car.place(x, z, h, 0, y);
+    car.ghostT = GHOST_T;
     car.input = { throttle: 0, brake: 0, steer: 0 };
     car.steer = 0;
     car.gear = 1;
@@ -148,15 +151,30 @@ export class DriveSession {
       for (let i = 0; i < this.entries.length; i++)
         for (let j = i + 1; j < this.entries.length; j++) {
           const a = this.entries[i].car, b = this.entries[j].car;
+          if (a.ghostT > 0 || b.ghostT > 0) continue; // リセット直後はすり抜け
           if (Math.abs(a.x - b.x) < 8 && Math.abs(a.z - b.z) < 8) collideCars(a, b);
         }
     }
+    this.updateGhost(dt);
     this.time += dt;
     this.watchdog(dt);
     for (const e of this.entries) {
       if (e.flash > 0) e.flash -= dt;
       const fl = e.flash > 0 ? (Math.sin(e.flash * 40) > 0 ? 1 : 0) : 0;
       syncCarModel(e.model, e.car, { flash: fl });
+      // リセット直後の点滅（約 7 回/秒。運転席・ボンネット視点の自分の車は消さない）
+      const inside = e === this.player && (this.game.rig?.mode === 'cockpit' || this.game.rig?.mode === 'hood');
+      e.model.visible = !(e.car.ghostT > 0) || inside || Math.sin(e.car.ghostT * 44) > -0.3;
+    }
+  }
+
+  // すり抜けの残り時間：0 になる時点でほかの車と重なっていれば、重なりが解けるまで延ばす
+  updateGhost(dt) {
+    for (const e of this.entries) {
+      const c = e.car;
+      if (!(c.ghostT > 0)) continue;
+      c.ghostT -= dt;
+      if (c.ghostT <= 0 && this.entries.some((o) => o !== e && Math.abs(o.car.x - c.x) < 8 && Math.abs(o.car.z - c.z) < 8 && carsOverlap(c, o.car))) c.ghostT = 0.1;
     }
   }
 
@@ -179,7 +197,7 @@ export class DriveSession {
         this.resetPlayer();
         const hud = this.game.mode && this.game.mode.hud;
         if (hud && hud.flash) hud.flash('自動リセット', 1.5, broken ? '車の挙動が壊れたため' : fly ? '長く宙に浮いたため' : 'ひっくり返ったため');
-      } else if (g) c.place(g.x, g.z, g.h, 0, g.y);
+      } else if (g) { c.place(g.x, g.z, g.h, 0, g.y); c.ghostT = GHOST_T; }
     }
   }
 

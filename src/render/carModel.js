@@ -1,6 +1,7 @@
 // 手続き生成の車モデル（ローポリ）
 import * as THREE from 'three';
 import { buildGlbCarModel, hasGlbModel } from './glbCars.js';
+import { addBrakeGlow } from './brakeGlow.js';
 import { PART_BY_ID } from '../data/parts.js';
 
 // タイヤ幅パーツによる見た目の幅の倍率
@@ -173,6 +174,7 @@ function buildProcCarModel(carDef, color, opts = {}) {
     t.position.set(sx * (W / 2 - 0.28), belt - 0.12, -hl - 0.005);
     body.add(t);
   }
+  const brakeGlow = addBrakeGlow(body, [-1, 1].map((sx) => [sx * (W / 2 - 0.28), belt - 0.12, -hl - 0.05]));
   const plate = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.16, 0.02), plateMat);
   plate.position.set(0, 0.4, -hl - 0.01);
   body.add(plate);
@@ -240,7 +242,7 @@ function buildProcCarModel(carDef, color, opts = {}) {
   cockpit.visible = false;
   body.add(cockpit);
 
-  root.userData = { exterior, body, wheels, lightsFront, tailMat, cockpit, steeringWheel: wheelGroup, paint, belt, wsBase, H, L, W };
+  root.userData = { exterior, body, wheels, lightsFront, tailMat, brakeGlow, cockpit, steeringWheel: wheelGroup, paint, belt, wsBase, H, L, W };
   return root;
 }
 
@@ -277,6 +279,7 @@ export function syncCarModel(model, car, extra = {}) {
   u.steeringWheel.rotation.z = car.steer * 9;
   const braking = car.input.brake > 0.05 && car.gear !== -1;
   u.tailMat.emissiveIntensity = braking ? 2.6 : 0.7;
+  if (u.brakeGlow) u.brakeGlow.visible = braking;
   const flash = extra.flash || 0;
   for (const l of u.lightsFront) l.material.emissiveIntensity = (u.glb ? 1.2 : 1.4) + flash * 6;
 }

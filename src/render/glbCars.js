@@ -24,6 +24,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { addBrakeGlow, rearLampPoints } from './brakeGlow.js';
 import GR86 from '../../assets/models/gr86.glb';
 import Z32 from '../../assets/models/z32.glb';
 import WRX from '../../assets/models/wrx.glb';
@@ -55,7 +56,7 @@ export const GLB_CARS = {
     credit: '86-GRの3Dモデル："Toyota GR86 (ZN8)" by Mona x Supercars (Sketchfab) — CC BY 4.0',
   },
   'Z-32': {
-    data: Z32, paint: /^Material\.001$/, head: /^Material\.010$/, tail: /^Material\.016$/, driverX: -0.36, belt: 0.62, wsBase: 0.62, wingY: 0.82,
+    data: Z32, paint: /^Material\.001$/, head: /^Material\.010$/, tail: /^Material\.016$/, lamp: { x: 0.6 }, driverX: -0.36, belt: 0.62, wsBase: 0.62, wingY: 0.82,
     credit: 'Z-32の3Dモデル："Nissan Fairlady 300ZX (Z32) 1989" by Lexyc16 (Sketchfab) — CC BY-NC 4.0（非営利）',
   },
   'RS-RS': {
@@ -87,7 +88,7 @@ export const GLB_CARS = {
     credit: 'R34-GTRの3Dモデル："2002_nissan_skyline_r34_gt-r" by 007 (Sketchfab) — CC BY 4.0',
   },
   'WRX-IMP': {
-    data: WRX, paint: /^wrxM_CarPaint(Normal)?_Max1$/, head: /^wrxM_LightGlassNormal_Clear_Low1$/, tail: /^wrxM_LightGlass_Red_Low1$|^varisM_Light_Taillight/, driverX: 0.37, belt: 0.72, wsBase: 0.78, wingY: 0.95,
+    data: WRX, paint: /^wrxM_CarPaint(Normal)?_Max1$/, head: /^wrxM_LightGlassNormal_Clear_Low1$/, tail: /^wrxM_LightGlass_Red_Low1$|^varisM_Light_Taillight/, driverX: 0.37, lamp: { x: 0.66, y: 0.98 }, // ブレーキランプの光の位置（素材・テクスチャの赤だとバンパーの反射板を拾う） belt: 0.72, wsBase: 0.78, wingY: 0.95,
     credit: 'WRX-IMPの3Dモデル："2012 Varis Subaru Impreza WRX STI GRB Ver." by Ddiaz Design (Sketchfab) — CC BY-NC-SA 4.0（非営利・継承）',
   },
   'NSX-NA1': {
@@ -201,6 +202,8 @@ export function buildGlbCarModel(carDef, color, opts = {}) {
     root.add(pivot);
     wheels.push({ pivot, spin, front: name[6] === 'F' });
   }
+  // ブレーキランプの光（テールランプの位置はモデルの後ろの形から推定。合わない車種は cfg.lamp { x, y } で指定）
+  const brakeGlow = addBrakeGlow(body, rearLampPoints(carDef.id, bodyNode, W, { skip: (m) => cfg.paint.test(m.name || '') || !!(cfg.glass && cfg.glass.test(m.name || '')), ...(cfg.lamp || {}) }, tailMats.length ? (m) => tailMats.includes(m) : null));
   // syncCarModel は tailMat.emissiveIntensity を書き換えるので、複数マテリアルへ配る
   const tailMat = { set emissiveIntensity(v) { for (const m of tailMats) m.emissiveIntensity = v; } };
   // エアロパーツ（装着時のみ）
@@ -229,6 +232,6 @@ export function buildGlbCarModel(carDef, color, opts = {}) {
   const cockpit = new THREE.Group(); cockpit.visible = false; body.add(cockpit);
   const steeringWheel = new THREE.Object3D(); cockpit.add(steeringWheel);
   // カメラ位置の基準（cameras.js：運転席 = (−0.37, belt+0.34, wsBase−1.05)）
-  root.userData = { exterior: [], body, wheels, lightsFront, tailMat, cockpit, steeringWheel, paint: null, belt: cfg.belt, wsBase: cfg.wsBase, H, L, W, glb: true, driverX: cfg.driverX };
+  root.userData = { exterior: [], body, wheels, lightsFront, tailMat, brakeGlow, cockpit, steeringWheel, paint: null, belt: cfg.belt, wsBase: cfg.wsBase, H, L, W, glb: true, driverX: cfg.driverX };
   return root;
 }
