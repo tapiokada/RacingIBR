@@ -4,8 +4,12 @@ import { ALL_RIVALS, RIVAL_BY_ID } from './rivals.js';
 import { RACE_FORMAT } from './races.js';
 import { buildSpec } from '../physics/spec.js';
 
-// コース：実在のサーキット（ストーリーのサーキットレースと同じ）＋ 尼崎の SAKABE CIRCUIT・横浜GPコース（順走・逆走）
-export const ARCADE_LAYOUTS = [...STORY_CIRCUIT_LAYOUTS, ...LAYOUTS.filter((L) => L.base === 'ama_sakabe' || L.base === 'yk_gp')];
+// コース：実在のサーキット（ストーリーのサーキットレースと同じ）＋ ニュルブルクリンク（GP・北コース・24時間耐久の2種。メニューでは1つにまとめる）
+// ＋ 尼崎の SAKABE CIRCUIT・横浜GPコース（順走・逆走）
+const NRING_ORDER = ['nring_gp', 'nring_ns', 'nring_24h', 'nring_24ha'];
+const NRING = NRING_ORDER.map((k) => LAYOUTS.find((L) => L.key === k)).filter(Boolean)
+  .map((L) => ({ ...L, base: 'nring', baseName: 'ニュルブルクリンク', dirName: L.baseName }));
+export const ARCADE_LAYOUTS = [...STORY_CIRCUIT_LAYOUTS, ...NRING, ...LAYOUTS.filter((L) => L.base === 'ama_sakabe' || L.base === 'yk_gp')];
 // 周回数の初期値：サーキットレースの規定周回、街のコースはタイムアタックの周回
 export const defaultLaps = (L) => RACE_FORMAT[L.course.circuit]?.laps || L.course.laps || 3;
 export const MAX_RIVALS = 7;

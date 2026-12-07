@@ -104,3 +104,33 @@ export function subMenuItem(game, { label, sub, title, items, reopen, beforeOpen
     },
   };
 }
+
+// レースのスタート位置（グリッドの先頭の基準。コース上の距離 s）：いきなりコーナーにならないよう、
+// グリッド（8台・約60m）がまっすぐな所に並び、先頭から最初のコーナー（40m で 25°以上曲がる所）まで十分な距離がある所。
+// 元のスタートライン（s=0）が条件を満たせばそのまま。満たさなければ、MIN_RUN 以上の直線が取れる s=0 に一番近い所（後ろ寄りを優先）、
+// それも無ければ一番長く取れる所。周回・順位はこの位置から数える（ARCADE 用）
+const startCache = new WeakMap();
+export function raceStartS(path, { KEEP = 120, MIN_RUN = 250, GRID = 70 } = {}) {
+  if (path.open) return 0;
+  if (startCache.has(path)) return startCache.get(path);
+  const L = path.length, D = 2, N = Math.floor(L / D);
+  const hd = new Float64Array(N);
+  for (let i = 0; i < N; i++) { const a = path.posAt(i * D - 2), b = path.posAt(i * D + 2); hd[i] = Math.atan2(b.x - a.x, b.z - a.z); }
+  const C = new Float64Array(N * 3 + 1); // 曲がった角度の累計（3周分。ラップをまたぐ窓のため）
+  for (let k = 1; k <= N * 3; k++) { let d = hd[k % N] - hd[(k - 1) % N]; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; C[k] = C[k - 1] + d; }
+  const turn = (i, n) => Math.abs(C[i + n] - C[i]) * 180 / Math.PI; // i（0..N）から n 点
+  const W = 40 / D, corner = new Uint8Array(N);
+  for (let i = 0; i < N; i++) corner[i] = turn(i + N, W) > 25 ? 1 : 0;
+  const next = new Int32Array(N); let nxt = -1; // 次のコーナーまでの点数（2周回して埋める）
+  for (let r = 2 * N - 1; r >= 0; r--) { const i = r % N; if (corner[i]) nxt = r; if (r < N) next[i] = nxt < 0 ? N : nxt - r; }
+  const gridOk = (i) => turn(((i - GRID / D) % N + N) % N + N, GRID / D - 5) < 10; // グリッド（先頭の 10m 手前から GRID m 後ろまで）がほぼまっすぐ
+  const run = (S) => { const i = ((Math.round((S - 10) / D) % N) + N) % N; return gridOk(i) ? next[i] * D : -1; }; // 先頭（S-10）からコーナーまで
+  let best = 0;
+  if (run(0) < KEEP) {
+    let far = -1, near = null;
+    for (let k = 0; k < N; k++) { const S = k * D, r = run(S); if (r > far) { far = r; best = S; } const dd = Math.min(S, L - S) + (S < L / 2 ? 1 : 0); if (r >= MIN_RUN && (near == null || dd < near.dd)) near = { S, dd }; }
+    if (near) best = near.S;
+  }
+  startCache.set(path, best);
+  return best;
+}

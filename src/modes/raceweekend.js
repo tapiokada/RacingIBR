@@ -11,7 +11,7 @@ import { RIVAL_BY_ID } from '../data/rivals.js';
 import { activeCar, fuelState, fmtMoney, fmtTime, recordCircuitLap } from '../save.js';
 import { openSetup } from '../ui/setup.js';
 import { VIEW_NAMES } from '../render/cameras.js';
-import { LapTracker, pauseMenu } from './common.js';
+import { LapTracker, pauseMenu, raceStartS } from './common.js';
 import { coursePath } from './town.js';
 import { areaOfLayout, STORY_CIRCUIT_LAYOUTS } from '../data/map.js';
 import { eqDriveDone, eqFailDialog } from './story.js';
@@ -280,14 +280,17 @@ export class RaceWeekendMode {
     this.laps = wk.laps || RACE_FORMAT[wk.layout.course.circuit].laps;
     const grid = wk.grid ? [...wk.grid] : this.order(wk.qualify || {}); // ARCADE：グリッド順は設定画面で決めたもの
     this.grid = grid;
-    const hw = path.hw[0];
-    const lat = Math.min(2.8, hw - 1.6);
-    const slot = (k) => ({ s: -10 - k * 8, lat: (k % 2 ? 1 : -1) * lat }); // 2列の千鳥グリッド（ポールはイン側）
+    // スタート位置：いきなりコーナーにならない所（実在サーキットは元のスタートライン。街のコースなどはずらすことがある）。周回・順位はここから数える
+    const S0 = raceStartS(path);
+    this.startS = S0;
+    const hw = Math.min(...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => path.hw[path.posAt(S0 - 10 - k * 8).i]));
+    const lat = Math.max(1.2, Math.min(2.8, hw - 1.6));
+    const slot = (k) => ({ s: -10 - k * 8, lat: (k % 2 ? 1 : -1) * lat }); // 2列の千鳥グリッド（ポールはイン側）。s は S0 からの距離
     const pk = grid.indexOf('player');
-    const ps = slot(pk), pp = path.posAt(ps.s, ps.lat);
+    const ps = slot(pk), pp = path.posAt(S0 + ps.s, ps.lat);
     this.P.car.place(pp.x, pp.z, pp.h, 0);
     const rivalSlot = wk.entrants.map((id) => grid.indexOf(id));
-    this.addRivals((k) => { const s = slot(rivalSlot[k]); return path.posAt(s.s, s.lat); });
+    this.addRivals((k) => { const s = slot(rivalSlot[k]); return path.posAt(S0 + s.s, s.lat); });
     this.trk = new Map();
     for (const e of this.cars) { const k = grid.indexOf(e.id); this.trk.set(e, { tr: new LapTracker(path, slot(k).s), laps: [], finish: null }); }
     this.session.frozen = true; this.session.controlsEnabled = false;

@@ -28,7 +28,7 @@ module.exports = async (pg, OUT) => {
   await key('Escape', 1, 600);
   console.log(await sel());
   console.log(await pick(process.env.COURSE || '横浜GP'));
-  if ((await sel()).includes('向き')) console.log(await pick('順走'));
+  if (/向き|コース$/.test((await sel()).split(' | ')[0])) console.log(await pick(process.env.SUB || '順走'));
   // 設定画面：周回数を 1 に、台数を 3 に
   await pg.waitForTimeout(300);
   console.log(await sel());
@@ -41,6 +41,15 @@ module.exports = async (pg, OUT) => {
   const st = () => pg.evaluate(() => { const m = window.__dbg.game.mode; return { mode: m.constructor.name, state: m.state, laps: m.laps, cars: m.cars?.length, grid: m.grid, ids: m.cars?.map((e) => e.id + ':' + e.carId), x: m.P?.car.x | 0, fuel: m.P?.car.fuelRate }; });
   console.log('race', JSON.stringify(await st()));
   await pg.screenshot({ path: `${OUT}/arcade_grid.png` });
+  console.log('startS', await pg.evaluate(() => window.__dbg.game.mode.startS));
+  if (process.env.SHORT) { // スタートから 25 秒だけ（長いコース用）：順位と走った距離
+    await pg.evaluate(() => { const { game, RaceAI } = window.__dbg; const m = game.mode; const ai = new RaceAI(m.P.car, m.path, 1.0); m.P.car.auto = true; m.P.ai = ai; });
+    await pg.evaluate(() => window.__dbg.game.debugStep(13));
+    await pg.screenshot({ path: `${OUT}/arcade_start.png` });
+    await pg.evaluate(() => window.__dbg.game.debugStep(12));
+    console.log('after', JSON.stringify(await pg.evaluate(() => { const m = window.__dbg.game.mode; return [...m.trk].map(([e, o]) => `${e.id}:${o.tr.dist | 0}m/${(e.car.speed * 3.6) | 0}`); })));
+    return;
+  }
   // プレイヤーも AI で走らせて 1 周
   await pg.evaluate(() => { const { game, RaceAI } = window.__dbg; const m = game.mode; const ai = new RaceAI(m.P.car, m.path, 1.0); m.P.car.auto = true; m.P.ai = ai; });
   for (let k = 0; k < 12; k++) {

@@ -227,11 +227,11 @@ export class TitleMode {
     const back = () => this.arcadeStart();
     this.setMenu([
       ...bases.map((Ls) => ({
-        label: Ls[0].baseName, sub: Ls[0].course.desc,
+        label: Ls[0].baseName, sub: Ls[0].base === 'nring' ? 'ドイツ・アイフェル山地。GPコース・北コース（約20.8km）・24時間耐久コース（約25km）' : Ls[0].course.desc,
         action: () => (Ls.length > 1 ? this.setMenu([
-          ...Ls.map((L) => ({ label: L.dirName, action: () => this.arcadeSetup(L) })),
+          ...Ls.map((L) => ({ label: L.dirName, sub: L.base === 'nring' ? L.course.desc : undefined, action: () => this.arcadeSetup(L) })),
           { label: '戻る', action: () => this.arcadeCourse(Ls[0].base) },
-        ], () => this.arcadeCourse(Ls[0].base), `ARCADE — ${Ls[0].baseName} — 向き`) : this.arcadeSetup(Ls[0])),
+        ], () => this.arcadeCourse(Ls[0].base), `ARCADE — ${Ls[0].baseName} — ${Ls[0].base === 'nring' ? 'コース' : '向き'}`) : this.arcadeSetup(Ls[0])),
       })),
       { label: '戻る', action: back },
     ], back, 'ARCADE — コース選択', selBase ? bases.findIndex((Ls) => Ls[0].base === selBase) : null);
