@@ -38,6 +38,7 @@ export function airportDist(ringS) {
   return ring + O.length + (AIRPORT_GOAL_S - O.toS);
 }
 import { TitleMode } from './title.js';
+import { nringAreaItem } from './nringfree.js';
 import { YokoFreeMode, YOKO_STORY_SPOT } from './yokofree.js';
 import { RIVAL_METHODS, AUTO_V, MAX_HWY_RIVALS, SP_GAP, SP_WALL, spDrain, spWall, rivalTag } from './rivalbattle.js';
 
@@ -439,7 +440,7 @@ export class ShutoFreeMode {
         ...(inRace ? [{ label: 'リタイア', sub: '敗北扱い', action: () => { this.paused = false; this.endBattle('lose'); } }] : []),
         { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整とパワー/トルク曲線', action: () => this.openSetting() },
         ...(inRace ? [] : [subMenuItem(g, {
-          label: 'エリア切り替え', sub: '首都高 C1・新環状 大黒PA・西池袋・南横浜・東池袋・榛名山などへ移動', reopen,
+          label: 'エリア切り替え', sub: '首都高 C1・新環状 大黒PA・西池袋・南横浜・東池袋・榛名山・ニュルブルクリンクなどへ移動', reopen,
           items: [
             ...(this.area === 'c1' ? [this.opts.lane === 'c1_outer' ? 'c1_inner' : 'c1_outer'] : ['c1_outer', 'c1_inner']).map((lane) => ({
               label: `${LANE_NAME[lane]}`, sub: 'スタート地点（江戸橋JCT付近）へ移動', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'c1', lane, pose: c1StartPose(lane), speed: 0 })),
@@ -450,6 +451,7 @@ export class ShutoFreeMode {
             ...Object.values(AREAS).filter((a) => a.id !== 'west' && !a.hidden && (a.unlockWins || 0) <= st.wins).flatMap((a) => (a.starts || [null]).map((sp) => ({
               label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id, sp?.id) })),
             }))),
+            nringAreaItem(g),
           ],
         })]),
         { label: 'タイトルへ戻る', sub: `未セーブの進行は失われます　（所持金 ${fmtMoney(st.money)}　${st.wins}勝${st.losses}敗）`, action: () => go(() => new TitleMode(g)) },

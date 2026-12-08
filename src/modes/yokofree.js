@@ -18,6 +18,7 @@ import { fmtMoney } from '../save.js';
 import { LAYOUTS, AREAS, areaStart } from '../data/map.js';
 import { getCoursePath } from '../physics/track.js';
 import { TownMode, keyName } from './town.js';
+import { nringAreaItem } from './nringfree.js';
 
 // ストーリー：ライバルは公道バトル用のコース（本牧ホーム・山下ふ頭・港華街〜山手・新山下・本牧ふ頭・みなとみらい。順走・逆走）を流している。
 // プレイヤーがそのコースを同じ向きに走っているときに現れ、パッシングすると池袋と同じスタンディングスタートのレース（BattleMode）。コースはライバルが流していたコース
@@ -232,7 +233,7 @@ export class YokoFreeMode {
         items: YOKO_SPOTS.map((sp, k) => ({ label: sp.label, sub: sp.sub, action: () => g.transition(() => g.setMode(new YokoFreeMode(g, { ...base, spot: k }))) })),
       }),
       subMenuItem(g, {
-        label: 'エリア切り替え', sub: story ? '首都高 新環状・C1・西池袋・東池袋・榛名山などへ移動' : '首都高 新環状へ', reopen,
+        label: 'エリア切り替え', sub: story ? '首都高 新環状・C1・西池袋・東池袋・榛名山・ニュルブルクリンクなどへ移動' : '首都高 新環状へ', reopen,
         items: [
           ...(story ? [
             { label: '首都高 新環状 大黒PA', sub: 'GS（給油・セーブ）・パーツショップ・中古車店。南横浜ではセーブできません', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: paPose(), speed: 0 })) },
@@ -243,6 +244,7 @@ export class YokoFreeMode {
             ...Object.values(AREAS).filter((a) => !a.hidden && (a.unlockWins || 0) <= st.wins).flatMap((a) => (a.starts || [null]).map((sp) => ({
               label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id, sp?.id) })),
             }))),
+            nringAreaItem(g),
           ] : []),
         ],
       }),

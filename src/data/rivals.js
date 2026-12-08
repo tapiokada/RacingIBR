@@ -270,6 +270,23 @@ export const YOKOHAMA_RIVALS = [
   R('yk_akasaki', '赤崎翔', '横浜最速', 'Z-32', 0x8a8d92, 21, 0.98, 1000000, { ...FULL, engine: 'eng_v6_38t', turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_3', muffler: 'muf_straight', aero: 'aero_full', wheel: 'wh_plus1_forged', tirewidth: 'tw_20' }, { freqF: 2.6, freqR: 2.8, toeR: 0.25, lsdAccR: 45, lsdDecR: 28 },
     { meet: '横浜最速。その看板、欲しけりゃ獲ってみろ。', win: '……今夜から、横浜最速はお前だ。', lose: 'グレイのZの後ろ姿、よく覚えておけ。' }),
 ];
+// ===== ニュルブルクリンク 北コース（ドイツ人ドライバー。北コースを流していて、パッシングで SP バトル）=====
+export const NRING_RIVALS = [
+  R('nr_lukas', 'ルーカス・ハルトマン', 'アイフェル・クラシック', 'E30-325', 0xb3121b, 0, 0.85, 100000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_sport' }, null,
+    { meet: 'Servus! 古いE30でも、ここなら負けないよ。', win: '…シックスの音、最後まで聴いてくれたか。', lose: 'ノルトシュライフェは、パワーより道を知ってる方が速いのさ。' }),
+  R('nr_felix', 'フェリックス・ブラウン', 'グリューネ・ヘレ通勤組', 'GOLF-GTI', 0xc8102e, 1, 0.86, 120000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_sport', intercooler: 'ic_large' }, null,
+    { meet: '毎週末、仕事の後に一周するのが日課でね。', win: 'GTIで追いつけないなんて…どこで覚えたんだ？', lose: 'ゴルフはどこでも速い。それがドイツの常識だ。' }),
+  R('nr_lena', 'レナ・シュミット', 'ブライトシャイト・レーシング', 'MEGANE-RS', 0xf2c40f, 3, 0.88, 180000, { tire: 'tire_high', suspension: 'sus_circuit', muffler: 'muf_sport', brake: 'brk_pad', aero: 'aero_lip' }, { freqF: 2.7, freqR: 2.9, camberF: 2.6, lsdAccF: 25 },
+    { meet: 'FFのリング・レコード、知ってる？ この黄色が持ってたの。', win: '…前輪が、ついていかなかった。', lose: 'FFだって、カルッセルは綺麗に回れるのよ。' }),
+  R('nr_jonas', 'ヨナス・フィッシャー', 'グリューネ・ヘレ通勤組', 'GOLF-R', 0x1f4fbf, 5, 0.89, 220000, { tire: 'tire_high', suspension: 'sus_circuit', muffler: 'muf_sport', turbo: 'tb_mid', intercooler: 'ic_large', brake: 'brk_pad' }, null,
+    { meet: '四駆のゴルフ、雨でも晴れでも全開だ。', win: 'Rでも届かないか。参ったね。', lose: 'フルークプラッツは、四駆で飛ぶものさ。' }),
+  R('nr_hanna', 'ハンナ・ベッカー', 'アデナウアー・ミッドシップス', 'CAYMAN-S', 0xc9cdd2, 7, 0.91, 300000, { ...FULL, muffler: 'muf_sport', aero: 'aero_lip' }, { freqF: 2.8, freqR: 3.0, arbF: 5, arbR: 4, lsdAccR: 30 },
+    { meet: 'ミッドシップの曲がり、見せてあげる。', win: '…ケイマンで、この差なのね。', lose: 'バランスこそ、この森で一番大事なものよ。' }),
+  R('nr_timo', 'ティモ・ヴァーグナー', 'デッティンガー・クラブ', 'M3-E46', 0x2b4f8f, 9, 0.92, 360000, { ...FULL, boreup: 'bore_1', muffler: 'muf_straight', aero: 'aero_wing' }, { freqF: 2.6, freqR: 2.8, toeR: 0.2, lsdAccR: 40, lsdDecR: 25 },
+    { meet: '8000回転の直6、デッティンガー・ヘーエで聴かせてやる。', win: '…直線まで持たなかったか。', lose: 'Mのエンジンは、回すほど速くなるんだ。' }),
+  R('nr_dieter', 'ディーター・クラウゼ', 'リングマイスター', 'GT3-997', 0xeaeaea, 12, 0.96, 700000, { ...FULL, boreup: 'bore_2', muffler: 'muf_straight', aero: 'aero_full', wheel: 'wh_plus1_forged', tirewidth: 'tw_20' }, { freqF: 2.8, freqR: 3.1, arbF: 5, arbR: 4, toeR: 0.25, lsdAccR: 40, lsdDecR: 25 },
+    { meet: 'この森を、二万周は走った。お前に何周分の速さがある？', win: '……リングマイスターの名、お前に預けよう。', lose: '緑の地獄は、まだ私のものだ。' }),
+];
 YOKOHAMA_RIVALS.find((r) => r.id === 'yk_akira').course = 'honmoku';
 for (const r of C1_OUTER_RIVALS) { r.area = 'c1'; r.lane = 'c1_outer'; }
 for (const r of C1_INNER_RIVALS) { r.area = 'c1'; r.lane = 'c1_inner'; }
@@ -278,10 +295,11 @@ for (const r of RIVALS) r.area = 'west';
 for (const r of EAST_RIVALS) r.area = 'east';
 for (const r of SHINKAN_RIVALS) r.area = 'shinkan';
 for (const r of YOKOHAMA_RIVALS) r.area = 'yokohama';
-export const ALL_RIVALS = [...RIVALS, ...EAST_RIVALS, ...HARUNA_RIVALS, ...C1_OUTER_RIVALS, ...C1_INNER_RIVALS, ...SHINKAN_RIVALS, ...YOKOHAMA_RIVALS];
+for (const r of NRING_RIVALS) r.area = 'nring';
+export const ALL_RIVALS = [...RIVALS, ...EAST_RIVALS, ...HARUNA_RIVALS, ...C1_OUTER_RIVALS, ...C1_INNER_RIVALS, ...SHINKAN_RIVALS, ...YOKOHAMA_RIVALS, ...NRING_RIVALS];
 // 軽量化（パーツ「軽量化 Lv1〜5」）：出現に必要な勝利数で段階を決め、各エリアの頂点（王・女王・主・横浜最速など）は1段上。
 // 個別に parts.lightweight を書いたライバルはそのまま（null を書けば軽量化なし）
-const BOSS = new Set(['zero', 'gai', 'kanata', 'c1o_raiden', 'c1o_akatsuki', 'c1i_kyouka', 'c1i_jin', 'c1i_kokuyo', 'sk_kai', 'sk_tsubasa', 'yk_fujisawa', 'yk_akasaki']);
+const BOSS = new Set(['zero', 'gai', 'kanata', 'c1o_raiden', 'c1o_akatsuki', 'c1i_kyouka', 'c1i_jin', 'c1i_kokuyo', 'sk_kai', 'sk_tsubasa', 'yk_fujisawa', 'yk_akasaki', 'nr_dieter']);
 const lwLevel = (w) => (w <= 2 ? 0 : w <= 5 ? 1 : w <= 9 ? 2 : w <= 13 ? 3 : 4);
 for (const r of ALL_RIVALS) {
   if ('lightweight' in r.parts && r.parts.lightweight !== undefined) continue;
@@ -289,7 +307,7 @@ for (const r of ALL_RIVALS) {
   r.parts.lightweight = lv ? `lw_${lv}` : null;
 }
 // 走りの性格（他車との間隔）：aggressive＝ギリギリまで寄せる、cautious＝大きめに避ける、それ以外はフェア
-const STYLE = { sk_douji: 'aggressive', yk_gonzo: 'aggressive', yk_akira: 'aggressive', yk_hikari: 'cautious', sk_saki: 'cautious', c1o_gen: 'aggressive', c1o_taiga: 'aggressive', c1i_bunta: 'aggressive', c1i_mitsuki: 'cautious', c1o_shion: 'cautious', gou: 'aggressive', kenji: 'aggressive', ryuu: 'aggressive', zero: 'aggressive', yuuri: 'cautious', kanade: 'cautious', sakura: 'cautious', mio: 'cautious', kaede: 'cautious' };
+const STYLE = { nr_timo: 'aggressive', nr_hanna: 'cautious', sk_douji: 'aggressive', yk_gonzo: 'aggressive', yk_akira: 'aggressive', yk_hikari: 'cautious', sk_saki: 'cautious', c1o_gen: 'aggressive', c1o_taiga: 'aggressive', c1i_bunta: 'aggressive', c1i_mitsuki: 'cautious', c1o_shion: 'cautious', gou: 'aggressive', kenji: 'aggressive', ryuu: 'aggressive', zero: 'aggressive', yuuri: 'cautious', kanade: 'cautious', sakura: 'cautious', mio: 'cautious', kaede: 'cautious' };
 for (const r of ALL_RIVALS) { r.style = STYLE[r.id] || 'fair'; r.margin = { aggressive: 0.35, cautious: 1.4, fair: 0.8 }[r.style]; }
 // 賞金は実勢の中古車価格に合わせて2倍に
 for (const r of ALL_RIVALS) r.reward *= 2;

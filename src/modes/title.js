@@ -1,4 +1,5 @@
 // タイトル画面（メインメニュー）
+import { NringFreeMode, NRING_AREA } from './nringfree.js';
 import { el, Menu, panel } from '../ui/ui.js';
 import { openSettings } from '../ui/settings.js';
 import { hasSave, loadGame, newGameState, fmtMoney, loadRecords, fmtTime, loadPracticeSetup } from '../save.js';
@@ -115,6 +116,8 @@ export class TitleMode {
     g.story = structuredClone(state);
     // 大黒PA（首都高 新環状）でセーブしたときは PA から
     if (g.story.area === 'shinkan' && g.story.pos) { const p = g.story.pos; g.story.area = 'west'; g.transition(() => g.setMode(new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: p, speed: 0 }))); return; }
+    // ニュルブルクリンク 北コース（T13 の GS）でセーブしたときは T13 から
+    if (g.story.area === NRING_AREA && g.story.pos) { const p = g.story.pos; g.story.area = 'west'; g.transition(() => g.setMode(new NringFreeMode(g, { pose: p }))); return; }
     g.transition(() => g.setMode(new TownMode(g)));
   }
 
@@ -266,7 +269,7 @@ export class TitleMode {
     const back = () => this.arcadeSetup(A.layout, `ライバル${k + 1}：${RIVAL_BY_ID[A.rivals[k]].name}`);
     const cur = list.findIndex((r) => r.id === A.rivals[k]);
     this.setMenu([
-      ...list.map((r) => ({ label: `${r.name}（${r.team}）`, sub: `${CARS[r.car].name}　戦闘力 ${rivalRating(r.id)}　${AREAS[r.area]?.name || ''}`, action: () => { A.rivals[k] = r.id; back(); } })),
+      ...list.map((r) => ({ label: `${r.name}（${r.team}）`, sub: `${CARS[r.car].name}　戦闘力 ${rivalRating(r.id)}　${AREAS[r.area]?.name || (r.area === 'nring' ? 'ニュルブルクリンク' : '')}`, action: () => { A.rivals[k] = r.id; back(); } })),
       { label: '戻る', action: back },
     ], back, `ライバル${k + 1}を選ぶ（戦闘力の高い順。あなた：${pr}）`, cur);
   }

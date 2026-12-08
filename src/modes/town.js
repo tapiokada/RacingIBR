@@ -1,4 +1,5 @@
 // Story：街を流す（エンカウントバトル）
+import { nringAreaItem } from './nringfree.js';
 import * as THREE from 'three';
 import { DriveSession } from '../session.js';
 import { Hud } from '../ui/hud.js';
@@ -477,7 +478,7 @@ export class TownMode {
       }]),
       { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整（★5フルカスタマイズパーツ）とパワー/トルク曲線', action: () => { menu.destroy(); dlg.remove(); this.openSetting(); } },
       subMenuItem(g, {
-        label: 'エリア切り替え', sub: '東池袋・榛名山・首都高（C1・新環状 大黒PA）・南横浜などへ移動', reopen, beforeOpen: closeMain,
+        label: 'エリア切り替え', sub: '東池袋・榛名山・首都高（C1・新環状 大黒PA）・南横浜・ニュルブルクリンクなどへ移動', reopen, beforeOpen: closeMain,
         items: [
           ...Object.values(AREAS).filter((a) => a.id !== this.area && !a.hidden).flatMap((a) => {
             const locked = (a.unlockWins || 0) > st.wins;
@@ -515,6 +516,8 @@ export class TownMode {
               g.transition(() => g.setMode(new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })), 300);
             },
           },
+          // ニュルブルクリンク 北コース（いつでも行ける。ライバルは勝利数に応じて現れる）
+          nringAreaItem(g, () => { this.paused = false; this.leaving = true; this.session.controlsEnabled = false; }),
         ],
       }),
       {

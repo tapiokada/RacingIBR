@@ -66,7 +66,7 @@ export function buildSpec(carId, equipped, setup = null) {
     car, carId, equipped: { ...equipped },
     engine: eng, turbo: tb, tire, sus, brakePart: brk, trans: tm, aero, muffler: muf,
     mass,
-    frontWeight: Math.min(0.66, Math.max(0.42, frontWeight)),
+    frontWeight: Math.min(0.66, Math.max(0.36, frontWeight)), // 下限はリアエンジン（GT3-997）まで
     cgHeight: car.cgHeight - sus.cgDrop,
     wheelbase: car.wheelbase, trackF: car.trackF, trackR: car.trackR,
     tireRadius: car.tireRadius,

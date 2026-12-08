@@ -237,6 +237,84 @@ export const CARS = {
     body: { style: 'coupe', hood: 0.38, cabin: 0.44, roof: 0.3, tail: 0.22, wing: 'none' },
     stock: { engine: 'eng_s4_16', boreup: null, muffler: 'muf_stock', intercooler: null, turbo: null, tire: 'tire_street', suspension: 'sus_stock', brake: 'brk_stock', transmission: 'tm_stock', aero: null },
   },
+  // ===== ニュルブルクリンク 北コースで登場するドイツ車・欧州車（3Dモデルは仮の簡易モデル） =====
+  'E30-325': {
+    id: 'E30-325', name: 'E30-325', ref: 'BMW 325i (E30型 2ドア 後期 5MT)',
+    drive: 'FR', mass: 1180, frontWeight: 0.52, cgHeight: 0.5,
+    length: 4.325, width: 1.645, height: 1.38, wheelbase: 2.57, trackF: 1.407, trackR: 1.415,
+    tireRadius: 0.305, cd: 0.38, area: 1.86, steerLock: 0.56,
+    gears: [3.83, 2.2, 1.4, 1.0, 0.81], reverse: 3.46, final: 3.73,
+    brakeTorque: 3300, brakeBias: 0.66, rollFront: 0.55, inertiaK: 1.0,
+    published: '171PS/5800rpm, 222N·m/4300rpm, 1180kg',
+    body: { style: 'sedan', hood: 0.4, cabin: 0.44, roof: 0.31, tail: 0.22, wing: 'none' },
+    stock: { engine: 'eng_s6_25_e30', boreup: null, muffler: 'muf_stock', intercooler: null, turbo: null, tire: 'tire_street', suspension: 'sus_stock', brake: 'brk_stock', transmission: 'tm_stock', aero: null },
+  },
+  'CAYMAN-S': {
+    id: 'CAYMAN-S', name: 'CAYMAN-S', ref: 'ポルシェ ケイマン S (987型 前期 6MT・ミッドシップ)', driveName: 'MR',
+    drive: 'FR', mass: 1340, frontWeight: 0.45, cgHeight: 0.46,
+    length: 4.341, width: 1.801, height: 1.305, wheelbase: 2.415, trackF: 1.486, trackR: 1.528,
+    tireRadius: 0.329, cd: 0.29, area: 1.98, steerLock: 0.55,
+    gears: [3.82, 2.2, 1.52, 1.22, 1.02, 0.84], reverse: 3.55, final: 3.875,
+    brakeTorque: 5200, brakeBias: 0.6, rollFront: 0.53, inertiaK: 0.95,
+    published: '295PS/6250rpm, 340N·m/4400-6000rpm, 1340kg',
+    body: { style: 'gt', hood: 0.32, cabin: 0.34, roof: 0.24, tail: 0.3, wing: 'duck' },
+    stock: { engine: 'eng_f6_34', boreup: null, muffler: 'muf_stock', intercooler: null, turbo: null, tire: 'tire_street', suspension: 'sus_stock', brake: 'brk_stock', transmission: 'tm_stock', aero: null },
+  },
+  'M3-E46': {
+    id: 'M3-E46', name: 'M3-E46', ref: 'BMW M3 クーペ (E46型 6MT)',
+    drive: 'FR', mass: 1570, frontWeight: 0.51, cgHeight: 0.49,
+    length: 4.492, width: 1.78, height: 1.372, wheelbase: 2.731, trackF: 1.508, trackR: 1.525,
+    tireRadius: 0.33, cd: 0.32, area: 2.05, steerLock: 0.55,
+    gears: [4.23, 2.53, 1.67, 1.23, 1.0, 0.83], reverse: 3.75, final: 3.62,
+    brakeTorque: 5400, brakeBias: 0.63, rollFront: 0.55, inertiaK: 1.08,
+    published: '343PS/7900rpm, 365N·m/4900rpm, 1570kg',
+    body: { style: 'coupe', hood: 0.4, cabin: 0.42, roof: 0.3, tail: 0.22, wing: 'duck' },
+    stock: { engine: 'eng_s6_32_m3', boreup: null, muffler: 'muf_stock', intercooler: null, turbo: null, tire: 'tire_street', suspension: 'sus_stock', brake: 'brk_stock', transmission: 'tm_stock', aero: null },
+  },
+  'MEGANE-RS': {
+    id: 'MEGANE-RS', name: 'MEGANE-RS', ref: 'ルノー メガーヌ R.S. 275 トロフィー (3代目 6MT)',
+    drive: 'FF', mass: 1376, frontWeight: 0.62, cgHeight: 0.5,
+    length: 4.32, width: 1.85, height: 1.435, wheelbase: 2.64, trackF: 1.616, trackR: 1.586,
+    tireRadius: 0.323, cd: 0.34, area: 2.15, steerLock: 0.57,
+    gears: [3.364, 2.059, 1.381, 1.057, 0.888, 0.723], reverse: 3.545, final: 4.1,
+    brakeTorque: 4800, brakeBias: 0.68, rollFront: 0.59, inertiaK: 1.0,
+    published: '275PS/5500rpm, 360N·m/3000-5000rpm, 1376kg',
+    body: { style: 'hatch', hood: 0.34, cabin: 0.5, roof: 0.36, tail: 0.14, wing: 'roof' },
+    stock: { engine: 'eng_s4_20t_rs', boreup: null, muffler: 'muf_stock', intercooler: 'ic_stock', turbo: 'tb_mid', tire: 'tire_street', suspension: 'sus_stock', brake: 'brk_stock', transmission: 'tm_stock', aero: null },
+  },
+  'GT3-997': {
+    id: 'GT3-997', name: 'GT3-997', ref: 'ポルシェ 911 GT3 (997型 前期 6MT・リアエンジン)', driveName: 'RR',
+    drive: 'FR', mass: 1395, frontWeight: 0.39, cgHeight: 0.45,
+    length: 4.445, width: 1.808, height: 1.28, wheelbase: 2.355, trackF: 1.497, trackR: 1.524,
+    tireRadius: 0.329, cd: 0.3, area: 1.95, steerLock: 0.55,
+    gears: [3.82, 2.15, 1.56, 1.21, 0.97, 0.82], reverse: 2.86, final: 3.444,
+    brakeTorque: 6000, brakeBias: 0.58, rollFront: 0.52, inertiaK: 1.0,
+    published: '415PS/7600rpm, 405N·m/5500rpm, 1395kg',
+    body: { style: 'gt', hood: 0.3, cabin: 0.38, roof: 0.26, tail: 0.3, wing: 'high' },
+    stock: { engine: 'eng_f6_36_gt3', boreup: null, muffler: 'muf_stock', intercooler: null, turbo: null, tire: 'tire_street', suspension: 'sus_stock', brake: 'brk_stock', transmission: 'tm_stock', aero: null },
+  },
+  'GOLF-GTI': {
+    id: 'GOLF-GTI', name: 'GOLF-GTI', ref: 'フォルクスワーゲン ゴルフ GTI (Mk7 前期 6速DSG)',
+    drive: 'FF', mass: 1380, frontWeight: 0.61, cgHeight: 0.52,
+    length: 4.275, width: 1.8, height: 1.45, wheelbase: 2.635, trackF: 1.538, trackR: 1.516,
+    tireRadius: 0.319, cd: 0.32, area: 2.2, steerLock: 0.57,
+    gears: [3.462, 2.05, 1.3, 1.03, 0.84, 0.69], reverse: 3.99, final: 3.94,
+    brakeTorque: 4300, brakeBias: 0.68, rollFront: 0.59, inertiaK: 1.0,
+    published: '220PS/4500-6200rpm, 350N·m/1500-4400rpm, 1380kg',
+    body: { style: 'hatch', hood: 0.32, cabin: 0.54, roof: 0.4, tail: 0.1, wing: 'roof' },
+    stock: { engine: 'eng_s4_20t_gti', boreup: null, muffler: 'muf_stock', intercooler: 'ic_stock', turbo: 'tb_small', tire: 'tire_street', suspension: 'sus_stock', brake: 'brk_stock', transmission: 'tm_stock', aero: null },
+  },
+  'GOLF-R': {
+    id: 'GOLF-R', name: 'GOLF-R', ref: 'フォルクスワーゲン ゴルフ R (Mk7 前期 6速DSG・4WD)',
+    drive: 'AWD', awdFront: 0.6, mass: 1500, frontWeight: 0.6, cgHeight: 0.52,
+    length: 4.275, width: 1.8, height: 1.465, wheelbase: 2.63, trackF: 1.538, trackR: 1.51,
+    tireRadius: 0.319, cd: 0.33, area: 2.22, steerLock: 0.57,
+    gears: [3.462, 2.05, 1.3, 1.03, 0.84, 0.69], reverse: 3.99, final: 3.94,
+    brakeTorque: 4800, brakeBias: 0.66, rollFront: 0.58, inertiaK: 1.05,
+    published: '280PS/5100-6500rpm, 380N·m/1800-5100rpm, 1500kg',
+    body: { style: 'hatch', hood: 0.32, cabin: 0.54, roof: 0.4, tail: 0.1, wing: 'roof' },
+    stock: { engine: 'eng_s4_20t_r', boreup: null, muffler: 'muf_stock', intercooler: 'ic_stock', turbo: 'tb_small', tire: 'tire_street', suspension: 'sus_stock', brake: 'brk_stock', transmission: 'tm_stock', aero: null },
+  },
 };
 
 // ---- シャシー・ボディの物理データ（推定値） ----
@@ -267,15 +345,22 @@ const CHASSIS = {
   'R30-RS': { liftF: 0.08, liftR: 0.1, yawK: 1.0, rideH: 145 },
   'EK9-CTR': { liftF: 0.06, liftR: 0.1, yawK: 0.92, rideH: 140 },
   'AE86-LV': { liftF: 0.08, liftR: 0.1, yawK: 0.93, rideH: 140 },
+  'E30-325': { liftF: 0.08, liftR: 0.1, yawK: 0.98, rideH: 140 },
+  'CAYMAN-S': { liftF: 0.05, liftR: 0.04, yawK: 0.86, rideH: 125 }, // ミッドシップ
+  'M3-E46': { liftF: 0.05, liftR: 0.05, yawK: 1.0, rideH: 130 },
+  'MEGANE-RS': { liftF: 0.05, liftR: 0.06, yawK: 0.95, rideH: 135 },
+  'GT3-997': { liftF: 0.02, liftR: -0.03, yawK: 0.95, rideH: 120 }, // リアエンジン：後ろが重く、ウイングで後ろが下に押さえられる
+  'GOLF-GTI': { liftF: 0.06, liftR: 0.06, yawK: 0.95, rideH: 140 },
+  'GOLF-R': { liftF: 0.06, liftR: 0.06, yawK: 0.98, rideH: 135, center: { split: 0.6, pre: 60, acc: 0.5, visc: 0, capK: 0 } }, // 電子制御の多板クラッチ：基本は前輪、滑ると後輪へ
 };
 for (const [id, c] of Object.entries(CHASSIS)) Object.assign(CARS[id], c);
 
 // 純正タイヤサイズ（公表値。前後異径は平均）：幅[mm]・リム径[inch]
-const TIRES = { '86-GR': [215, 18], 'BRZ-ZD': [215, 18], 'RS-RS': [205, 17], 'SWIFT-S': [195, 17], '80-Supra': [245, 17], 'S2K-AP': [230, 17], 'WRX-IMP': [245, 18], 'EVO-IX': [235, 17], 'Z-32': [235, 16], 'R34-GTR': [245, 18], 'RX7-FD': [245, 17], 'RX7-FC': [205, 15], 'NSX-NA1': [215, 16], 'NSX-NA2': [235, 17], 'R32-GTR': [225, 16], 'R33-GTR': [245, 17], 'R35-GTR': [270, 20], '180-SX': [205, 15], 'R30-RS': [195, 15], 'EK9-CTR': [195, 15], 'AE86-LV': [185, 14] };
+const TIRES = { '86-GR': [215, 18], 'BRZ-ZD': [215, 18], 'RS-RS': [205, 17], 'SWIFT-S': [195, 17], '80-Supra': [245, 17], 'S2K-AP': [230, 17], 'WRX-IMP': [245, 18], 'EVO-IX': [235, 17], 'Z-32': [235, 16], 'R34-GTR': [245, 18], 'RX7-FD': [245, 17], 'RX7-FC': [205, 15], 'NSX-NA1': [215, 16], 'NSX-NA2': [235, 17], 'R32-GTR': [225, 16], 'R33-GTR': [245, 17], 'R35-GTR': [270, 20], '180-SX': [205, 15], 'R30-RS': [195, 15], 'EK9-CTR': [195, 15], 'AE86-LV': [185, 14], 'E30-325': [195, 14], 'CAYMAN-S': [250, 18], 'M3-E46': [240, 18], 'MEGANE-RS': [235, 19], 'GT3-997': [270, 19], 'GOLF-GTI': [225, 18], 'GOLF-R': [225, 18] };
 for (const [id, [w, r]] of Object.entries(TIRES)) { CARS[id].tireW = w; CARS[id].rimIn = r; CARS[id].stock.wheel = 'wh_stock'; CARS[id].stock.tirewidth = 'tw_stock'; }
 
 // 燃料タンク容量[L]（公表値）。いずれもハイオク指定
-const TANKS = { '86-GR': 50, 'BRZ-ZD': 50, 'RS-RS': 40, 'S2K-AP': 50, 'SWIFT-S': 37, '80-Supra': 70, 'Z-32': 72, 'WRX-IMP': 60, 'EVO-IX': 55, 'R34-GTR': 65, 'RX7-FD': 76, 'RX7-FC': 70, 'NSX-NA1': 70, 'NSX-NA2': 70, 'R32-GTR': 72, 'R33-GTR': 65, 'R35-GTR': 74, '180-SX': 60, 'R30-RS': 65, 'EK9-CTR': 45, 'AE86-LV': 50 };
+const TANKS = { '86-GR': 50, 'BRZ-ZD': 50, 'RS-RS': 40, 'S2K-AP': 50, 'SWIFT-S': 37, '80-Supra': 70, 'Z-32': 72, 'WRX-IMP': 60, 'EVO-IX': 55, 'R34-GTR': 65, 'RX7-FD': 76, 'RX7-FC': 70, 'NSX-NA1': 70, 'NSX-NA2': 70, 'R32-GTR': 72, 'R33-GTR': 65, 'R35-GTR': 74, '180-SX': 60, 'R30-RS': 65, 'EK9-CTR': 45, 'AE86-LV': 50, 'E30-325': 55, 'CAYMAN-S': 64, 'M3-E46': 63, 'MEGANE-RS': 60, 'GT3-997': 90, 'GOLF-GTI': 50, 'GOLF-R': 55 };
 for (const [id, t] of Object.entries(TANKS)) CARS[id].tank = t;
 export const FUEL_PRICE = 185; // ハイオク 円/L
 
@@ -286,6 +371,7 @@ export const CAR_COLORS = {
   '80-Supra': 0xd8d8d8, 'Z-32': 0x9a1b1f, 'WRX-IMP': 0x1d3f9a, 'EVO-IX': 0xeaeaea, 'R34-GTR': 0x3a4f9e,
   'RX7-FD': 0xd8c000, 'RX7-FC': 0xeaeaea, 'NSX-NA1': 0xc8102e, 'NSX-NA2': 0xe8e4d8, 'R32-GTR': 0x2b2d33, 'R33-GTR': 0x4a3f7a,
   'R35-GTR': 0x8a8f96, '180-SX': 0xeaeaea, 'R30-RS': 0xb3121b, 'EK9-CTR': 0xf1f0e8, 'AE86-LV': 0xeaeaea,
+  'E30-325': 0xb3121b, 'CAYMAN-S': 0xc9cdd2, 'M3-E46': 0x2b4f8f, 'MEGANE-RS': 0xf2c40f, 'GT3-997': 0xeaeaea, 'GOLF-GTI': 0xc8102e, 'GOLF-R': 0x1f4fbf,
 };
 
 export const PLAYER = { name: '黒碕カケル', car: '86-GR', color: 0xd9dde3 };

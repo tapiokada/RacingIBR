@@ -44,7 +44,7 @@ export function repairState(st) {
   if (!st) return st;
   if (!Number.isFinite(st.money)) st.money = 0;
   for (const c of st.garage || []) if (!Number.isFinite(c.fuel)) delete c.fuel;
-  if (st.pos && !(Number.isFinite(st.pos.x) && Number.isFinite(st.pos.z))) { st.pos = null; if (st.area === 'shinkan') st.area = 'west'; }
+  if (st.pos && !(Number.isFinite(st.pos.x) && Number.isFinite(st.pos.z))) { st.pos = null; if (st.area === 'shinkan' || st.area === 'nring_ns') st.area = 'west'; }
   return st;
 }
 

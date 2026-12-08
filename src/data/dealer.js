@@ -26,6 +26,14 @@ export const MARKET = {
   'R30-RS': { low: 3500000, high: 7000000, years: [1984, 1985], kmPerYear: 4000, minWins: 4 },
   'R35-GTR': { low: 5500000, high: 9000000, years: [2007, 2010], kmPerYear: 6000, minWins: 12 },
   'NSX-NA2': { low: 16000000, high: 28000000, years: [2002, 2005], kmPerYear: 3000, minWins: 14 },
+  // ドイツ車・欧州車（import）：ニュルブルクリンクの中古車店だけに並ぶ（国内の相場を参考）
+  'E30-325': { low: 2200000, high: 5500000, years: [1987, 1991], kmPerYear: 6000, minWins: 0, import: true },
+  'GOLF-GTI': { low: 1500000, high: 3000000, years: [2013, 2017], kmPerYear: 9000, minWins: 0, import: true },
+  'MEGANE-RS': { low: 2800000, high: 4500000, years: [2014, 2016], kmPerYear: 7000, minWins: 0, import: true },
+  'GOLF-R': { low: 2500000, high: 4500000, years: [2014, 2017], kmPerYear: 8000, minWins: 2, import: true },
+  'CAYMAN-S': { low: 3000000, high: 6000000, years: [2006, 2008], kmPerYear: 6000, minWins: 3, import: true },
+  'M3-E46': { low: 4000000, high: 9000000, years: [2001, 2006], kmPerYear: 6000, minWins: 4, import: true },
+  'GT3-997': { low: 12000000, high: 20000000, years: [2006, 2008], kmPerYear: 4000, minWins: 8, import: true },
 };
 const NOW_YEAR = 2025;
 
@@ -51,6 +59,13 @@ export const COLOR_POOL = {
   'R30-RS': [[0xb3121b, 'レッド／ブラック'], [0xeaeaea, 'ホワイト'], [0x6b7178, 'シルバー'], [0x1a1a1a, 'ブラック']],
   'EK9-CTR': [[0xf1f0e8, 'チャンピオンシップホワイト'], [0xc8102e, 'ミラノレッド'], [0x1a1a1a, 'スターライトブラックパール'], [0xd8b000, 'サンライトイエロー'], [0x6b7178, 'ボーグシルバー']],
   'AE86-LV': [[0xeaeaea, 'ハイテックツートン（ホワイト）'], [0xb3121b, 'ハイフラッシュツートン（レッド）'], [0x2b2d33, 'ブラック'], [0x6b7178, 'シルバー']],
+  'E30-325': [[0xb3121b, 'ブリリアントレッド'], [0xeaeaea, 'アルピンホワイト'], [0x1a1a1a, 'ダイヤモンドシュヴァルツ'], [0x2c3a5a, 'ロイヤルブルー'], [0x6b7178, 'ラピスブルー']],
+  'CAYMAN-S': [[0xc9cdd2, 'GTシルバー'], [0xf2c40f, 'スピードイエロー'], [0x1a1a1a, 'ブラック'], [0xeaeaea, 'キャララホワイト'], [0xb3121b, 'ガーズレッド']],
+  'M3-E46': [[0x2b4f8f, 'ラグナセカブルー'], [0x6b7178, 'チタンシルバー'], [0x1a1a1a, 'ジェットブラック'], [0xeaeaea, 'アルピンホワイト'], [0xb3121b, 'イモラレッド']],
+  'MEGANE-RS': [[0xf2c40f, 'ジョンシリウス'], [0xeaeaea, 'ブランナクレ'], [0x1a1a1a, 'ノワールエトワール'], [0xb3121b, 'ルージュフラム']],
+  'GT3-997': [[0xeaeaea, 'キャララホワイト'], [0xd8b000, 'スピードイエロー'], [0x1a1a1a, 'ブラック'], [0xb3121b, 'ガーズレッド'], [0xc9cdd2, 'GTシルバー']],
+  'GOLF-GTI': [[0xc8102e, 'トルネードレッド'], [0xeaeaea, 'ピュアホワイト'], [0x1a1a1a, 'ディープブラックパール'], [0x6b7178, 'カーボンスチールグレー']],
+  'GOLF-R': [[0x1f4fbf, 'ラピスブルー'], [0xeaeaea, 'オリックスホワイト'], [0x1a1a1a, 'ディープブラックパール'], [0x6b7178, 'インジウムグレー']],
   'R34-GTR': [[0x3a4f9e, 'ベイサイドブルー'], [0x6b7178, 'シルバー'], [0xeaeaea, 'ホワイト'], [0x1a1a1a, 'ブラック'], [0x5a4a8a, 'ミッドナイトパープル']],
 };
 
@@ -101,7 +116,9 @@ export function dealerStock(shopId, st) {
   const period = dealerPeriod(st);
   const r = seeded(`${shopId}|${period}`);
   const wins = st.wins || 0;
-  const avail = Object.keys(MARKET).filter((id) => MARKET[id].minWins <= wins);
+  // ニュルブルクリンクの店はドイツ車・欧州車（import）だけ、ほかの店は国産車だけ
+  const imp = shopId === 'nring';
+  const avail = Object.keys(MARKET).filter((id) => MARKET[id].minWins <= wins && !!MARKET[id].import === imp);
   // 4〜6車種を並べる（同じ車種は1枠）
   const n = Math.min(avail.length, 4 + Math.floor(r() * 3));
   const pick = [...avail].sort(() => r() - 0.5).slice(0, n).sort((a, b) => MARKET[a].low - MARKET[b].low);
