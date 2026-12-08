@@ -1,6 +1,6 @@
 // GSのタイムランキング用：街を走っている各ライバルが各コースを単独で完走したときの参考タイムを計算して
 // src/data/reftimes.js に書き出す（バトルと同じスタート位置・周回数。AIの攻め具合はライバルのskill）
-// usage: node tools/reftimes.mjs   （数分かかります）
+// usage: node tools/reftimes.mjs   （数分かかります）。RIVALS=id1,id2 でそのライバルだけ計算し直す
 import fs from 'fs';
 import { LAYOUTS, areaOfLayout } from '../src/data/map.js';
 import { getCoursePath, resolveWalls } from '../src/physics/track.js';
@@ -15,19 +15,23 @@ const dt = 1 / 500;
 const ground = new HarunaGround();
 // ONLY=circuit（またはコースのキーをカンマ区切り）：サーキット（全ライバル・フライングラップ1周）だけ計算し直して、他は既存の値を残す
 const ONLY = process.env.ONLY || '';
-const out = ONLY ? { ...REF_TIMES } : {};
+// RIVALS=id1,id2：そのライバルだけ計算し直して、他のライバルの値は残す
+const ONLY_R = (process.env.RIVALS || '').split(',').filter(Boolean);
+const pick = (list) => (ONLY_R.length ? list.filter((r) => ONLY_R.includes(r.id)) : list);
+const out = ONLY || ONLY_R.length ? structuredClone(REF_TIMES) : {};
 const t0 = Date.now();
 for (const L of LAYOUTS) {
   const area = areaOfLayout(L);
   if (ONLY === 'circuit' && !L.course.circuit) continue;
   if (ONLY && ONLY !== 'circuit' && !ONLY.split(',').includes(L.key)) continue; // ONLY=key1,key2：そのコースだけ
   if (L.course.practiceOnly) continue; // C1 などの PRACTICE 専用コースはライバルが走らない
-  if (L.course.circuit) { out[L.key] = circuitRef(L); console.log(L.key, JSON.stringify(out[L.key]), ((Date.now() - t0) / 1000).toFixed(0) + 's'); continue; }
+  if (ONLY_R.length && !L.course.circuit && !pick(ALL_RIVALS.filter((x) => x.area === area)).length) continue;
+  if (L.course.circuit) { out[L.key] = { ...(ONLY_R.length ? out[L.key] : {}), ...circuitRef(L) }; console.log(L.key, JSON.stringify(out[L.key]), ((Date.now() - t0) / 1000).toFixed(0) + 's'); continue; }
   const path = getCoursePath(L);
   const total = path.open ? path.raceLen : path.length * L.course.laps;
   const s0 = path.open ? path.startS : 0;
-  out[L.key] = {};
-  for (const r of ALL_RIVALS.filter((x) => x.area === area)) {
+  out[L.key] = ONLY_R.length ? { ...(out[L.key] || {}) } : {};
+  for (const r of pick(ALL_RIVALS.filter((x) => x.area === area))) {
     const car = new Vehicle(buildSpec(r.car, r.parts, r.setup || null), { auto: true, ground: area === 'haruna' ? ground : null });
     const p = path.posAt(s0 - 9, 0); car.place(p.x, p.z, p.h, 0);
     const ai = new RaceAI(car, path, r.skill, { mistakes: false }); // 参考タイムはミスなし
@@ -49,7 +53,7 @@ function circuitRef(L) {
   const path = getCoursePath(L);
   const g = new CircuitGround(CIRCUITS[L.course.circuit]);
   const res = {};
-  for (const r of ALL_RIVALS) {
+  for (const r of pick(ALL_RIVALS)) {
     const car = new Vehicle(buildSpec(r.car, r.parts, r.setup || null), { auto: true, ground: g });
     const p = path.posAt(-150, 0); car.place(p.x, p.z, p.h, 0);
     const ai = new RaceAI(car, path, r.skill, { mistakes: false });

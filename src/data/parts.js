@@ -7,6 +7,7 @@ export const CATEGORIES = [
   { id: 'engine', name: 'エンジン', required: true },
   { id: 'boreup', name: 'ボアアップ', required: false },
   { id: 'engtune', name: 'エンジンチューン', required: false },
+  { id: 'piston', name: 'ピストン・ローター', required: false },
   { id: 'ecu', name: 'ECU（コンピューター）', required: false },
   { id: 'muffler', name: 'マフラー', required: true },
   { id: 'intercooler', name: 'インタークーラー', required: false },
@@ -293,7 +294,16 @@ export const PARTS = [
   // 燃調・点火・リミッターを ECU で合わせないと性能を出し切れない（ECU なしでは効果が半分、レブリミットも上げきれない）。
   P({ id: 'et_1', cat: 'engtune', name: 'ライトチューン（ポート研磨・ハイカム）', rank: 2, price: 90000, weight: 0, desc: '高回転のパワー＋7%・レブ＋4%。低回転はやや細く。ECUで効果を出し切る', stretch: 0.04, gain: 1.03, lowLoss: 0.04, inertia: 0.95 }),
   P({ id: 'et_2', cat: 'engtune', name: 'ハーフチューン（ハイカム・ヘッド面研・バランス取り）', rank: 3, price: 220000, weight: 0, desc: '高回転のパワー＋13%・レブ＋8%。軽量フライホイールで吹け上がり↑。低回転は細い', stretch: 0.08, gain: 1.05, lowLoss: 0.08, inertia: 0.88 }),
-  P({ id: 'et_3', cat: 'engtune', name: 'フルチューン（鍛造ピストン・コンロッド・高圧縮）', rank: 4, price: 500000, weight: -2, desc: '高回転のパワー＋22%・レブ＋13%。吹け上がり鋭く、低回転は大きく細い', stretch: 0.13, gain: 1.08, lowLoss: 0.13, inertia: 0.78 }),
+  P({ id: 'et_3', cat: 'engtune', name: 'フルチューン（ハイカム・ヘッド加工・軽量フライホイール・コンロッド）', rank: 4, price: 450000, weight: -2, desc: '高回転のパワー＋20%・レブ＋13%。吹け上がり鋭く、低回転は大きく細い', stretch: 0.13, gain: 1.06, lowLoss: 0.13, inertia: 0.78 }),
+
+  // ---------------- ピストン・ローター（圧縮比とノッキング限界） ----------------
+  // NAエンジン（純正でターボが付かないエンジン）は圧縮比が高く、過給するとノッキングするため、knock の過給圧を超えた分は点火を遅らせてほとんど効かない。
+  // knockNA：NAエンジンに付けたときのノッキング限界 [bar]、knockT：過給前提エンジンに付けたときの限界（なし＝制限なし）。
+  // gain：圧縮比による NA 状態のトルク倍率。boostMax：フルコンで上げられるブースト圧の上限 [%]。fit：piston＝レシプロ用、rotor＝ロータリー用。
+  P({ id: 'pis_hc', cat: 'piston', fit: 'piston', name: '鍛造ピストン（高圧縮・NA用）', rank: 3, price: 75000, weight: -1, desc: '圧縮比アップでNAのトルク＋4%。過給するとノッキングしやすい（限界0.4bar）', gain: 1.04, knockNA: 0.4, knockT: 0.8 }),
+  P({ id: 'pis_lc', cat: 'piston', fit: 'piston', name: '鍛造ピストン（低圧縮・過給用）', rank: 3, price: 75000, weight: -1, desc: '圧縮比ダウンでNAのトルク−4%。NAエンジンでも1.0barまで過給できる。フルコンのブースト上限170%', gain: 0.96, knockNA: 1.0, boostMax: 170 }),
+  P({ id: 'rot_hc', cat: 'piston', fit: 'rotor', name: '軽量ローター（高圧縮・NA用）', rank: 3, price: 90000, weight: -2, desc: 'ロータリー用。圧縮比アップでNAのトルク＋4%、回転慣性−5%。過給するとノッキングしやすい（限界0.4bar）', gain: 1.04, knockNA: 0.4, knockT: 0.8, inertia: 0.95 }),
+  P({ id: 'rot_lc', cat: 'piston', fit: 'rotor', name: '強化ローター（低圧縮・過給用）', rank: 3, price: 90000, weight: 0, desc: 'ロータリー用。圧縮比ダウンでNAのトルク−4%。NAエンジンでも1.0barまで過給できる。フルコンのブースト上限170%', gain: 0.96, knockNA: 1.0, boostMax: 170 }),
 
   // ---------------- ECU（エンジンコンピューター） ----------------
   // boostMul：過給圧の倍率（ターボ車）。naMul：点火時期・燃調の最適化による全域トルク倍率。
@@ -316,6 +326,14 @@ export const PART_BY_ID = Object.fromEntries(PARTS.map((p) => [p.id, p]));
 
 export function partsInCategory(cat) {
   return PARTS.filter((p) => p.cat === cat);
+}
+
+// エンジンの種類（ロータリーか）と、過給前提か（その エンジンを純正で積む車に純正ターボが付いている）
+export const isRotary = (engId) => /^eng_r2/.test(engId || '');
+// ピストン・ローターがそのエンジンに付くか
+export function partFits(p, engId) {
+  if (!p || !p.fit) return true;
+  return p.fit === (isRotary(engId) ? 'rotor' : 'piston');
 }
 
 export const RANK_STARS = (r) => '★'.repeat(r) + '☆'.repeat(5 - r);

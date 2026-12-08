@@ -126,7 +126,8 @@ export function openSetup(game, opts) {
     if (ecuFull) {
       sep('ECU（フルコンピューター）');
       const turbo = !!equipped.turbo;
-      if (turbo) num('ecuBoost', 'ブースト圧', 70, 150, 1, 0, ' %', `タービン標準比。最大過給圧 ${spec.boostMax.toFixed(2)} bar（標準 ${spec.turbo.boost.toFixed(2)} bar）。上げるほど出力↑・燃料を多く使う`);
+      const knockNote = spec.knockLimit < 9 ? `／ノッキング限界 ${spec.knockLimit.toFixed(1)} bar（超えた分はほとんど効かない）` : '';
+      if (turbo) num('ecuBoost', 'ブースト圧', 70, spec.piston?.boostMax || 150, 1, 0, ' %', `タービン標準比。最大過給圧 ${spec.boostMax.toFixed(2)} bar（標準 ${spec.turbo.boost.toFixed(2)} bar）${knockNote}。上げるほど出力↑・燃料を多く使う`);
       num('ecuRev', 'レブリミット上昇', 0, 800, 100, 0, ' rpm', `レブ ${spec.redline} rpm／リミッター ${spec.limiter} rpm。トルクカーブより上は伸びないので、エンジンチューンと合わせて`);
       num('ecuAfr', '空燃比（全開時）', 11, 14, 0.1, 1, '', turbo
         ? '濃い（小）＝燃料を多く使う／12.0付近で最大出力／薄くするとノッキングで出力が大きく落ちる（標準12.5）'

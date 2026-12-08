@@ -38,12 +38,12 @@ export const RIVALS = [
   },
   {
     id: 'kyou', name: '氷室キョウ', team: 'Velvet', car: 'RS-RS', color: 0x6b7178, minWins: 5, skill: 0.9, reward: 160000,
-    parts: tune('RS-RS', { boreup: 'bore_2', turbo: 'tb_sc', intercooler: 'ic_large', tire: 'tire_high', suspension: 'sus_circuit', aero: 'aero_wing', brake: 'brk_pad' }),
+    parts: tune('RS-RS', { boreup: 'bore_2', piston: 'pis_lc', turbo: 'tb_sc', intercooler: 'ic_large', tire: 'tire_high', suspension: 'sus_circuit', aero: 'aero_wing', brake: 'brk_pad' }),
     lines: { meet: 'スーパーチャージャーの立ち上がり、味わえよ。', win: 'まさか…立ち上がりで並ばれるとは。', lose: '軽さと過給、最強の組み合わせだろ？' },
   },
   {
     id: 'akira', name: '東雲アキラ', team: '要町連合', car: '86-GR', color: 0xe8661e, minWins: 5, skill: 0.9, reward: 170000,
-    parts: tune('86-GR', { turbo: 'tb_twin', intercooler: 'ic_front', muffler: 'muf_straight', tire: 'tire_high', suspension: 'sus_street', brake: 'brk_big' }),
+    parts: tune('86-GR', { turbo: 'tb_twin', piston: 'pis_lc', intercooler: 'ic_front', muffler: 'muf_straight', tire: 'tire_high', suspension: 'sus_street', brake: 'brk_big' }),
     lines: { meet: 'ツインターボの86、見たことあるか？', win: 'パワーだけじゃ勝てねえか…', lose: '馬力は正義だ！' },
   },
   {
@@ -63,7 +63,7 @@ export const RIVALS = [
   },
   {
     id: 'zero', name: '不知火ゼロ', team: '池袋の亡霊', car: '86-GR', color: 0x1a1a1f, minWins: 10, skill: 0.96, reward: 400000,
-    parts: tune('86-GR', { wheel: 'wh_plus1_forged', tirewidth: 'tw_20', engine: 'eng_v6_30', turbo: 'tb_sc', intercooler: 'ic_front', boreup: 'bore_3', muffler: 'muf_straight', tire: 'tire_s', suspension: 'sus_circuit', brake: 'brk_big', transmission: 'tm_close', aero: 'aero_full' }),
+    parts: tune('86-GR', { wheel: 'wh_plus1_forged', tirewidth: 'tw_20', engine: 'eng_v6_30', turbo: 'tb_sc', piston: 'pis_lc', intercooler: 'ic_front', boreup: 'bore_3', muffler: 'muf_straight', tire: 'tire_s', suspension: 'sus_circuit', brake: 'brk_big', transmission: 'tm_close', aero: 'aero_full' }),
     lines: { meet: '……その86、どこまで行ける。', win: '……カケル、か。覚えておく。', lose: '……まだ遠い。' },
   },
 ];
@@ -97,7 +97,7 @@ export const EAST_RIVALS = [
   },
   {
     id: 'rui', name: '天城ルイ', team: 'SUNRISE GIRLS', car: 'S2K-AP', color: 0xf2c40f, minWins: 5, skill: 0.89, reward: 160000,
-    parts: tune('S2K-AP', { turbo: 'tb_sc', intercooler: 'ic_large', boreup: 'bore_1', tire: 'tire_high', suspension: 'sus_circuit', aero: 'aero_wing' }),
+    parts: tune('S2K-AP', { turbo: 'tb_sc', piston: 'pis_lc', intercooler: 'ic_large', boreup: 'bore_1', tire: 'tire_high', suspension: 'sus_circuit', aero: 'aero_wing' }),
     lines: { meet: 'NAの鋭さに過給を足したら、どうなると思う？', win: '…あなた、本物ね。', lose: 'スーパーチャージャーは裏切らないの。' },
   },
   {
@@ -257,7 +257,7 @@ export const YOKOHAMA_RIVALS = [
     { meet: 'GPコース、汽車道の先で待ってる。', win: 'GT-Rで負けるなんて…', lose: '最新の四駆は、街でも速いの。' }),
   R('yk_asuka', '飛鳥アスカ', '山手ヒルクライマーズ', 'EK9-CTR', 0xd8b000, 16, 0.91, 500000, { ...FULL, boreup: 'bore_2', muffler: 'muf_straight', aero: 'aero_full' }, { freqF: 2.9, freqR: 3.2, camberF: 3.0, camberR: 2.0, lsdAccF: 25 },
     { meet: 'FFの限界、見せてあげる。', win: '…前輪が、泣いてた。', lose: 'FFは、曲がらないなんて誰が言ったの？' }),
-  R('yk_ryoma', '竜崎リョウマ', 'ベイサイドクラウン', 'AE86-LV', 0xb3121b, 17, 0.93, 580000, { ...FULL, turbo: 'tb_sc', intercooler: 'ic_large', boreup: 'bore_2', muffler: 'muf_straight', aero: 'aero_lip' }, { freqF: 2.8, freqR: 3.0, arbF: 5, arbR: 4, lsdAccR: 40, lsdDecR: 25 },
+  R('yk_ryoma', '竜崎リョウマ', 'ベイサイドクラウン', 'AE86-LV', 0xb3121b, 17, 0.93, 580000, { ...FULL, turbo: 'tb_sc', piston: 'pis_lc', intercooler: 'ic_large', boreup: 'bore_2', muffler: 'muf_straight', aero: 'aero_lip' }, { freqF: 2.8, freqR: 3.0, arbF: 5, arbR: 4, lsdAccR: 40, lsdDecR: 25 },
     { meet: 'スーパーチャージャーのハチロク。横浜で一番古くて、一番速い。', win: '……時代は、変わったな。', lose: '古いクルマを速く走らせる。それが腕だ。' }),
   R('yk_reiji', '零司レイジ', 'ベイサイドクラウン', 'R35-GTR', 0x1a1a1a, 19, 0.95, 750000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', muffler: 'muf_straight', aero: 'aero_full', wheel: 'wh_plus1_forged', tirewidth: 'tw_20' }, { freqF: 2.6, freqR: 2.7, toeR: 0.25, lsdAccF: 15, lsdAccR: 40 },
     { meet: '南横浜の王冠は、黒いGT-Rの上にある。', win: '……王冠は、お前のものだ。', lose: '港の夜は、まだ俺のものだ。' }),

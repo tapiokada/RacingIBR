@@ -1,6 +1,6 @@
 // チューニングショップ（パーツ交換・購入・売却）
 import { el, panel } from './ui.js';
-import { CATEGORIES, PARTS, PART_BY_ID, CATEGORY_NAME, RANK_STARS } from '../data/parts.js';
+import { CATEGORIES, PARTS, PART_BY_ID, CATEGORY_NAME, RANK_STARS, partFits } from '../data/parts.js';
 import { buildSpec, tireSize } from '../physics/spec.js';
 import { freeCount, addPart, activeCar, fmtMoney } from '../save.js';
 import { CARS } from '../data/cars.js';
@@ -40,7 +40,8 @@ export function openShop(game, state, area, onClose, opts = {}) {
 
   const options = (cat) => {
     const c = CATEGORIES.find((x) => x.id === cat);
-    const ids = PARTS.filter((p) => p.cat === cat && (opts.free || p.free || freeCount(state, p.id) > 0 || car.equipped[cat] === p.id)).map((p) => p.id); // 純正ホイール・純正幅はいつでも戻せる
+    const engId = car.equipped.engine || CARS[car.carId].stock.engine;
+    const ids = PARTS.filter((p) => p.cat === cat && partFits(p, engId) && (opts.free || p.free || freeCount(state, p.id) > 0 || car.equipped[cat] === p.id)).map((p) => p.id); // 純正ホイール・純正幅はいつでも戻せる
     if (!c.required) ids.unshift(null);
     return ids;
   };
@@ -72,6 +73,8 @@ export function openShop(game, state, area, onClose, opts = {}) {
           const i = opts.indexOf(cur);
           const next = opts[(i + d + opts.length) % opts.length];
           car.equipped[c.id] = next;
+          // エンジンを載せ替えて、ピストン・ローターが合わなくなったら外す（パーツは手元に残る）
+          if (c.id === 'engine' && car.equipped.piston && !partFits(PART_BY_ID[car.equipped.piston], next)) car.equipped.piston = null;
           game.audio.beep(720, 0.04, 0.08);
           build();
         };
