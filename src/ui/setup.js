@@ -28,6 +28,7 @@ export function openSetup(game, opts) {
   const sus = equipped.suspension === 'sus_full';
   const brk = equipped.brake === 'brk_full';
   const tm = equipped.transmission === 'tm_full';
+  const ecuFull = equipped.ecu === 'ecu_full';
   const aero = equipped.aero ? PART_BY_ID[equipped.aero] : null;
   const aR = aeroRange(aero, car);
 
@@ -81,8 +82,8 @@ export function openSetup(game, opts) {
     num('absLevel', 'ABS', 0, 10, 1, 0, '', '0=OFF・数値が大きいほど早く強く効く（ロックを防ぐ）');
     num('partialThrottle', 'パーシャルアクセル開度', 10, 90, 5, 0, ' %', `${keyName('partialThrottle')}キーで一定の開度で踏む`);
     num('partialBrake', 'パーシャルブレーキ開度', 10, 90, 5, 0, ' %', `${keyName('partialBrake')}キーで一定の強さで踏む`);
-    if (!sus && !brk && !tm && !aR) {
-      list.appendChild(el('div', { class: 'hint' }, '足回り・駆動系の調整できるパーツが装着されていません。★5のフルカスタマイズ車高調・ブレーキキット・ミッション、または調整式エアロ（GTウイング／フルエアロ）を装着すると、ここで足回り・駆動系を調整できます。'));
+    if (!sus && !brk && !tm && !aR && !ecuFull) {
+      list.appendChild(el('div', { class: 'hint' }, '調整できるパーツが装着されていません。★5のフルカスタマイズ車高調・ブレーキキット・ミッション・フルコンピューター、または調整式エアロ（GTウイング／フルエアロ）を装着すると、ここで調整できます。'));
     }
     if (sus) {
       sep('サスペンション（フルカスタマイズ車高調）');
@@ -121,6 +122,15 @@ export function openSetup(game, opts) {
         num(`g${i}`, `${i + 1}速`, 0.5, 6, 0.01, 3, '', i === 0 ? 'Shiftを押しながら←→（またはクリック）で0.001刻み' : '', null, () => S.gears[i], (v) => { S.gears[i] = v; S.topSpeed = null; }, 0.001);
       }
       num('final', 'ファイナルギア', 2.5, 6.5, 0.01, 3, '', '', null, null, (v) => { S.final = v; S.topSpeed = null; }, 0.001);
+    }
+    if (ecuFull) {
+      sep('ECU（フルコンピューター）');
+      const turbo = !!equipped.turbo;
+      if (turbo) num('ecuBoost', 'ブースト圧', 70, 150, 1, 0, ' %', `タービン標準比。最大過給圧 ${spec.boostMax.toFixed(2)} bar（標準 ${spec.turbo.boost.toFixed(2)} bar）。上げるほど出力↑・燃料を多く使う`);
+      num('ecuRev', 'レブリミット上昇', 0, 800, 100, 0, ' rpm', `レブ ${spec.redline} rpm／リミッター ${spec.limiter} rpm。トルクカーブより上は伸びないので、エンジンチューンと合わせて`);
+      num('ecuAfr', '空燃比（全開時）', 11, 14, 0.1, 1, '', turbo
+        ? '濃い（小）＝燃料を多く使う／12.0付近で最大出力／薄くするとノッキングで出力が大きく落ちる（標準12.5）'
+        : '12.8付近で最大出力。薄く（大きく）すると燃料が減りにくく、出力は少し落ちる（標準12.5）');
     }
     if (aR) {
       sep(`エアロ（${aero.name}）`);

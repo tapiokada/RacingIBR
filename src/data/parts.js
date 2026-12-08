@@ -6,6 +6,8 @@
 export const CATEGORIES = [
   { id: 'engine', name: 'エンジン', required: true },
   { id: 'boreup', name: 'ボアアップ', required: false },
+  { id: 'engtune', name: 'エンジンチューン', required: false },
+  { id: 'ecu', name: 'ECU（コンピューター）', required: false },
   { id: 'muffler', name: 'マフラー', required: true },
   { id: 'intercooler', name: 'インタークーラー', required: false },
   { id: 'turbo', name: 'ターボ', required: false },
@@ -282,6 +284,23 @@ export const PARTS = [
   P({ id: 'wh_plus2', cat: 'wheel', name: 'インチアップ +2インチ', rank: 3, price: 200000, weight: 0, desc: 'さらに扁平。グリップ+2.5%、応答最速。1輪+3.4kg、回転慣性+26%', inch: 2, wmass: 3.4, inertia: 1.26 }),
   P({ id: 'wh_plus1_forged', cat: 'wheel', name: '軽量鍛造ホイール +1インチ', rank: 4, price: 280000, weight: 0, desc: '+1インチの性能で重量増なし（1輪−0.3kg、回転慣性−2%）', inch: 1, wmass: -0.3, inertia: 0.98 }),
   P({ id: 'wh_plus2_forged', cat: 'wheel', name: '軽量鍛造ホイール +2インチ', rank: 4, price: 380000, weight: 0, desc: '+2インチの性能で重量増を最小限に（1輪+0.8kg、回転慣性+6%）', inch: 2, wmass: 0.8, inertia: 1.06 }),
+
+  // ---------------- エンジンチューン（エンジン内部） ----------------
+  // stretch：ハイカム・ポート研磨・バルブスプリング強化で、トルクカーブを高回転側へ引き伸ばす割合（レブリミットも同じ割合で上がる）。
+  //   最大出力の回転が上がる分だけ出力が増え、低回転のトルクは細くなる。
+  // lowLoss：ハイカムのオーバーラップで低回転（レブの3〜6割より下）のトルクが落ちる割合。
+  // gain：圧縮比アップ・燃焼室加工・バランス取りによる全域のトルク倍率。inertia：軽量フライホイール・軽量ピストンでの回転慣性の倍率。
+  // 燃調・点火・リミッターを ECU で合わせないと性能を出し切れない（ECU なしでは効果が半分、レブリミットも上げきれない）。
+  P({ id: 'et_1', cat: 'engtune', name: 'ライトチューン（ポート研磨・ハイカム）', rank: 2, price: 90000, weight: 0, desc: '高回転のパワー＋7%・レブ＋4%。低回転はやや細く。ECUで効果を出し切る', stretch: 0.04, gain: 1.03, lowLoss: 0.04, inertia: 0.95 }),
+  P({ id: 'et_2', cat: 'engtune', name: 'ハーフチューン（ハイカム・ヘッド面研・バランス取り）', rank: 3, price: 220000, weight: 0, desc: '高回転のパワー＋13%・レブ＋8%。軽量フライホイールで吹け上がり↑。低回転は細い', stretch: 0.08, gain: 1.05, lowLoss: 0.08, inertia: 0.88 }),
+  P({ id: 'et_3', cat: 'engtune', name: 'フルチューン（鍛造ピストン・コンロッド・高圧縮）', rank: 4, price: 500000, weight: -2, desc: '高回転のパワー＋22%・レブ＋13%。吹け上がり鋭く、低回転は大きく細い', stretch: 0.13, gain: 1.08, lowLoss: 0.13, inertia: 0.78 }),
+
+  // ---------------- ECU（エンジンコンピューター） ----------------
+  // boostMul：過給圧の倍率（ターボ車）。naMul：点火時期・燃調の最適化による全域トルク倍率。
+  // rev：レブリミット（リミッター）を上げられる幅 [rpm]。tuneEff：エンジンチューンの効果を出し切る割合（未装着は0.5）。
+  P({ id: 'ecu_rom', cat: 'ecu', name: 'ROMチューン（純正ECU書き換え）', rank: 1, price: 50000, weight: 0, desc: 'ブースト＋10%・点火最適化でトルク＋3%・レブ＋200rpm', boostMul: 1.10, naMul: 1.03, rev: 200, tuneEff: 0.85 }),
+  P({ id: 'ecu_sub', cat: 'ecu', name: 'サブコン＋ブーストコントローラー', rank: 2, price: 90000, weight: 1, desc: 'ブースト＋18%・トルク＋4%・レブ＋300rpm', boostMul: 1.18, naMul: 1.04, rev: 300, tuneEff: 0.9 }),
+  P({ id: 'ecu_full', cat: 'ecu', name: 'フルコンピューター（フルコン）', rank: 5, price: 300000, weight: 1, desc: 'ブースト圧・レブリミット・空燃比を自由に調整（ポーズメニューのセッティング）。エンジンチューンの効果を100%引き出す', boostMul: 1.25, naMul: 1.05, rev: 800, tuneEff: 1.0, custom: true }),
 
   // ---------------- タイヤ幅（純正幅からの増分。ホイールのリム幅も合わせる） ----------------
   P({ id: 'tw_stock', cat: 'tirewidth', name: '純正幅', rank: 1, price: null, weight: 0, free: true, desc: '純正サイズ', dw: 0 }),

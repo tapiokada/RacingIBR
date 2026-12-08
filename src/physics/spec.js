@@ -20,6 +20,42 @@ const smooth = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 
+// トルク表（最後の点より上は最後の区間の傾きで減らす。レブリミットを上げたときの頭打ち）
+const torqueAt = (tbl, rpm) => {
+  const n = tbl.length, [x1, y1] = tbl[n - 1];
+  if (rpm <= x1) return lerpTable(tbl, rpm);
+  const [x0, y0] = tbl[n - 2];
+  const slope = Math.min(-0.02, (y1 - y0) / (x1 - x0)); // N·m/rpm
+  return Math.max(y1 * 0.3, y1 + slope * (rpm - x1));
+};
+
+const clampN = (v, a, b, d) => (typeof v === 'number' && isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
+
+// 空燃比（全開時）による出力：NAは12.8、過給は冷却のため濃いめの12.0付近が最大。過給で薄いとノッキング（点火リタード）で大きく落ちる
+const AFR_STOCK = 12.5;
+const afrPower = (a, turbo) => {
+  const best = turbo ? 12.0 : 12.8;
+  return 1 - 0.015 * (a - best) ** 2 - (turbo && a > best ? 0.03 * (a - best) ** 2 : 0);
+};
+
+// ECU とエンジンチューンからエンジンの補正値を求める
+// stretch：トルクカーブ・レブを高回転へ伸ばす倍率、rev：リミッターを上げる幅、mul：全域トルク倍率、boostMul：過給圧倍率、afr：全開時の空燃比
+export function ecuParams(ecu, et, tb, setup) {
+  const eff = et ? (ecu ? ecu.tuneEff : 0.5) : 0; // ECU で燃調・点火・リミッターを合わせないと効果は半分
+  const S = setup || {};
+  const custom = !!ecu?.custom;
+  const afr = custom ? clampN(S.ecuAfr, 11, 14, AFR_STOCK) : AFR_STOCK;
+  const boostMul = tb && ecu ? (custom ? clampN(S.ecuBoost, 70, 150, 125) / 100 : ecu.boostMul) : 1;
+  return {
+    eff,
+    lowLoss: (et?.lowLoss || 0) * eff,
+    stretch: 1 + (et?.stretch || 0) * eff,
+    rev: ecu ? (custom ? Math.round(clampN(S.ecuRev, 0, ecu.rev, 400) / 100) * 100 : ecu.rev) : 0,
+    mul: Math.pow(et?.gain || 1, eff) * (ecu?.naMul || 1) * afrPower(afr, !!tb) / afrPower(AFR_STOCK, !!tb),
+    boostMul, afr,
+  };
+}
+
 // equipped: { cat: partId | null }
 export function buildSpec(carId, equipped, setup = null) {
   const car = CARS[carId];
@@ -37,14 +73,18 @@ export function buildSpec(carId, equipped, setup = null) {
   const tm = get('transmission') || PART_BY_ID.tm_stock;
   const aero = get('aero');
   const lw = get('lightweight');
+  const et = get('engtune');
+  const ecu = get('ecu');
 
   // 重量は純正装着パーツとの差分
   let partsWeight = 0;
-  for (const p of [eng, bore, muf, ic, tb, tire, sus, brk, tm, aero]) if (p) partsWeight += p.weight || 0; // ホイール・タイヤ幅は下で計算
+  for (const p of [eng, bore, et, ecu, muf, ic, tb, tire, sus, brk, tm, aero]) if (p) partsWeight += p.weight || 0; // ホイール・タイヤ幅は下で計算
   for (const id of Object.values(car.stock)) if (id) partsWeight -= PART_BY_ID[id].weight || 0;
 
-  const redline = eng.redline + (bore?.redlineDelta || 0);
-  const limiter = eng.limiter + (bore?.redlineDelta || 0);
+  // エンジンチューン・ECU
+  const E = ecuParams(ecu, et, tb, setup);
+  const redline = Math.round((eng.redline * E.stretch + E.rev + (bore?.redlineDelta || 0)) / 50) * 50;
+  const limiter = Math.round((eng.limiter * E.stretch + E.rev + (bore?.redlineDelta || 0)) / 50) * 50;
   const icEff = tb ? (ic ? ic.eff : 0.7) : 0;
 
   const top = car.gears[car.gears.length - 1];
@@ -73,7 +113,7 @@ export function buildSpec(carId, equipped, setup = null) {
     drive: car.drive, awdFront: car.awdFront || 0,
     gears, reverse: car.reverse, final, shiftTime: tm.shift,
     // エンジン回転系の慣性（クランク＋フライホイール＋クラッチ）。実機相当に補正
-    idle: eng.idle, redline, limiter, engineInertia: eng.inertia * 0.75,
+    idle: eng.idle, redline, limiter, engineInertia: eng.inertia * 0.75 * (et ? et.inertia : 1),
     cylinders: eng.cylinders,
     loud: muf.loud,
     mu: tire.mu * sus.grip * widthGrip * inchGrip, muX: tire.muX || 1.12, peakAngle: tire.peakAngle * stiff, peakRatio: tire.peakRatio, steerRef: tire.peakAngle, // steerRef: 速度感応ステアの基準（タイヤ銘柄で決まり、扁平化では変えない）
@@ -88,24 +128,27 @@ export function buildSpec(carId, equipped, setup = null) {
     clF: (aero?.clF || 0) - (car.liftF || 0), clR: (aero?.clR || 0) - (car.liftR || 0),
     center: car.center ? { ...car.center } : null,
     steerLock: car.steerLock,
-    boostMax: tb ? tb.boost : 0, turboLag: tb ? tb.lag : 0,
+    boostMax: tb ? tb.boost * E.boostMul : 0, turboLag: tb ? tb.lag : 0,
     icEff,
     _bore: bore ? bore.torqueMul : 1,
+    ecuPart: ecu, engTune: et, ecu: E, afrFuel: 12.5 / E.afr,
     _mufLow: muf.low, _mufHigh: muf.high,
   };
   applyChassis(spec, setup);
   spec.setup = setup ? { ...setup } : null;
   spec.boostTarget = (rpm) => {
     if (!tb) return 0;
-    let b = tb.boost * smooth(tb.spool[0], tb.spool[1], rpm);
+    let b = tb.boost * E.boostMul * smooth(tb.spool[0], tb.spool[1], rpm);
     if (rpm > tb.fade[0]) b *= Math.max(0.3, 1 - (tb.fade[1] * (rpm - tb.fade[0])) / 2000);
     return b;
   };
   // NA相当トルク（マフラー・ボアアップ込み）
   spec.naTorque = (rpm) => {
-    const base = lerpTable(eng.torque, rpm) * spec._bore;
+    // ハイカムなどで高回転側へ引き伸ばしたカーブ（stretch 倍の回転で同じトルク）。表の最後より上は最後の傾きで落ちる
+    const base = torqueAt(eng.torque, rpm / E.stretch) * spec._bore * E.mul;
     const hi = smooth(redline * 0.45, redline * 0.75, rpm);
-    return base * (spec._mufLow * (1 - hi) + spec._mufHigh * hi);
+    const low = 1 - E.lowLoss * (1 - smooth(redline * 0.3, redline * 0.6, rpm)); // ハイカムで低回転が細くなる
+    return base * low * (spec._mufLow * (1 - hi) + spec._mufHigh * hi);
   };
   spec.fullTorque = (rpm, boost) => spec.naTorque(rpm) * (1 + boost * icEff);
   // 定常状態の最大トルク/出力（表示用）

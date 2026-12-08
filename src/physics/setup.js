@@ -1,6 +1,6 @@
 // 足回り・駆動系のセッティング（GT7の項目を参考）
 // ★5 フルカスタマイズ車高調 / フルカスタマイズブレーキキット / フルカスタマイズミッション（LSD込み）
-// および調整式エアロ（GTウイング・フルエアロ）のダウンフォース調整。
+// フルコンピューター（ブースト圧・レブリミット・空燃比）、および調整式エアロ（GTウイング・フルエアロ）のダウンフォース調整。
 import { CARS } from '../data/cars.js';
 import { PART_BY_ID } from '../data/parts.js';
 
@@ -55,6 +55,11 @@ export const SETUP_FIELDS = [
     { key: 'gears', name: 'ギア比', min: 0.5, max: 6.0, step: 0.001, fmt: 3, list: true },
     { key: 'final', name: 'ファイナルギア', min: 2.5, max: 6.5, step: 0.001, fmt: 3 },
   ] },
+  { group: 'ECU', part: 'ecu_full', items: [
+    { key: 'ecuBoost', name: 'ブースト圧（タービン標準比）', unit: '%', min: 70, max: 150, step: 1, fmt: 0 },
+    { key: 'ecuRev', name: 'レブリミット上昇', unit: 'rpm', min: 0, max: 800, step: 100, fmt: 0 },
+    { key: 'ecuAfr', name: '空燃比（全開時）', unit: '', min: 11, max: 14, step: 0.1, fmt: 1 },
+  ] },
   { group: 'エアロ', part: 'aero_adj', items: [
     { key: 'df', name: 'ダウンフォース（200km/h時）', unit: 'kgf', step: 5, axle: true, fmt: 0 },
   ] },
@@ -80,6 +85,7 @@ export function defaultSetup(carId) {
     gears: [...tm], final: car.final,
     awdSplit: car.center ? Math.round(car.center.split * 100) : null,
     dfF: null, dfR: null,
+    ecuBoost: 125, ecuRev: 400, ecuAfr: 12.5,
     // ドライバーアシスト・操作（車ごと）
     tcsLevel: null, absLevel: null, partialThrottle: 50, partialBrake: 40,
   };
@@ -269,6 +275,7 @@ export function adjustableGroups(equipped) {
   if (equipped.suspension === 'sus_full') out.push('サスペンション');
   if (equipped.brake === 'brk_full') out.push('ブレーキ');
   if (equipped.transmission === 'tm_full') out.push('LSD', 'トランスミッション');
+  if (equipped.ecu === 'ecu_full') out.push('ECU');
   if (equipped.aero && PART_BY_ID[equipped.aero]?.adjustable) out.push('エアロ');
   return out;
 }

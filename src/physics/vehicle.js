@@ -313,7 +313,7 @@ export class Vehicle {
     const boostK = loaded && s.boostMax > 0 ? Math.max(0, this.boost) / s.boostMax : 0; // 無負荷ではほとんど過給しない
     let bsfc = 235 * (1 + 0.25 * (1 - load) ** 2) * (1 + 0.1 * (rpm / s.redline) ** 2); // 図示（摩擦込み）出力あたり
     bsfc *= 1 + 0.3 * boostK; // 過給時の燃料増量
-    if (load > 0.9) bsfc *= 1.08; // 全開時の出力空燃比
+    if (load > 0.9) bsfc *= 1.08 * (s.afrFuel || 1); // 全開時の出力空燃比（フルコンで空燃比を変えると燃料の量が変わる）
     const gps = Math.max(thr > 0.01 || rpm < s.idle * 1.3 ? idle : idle * 0.2, idle * 0.3 + (P * bsfc) / 3.6e6); // 減速時は燃料カット
     const lph = (gps * 3600) / 740; // ガソリン密度 0.74kg/L
     this.fuelLph += (lph - this.fuelLph) * Math.min(1, dt * 3);
