@@ -22,6 +22,7 @@ import AMA from '../data/amagasaki.js';
 import YK from '../data/yokohama.js';
 import NRING from '../data/nring.js';
 import { CARS } from '../data/cars.js';
+import { PITS, PIT_WALL_MIN } from '../data/pits.js';
 import { Corridor, CoursePath } from './track.js';
 import { TougePath } from './touge.js';
 
@@ -128,17 +129,57 @@ export function buildCircuit(id, D) {
     for (let i = 0; i < N; i++) { let on = 0; for (let k = -4; k <= 4; k++) on += src[w(i + k)]; arr[i] = on >= 3 ? 1 : 0; }
   }
   // ホームストレート：右側（イン側）はピットウォール、左側は芝。グラベルなし
-  for (let i = 0; i < N; i++) {
-    const s = C.s[i];
-    if (s > PIT_WALL[0] || s < PIT_WALL[1]) { C.runR[i] = Math.min(C.runR[i], 1.6); C.pavedR[i] = 1; C.gravelL[i] = C.gravelR[i] = 0; C.kerbR[i] = 0; }
+  const PL = PITS[id];
+  if (PL) buildPitLane(C, PL);
+  else {
+    for (let i = 0; i < N; i++) {
+      const s = C.s[i];
+      if (s > PIT_WALL[0] || s < PIT_WALL[1]) { C.runR[i] = Math.min(C.runR[i], 1.6); C.pavedR[i] = 1; C.gravelL[i] = C.gravelR[i] = 0; C.kerbR[i] = 0; }
+    }
+    C.pitWall = PIT_WALL;
   }
-  C.pitWall = PIT_WALL;
   C.stand = id === 'tsukuba' ? [-70, 90] : D.stand || null;
   C.crossings = (D.crossings || []).map(([i, j]) => ({ i, j, s: [C.s[i], C.s[j]] }));
   C.terrain = decodeTerrain(D.terrain);
   buildDish(C);
   buildCorners(C);
   return C;
+}
+
+// ---- ピットロード（src/data/pits.js）：コースの右側に並行する道。コースの端から dIn 離れた所から幅 w。
+// 走れる範囲（右のランオフ）をピットロードの外側の端まで広げ、間のピットウォールは壁（blocks）にする。
+// C.pit = { pts, boxes, s0, s1（区間の始まりと終わり。L を法とする）, dIn・w（各点。区間外は -1）, wall: [s0, s1] }
+function buildPitLane(C, PL) {
+  const N = C.n, L = C.length;
+  const rel = (s) => (s > L / 2 ? s - L : s);
+  const P = PL.pts, a = P[0][0], b = P[P.length - 1][0];
+  const dIn = new Float64Array(N).fill(-1), w = new Float64Array(N).fill(-1);
+  const at = (s) => { for (let k = 0; k < P.length - 1; k++) if (s <= P[k + 1][0]) { const t = (s - P[k][0]) / (P[k + 1][0] - P[k][0]); return [P[k][1] + (P[k + 1][1] - P[k][1]) * t, P[k][2] + (P[k + 1][2] - P[k][2]) * t]; } return P[P.length - 1].slice(1); };
+  let w0 = Infinity, w1 = -Infinity;
+  for (let i = 0; i < N; i++) {
+    const s = rel(C.s[i]);
+    if (s < a || s > b) continue;
+    const [d, ww] = at(s);
+    dIn[i] = d; w[i] = ww;
+    const out = d + ww;
+    // ピットウォールのある所は外側の端（ガレージ側）が壁。分かれる所・合流する所は元のランオフとの広い方
+    C.runR[i] = d >= PIT_WALL_MIN ? out : Math.max(C.runR[i], out);
+    C.pavedR[i] = 1;
+    C.gravelR[i] = 0; C.kerbR[i] = 0;
+    if (d >= PIT_WALL_MIN) { w0 = Math.min(w0, s); w1 = Math.max(w1, s); C.gravelL[i] = 0; }
+  }
+  // ピットウォール（厚さ 0.6m。コース側の面がコースの端から dIn-0.9）
+  const blocks = C.blocks || (C.blocks = []);
+  for (let i = 0; i < N; i++) {
+    const j = (i + 2) % N;
+    if (dIn[i] < PIT_WALL_MIN || dIn[j] < PIT_WALL_MIN) continue;
+    if (i % 2) continue;
+    const off = (k) => C.hw[k] + dIn[k] - 0.6;
+    blocks.push({ ax: C.x[i] - C.tz[i] * off(i), az: C.z[i] + C.tx[i] * off(i), bx: C.x[j] - C.tz[j] * off(j), bz: C.z[j] + C.tx[j] * off(j), hw: 0.3, pit: true });
+  }
+  const abs = (s) => (s + L) % L;
+  C.pit = { pts: P, boxes: PL.boxes, s0: abs(a), s1: abs(b), dIn, w, wall: [abs(w0), abs(w1)] };
+  C.pitWall = [abs(w0), abs(w1)];
 }
 
 // ---- カルッセル（ニュルブルクリンク北コース）：コーナーのイン側のコンクリートのバンク ----

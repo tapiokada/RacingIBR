@@ -13,6 +13,7 @@ import { openSetup } from '../ui/setup.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { LapTracker, pauseMenu, raceStartS } from './common.js';
 import { tireChangeItems, tireLifeText } from './tires.js';
+import { PitStop } from './pitstop.js';
 import { tireLife } from '../save.js';
 import { PART_BY_ID } from '../data/parts.js';
 import { coursePath } from './town.js';
@@ -98,6 +99,8 @@ export class RaceWeekendMode {
     this.hud = new Hud(g.ui);
     this.hud.setMapCourse(path, this.area);
     this.t = 0;
+    // ピットイン（プラクティス・予選・決勝）
+    if (this.phase !== 'hub') { this.pitStop = new PitStop(this); this.pitStop.m.pitPrompt = this.phase === 'race'; this.session.onReset = () => this.pitStop.cancel(); }
     if (this.phase === 'hub') this.enterHub();
     else if (this.phase === 'race') this.enterRace();
     else this.enterTimed();
@@ -441,6 +444,7 @@ export class RaceWeekendMode {
     this.t += dt;
     if (this.phase !== 'hub' && g.story) g.story.playtime = (g.story.playtime || 0) + dt;
     this.session.update(dt);
+    if (this.pitStop && this.state !== 'grid') this.pitStop.update(dt);
     if (this.phase === 'race') this.updateRace(dt);
     else if (this.phase !== 'hub') this.updateTimed(dt);
     if (g.input.hit('view')) this.hud.setView(VIEW_NAMES[g.rig.cycle(['chase', 'near', 'cockpit', 'hood'])]);
@@ -484,6 +488,7 @@ export class RaceWeekendMode {
   }
 
   toPit() {
+    this.pitStop?.cancel();
     const sp = this.path.posAt(PIT_S, -2.5);
     this.P.car.place(sp.x, sp.z, sp.h, 0);
     const tr = this.trk.get(this.P).tr;
@@ -509,6 +514,7 @@ export class RaceWeekendMode {
   }
 
   exit() {
+    this.pitStop?.dispose();
     if (this.hubDlg) { this.hubDlg.menu.destroy(); this.hubDlg.dlg.remove(); }
     this.session.dispose();
     this.hud.destroy();

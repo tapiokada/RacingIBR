@@ -2,6 +2,7 @@
 // コース・縁石・ランオフ（芝／グラベル／舗装）・タイヤバリア・ガードレール・ピットウォール、
 // ピットビル・コントロールタワー・グランドスタンド・コーナー看板、立体交差の橋（鈴鹿）、
 // 筑波のブリッジ・隣接コース、鈴鹿の観覧車、富士の富士山など（施設名はすべて架空）
+import { PIT_WALL_MIN } from '../data/pits.js';
 import * as THREE from 'three';
 import { AREAS } from '../data/map.js';
 import { CIRCUITS, CircuitGround, circuitCorridor, terrainAt as terrainAtC, dishDy, DISH } from '../physics/circuit.js';
@@ -149,7 +150,7 @@ export class CircuitWorld {
     this.buildGround();
     this.buildTrack();
     this.buildBarriers();
-    if (C.data.pit) this.buildPit(); // 北コース単体（T13 スタート）にはピットビルなし
+    if (C.data.pit || C.pit) this.buildPit(); // 北コース単体（T13 スタート）にはピットビルなし
     if (C.stand) this.buildGrandstand();
     this.noTree = [];
     if (C.id === 'tsukuba') { this.buildBridge(); this.buildOtherCourses(); }
@@ -304,7 +305,8 @@ export class CircuitWorld {
   // バリア：コーナー外側（グラベルの奥）はタイヤバリア、その他はガードレール、ホームストレートのイン側はピットウォール
   buildBarriers() {
     const S = this.scene;
-    const pitSide = (i) => inRange(C.s[i], C.pitWall[0], C.pitWall[1]);
+    // ピットロードのある所（右側）：外側の端はガレージ前のコンクリート壁。コースとの間のピットウォールは別に描く
+    const pitSide = C.pit ? (i) => C.pit.dIn[i] >= 0 : (i) => inRange(C.s[i], C.pitWall[0], C.pitWall[1]);
     const tyreTex = canvasTex(64, 32, (g, w, h) => { g.fillStyle = '#111'; g.fillRect(0, 0, w, h); for (let k = 0; k < 4; k++) { g.fillStyle = '#2a2a2a'; g.beginPath(); g.arc(8 + k * 16, 16, 7, 0, Math.PI * 2); g.fill(); g.fillStyle = '#0a0a0a'; g.beginPath(); g.arc(8 + k * 16, 16, 3, 0, Math.PI * 2); g.fill(); } });
     const railTex = canvasTex(64, 32, (g, w, h) => { g.fillStyle = '#9aa0a8'; g.fillRect(0, 0, w, h); g.fillStyle = '#c8ccd2'; g.fillRect(0, 6, w, 6); g.fillRect(0, 20, w, 6); g.fillStyle = '#555'; g.fillRect(0, 0, 3, h); });
     const tyreZone = (side) => (i) => {
@@ -328,19 +330,39 @@ export class CircuitWorld {
     S.add(wall(pw, 1.1, new THREE.MeshLambertMaterial({ color: 0xd8d8d8, emissive: 0x202020 }), { mask: pitSide }));
     S.add(wall((i) => pw(i) + 0.4, 1.1, new THREE.MeshLambertMaterial({ color: 0xc8c8c8 }), { mask: pitSide }));
     S.add(band(pw, (i) => pw(i) + 0.4, 1.1, new THREE.MeshLambertMaterial({ color: 0xbcbcbc }), { mask: pitSide }));
+    if (C.pit) {
+      // コースとピットロードの間のピットウォール（物理の blocks と同じ位置：コースの端から dIn-0.9〜dIn-0.3）＋上のフェンス
+      const has = (i) => C.pit.dIn[i] >= PIT_WALL_MIN;
+      const a = (i) => C.hw[i] + C.pit.dIn[i] - 0.9, b = (i) => C.hw[i] + C.pit.dIn[i] - 0.3;
+      const wm = new THREE.MeshLambertMaterial({ color: 0xe2e2e2, emissive: 0x202020 });
+      S.add(wall(a, 1.1, wm, { mask: has }), wall(b, 1.1, wm.clone(), { mask: has }));
+      S.add(band(a, b, 1.1, new THREE.MeshLambertMaterial({ color: 0xc4c4c4 }), { mask: has }));
+      const fenceTex = canvasTex(32, 32, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(200,210,220,0.55)'; g.lineWidth = 1; for (let k = -32; k < 64; k += 8) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 32, 32); g.stroke(); g.beginPath(); g.moveTo(k + 32, 0); g.lineTo(k, 32); g.stroke(); } });
+      S.add(wall((i) => C.hw[i] + C.pit.dIn[i] - 0.6, 2.4, new THREE.MeshBasicMaterial({ map: fenceTex, transparent: true, depthWrite: false }), { mask: has, yBase: 1.1, uvLen: 0.4 }));
+      // ピットロードの白線（コース側の端・ガレージ前の作業エリアとの境）
+      const lane = (i) => C.pit.dIn[i] >= 0.3;
+      const inner = (i) => C.hw[i] + Math.max(0, C.pit.dIn[i]);
+      S.add(band((i) => inner(i) + 0.05, (i) => inner(i) + 0.25, 0.03, new THREE.MeshBasicMaterial({ color: 0xdedede }), { mask: lane }));
+      const work = (i) => C.hw[i] + C.runR[i] - 3.6;
+      S.add(band(work, (i) => work(i) + 0.2, 0.03, new THREE.MeshBasicMaterial({ color: 0xdedede }), { mask: (i) => has(i) && inRange(C.s[i], (C.pit.boxes[0] + L) % L, (C.pit.boxes[1] + L) % L) }));
+    }
   }
 
   // ピットロード・ピットビル（ガレージ）・コントロールタワー（ホームストレートのイン側）
   buildPit() {
     const S = this.scene;
     const g = new THREE.Group();
-    const s0 = C.pitWall[0] + 25, s1 = C.pitWall[1] - 20; // 0 をまたぐ
+    // ピットロード（C.pit）があるサーキット：ガレージはピットボックスの範囲で、ピットロードの外側の端の後ろ。
+    // wallLat(i) + 11 がガレージの前面になるように合わせる（以前の描き方と共通）
+    const s0 = C.pit ? (C.pit.boxes[0] + L) % L : C.pitWall[0] + 25, s1 = C.pit ? (C.pit.boxes[1] + L) % L : C.pitWall[1] - 20; // 0 をまたぐ
     const span = (s1 - s0 + L) % L;
     const pitMask = (i) => inRange(C.s[i], s0, s1);
-    const wallLat = (i) => C.hw[i] + C.runR[i] + 0.7;
+    const wallLat = C.pit ? (i) => C.hw[i] + C.runR[i] + 0.4 - 11 : (i) => C.hw[i] + C.runR[i] + 0.7;
     const asp = asphaltTex();
-    S.add(band(wallLat, (i) => wallLat(i) + 11, 0.0, new THREE.MeshStandardMaterial({ map: asp, color: 0x7a7d84, roughness: 0.95 }), { mask: pitMask }));
-    S.add(band((i) => wallLat(i) + 5.4, (i) => wallLat(i) + 5.6, 0.02, new THREE.MeshBasicMaterial({ color: 0xffffff }), { mask: pitMask }));
+    if (!C.pit) {
+      S.add(band(wallLat, (i) => wallLat(i) + 11, 0.0, new THREE.MeshStandardMaterial({ map: asp, color: 0x7a7d84, roughness: 0.95 }), { mask: pitMask }));
+      S.add(band((i) => wallLat(i) + 5.4, (i) => wallLat(i) + 5.6, 0.02, new THREE.MeshBasicMaterial({ color: 0xffffff }), { mask: pitMask }));
+    }
     // ガレージ棟：区画ごとに箱を並べる（開口部の明かり）
     const garageMat = new THREE.MeshLambertMaterial({ color: 0xd8dde4 });
     const roofMat = new THREE.MeshLambertMaterial({ color: 0x3b7f6b });
