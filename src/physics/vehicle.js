@@ -453,7 +453,9 @@ export class Vehicle {
     if (this.fuel) this.burnFuel(dt, Te, rpm, thr, engaged && !slipping);
     const Tf = (s.maxTorque * (0.03 + 0.12 * (rpm / s.redline))) * (1 - thr);
     let Teng = Te - Tf;
-    if (rpm <= s.idle * 1.02 && Teng < 0) Teng = 0;
+    // 半クラッチで滑っている（エンジンの方が速く回っている）ときは、クラッチはタイヤを前へ引く向きにしか力を伝えない。
+    // エンジンの摩擦（エンジンブレーキ）を負のトルクで伝えると、停車中に何も押さないと 1速のままゆっくりバックしていた
+    if ((slipping || rpm <= s.idle * 1.02) && Teng < 0) Teng = 0;
     this.rpm = Math.max(s.idle * 0.9, Math.min(s.limiter + 50, rpm));
 
     let Tdrive = 0;

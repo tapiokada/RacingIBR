@@ -71,7 +71,8 @@ export class DriveSession {
     if (!p) return;
     const car = p.car;
     const prev = car.input;
-    if (!this.controlsEnabled) { car.input = { throttle: 0, brake: this.frozen ? 1 : this.coastBrake || 0, steer: 0 }; return; }
+    // 操作できない間（パッシングの会話など）：止まりかけたらブレーキを踏んで保持（坂で転がらないように）
+    if (!this.controlsEnabled) { car.input = { throttle: 0, brake: this.frozen || Math.abs(car.vu) < 1.5 ? 1 : this.coastBrake || 0, steer: 0 }; return; }
     // パーシャル（一定開度）：開度はセッティングで設定
     const pT = (p.setup?.partialThrottle ?? 50) / 100, pB = (p.setup?.partialBrake ?? 40) / 100;
     const tT = inp.held('throttle') ? 1 : inp.held('partialThrottle') ? pT : 0;

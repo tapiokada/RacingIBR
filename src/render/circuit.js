@@ -564,7 +564,7 @@ export class CircuitWorld {
       // 南東の雑木林は密に、それ以外は疎ら
       if (C.id === 'tsukuba') { const forest = x > -20 && x < 260 && z > 170 && z < 320; if (!forest && r() < 0.8) continue; }
       else if (nq && nq.d < 60 && r() < 0.7) continue; // コースのすぐ近くは疎らに
-      const y = terrainAt(x, z);
+      const y = this.ground.groundY(x, z); // 地面メッシュと同じ高さ（terrainAt だとコース近くで地面より最大 15m 浮いて、空に黒い球が浮かんで見えた）
       const h = 8 + r() * 10;
       m4.compose(p.set(x, y + h * 0.25, z), q, sc.set(1, h * 0.5, 1)); trunks.push(m4.clone());
       m4.compose(p.set(x, y + h * 0.68, z), q, sc.set(3 + r() * 2, 3 + r() * 2.5, 3 + r() * 2)); crowns.push(m4.clone());
