@@ -524,7 +524,7 @@ export class TownMode {
         ],
       }),
       {
-        label: 'サーキットレース（8台出走）', sub: '国内6サーキット・ニュル・横浜GP・SAKABEでクラス別のレース（プラクティス・予選・決勝）と、24分・1時間の耐久レース。順位に応じて賞金',
+        label: 'サーキットレース（8台出走）', sub: '国内6サーキット・ニュル・横浜GP・SAKABEでクラス別のレース（プラクティス・予選・決勝）と、24分・1時間の耐久レース（国内6サーキット・ニュル）。順位に応じて賞金',
         action: () => {
           menu.destroy(); dlg.remove();
           const P = this.session.player.car;

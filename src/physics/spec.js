@@ -51,7 +51,7 @@ export function ecuParams(ecu, et, tb, setup, pis = null, ready = false) {
   const S = setup || {};
   const custom = !!ecu?.custom;
   const afr = custom ? clampN(S.ecuAfr, 11, 14, AFR_STOCK) : AFR_STOCK;
-  const boostMul = tb && ecu ? (custom ? clampN(S.ecuBoost, 70, pis?.boostMax || 150, 125) / 100 : ecu.boostMul) : 1;
+  const boostMul = tb && ecu ? (custom ? clampN(S.ecuBoost, 70, pis?.boostMax || 130, 125) / 100 : ecu.boostMul) : 1;
   return {
     eff,
     lowLoss: (et?.lowLoss || 0) * eff,

@@ -56,7 +56,7 @@ export const SETUP_FIELDS = [
     { key: 'final', name: 'ファイナルギア', min: 2.5, max: 6.5, step: 0.001, fmt: 3 },
   ] },
   { group: 'ECU', part: 'ecu_full', items: [
-    { key: 'ecuBoost', name: 'ブースト圧（タービン標準比）', unit: '%', min: 70, max: 170, // 低圧縮ピストン・ローターで170%まで（それ以外は150%）
+    { key: 'ecuBoost', name: 'ブースト圧（タービン標準比）', unit: '%', min: 70, max: 170, // 低圧縮ピストン・ローターで170%まで（それ以外は130%）
       step: 1, fmt: 0 },
     { key: 'ecuRev', name: 'レブリミット上昇', unit: 'rpm', min: 0, max: 800, step: 100, fmt: 0 },
     { key: 'ecuAfr', name: '空燃比（全開時）', unit: '', min: 11, max: 14, step: 0.1, fmt: 1 },

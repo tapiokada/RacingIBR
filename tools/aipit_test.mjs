@@ -19,7 +19,7 @@ for (const KEY of KEYS) {
   const ground = new CircuitGround(CIRCUITS[L.course.circuit]);
   const car = new Vehicle(buildSpec(CAR, CARS[CAR].stock, null), { auto: true, ground, fuel: { liters: 10, tank: 50 } });
   car.fuelRate = 1;
-  const p = path.posAt(-300, 0); car.place(p.x, p.z, p.h, 0);
+  const st0 = Math.min(-300, path.C.pit.pts[0][0] - 500); const p = path.posAt(st0, 0); car.place(p.x, p.z, p.h, 0); // 入口の 500m 以上手前から
   const e = { car, ai: new RaceAI(car, path, 0.95, { mistakes: false }) };
   const P = path.C.pit;
   const boxS = P.boxes[0] + (P.boxes[1] - P.boxes[0]) * Number(process.env.BOX || 0.3);

@@ -301,9 +301,9 @@ export const PARTS = [
   // knockNA：NAエンジンに付けたときのノッキング限界 [bar]、knockT：過給前提エンジンに付けたときの限界（なし＝制限なし）。
   // gain：圧縮比による NA 状態のトルク倍率（gainT：過給前提エンジンに付けたとき。過給用ピストンは純正と同じ圧縮比で強度だけ上げる）。boostMax：フルコンで上げられるブースト圧の上限 [%]。fit：piston＝レシプロ用、rotor＝ロータリー用。
   P({ id: 'pis_hc', cat: 'piston', fit: 'piston', name: '鍛造ピストン（高圧縮・NA用）', rank: 3, price: 75000, weight: -1, desc: '圧縮比アップでNAのトルク＋4%。過給するとノッキングしやすい（限界0.4bar）', gain: 1.04, knockNA: 0.4, knockT: 0.8 }),
-  P({ id: 'pis_lc', cat: 'piston', fit: 'piston', name: '鍛造ピストン（低圧縮・過給用）', rank: 3, price: 75000, weight: -1, desc: 'NAエンジンは圧縮比ダウンでトルク−4%・1.0barまで過給できる。過給前提エンジンは純正と同じ圧縮比のまま強度アップ。フルコンのブースト上限170%', gain: 0.96, gainT: 1.0, knockNA: 1.0, boostMax: 170 }),
+  P({ id: 'pis_lc', cat: 'piston', fit: 'piston', name: '鍛造ピストン（低圧縮・過給用）', rank: 3, price: 75000, weight: -1, desc: 'NAエンジンは圧縮比ダウンでトルク−4%・1.0barまで過給できる。過給前提エンジンは純正と同じ圧縮比のまま強度アップ。フルコンのブースト上限170%（なしは130%）', gain: 0.96, gainT: 1.0, knockNA: 1.0, boostMax: 170 }),
   P({ id: 'rot_hc', cat: 'piston', fit: 'rotor', name: '軽量ローター（高圧縮・NA用）', rank: 3, price: 90000, weight: -2, desc: 'ロータリー用。圧縮比アップでNAのトルク＋4%、回転慣性−5%。過給するとノッキングしやすい（限界0.4bar）', gain: 1.04, knockNA: 0.4, knockT: 0.8, inertia: 0.95 }),
-  P({ id: 'rot_lc', cat: 'piston', fit: 'rotor', name: '強化ローター（低圧縮・過給用）', rank: 3, price: 90000, weight: 0, desc: 'ロータリー用。NAエンジンは圧縮比ダウンでトルク−4%・1.0barまで過給できる。過給前提エンジンは純正と同じ圧縮比のまま強度アップ。フルコンのブースト上限170%', gain: 0.96, gainT: 1.0, knockNA: 1.0, boostMax: 170 }),
+  P({ id: 'rot_lc', cat: 'piston', fit: 'rotor', name: '強化ローター（低圧縮・過給用）', rank: 3, price: 90000, weight: 0, desc: 'ロータリー用。NAエンジンは圧縮比ダウンでトルク−4%・1.0barまで過給できる。過給前提エンジンは純正と同じ圧縮比のまま強度アップ。フルコンのブースト上限170%（なしは130%）', gain: 0.96, gainT: 1.0, knockNA: 1.0, boostMax: 170 }),
 
   // ---------------- ECU（エンジンコンピューター） ----------------
   // boostMul：過給圧の倍率（ターボ車）。naMul：点火時期・燃調の最適化による全域トルク倍率。
