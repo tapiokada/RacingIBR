@@ -194,7 +194,7 @@ export class C1World {
       gr.addColorStop(0, '#03050c'); gr.addColorStop(0.6, '#0a1024'); gr.addColorStop(0.85, '#1b1f3a'); gr.addColorStop(1, '#3a2a3a');
       g.fillStyle = gr; g.fillRect(0, 0, w, h);
     }, false);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(2600, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2 + 0.05), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false }));
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(2500, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2 + 0.05), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false }));
     dome.position.y = -30;
     this.scene.add(dome);
     // 空と街明かりはカメラについてくる（新環状は C1 から 30km 近く離れる）

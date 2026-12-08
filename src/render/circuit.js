@@ -185,6 +185,13 @@ export class CircuitWorld {
     const ring = new THREE.Mesh(new THREE.CylinderGeometry(2200, 2200, 260, 48, 1, true), new THREE.MeshBasicMaterial({ map: mtn, transparent: true, side: THREE.BackSide, fog: false, depthWrite: false }));
     ring.position.y = C.terrain.hmin + 40; ring.rotation.y = -0.6;
     S.add(ring);
+    // 空と山並みはカメラについてくる。コースの中心に固定すると、大きいコースの端では空のドームの向こう側が
+    // カメラの描画距離（2600m）の外になって切り取られ、背景の暗い色が黒い多角形として見えていた（向きで形が変わる）
+    for (const m of [dome, ring]) {
+      const y = m.position.y;
+      m.frustumCulled = false;
+      m.onBeforeRender = (r, sc, cam) => { m.position.set(cam.position.x, y, cam.position.z); m.updateMatrixWorld(); };
+    }
     S.background = new THREE.Color(0x0c1030);
     S.add(new THREE.HemisphereLight(0x9a90c8, 0x3a3020, 1.15));
     const sun = new THREE.DirectionalLight(0xffb080, 1.1);
