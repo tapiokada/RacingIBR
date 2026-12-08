@@ -46,7 +46,7 @@ const KNOCK_SLOPE = 0.15; // 限界を超えた過給圧のうち、点火を遅
 
 // ECU とエンジンチューンからエンジンの補正値を求める
 // stretch：トルクカーブ・レブを高回転へ伸ばす倍率、rev：リミッターを上げる幅、mul：全域トルク倍率、boostMul：過給圧倍率、afr：全開時の空燃比
-export function ecuParams(ecu, et, tb, setup, pis = null) {
+export function ecuParams(ecu, et, tb, setup, pis = null, ready = false) {
   const eff = et ? (ecu ? ecu.tuneEff : 0.5) : 0; // ECU で燃調・点火・リミッターを合わせないと効果は半分
   const S = setup || {};
   const custom = !!ecu?.custom;
@@ -57,7 +57,7 @@ export function ecuParams(ecu, et, tb, setup, pis = null) {
     lowLoss: (et?.lowLoss || 0) * eff,
     stretch: 1 + (et?.stretch || 0) * eff,
     rev: ecu ? (custom ? Math.round(clampN(S.ecuRev, 0, ecu.rev, 400) / 100) * 100 : ecu.rev) : 0,
-    mul: Math.pow(et?.gain || 1, eff) * (pis?.gain || 1) * (ecu?.naMul || 1) * afrPower(afr, !!tb) / afrPower(AFR_STOCK, !!tb),
+    mul: Math.pow(et?.gain || 1, eff) * ((ready ? pis?.gainT : null) ?? pis?.gain ?? 1) * (ecu?.naMul || 1) * afrPower(afr, !!tb) / afrPower(AFR_STOCK, !!tb),
     boostMul, afr,
   };
 }
@@ -90,7 +90,7 @@ export function buildSpec(carId, equipped, setup = null) {
   for (const id of Object.values(car.stock)) if (id) partsWeight -= PART_BY_ID[id].weight || 0;
 
   // エンジンチューン・ECU
-  const E = ecuParams(ecu, et, tb, setup, pis);
+  const E = ecuParams(ecu, et, tb, setup, pis, turboReady(eng.id));
   // ノッキング限界：NAエンジンは圧縮比が高く 0.5bar を超える過給はほとんど効かない（点火リタード）
   const knock = pis ? (turboReady(eng.id) ? (pis.knockT ?? Infinity) : pis.knockNA) : (turboReady(eng.id) ? Infinity : KNOCK_NA);
   const redline = Math.round((eng.redline * E.stretch + E.rev + (bore?.redlineDelta || 0)) / 50) * 50;
