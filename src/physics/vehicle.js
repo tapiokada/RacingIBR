@@ -90,6 +90,8 @@ export class Vehicle {
 
   setSpec(s) {
     this.spec = s;
+    // 各輪の静的荷重 [N]（前左・前右・後左・後右）。レーシングタイヤの温度・摩耗の基準（重い車ほど大きいタイヤ）
+    { const W = s.mass * 9.81 / 2; this.fz0 = [W * s.frontWeight, W * s.frontWeight, W * (1 - s.frontWeight), W * (1 - s.frontWeight)]; }
     this.m = s.mass;
     this.L = s.wheelbase;
     this.b = this.L * s.frontWeight; // CG→後軸
@@ -545,7 +547,7 @@ export class Vehicle {
       Tz += wh.pu * fv - wh.pv * fu;
     }
     fyAx[0] = fyF; fyAx[1] = fyR;
-    if (this.rt) this.rt.step(dt, this.tireP, loads, this.vu);
+    if (this.rt) this.rt.step(dt, this.tireP, loads, this.vu, this.fz0);
     FuT = Fu; FvT = Fv;
     this.slip = slipMax;
     this.slipLong = slipLong;

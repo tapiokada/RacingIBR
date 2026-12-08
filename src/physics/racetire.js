@@ -6,14 +6,19 @@
 // ・コンパウンド：ソフトは温まりやすくグリップが高いが減りが速い。ハードはその逆。
 export const AMBIENT = 25; // 外気・冷えたタイヤの温度 [°C]
 export const COMPOUNDS = {
-  soft: { key: 'S', name: 'ソフト', color: '#ff3b3b', lo: 70, hi: 95, heat: 1.08, wear: 2.4 },
+  soft: { key: 'S', name: 'ソフト', color: '#ff3b3b', lo: 70, hi: 95, heat: 1.08, wear: 1.7 },
   medium: { key: 'M', name: 'ミディアム', color: '#ffd400', lo: 80, hi: 105, heat: 1.0, wear: 1.5 },
-  hard: { key: 'H', name: 'ハード', color: '#f2f2f2', lo: 88, hi: 115, heat: 0.95, wear: 0.8 },
+  hard: { key: 'H', name: 'ハード', color: '#f2f2f2', lo: 88, hi: 115, heat: 0.95, wear: 1.1 },
 };
 const HEAT_CAP = 3200; // トレッドの熱容量 [J/°C]（1輪）
 const HEAT_K = 0.72; // すべりの仕事のうちトレッドの温度になる割合
-const WEAR_K = 0.7e-7; // 摩耗：すべりの仕事 1J あたりの減り（ミディアム基準。ソフト・ハードは wear 倍）
+const WEAR_K = 0.35e-7; // 摩耗：すべりの仕事 1J あたりの減り（ミディアム基準。ソフト・ハードは wear 倍）
 const COLD_GRIP = 0.62; // 外気温のときのグリップ倍率
+// 車の重さによるタイヤの大きさ：1輪の静的荷重がこの値 [N]（86-GR 程度）のタイヤを基準に、
+// 重い車ほどタイヤが大きく（熱容量・放熱が荷重に比例）、温度は車種によらず同じくらいになる。
+// 摩耗は荷重の 0.4 乗で増える（重い車ほど減りは速いが、荷重に比例するほどではない）
+const FZ_REF = 3300;
+const WEAR_LOAD = 0.4;
 
 const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
@@ -44,17 +49,19 @@ export class RaceTires {
 
   update() { for (let i = 0; i < 4; i++) this.grip[i] = this.tempGrip(this.T[i]) * this.wearGrip(this.life[i]); }
 
-  // P：各輪のすべりの仕事率 [W]、Fz：荷重 [N]、v：車速 [m/s]
-  step(dt, P, Fz, v) {
+  // P：各輪のすべりの仕事率 [W]、Fz：荷重 [N]、v：車速 [m/s]、fz0：各輪の静的荷重 [N]（タイヤの大きさの基準）
+  step(dt, P, Fz, v, fz0 = null) {
     const c = this.c;
-    const h = 6 + 1.0 * Math.abs(v); // 冷却 [W/°C]
+    const h0 = 6 + 1.0 * Math.abs(v); // 冷却 [W/°C]（基準の大きさのタイヤ）
     for (let i = 0; i < 4; i++) {
       const T = this.T[i];
+      const k = fz0 ? Math.max(0.5, fz0[i] / FZ_REF) : 1; // タイヤの大きさ
+      const h = h0 * k, cap = HEAT_CAP * k;
       const q = P[i] * HEAT_K * c.heat + 0.004 * Math.max(0, Fz[i]) * Math.abs(v); // すべり＋転がりのヒステリシス
-      this.T[i] = T + ((q - h * (T - AMBIENT)) / HEAT_CAP) * dt;
+      this.T[i] = T + ((q - h * (T - AMBIENT)) / cap) * dt;
       // 摩耗：温まっているほど（60°C〜適温の下限で増え、上限を超えるとさらに増える）
-      const hot = smooth((T - 60) / (c.lo - 60)) * (T > c.hi ? 1 + 0.05 * (T - c.hi) : 1);
-      if (hot > 0 && P[i] > 0) this.life[i] = Math.max(0, this.life[i] - P[i] * WEAR_K * c.wear * hot * dt);
+      const hot = smooth((T - 60) / (c.lo - 60)) * (T > c.hi ? 1 + 0.02 * (T - c.hi) : 1);
+      if (hot > 0 && P[i] > 0) this.life[i] = Math.max(0, this.life[i] - P[i] * WEAR_K * c.wear * hot * Math.pow(k, WEAR_LOAD - 1) * dt);
     }
     this.update();
   }
