@@ -237,9 +237,9 @@ export const PARTS = [
   P({ id: 'tire_high', cat: 'tire', name: 'ハイグリップタイヤ', rank: 2, price: 160000, weight: 0, desc: 'グリップ1.12', mu: 1.12, peakAngle: 0.115, peakRatio: 0.10 }),
   P({ id: 'tire_s', cat: 'tire', name: 'Sタイヤ（セミスリック）', rank: 4, price: null, weight: -2, desc: 'グリップ1.22。限界がシビア', mu: 1.22, peakAngle: 0.10, peakRatio: 0.09 }),
   // レーシングタイヤ（スリック）：冷えているとグリップしない（蛇行して温める）。温まると非常に高いグリップ。温まった状態で走ると減っていき、最後はグリップしなくなる（GS・ピットで交換）
-  P({ id: 'tire_race_s', cat: 'tire', name: 'レーシングタイヤ ソフト', rank: 5, price: 260000, setPrice: 70000, weight: -3, desc: 'グリップ1.58（適温75〜100°C）。温まりやすいが減りが速い', mu: 1.58, peakAngle: 0.085, peakRatio: 0.08, race: 'soft' }),
-  P({ id: 'tire_race_m', cat: 'tire', name: 'レーシングタイヤ ミディアム', rank: 5, price: 240000, setPrice: 60000, weight: -3, desc: 'グリップ1.50（適温85〜110°C）。グリップと持ちのバランス', mu: 1.50, peakAngle: 0.085, peakRatio: 0.08, race: 'medium' }),
-  P({ id: 'tire_race_h', cat: 'tire', name: 'レーシングタイヤ ハード', rank: 5, price: 220000, setPrice: 50000, weight: -3, desc: 'グリップ1.44（適温95〜120°C）。温まりにくいが長持ち', mu: 1.44, peakAngle: 0.085, peakRatio: 0.08, race: 'hard' }),
+  P({ id: 'tire_race_s', cat: 'tire', name: 'レーシングタイヤ ソフト', rank: 5, price: 260000, setPrice: 70000, weight: -3, desc: 'グリップ1.58（適温70〜95°C）。温まりやすいが減りが速い', mu: 1.58, peakAngle: 0.085, peakRatio: 0.08, race: 'soft' }),
+  P({ id: 'tire_race_m', cat: 'tire', name: 'レーシングタイヤ ミディアム', rank: 5, price: 240000, setPrice: 60000, weight: -3, desc: 'グリップ1.50（適温80〜105°C）。グリップと持ちのバランス', mu: 1.50, peakAngle: 0.085, peakRatio: 0.08, race: 'medium' }),
+  P({ id: 'tire_race_h', cat: 'tire', name: 'レーシングタイヤ ハード', rank: 5, price: 220000, setPrice: 50000, weight: -3, desc: 'グリップ1.44（適温88〜115°C）。温まりにくいが長持ち', mu: 1.44, peakAngle: 0.085, peakRatio: 0.08, race: 'hard' }),
 
   // ---------------- サスペンション ----------------
   P({ id: 'sus_stock', cat: 'suspension', name: '純正サスペンション', rank: 1, price: 30000, weight: 0, desc: '乗り心地重視', grip: 1.0, cgDrop: 0, tau: 0.12, rollFront: 0 }),
