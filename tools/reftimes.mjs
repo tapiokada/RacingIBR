@@ -2,7 +2,7 @@
 // src/data/reftimes.js に書き出す（バトルと同じスタート位置・周回数。AIの攻め具合はライバルのskill）
 // usage: node tools/reftimes.mjs   （数分かかります）。RIVALS=id1,id2 でそのライバルだけ計算し直す
 import fs from 'fs';
-import { LAYOUTS, areaOfLayout } from '../src/data/map.js';
+import { LAYOUTS, areaOfLayout, STORY_EXTRA_RACE } from '../src/data/map.js';
 import { getCoursePath, resolveWalls } from '../src/physics/track.js';
 import { HarunaGround } from '../src/physics/touge.js';
 import { CircuitGround, CIRCUITS } from '../src/physics/circuit.js';
@@ -24,7 +24,8 @@ for (const L of LAYOUTS) {
   const area = areaOfLayout(L);
   if (ONLY === 'circuit' && !L.course.circuit) continue;
   if (ONLY && ONLY !== 'circuit' && !ONLY.split(',').includes(L.key)) continue; // ONLY=key1,key2：そのコースだけ
-  if (L.course.practiceOnly) continue; // C1 などの PRACTICE 専用コースはライバルが走らない
+  const extra = !!STORY_EXTRA_RACE[L.key]; // ストーリーのサーキットレースで走るニュル・横浜GP・SAKABE（PRACTICE 用のコースだがフライングラップを計算）
+  if (L.course.practiceOnly && !extra) continue; // C1 などの PRACTICE 専用コースはライバルが走らない
   if (ONLY_R.length && !L.course.circuit && !pick(ALL_RIVALS.filter((x) => x.area === area)).length) continue;
   if (L.course.circuit) { out[L.key] = { ...(ONLY_R.length ? out[L.key] : {}), ...circuitRef(L) }; console.log(L.key, JSON.stringify(out[L.key]), ((Date.now() - t0) / 1000).toFixed(0) + 's'); continue; }
   const path = getCoursePath(L);
@@ -58,7 +59,7 @@ function circuitRef(L) {
     const p = path.posAt(-150, 0); car.place(p.x, p.z, p.h, 0);
     const ai = new RaceAI(car, path, r.skill, { mistakes: false });
     let t = 0, dist = -150, hint = -1, prevS = null, t1 = null;
-    while (t < 600) {
+    while (t < Math.max(600, path.length / 12)) { // ニュル（約25km）は1周10分前後
       ai.update(dt); car.step(dt); resolveWalls(car, path.corridor); t += dt;
       const pr = path.project(car.x, car.z, hint); hint = pr.i;
       if (prevS != null) { let ds = pr.s - prevS; if (ds < -path.length / 2) ds += path.length; if (ds > path.length / 2) ds -= path.length; if (Math.abs(ds) < 30) dist += ds; }

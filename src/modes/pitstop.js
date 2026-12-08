@@ -5,18 +5,14 @@
 // ・作業が終わるとピットロードを出口まで走ってコースへ合流
 import * as THREE from 'three';
 import { el, Menu, panel } from '../ui/ui.js';
-import { PIT_LIMIT_KMH, PIT_WALL_MIN } from '../data/pits.js';
+import { PIT_LIMIT_KMH, PIT_WALL_MIN, pitWorkTime } from '../data/pits.js';
 import { PARTS, PART_BY_ID } from '../data/parts.js';
 import { FUEL_PRICE } from '../data/cars.js';
 import { COMPOUNDS, RaceTires, AMBIENT } from '../physics/racetire.js';
 import { tireLife, freeCount, fmtMoney } from '../save.js';
 import { tireLifeText } from './tires.js';
 
-export const PIT_TIME = { base: 4, tires: 9, fuelLps: 2.5 }; // 停止・発進[s]、タイヤ4本[s]、給油[L/s]
-export function pitWorkTime(tires, liters) {
-  if (!tires && !(liters > 0)) return 2; // 止まってすぐ出る
-  return PIT_TIME.base + (tires ? PIT_TIME.tires : 0) + (liters > 0 ? liters / PIT_TIME.fuelLps : 0);
-}
+export { PIT_TIME, pitWorkTime } from '../data/pits.js';
 const RACE_TIRES = PARTS.filter((p) => p.cat === 'tire' && p.race);
 
 export class PitStop {

@@ -1,6 +1,6 @@
 // GS：その街のコースの参考タイムランキング（ライバルの参考タイム＋自分の完走タイム）
 import { el, Menu, panel } from './ui.js';
-import { LAYOUTS, areaOfLayout, AREAS, STORY_CIRCUIT_LAYOUTS } from '../data/map.js';
+import { LAYOUTS, areaOfLayout, AREAS, STORY_RACE_LAYOUTS } from '../data/map.js';
 import { CLASSES, classOfPwr } from '../data/races.js';
 import { buildSpec } from '../physics/spec.js';
 import { ALL_RIVALS } from '../data/rivals.js';
@@ -99,7 +99,7 @@ export function circuitRanking(layoutKey, story) {
 
 export function openCircuitRanking(game, onClose) {
   const st = game.story;
-  const layouts = STORY_CIRCUIT_LAYOUTS;
+  const layouts = STORY_RACE_LAYOUTS;
   const box = panel('サーキット タイムランキング');
   const dlg = el('div', { class: 'screen dialog ranking' }, box);
   let menu = null, off = null;

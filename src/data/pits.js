@@ -5,7 +5,13 @@
 //   boxes：[s0, s1] ガレージ（ピットボックス）の並ぶ範囲
 //   dIn が WALL_MIN 以上の所はコースとピットロードの間にピットウォール
 export const PIT_WALL_MIN = 1.2;
-export const PIT_LIMIT_KMH = 60; // ピットロードの制限速度
+export const PIT_LIMIT_KMH = 60;
+// ピット作業時間：停止・発進[s]、タイヤ4本[s]、給油[L/s]
+export const PIT_TIME = { base: 4, tires: 9, fuelLps: 2.5 };
+export function pitWorkTime(tires, liters) {
+  if (!tires && !(liters > 0)) return 2; // 止まってすぐ出る
+  return PIT_TIME.base + (tires ? PIT_TIME.tires : 0) + (liters > 0 ? liters / PIT_TIME.fuelLps : 0);
+} // ピットロードの制限速度
 export const PITS = {
   // 最終コーナーの立ち上がりの右から分かれ、ホームストレートの右側（ガレージは -160〜40m）。1コーナー手前で合流
   tsukuba: { pts: [[-330, 0, 5], [-270, 2, 7], [60, 2, 7], [100, 1, 6], [170, 0, 5]], boxes: [-160, 40] },

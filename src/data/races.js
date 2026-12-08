@@ -1,6 +1,7 @@
 // サーキットレース（8台出走）：クラス分けのレギュレーション、参加者の選び方、賞金、ライバルのタイムの見積もり
+import { PITS } from './pits.js';
 import { ALL_RIVALS, RIVAL_BY_ID } from './rivals.js';
-import { STORY_CIRCUIT_LAYOUTS } from './map.js';
+import { STORY_RACE_LAYOUTS } from './map.js';
 import { REF_TIMES } from './reftimes.js';
 import { buildSpec } from '../physics/spec.js';
 
@@ -21,9 +22,13 @@ export const RACE_FORMAT = {
   sodegaura: { laps: 5, k: 1.0 },
   motegi: { laps: 3, k: 1.3 },
   sugo: { laps: 4, k: 1.2 },
+  nring_gp: { laps: 3, k: 1.6 },
+  nring_24h: { laps: 1, k: 2.0 },
+  yk_gp_f: { laps: 3, k: 1.2 },
+  ama_sakabe_f: { laps: 2, k: 1.1 },
 };
 export const SESSION_LEN = { practice: 15 * 60, qualify: 15 * 60 };
-export const RACE_LAYOUTS = STORY_CIRCUIT_LAYOUTS;
+export const RACE_LAYOUTS = STORY_RACE_LAYOUTS;
 
 // 参加費・賞金（クラス・サーキットの格で増える）
 const BASE_PRIZE = [400000, 250000, 180000, 130000, 100000, 80000, 60000, 50000];
@@ -31,6 +36,18 @@ export function raceMoney(cls, circuitId) {
   const k = CLASSES.find((c) => c.id === cls).k * RACE_FORMAT[circuitId].k;
   const r = (v) => Math.round(v / 10000) * 10000;
   return { fee: r(50000 * k), prize: BASE_PRIZE.map((v) => r(v * k)) };
+}
+
+// 耐久レース（時間制の決勝。ピットロードのあるサーキットだけ。給油はピットイン）。参加費・賞金は通常の決勝の何倍か
+export const ENDURANCE = [
+  { min: 24, name: '24分プチ耐久', fee: 1.5, prize: 2 },
+  { min: 60, name: '1時間耐久', fee: 2.5, prize: 4 },
+];
+export const hasPitLane = (circuitId) => !!PITS[circuitId];
+export function enduranceMoney(cls, circuitId, min) {
+  const E = ENDURANCE.find((x) => x.min === min), m = raceMoney(cls, circuitId);
+  const r = (v) => Math.round(v / 10000) * 10000;
+  return { fee: r(m.fee * E.fee), prize: m.prize.map((v) => r(v * E.prize)) };
 }
 
 let _pwr = null;

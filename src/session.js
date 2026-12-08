@@ -139,7 +139,7 @@ export class DriveSession {
       for (const e of this.entries) { e.car.vu = 0; e.car.vv = 0; e.car.w = 0; }
     }
     const others = (e) => this.entries.filter((x) => x !== e).map((x) => x.car);
-    for (const e of this.entries) if (e.ai && !this.frozen) e.ai.update(dt, others(e));
+    for (const e of this.entries) if (e.ai && !this.frozen && !(e.aiOverride && e.aiOverride(dt, others(e)))) e.ai.update(dt, others(e)); // aiOverride：AI のピットインなど（true の間は RaceAI の代わりに運転）
     updateDraft(this.entries.map((e) => e.car), dt);
     this.acc += Math.min(dt, 0.05);
     let n = 0;

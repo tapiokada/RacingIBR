@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { DriveSession } from '../session.js';
 import { Hud, MAP_COLORS, rivalMapColor } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
-import { NODES, AREAS, LAYOUTS, COURSES, TOUGE_LAYOUTS, HARUNA_UNLOCK_WINS, SHUTO_UNLOCK_WINS, CIRCUIT_LAYOUTS, STORY_CIRCUIT_LAYOUTS, townRoadBetween, laneOffset, areaStart, arriveSpot } from '../data/map.js';
+import { NODES, AREAS, LAYOUTS, COURSES, TOUGE_LAYOUTS, HARUNA_UNLOCK_WINS, SHUTO_UNLOCK_WINS, CIRCUIT_LAYOUTS, STORY_CIRCUIT_LAYOUTS, STORY_RACE_LAYOUTS, raceShortName, trackdayFee, townRoadBetween, laneOffset, areaStart, arriveSpot } from '../data/map.js';
 import { TrackDayMode, SESSION_TIME } from './trackday.js';
 import { raceEntryItems } from './raceweekend.js';
 import { pauseMenu, subMenuItem } from './common.js';
@@ -524,7 +524,7 @@ export class TownMode {
         ],
       }),
       {
-        label: 'サーキットレース（8台出走）', sub: '筑波・鈴鹿・富士でクラス別のレース。プラクティス・予選・決勝。順位に応じて賞金',
+        label: 'サーキットレース（8台出走）', sub: '国内6サーキット・ニュル・横浜GP・SAKABEでクラス別のレース（プラクティス・予選・決勝）と、24分・1時間の耐久レース。順位に応じて賞金',
         action: () => {
           menu.destroy(); dlg.remove();
           const P = this.session.player.car;
@@ -535,11 +535,11 @@ export class TownMode {
       },
       subMenuItem(g, {
         label: 'サーキット走行会', sub: `今のマシンでサーキットを${SESSION_TIME / 60}分間走ってタイム計測（参加費が必要）`, reopen, beforeOpen: closeMain,
-        items: STORY_CIRCUIT_LAYOUTS.map((L) => {
+        items: STORY_RACE_LAYOUTS.map((L) => {
         const best = st.trackday?.[L.key]?.best;
-        const fee = L.course.fee, poor = st.money < fee;
+        const fee = trackdayFee(L), poor = st.money < fee;
         return {
-          label: L.course.name.replace(/ .*$/, ''), disabled: poor,
+          label: raceShortName(L), disabled: poor,
           sub: `参加費 ${fmtMoney(fee)}／1枠${SESSION_TIME / 60}分。今のマシン（チューニング・燃料そのまま）で周回タイムを計測${best ? `　自己ベスト ${fmtTime(best)}` : ''}${poor ? '　（所持金が足りません）' : ''}`,
           action: () => {
             this.paused = false;

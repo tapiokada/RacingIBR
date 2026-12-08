@@ -7,7 +7,7 @@ function cachedPoly(r) { if (!polyCache.has(r)) polyCache.set(r, roadPolyline(r)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-function steerToward(car, tx, tz) {
+export function steerToward(car, tx, tz) {
   const dx = tx - car.x, dz = tz - car.z;
   const f0 = Math.sin(car.h), f1 = Math.cos(car.h);
   const u = dx * f0 + dz * f1;

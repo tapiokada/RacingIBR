@@ -316,6 +316,17 @@ COURSES.push(...CIRCUIT_COURSES);
 LAYOUTS.push(...CIRCUIT_LAYOUTS);
 // ストーリー（走行会・サーキットレース）で使うサーキット（C1 などの PRACTICE 専用は除く）
 export const STORY_CIRCUIT_LAYOUTS = CIRCUIT_LAYOUTS.filter((L) => !L.course.practiceOnly);
+// ストーリーのサーキットレース・走行会で走れるコース：実在のサーキット ＋ ニュルブルクリンク（GP・24時間耐久）・横浜GPコース・SAKABE CIRCUIT（順走）
+// short：メニューに出す短い名前、fee：走行会の参加費
+export const STORY_EXTRA_RACE = {
+  nring_gp: { short: 'ニュル GP', fee: 55000 },
+  nring_24h: { short: 'ニュル 24時間', fee: 90000 },
+  yk_gp_f: { short: '横浜GP', fee: 30000 },
+  ama_sakabe_f: { short: 'SAKABE', fee: 25000 },
+};
+export const STORY_RACE_LAYOUTS = [...STORY_CIRCUIT_LAYOUTS, ...Object.keys(STORY_EXTRA_RACE).map((k) => CIRCUIT_LAYOUTS.find((L) => L.key === k)).filter(Boolean)];
+export const raceShortName = (L) => STORY_EXTRA_RACE[L.key]?.short || L.course.name.replace(/ .*$/, '');
+export const trackdayFee = (L) => STORY_EXTRA_RACE[L.key]?.fee ?? L.course.fee;
 
 export function roadWidthBetween(a, b) {
   for (const r of RACE_ROADS) {
