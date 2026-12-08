@@ -71,7 +71,15 @@ export function activeCar(state) { return state.garage[state.active]; }
 export function fuelState(rec) {
   const tank = CARS[rec.carId].tank || 50;
   if (!Number.isFinite(rec.fuel)) rec.fuel = tank;
-  return { get liters() { return rec.fuel; }, set liters(v) { rec.fuel = v; }, tank };
+  return { get liters() { return rec.fuel; }, set liters(v) { rec.fuel = v; }, tank, rec };
+}
+
+// レーシングタイヤの各輪の残り [0..1]（コンパウンドごとにガレージの車へ保存。未設定＝新品）。Vehicle に渡すとそのまま書き換わる
+export function tireLife(rec, partId) {
+  const t = rec.tireLife || (rec.tireLife = {});
+  const a = t[partId];
+  if (!Array.isArray(a) || a.length !== 4 || !a.every(Number.isFinite)) t[partId] = [1, 1, 1, 1];
+  return t[partId];
 }
 
 // ---------------- PRACTICE用のセッティング（車種＋パーツ構成ごと） ----------------

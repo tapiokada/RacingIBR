@@ -5,6 +5,7 @@ import { resolveWalls } from './physics/track.js';
 import { buildSpec } from './physics/spec.js';
 import { buildCarModel, syncCarModel, addHeadlights } from './render/carModel.js';
 import { CARS } from './data/cars.js';
+import { tireLife } from './save.js';
 
 const PHYS_DT = 1 / 500;
 // リセット直後の車：GHOST_T 秒は点滅して、ほかの車とぶつからない（すり抜ける）。その時点でまだ重なっていれば、離れるまで続ける
@@ -29,7 +30,7 @@ export class DriveSession {
     const s = this.game.settings;
     // ABS・TCSはセッティング（車ごと）。未設定なら共通設定の値
     const lv = (k) => (setup && setup[k] != null ? setup[k] : s[k]);
-    const car = new Vehicle(spec, { auto: isPlayer ? s.transmission === 'AT' : true, abs: isPlayer ? lv('absLevel') : 10, tcs: isPlayer ? lv('tcsLevel') : 0, spinAssist: isPlayer && !!s.spinAssist, fuel, ground: this.game.world.ground || null });
+    const car = new Vehicle(spec, { auto: isPlayer ? s.transmission === 'AT' : true, abs: isPlayer ? lv('absLevel') : 10, tcs: isPlayer ? lv('tcsLevel') : 0, spinAssist: isPlayer && !!s.spinAssist, fuel, ground: this.game.world.ground || null, tireLife: fuel && fuel.rec && spec.tire.race ? tireLife(fuel.rec, spec.tire.id) : null });
     const model = buildCarModel(CARS[carId], color, { aero: equipped.aero, tirewidth: equipped.tirewidth, wheel: equipped.wheel, wing: equipped.aero === 'aero_wing' || equipped.aero === 'aero_full' ? 'gt' : undefined });
     this.game.world.scene.add(model);
     if (isPlayer) addHeadlights(model);

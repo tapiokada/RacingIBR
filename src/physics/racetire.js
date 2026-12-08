@@ -1,0 +1,63 @@
+// レーシングタイヤ（スリック）の温度と摩耗（耐久レースのタイヤマネジメント）
+// ・各輪のトレッド温度：タイヤが滑る仕事（縦・横のすべり速度×力）と転がりのヒステリシスで温まり、走行風で冷える。
+//   冷えているとグリップが低い（蛇行して温める）。適温の範囲で最大、熱すぎるとまた下がる。
+// ・摩耗：温まっている（ある程度以上の温度の）ときに、すべりの仕事に比例して減る。熱すぎると減りが速い。
+//   残り 30% を切るとグリップが急に落ち、0% ではほとんどグリップしない。
+// ・コンパウンド：ソフトは温まりやすくグリップが高いが減りが速い。ハードはその逆。
+export const AMBIENT = 25; // 外気・冷えたタイヤの温度 [°C]
+export const COMPOUNDS = {
+  soft: { key: 'S', name: 'ソフト', color: '#ff3b3b', lo: 70, hi: 95, heat: 1.08, wear: 2.4 },
+  medium: { key: 'M', name: 'ミディアム', color: '#ffd400', lo: 80, hi: 105, heat: 1.0, wear: 1.5 },
+  hard: { key: 'H', name: 'ハード', color: '#f2f2f2', lo: 88, hi: 115, heat: 0.95, wear: 0.8 },
+};
+const HEAT_CAP = 3200; // トレッドの熱容量 [J/°C]（1輪）
+const HEAT_K = 0.72; // すべりの仕事のうちトレッドの温度になる割合
+const WEAR_K = 0.7e-7; // 摩耗：すべりの仕事 1J あたりの減り（ミディアム基準。ソフト・ハードは wear 倍）
+const COLD_GRIP = 0.62; // 外気温のときのグリップ倍率
+
+const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+
+export class RaceTires {
+  // life：各輪の残り [0..1] の配列（ストーリーではガレージの車に保存され、そのまま書き換わる）
+  constructor(compound, life = null) {
+    this.compound = compound;
+    this.c = COMPOUNDS[compound] || COMPOUNDS.medium;
+    this.life = life || [1, 1, 1, 1];
+    this.T = [AMBIENT, AMBIENT, AMBIENT, AMBIENT];
+    this.grip = [COLD_GRIP, COLD_GRIP, COLD_GRIP, COLD_GRIP];
+    this.update();
+  }
+
+  // 温度によるグリップ倍率
+  tempGrip(T) {
+    const c = this.c;
+    if (T < c.lo) return COLD_GRIP + (1 - COLD_GRIP) * smooth((T - AMBIENT) / (c.lo - AMBIENT));
+    if (T > c.hi) return Math.max(0.72, 1 - 0.008 * (T - c.hi));
+    return 1;
+  }
+
+  // 摩耗によるグリップ倍率：残り30%までは少しずつ、それより下は急に落ちる
+  wearGrip(l) {
+    if (l > 0.3) return 1 - 0.06 * (1 - l) / 0.7;
+    return 0.4 + 0.54 * smooth(l / 0.3);
+  }
+
+  update() { for (let i = 0; i < 4; i++) this.grip[i] = this.tempGrip(this.T[i]) * this.wearGrip(this.life[i]); }
+
+  // P：各輪のすべりの仕事率 [W]、Fz：荷重 [N]、v：車速 [m/s]
+  step(dt, P, Fz, v) {
+    const c = this.c;
+    const h = 6 + 1.0 * Math.abs(v); // 冷却 [W/°C]
+    for (let i = 0; i < 4; i++) {
+      const T = this.T[i];
+      const q = P[i] * HEAT_K * c.heat + 0.004 * Math.max(0, Fz[i]) * Math.abs(v); // すべり＋転がりのヒステリシス
+      this.T[i] = T + ((q - h * (T - AMBIENT)) / HEAT_CAP) * dt;
+      // 摩耗：温まっているほど（60°C〜適温の下限で増え、上限を超えるとさらに増える）
+      const hot = smooth((T - 60) / (c.lo - 60)) * (T > c.hi ? 1 + 0.05 * (T - c.hi) : 1);
+      if (hot > 0 && P[i] > 0) this.life[i] = Math.max(0, this.life[i] - P[i] * WEAR_K * c.wear * hot * dt);
+    }
+    this.update();
+  }
+
+  avgLife() { return (this.life[0] + this.life[1] + this.life[2] + this.life[3]) / 4; }
+}

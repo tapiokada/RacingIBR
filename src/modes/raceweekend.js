@@ -12,6 +12,9 @@ import { activeCar, fuelState, fmtMoney, fmtTime, recordCircuitLap } from '../sa
 import { openSetup } from '../ui/setup.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { LapTracker, pauseMenu, raceStartS } from './common.js';
+import { tireChangeItems, tireLifeText } from './tires.js';
+import { tireLife } from '../save.js';
+import { PART_BY_ID } from '../data/parts.js';
 import { coursePath } from './town.js';
 import { areaOfLayout, STORY_CIRCUIT_LAYOUTS } from '../data/map.js';
 import { eqDriveDone, eqFailDialog } from './story.js';
@@ -140,10 +143,11 @@ export class RaceWeekendMode {
     } else {
       items.push({ label: `決勝（${RACE_FORMAT[wk.layout.course.circuit].laps}周）スタート`, sub: 'スタンディングスタート。シグナル消灯でスタート', action: () => go('race') });
     }
+    items.push(...tireChangeItems(g, this.mine, () => this.refreshHub(), { free: !!wk.arcade })); // レーシングタイヤの交換（ピット）
     items.push({ label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース', action: () => this.openSetting(() => this.refreshHub()) });
     items.push({ label: '棄権して街へ戻る', sub: '参加費は戻りません', action: () => this.leave('レースを棄権した') });
     const box = panel(`${wk.layout.course.name}　${CLASSES.find((c) => c.id === wk.cls).name}`,
-      el('div', { class: 'hint' }, `プラクティス：${wk.done.practice ? (wk.practice ? '走行済み' : '省略') : '—'}　／　予選：${wk.done.qualify ? (wk.qualify?.player != null ? '走行済み' : '省略（最後尾）') : '—'}　／　燃料 ${this.mine.fuel.toFixed(1)}L`),
+      el('div', { class: 'hint' }, `プラクティス：${wk.done.practice ? (wk.practice ? '走行済み' : '省略') : '—'}　／　予選：${wk.done.qualify ? (wk.qualify?.player != null ? '走行済み' : '省略（最後尾）') : '—'}　／　燃料 ${this.mine.fuel.toFixed(1)}L${PART_BY_ID[this.mine.equipped.tire]?.race ? `　／　タイヤ ${tireLifeText(tireLife(this.mine, this.mine.equipped.tire))}` : ''}`),
       this.standingsTable(wk.qualify || wk.practice, wk.qualify ? '予選結果（決勝グリッド）' : wk.practice ? 'プラクティス結果' : 'エントリー'));
     const dlg = el('div', { class: 'screen dialog' }, box);
     const menu = new Menu(g, items);

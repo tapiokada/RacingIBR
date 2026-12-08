@@ -15,6 +15,7 @@ import { townGraph, getCoursePath } from '../physics/track.js';
 import { buildSpec } from '../physics/spec.js';
 import { saveGame, activeCar, fmtMoney, fmtTime } from '../save.js';
 import { fuelState } from '../save.js';
+import { tireChangeItems } from './tires.js';
 import { FUEL_PRICE } from '../data/cars.js';
 import { openShop } from '../ui/shop.js';
 import { openSetup } from '../ui/setup.js';
@@ -436,10 +437,12 @@ export class TownMode {
       g.audio.beep(900, 0.08, 0.1);
       close(`${L.toFixed(1)}L 給油しました（${cost ? fmtMoney(cost) : '救済給油・無料'}）`);
     };
-    if (need < 0.05) return [{ label: '給油', disabled: true, sub: `満タンです（${f.tank}L）` }];
+    const tires = tireChangeItems(g, rec, close); // レーシングタイヤの交換
+    if (need < 0.05) return [{ label: '給油', disabled: true, sub: `満タンです（${f.tank}L）` }, ...tires];
     return [
       { label: `給油：満タン（${need.toFixed(1)}L）`, sub: `ハイオク ${FUEL_PRICE}円/L　${fmtMoney(Math.round(need * FUEL_PRICE))}　残量 ${f.liters.toFixed(1)} / ${f.tank}L`, action: () => fill(need) },
       { label: '給油：10L', sub: fmtMoney(10 * FUEL_PRICE), action: () => fill(10) },
+      ...tires,
     ];
   }
 

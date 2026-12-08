@@ -2,6 +2,7 @@
 // 座標: x=東, z=南。heading h の前方ベクトル f=(sin h, cos h), 右ベクトル r=(-cos h, sin h)
 // yawRate w: 右旋回(上から見て時計回り)を正。dh/dt = -w
 
+import { RaceTires } from './racetire.js';
 const G = 9.81;
 export const FUEL_RATE = 2; // 燃料の減り方（実燃費の何倍で減るか）
 // ブレーキ装置の容量：車種データの brakeTorque（≒ ブレーキだけで出せる減速度[G]×質量×3.4）に掛ける倍率。
@@ -74,6 +75,9 @@ export class Vehicle {
     // 燃料（ストーリーのプレイヤー車のみ。null＝燃料を計算しない）{ liters, tank }
     this.fuel = opts.fuel || null;
     this.fuelLph = 0; // 瞬間燃費[L/h]（実燃費相当）
+    // レーシングタイヤ：温度と摩耗（opts.tireLife：各輪の残りの配列。ストーリーではガレージの車に保存）
+    this.rt = spec.tire && spec.tire.race ? new RaceTires(spec.tire.race, opts.tireLife || null) : null;
+    this.tireP = [0, 0, 0, 0];
     this.limiterHit = 0;
     this.wheelLoads = [0, 0, 0, 0];
     this.wheelSlip = [0, 0, 0, 0];
@@ -513,7 +517,7 @@ export class Vehicle {
       // キャンバー：ネガティブ量（ロールで外輪は減る）。横グリップは2.5°付近が最大、縦グリップは静的キャンバーで低下
       const e = wh.camber - wh.side * relRollDeg * 0.35;
       const latMul = 1 + 0.024 * e - 0.0048 * e * e;
-      const mu = s.mu * Math.max(0.6, 1 - 0.08 * (Fz / fz0 - 1)) * offMul * this.surfMu[i];
+      const mu = s.mu * Math.max(0.6, 1 - 0.08 * (Fz / fz0 - 1)) * offMul * this.surfMu[i] * (this.rt ? this.rt.grip[i] : 1);
       const sx = kappa / kp, sy = alpha / ap;
       const sm = Math.hypot(sx, sy);
       let fx = 0, fy = 0, slope = 0;
@@ -531,6 +535,7 @@ export class Vehicle {
         }
       }
       this.wheelSlip[i] = sm;
+      if (this.rt) this.tireP[i] = Math.abs(fx * (om * R - vl)) + Math.abs(fy * vt); // すべりの仕事率（タイヤの発熱・摩耗）
       if (Fz > 0 && sm > slipMax) slipMax = sm;
       if (Fz > fz0 * 0.25 && Math.abs(kappa) > slipLong) slipLong = Math.abs(kappa);
       const fu = fx * cdl - fy * sdl, fv = fx * sdl + fy * cdl;
@@ -540,6 +545,7 @@ export class Vehicle {
       Tz += wh.pu * fv - wh.pv * fu;
     }
     fyAx[0] = fyF; fyAx[1] = fyR;
+    if (this.rt) this.rt.step(dt, this.tireP, loads, this.vu);
     FuT = Fu; FvT = Fv;
     this.slip = slipMax;
     this.slipLong = slipLong;

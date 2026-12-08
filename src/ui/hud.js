@@ -122,8 +122,31 @@ export class Hud {
       c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(x0, y0 + 5, 80, 5);
       c.fillStyle = '#3ddc6a'; c.fillRect(x0, y0 + 5, 80 * k, 5);
     }
+    if (car.rt) this.drawTires(c, car.rt);
     c.font = 'bold 11px sans-serif'; c.textAlign = 'left';
     tags.forEach(([t, col], i) => { c.fillStyle = col; c.fillText(t, cx - 110 + i * 46, cy - 64); });
+  }
+
+  // レーシングタイヤ（回転計の左）：4輪の温度（色）と残り（枠の中の高さ）、コンパウンド
+  drawTires(c, rt) {
+    const cp = rt.c, x0 = 6, y0 = 70, bw = 15, bh = 26, gx = 21, gy = 32;
+    c.textAlign = 'left'; c.font = 'bold 11px sans-serif'; c.fillStyle = '#9ab';
+    c.fillText('TIRE', x0, y0 - 4);
+    c.fillStyle = cp.color; c.beginPath(); c.arc(x0 + 40, y0 - 8, 7, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#111'; c.textAlign = 'center'; c.font = 'bold 10px sans-serif'; c.fillText(cp.key, x0 + 40, y0 - 4);
+    const col = (T) => (T < cp.lo - 25 ? '#3d8bff' : T < cp.lo ? '#33e1ff' : T <= cp.hi ? '#3ddc6a' : T <= cp.hi + 15 ? '#ff9f1a' : '#ff2d55');
+    const blink = Math.sin(performance.now() / 160) > 0;
+    for (let i = 0; i < 4; i++) {
+      const x = x0 + (i % 2) * gx, y = y0 + (i >> 1) * gy, T = rt.T[i], l = rt.life[i], k = col(T);
+      c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(x, y, bw, bh);
+      c.fillStyle = k; c.globalAlpha = 0.85; c.fillRect(x, y + bh * (1 - l), bw, bh * l); c.globalAlpha = 1;
+      c.lineWidth = 2; c.strokeStyle = l < 0.3 && blink ? '#ff2d55' : k; c.strokeRect(x, y, bw, bh);
+      c.fillStyle = '#fff'; c.font = 'bold 9px sans-serif'; c.textAlign = 'center';
+      c.fillText(String(Math.round(T)), x + bw / 2, y + bh / 2 + 3);
+    }
+    const avg = rt.avgLife(), worst = Math.min(...rt.life);
+    c.textAlign = 'left'; c.font = 'bold 11px sans-serif'; c.fillStyle = worst < 0.3 ? '#ff2d55' : '#dde';
+    c.fillText(`${Math.round(avg * 100)}%`, x0, y0 + gy + bh + 14);
   }
 
   // ミニマップ
