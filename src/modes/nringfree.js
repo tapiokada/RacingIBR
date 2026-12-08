@@ -125,7 +125,7 @@ export class NringFreeMode {
           g.transition(() => g.setMode(new GarageMode(g, { area: NRING_AREA, returnPos, view: g.rig.mode, townMode: NringReturn })));
         },
       },
-      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整とパワー/トルク曲線', action: () => { close(); this.openSetting(); } },
+      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => { close(); this.openSetting(); } },
       { label: 'やめる', action: () => close() },
     ], { onBack: () => close() });
     box.appendChild(menu.root);
@@ -182,7 +182,7 @@ export class NringFreeMode {
     const reopen = (label) => this.pause(label);
     pauseMenu(g, 'PAUSE', [
       { label: '再開', action: resume },
-      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整とパワー/トルク曲線', action: () => this.openSetting() },
+      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() },
       { label: 'T13 の駐車場へ戻る', sub: 'GS（給油・セーブ）・ショップ・中古車店', action: () => go(() => new NringFreeMode(g, { pose: nringStartPose() })) },
       subMenuItem(g, {
         label: 'エリア切り替え', sub: '首都高 大黒PA・C1・南横浜・西池袋・東池袋・榛名山などへ移動', reopen,

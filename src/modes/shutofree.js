@@ -438,7 +438,7 @@ export class ShutoFreeMode {
         { label: '再開', action: () => { this.paused = false; } },
         ...(this.quest ? [{ label: `依頼をあきらめる：${this.quest.q.title}`, sub: '依頼は失敗になります（大黒PAに残ります）', action: () => { this.paused = false; this.abortQuest('あきらめた'); } }] : []),
         ...(inRace ? [{ label: 'リタイア', sub: '敗北扱い', action: () => { this.paused = false; this.endBattle('lose'); } }] : []),
-        { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整とパワー/トルク曲線', action: () => this.openSetting() },
+        { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() },
         ...(inRace ? [] : [subMenuItem(g, {
           label: 'エリア切り替え', sub: '首都高 C1・新環状 大黒PA・西池袋・南横浜・東池袋・榛名山・ニュルブルクリンクなどへ移動', reopen,
           items: [
@@ -461,7 +461,7 @@ export class ShutoFreeMode {
     const c1Start = c1StartPose;
     pauseMenu(g, 'PAUSE', [
       { label: '再開', action: () => { this.paused = false; } },
-      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整とパワー/トルク曲線', action: () => this.openSetting() },
+      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() },
       subMenuItem(g, {
         label: 'エリア切り替え', sub: '首都高 C1・5号池袋線・新環状・西池袋タウンへ移動', reopen,
         items: [
@@ -493,7 +493,7 @@ export class ShutoFreeMode {
     // ショップを閉じたら（装着・乗り換えを反映して）PA で作り直す
     // （pose は関数。PA で止まっている今の位置を取ってから渡す。関数のまま渡すと位置が NaN になり、燃料も NaN になっていた）
     const shop = (tab) => { const p0 = pose(); menu.destroy(); dlg.remove(); openShop(g, g.story, 'daikoku', () => g.setMode(new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: p0, speed: 0 })), { tab }); };
-    const setting = { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整とパワー/トルク曲線', action: () => { close(); this.openSetting(); } };
+    const setting = { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => { close(); this.openSetting(); } };
     const leave = { label: 'やめる', action: () => close() };
     let items;
     if (!story) items = [setting, leave];

@@ -227,7 +227,7 @@ export class YokoFreeMode {
     const st = g.story, go = (make) => g.transition(() => g.setMode(make()));
     pauseMenu(g, 'PAUSE', [
       { label: '再開', action: () => { this.paused = false; } },
-      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整とパワー/トルク曲線', action: () => this.openSetting() },
+      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() },
       subMenuItem(g, {
         label: '南横浜の中で移動', sub: '山下公園通り・元町・本牧・みなとみらい・GPコースなど', reopen,
         items: YOKO_SPOTS.map((sp, k) => ({ label: sp.label, sub: sp.sub, action: () => g.transition(() => g.setMode(new YokoFreeMode(g, { ...base, spot: k }))) })),

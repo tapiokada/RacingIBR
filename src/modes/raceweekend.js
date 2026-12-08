@@ -147,7 +147,7 @@ export class RaceWeekendMode {
       items.push({ label: `決勝（${RACE_FORMAT[wk.layout.course.circuit].laps}周）スタート`, sub: 'スタンディングスタート。シグナル消灯でスタート', action: () => go('race') });
     }
     items.push(...tireChangeItems(g, this.mine, () => this.refreshHub(), { free: !!wk.arcade })); // レーシングタイヤの交換（ピット）
-    items.push({ label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース', action: () => this.openSetting(() => this.refreshHub()) });
+    items.push({ label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECU', action: () => this.openSetting(() => this.refreshHub()) });
     items.push({ label: '棄権して街へ戻る', sub: '参加費は戻りません', action: () => this.leave('レースを棄権した') });
     const box = panel(`${wk.layout.course.name}　${CLASSES.find((c) => c.id === wk.cls).name}`,
       el('div', { class: 'hint' }, `プラクティス：${wk.done.practice ? (wk.practice ? '走行済み' : '省略') : '—'}　／　予選：${wk.done.qualify ? (wk.qualify?.player != null ? '走行済み' : '省略（最後尾）') : '—'}　／　燃料 ${this.mine.fuel.toFixed(1)}L${PART_BY_ID[this.mine.equipped.tire]?.race ? `　／　タイヤ ${tireLifeText(tireLife(this.mine, this.mine.equipped.tire))}` : ''}`),
@@ -471,7 +471,7 @@ export class RaceWeekendMode {
     pauseMenu(g, PHASE_NAME[this.phase], [
       { label: '再開', action: resume },
       { label: '現在の順位', sub: 'ベストラップの順位とタイム差', action: () => this.showStandings() },
-      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース', action: () => this.openSetting(resume) },
+      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECU', action: () => this.openSetting(resume) },
       { label: 'ホームストレートに戻る', sub: '残り時間はそのまま', action: () => { resume(); this.toPit(); } },
       { label: `${PHASE_NAME[this.phase]}を終了して次へ進む`, sub: this.remain > 0 ? `残り${Math.ceil(this.remain / 60)}分。残り時間にライバルがタイムを上げ、順位が入れ替わることがあります` : '', action: () => { resume(); this.endTimed(true); } },
     ], resume);

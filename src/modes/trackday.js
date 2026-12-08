@@ -138,7 +138,7 @@ export class TrackDayMode {
     this.paused = true;
     pauseMenu(g, 'サーキット走行会', [
       { label: '再開', action: () => { this.paused = false; } },
-      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース（走行会では自由に変更できます）', action: () => this.openSetting() },
+      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECU（走行会では自由に変更できます）', action: () => this.openSetting() },
       { label: 'ピットからやり直す', sub: 'ホームストレートのグリッド後方へ（残り時間はそのまま）', action: () => { this.paused = false; this.toPit(); } },
       { label: '走行を終えて街へ戻る', sub: `ここまでのベスト ${fmtTime(this.tracker.best)}`, action: () => this.leave() },
     ], () => { this.paused = false; });

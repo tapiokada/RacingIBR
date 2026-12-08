@@ -64,7 +64,7 @@ export class TownFreeMode {
     this.paused = true;
     pauseMenu(g, 'PAUSE', [
       { label: '再開', action: () => { this.paused = false; } },
-      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォースの調整とパワー/トルク曲線', action: () => this.openSetting() },
+      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() },
       { label: 'スタート地点へ戻る', action: () => g.transition(() => g.setMode(new TownFreeMode(g, { ...this.opts, pos: null }))) },
       subMenuItem(g, {
         label: 'エリア切り替え', sub: '西池袋・東池袋・榛名山・首都高 C1 などへ移動', reopen: (label) => this.pause(label),
