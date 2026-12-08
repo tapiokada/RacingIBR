@@ -320,6 +320,11 @@ export class RaceWeekendMode {
     if (this.state === 'race' || this.state === 'finish') this.raceT += dt;
     for (const [e, o] of this.trk) {
       const ev = o.tr.update(e.car, this.raceT);
+      // 通過記録（走行距離 → 時刻）。実際のタイム差を出すため、4m ごとに記録
+      if ((this.state === 'race' || this.state === 'finish') && o.finish == null) {
+        const h = o.hist || (o.hist = []);
+        if (!h.length || o.tr.dist > h[h.length - 2] + 4) h.push(o.tr.dist, this.raceT);
+      }
       if (ev && ev.type === 'lap' && this.state !== 'grid') {
         o.laps.push(ev.time);
         if (e === this.P && o.finish == null && !wk.arcade) recordCircuitLap(this.game.story, this.wk.layout.key, ev.time, this.mine, 'race', this.P.car.spec.pwr);
@@ -342,7 +347,15 @@ export class RaceWeekendMode {
     const lap = Math.min(this.laps, Math.max(1, po.tr.lap + 1));
     this.hud.tc.innerHTML = `<div class="lap">LAP <b>${this.state === 'grid' ? 1 : lap}</b>/${this.laps}</div><div class="time">${fmtTime(this.raceT)}</div>`;
     const myD = po.tr.dist;
-    const gapOf = (x) => { if (x.o.finish != null && po.finish != null) return `${(x.o.finish - po.finish >= 0 ? '+' : '−')}${Math.abs(x.o.finish - po.finish).toFixed(1)}s`; const d = x.o.tr.dist - myD; const v = Math.max(15, this.P.car.speed); return `${d >= 0 ? '−' : '+'}${Math.abs(d / v).toFixed(1)}s`; };
+    // タイム差：前の車がいまの後ろの車の位置を通過してからの経過時間（自車の速さで変わらない実際の差）。
+    // 記録がまだない（スタート直後でグリッドの前の位置をまだ誰も通っていない）ときは距離の差 [m]
+    const gapOf = (x) => {
+      if (x.o.finish != null && po.finish != null) return `${(x.o.finish - po.finish >= 0 ? '+' : '−')}${Math.abs(x.o.finish - po.finish).toFixed(1)}s`;
+      const d = x.o.tr.dist - myD, ahead = d >= 0;
+      const t = ahead ? passTime(x.o.hist, myD) : passTime(po.hist, x.o.tr.dist);
+      if (t == null) return `${ahead ? '−' : '+'}${Math.abs(d).toFixed(0)}m`;
+      return `${ahead ? '−' : '+'}${Math.max(0, this.raceT - t).toFixed(1)}s`;
+    };
     this.hud.tr.innerHTML = `<div class="pos ${pi === 0 ? 'p1' : 'p2'}">P${pi + 1}<small>/${this.cars.length}</small></div><div class="laps standings">${rank.map((x, i) => `<div class="${x.e === this.P ? 'best' : ''}">${i + 1}. ${this.nameOf(x.e.id)}${x.e === this.P ? '' : ((g) => ` <span class="${g[0] === '+' ? 'behind' : 'ahead'}">${g}</span>`)(gapOf(x))}${x.o.finish != null ? ' 🏁' : ''}</div>`).join('')}</div>`;
     this.hud.tl.innerHTML = `<div class="who">${this.wk.layout.name}　決勝</div><div class="hint">Esc：ポーズ／リタイア</div>`;
   }
@@ -498,4 +511,13 @@ export class RaceWeekendMode {
     this.game.world.setCourse(null);
     this.game.mirrorModel = null;
   }
+}
+
+// 通過記録 h = [dist0, t0, dist1, t1, ...]（dist は増加順）から、距離 d を通過した時刻（補間）。範囲外は null
+function passTime(h, d) {
+  if (!h || h.length < 4 || d < h[0] || d > h[h.length - 2]) return null;
+  let lo = 0, hi = h.length / 2 - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (h[m * 2] <= d) lo = m; else hi = m; }
+  const d0 = h[lo * 2], d1 = h[hi * 2], t0 = h[lo * 2 + 1], t1 = h[hi * 2 + 1];
+  return d1 > d0 ? t0 + (t1 - t0) * (d - d0) / (d1 - d0) : t0;
 }
