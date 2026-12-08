@@ -56,8 +56,11 @@ export class RaceTires {
     for (let i = 0; i < 4; i++) {
       const T = this.T[i];
       const k = fz0 ? Math.max(0.5, fz0[i] / FZ_REF) : 1; // タイヤの大きさ
-      const h = h0 * k, cap = HEAT_CAP * k;
-      const q = P[i] * HEAT_K * c.heat + 0.004 * Math.max(0, Fz[i]) * Math.abs(v); // すべり＋転がりのヒステリシス
+      // 適温の上限を超えると、すべりの熱は熱いトレッドより路面・カーカスへ多く逃げ、放熱も強くなる
+      // （1点の温度モデルが青天井に上がらないように。滑らせ続けても 130〜140°C 程度で頭打ち）
+      const over = Math.max(0, T - c.hi);
+      const h = h0 * k * (1 + over / 40), cap = HEAT_CAP * k;
+      const q = (P[i] * HEAT_K * c.heat) / (1 + over / 30) + 0.004 * Math.max(0, Fz[i]) * Math.abs(v); // すべり＋転がりのヒステリシス
       this.T[i] = T + ((q - h * (T - AMBIENT)) / cap) * dt;
       // 摩耗：温まっているほど（60°C〜適温の下限で増え、上限を超えるとさらに増える）
       const hot = smooth((T - 60) / (c.lo - 60)) * (T > c.hi ? 1 + 0.02 * (T - c.hi) : 1);
