@@ -126,15 +126,24 @@ export class Game {
       const mw = Math.round(W * 0.3), mh = Math.round(mw / 3.2);
       const x = Math.round((W - mw) / 2), y = H - mh - 14;
       this.rig.updateMirror(this.mirrorModel);
-      this.rig.mirrorCam.aspect = mw / mh;
-      this.rig.mirrorCam.updateProjectionMatrix();
+      const cam = this.rig.mirrorCam;
+      cam.aspect = mw / mh;
+      cam.updateProjectionMatrix();
+      // 鏡像（左右反転）：投影行列の x を反転。三角形の表裏の向きも逆になるので、描く間だけ gl.frontFace を入れ替える
+      cam.projectionMatrix.elements[0] *= -1;
+      cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+      const gl = r.getContext(), ff = gl.frontFace;
+      gl.frontFace = (m) => ff.call(gl, m === gl.CW ? gl.CCW : gl.CW);
+      r.state.reset(); // 表裏のキャッシュを消して、入れ替えた frontFace で必ず設定し直させる
       const cv = this.mirrorModel.userData.cockpit.visible;
       this.mirrorModel.userData.cockpit.visible = false;
       r.setScissorTest(true);
       r.setScissor(x, y, mw, mh);
       r.setViewport(x, y, mw, mh);
-      r.render(this.world.scene, this.rig.mirrorCam);
+      r.render(this.world.scene, cam);
       r.setScissorTest(false);
+      gl.frontFace = ff;
+      r.state.reset();
       this.mirrorModel.userData.cockpit.visible = cv;
     }
   }
