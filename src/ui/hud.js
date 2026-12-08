@@ -2,6 +2,14 @@
 import { el } from './ui.js';
 import { NODES, AREAS } from '../data/map.js';
 
+// マップの印の色：自車＝赤（大きめ・白い縁取り）。ライバル＝まだ戦っていない青・倒した濃い緑・倒しておらず負けたことがあるオレンジ
+export const MAP_COLORS = { self: '#ff2a2a', fresh: '#3d8bff', defeated: '#11843a', lost: '#ff9a1f' };
+export function rivalMapColor(st, id) {
+  if (st?.defeated?.[id]) return MAP_COLORS.defeated;
+  if (st?.lostTo?.[id]) return MAP_COLORS.lost;
+  return MAP_COLORS.fresh;
+}
+
 export class Hud {
   constructor(parent) {
     this.root = el('div', { class: 'hud' });
@@ -187,10 +195,13 @@ export class Hud {
       c.fillStyle = p.color; c.beginPath(); c.arc(x, y, 6, 0, Math.PI * 2); c.fill();
       c.fillStyle = '#fff'; c.font = 'bold 10px sans-serif'; c.textAlign = 'center'; c.fillText(p.label, x, y - 9);
     }
-    for (const car of cars) {
+    // 自車（self）は最後に、大きく白い縁取りで
+    for (const car of [...cars.filter((k) => !k.self), ...cars.filter((k) => k.self)]) {
       const [x, y] = P(car.x, car.z);
       c.save(); c.translate(x, y); c.rotate(-car.h + Math.PI);
-      c.fillStyle = car.color; c.beginPath(); c.moveTo(0, -7); c.lineTo(5, 5); c.lineTo(-5, 5); c.closePath(); c.fill();
+      const k = car.self ? 1.6 : 1;
+      c.fillStyle = car.self ? MAP_COLORS.self : car.color; c.beginPath(); c.moveTo(0, -7 * k); c.lineTo(5 * k, 5 * k); c.lineTo(0, 2.5 * k); c.lineTo(-5 * k, 5 * k); c.closePath(); c.fill();
+      if (car.self) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }
       c.restore();
     }
     if (this.mapZoom && this.mapCenter) {

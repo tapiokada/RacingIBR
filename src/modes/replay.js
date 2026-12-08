@@ -92,7 +92,7 @@ export class ReplayMode {
     this.hud.tc.innerHTML = `<div class="lap">REPLAY ${this.playing ? '▶' : '❚❚'} ×${this.speed}</div><div class="time">${fmtTime(this.t)} / ${fmtTime(this.duration)}</div>`;
     this.hud.tr.innerHTML = rec ? `<div class="lbl">BEST</div><div class="big">${fmtTime(rec.best)}</div><div class="laps">${rec.laps.map((l, i) => `<div>L${i + 1} ${fmtTime(l)}</div>`).join('')}</div>` : '';
     this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">視点 ${keyLabel(g.settings.keys.view)} / 1-4　一時停止 Space　早送り/巻戻し ←→　速度 ↑↓　終了 Esc</div>`;
-    this.hud.drawMap([{ x: this.ghost.x, z: this.ghost.z, h: this.ghost.h, color: '#33e1ff' }]);
+    this.hud.drawMap([{ x: this.ghost.x, z: this.ghost.z, h: this.ghost.h, self: true }]);
   }
 
   exit() {

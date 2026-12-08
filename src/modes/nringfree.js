@@ -5,7 +5,7 @@
 // ほかのエリアからは、ポーズメニューのエリア切り替え（nringAreaItem）で来る。
 import { DriveSession } from '../session.js';
 import { el, panel, Menu } from '../ui/ui.js';
-import { Hud } from '../ui/hud.js';
+import { Hud, rivalMapColor } from '../ui/hud.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { pauseMenu, subMenuItem } from './common.js';
 import { openSetup } from '../ui/setup.js';
@@ -161,9 +161,9 @@ export class NringFreeMode {
     const tr = inRace ? this.gaugeHtml() : '';
     if (this.hud.tr.innerHTML !== tr) this.hud.tr.innerHTML = tr;
     this.hud.mapZoom = this.bt ? 600 : 2600; this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
-    const dots = this.session.entries.filter((e) => e.rival).map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, color: st.defeated?.[e.rival.id] ? '#3ddc6a' : '#ff4d6d' }));
+    const dots = this.session.entries.filter((e) => e.rival).map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, color: rivalMapColor(this.game.story, e.rival.id) }));
     const t13 = lanePose(this.path.C, this.path.length - 60);
-    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, color: '#33e1ff' }], [{ x: t13.x, z: t13.z, color: '#6bff9a', label: 'T13' }]);
+    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }], [{ x: t13.x, z: t13.z, color: '#6bff9a', label: 'T13' }]);
     this.updateLabels();
   }
 

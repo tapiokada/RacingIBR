@@ -3,7 +3,7 @@
 // 予選のベストラップ順に決勝のグリッドが決まる。時間制セッションはポーズメニューから途中で終えて次へ進める。
 // 途中で終えたとき・省略したときは、残り時間にライバルが走る分を見積もってタイムに反映する（ライバルがタイムを上げて順位が入れ替わることがある）
 import { DriveSession } from '../session.js';
-import { Hud } from '../ui/hud.js';
+import { Hud, MAP_COLORS, rivalMapColor } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
 import { RaceAI } from '../ai.js';
 import { CARS, PLAYER } from '../data/cars.js';
@@ -433,7 +433,7 @@ export class RaceWeekendMode {
     this.session.updateAudio(this.P);
     this.hud.update(dt);
     this.hud.drawTach(this.P.car);
-    this.hud.drawMap(this.cars.map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, color: e === this.P ? '#33e1ff' : '#ff4d6d' })).reverse());
+    this.hud.drawMap(this.cars.map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, self: e === this.P, color: this.wk.arcade ? MAP_COLORS.fresh : rivalMapColor(this.game.story, e.id) })).reverse());
   }
 
   pause() {

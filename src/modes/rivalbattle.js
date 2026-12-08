@@ -211,7 +211,7 @@ export const RIVAL_METHODS = {
     g.audio.beep(win ? 1320 : 330, 0.5, 0.3);
     this.hud.flash(win ? 'YOU WIN!' : 'YOU LOSE…', 2.2, win ? 'ライバルのSPがゼロになった！' : 'SPがゼロになった…');
     this.autoOn(); // 結果のウィンドウの間は自動走行
-    if (win) { st.wins++; st.money += r.reward; st.defeated[r.id] = (st.defeated[r.id] || 0) + 1; } else st.losses++;
+    if (win) { st.wins++; st.money += r.reward; st.defeated[r.id] = (st.defeated[r.id] || 0) + 1; } else { st.losses++; st.lostTo = st.lostTo || {}; st.lostTo[r.id] = (st.lostTo[r.id] || 0) + 1; }
     const box = panel(win ? 'BATTLE WIN' : 'BATTLE LOSE',
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-line' }, `「${win ? r.lines.win : r.lines.lose}」`),

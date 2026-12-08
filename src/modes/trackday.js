@@ -82,7 +82,7 @@ export class TrackDayMode {
     const rows = tr.laps.map((l, i) => `<div class="${l === tr.best ? 'best' : ''}">L${i + 1} ${fmtTime(l)}</div>`).slice(-5).join('');
     this.hud.tr.innerHTML = `<div class="lbl">BEST</div><div class="big">${fmtTime(tr.best)}</div><div class="lbl">自己ベスト ${fmtTime(this.prevBest)}</div><div class="laps">${rows}</div>`;
     this.hud.tl.innerHTML = `<div class="who">サーキット走行会　<span>${CARS[this.mine.carId].name}</span></div><div>残り時間 <b>${this.state === 'run' ? `${mm}:${String(ss).padStart(2, '0')}` : 'CHECKER'}</b></div><div class="hint">Escでメニュー（セッティング・走行終了）</div>`;
-    this.hud.drawMap([{ x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, color: '#33e1ff' }]);
+    this.hud.drawMap([{ x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }]);
   }
 
   onEvent(ev) {

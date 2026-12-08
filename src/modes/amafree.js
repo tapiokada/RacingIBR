@@ -62,7 +62,7 @@ export class AmaFreeMode {
     this.hud.drawTach(this.P.car);
     this.hud.tl.innerHTML = `<div class="who">尼崎タウン</div><div>${this.nearPlace()}</div><div class="hint">FREE RUN　R:リセット　Esc:メニュー</div>`;
     this.hud.mapZoom = 900; this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
-    this.hud.drawMap([{ x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, color: '#33e1ff' }]);
+    this.hud.drawMap([{ x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }]);
   }
 
   pause() {

@@ -1,7 +1,7 @@
 // Practice FREE RUN：南横浜タウン。山下・元町・山手・新山下・本牧ふ頭・本牧の幅員5.5m以上の道路（山手の丘の高低差あり）を自由に走行。
 // 新山下の入口（SYI）から首都高 新環状（CCW：K1横羽線・東京方面）へ、新環状の新山下出口（SYO）からこの街へ
 import { DriveSession } from '../session.js';
-import { Hud } from '../ui/hud.js';
+import { Hud, rivalMapColor } from '../ui/hud.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { pauseMenu, subMenuItem } from './common.js';
 import { openSetup } from '../ui/setup.js';
@@ -206,8 +206,8 @@ export class YokoFreeMode {
     } else this.hud.tl.innerHTML = `<div class="who">南横浜</div><div>${this.nearPlace()}</div><div class="hint">FREE RUN　R:リセット　Esc:メニュー</div>`;
     this.hud.mapZoom = this.bt ? 500 : 1100; this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
     const C = SHINKAN.SYI;
-    const dots = this.session.entries.filter((e) => e.rival).map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, color: st.defeated?.[e.rival.id] ? '#3ddc6a' : '#ff4d6d' }));
-    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, color: '#33e1ff' }], [{ x: C.x[0], z: C.z[0], color: '#6bff9a', label: '首都高入口' }]);
+    const dots = this.session.entries.filter((e) => e.rival).map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, color: rivalMapColor(this.game.story, e.rival.id) }));
+    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }], [{ x: C.x[0], z: C.z[0], color: '#6bff9a', label: '首都高入口' }]);
     this.updateLabels();
   }
 

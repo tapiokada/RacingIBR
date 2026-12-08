@@ -1,6 +1,6 @@
 // エンカウントバトル
 import { DriveSession } from '../session.js';
-import { Hud } from '../ui/hud.js';
+import { Hud, rivalMapColor } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
 import { RaceAI } from '../ai.js';
 import { CARS, PLAYER } from '../data/cars.js';
@@ -141,8 +141,8 @@ export class BattleMode {
     // バトル中はマップを自車中心に約300m四方へ拡大
     this.hud.mapZoom = 300; this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
     this.hud.drawMap([
-      { x: this.R.car.x, z: this.R.car.z, h: this.R.car.h, color: '#ff4d6d' },
-      { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, color: '#33e1ff' },
+      { x: this.R.car.x, z: this.R.car.z, h: this.R.car.h, color: rivalMapColor(this.game.story, this.opts.rival.id) },
+      { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true },
     ]);
   }
 
@@ -198,7 +198,7 @@ export class BattleMode {
       if (st.wins === HARUNA_UNLOCK_WINS) unlockMsg = '榛名山エリアが解放された！（ポーズメニューから移動）';
       if (this.opts.quest) { markQuestDone(st, this.opts.quest); unlockMsg ||= `依頼達成：${this.opts.quest.title}`; }
     }
-    else st.losses++;
+    else { st.losses++; st.lostTo = st.lostTo || {}; st.lostTo[r.id] = (st.lostTo[r.id] || 0) + 1; } // 負けた相手（マップの色分け）
     const box = panel(win ? 'BATTLE WIN' : 'BATTLE LOSE',
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-line' }, `「${win ? r.lines.win : r.lines.lose}」`),

@@ -56,7 +56,7 @@ export class TownFreeMode {
     this.hud.update(dt);
     this.hud.drawTach(this.P.car);
     this.hud.tl.innerHTML = `<div class="who">${AREAS[this.area].name}${AREAS[this.area].touge ? '' : 'タウン'}</div><div class="hint">FREE RUN　R:リセット　Esc:メニュー</div>`;
-    this.hud.drawMap([{ x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, color: '#33e1ff' }]);
+    this.hud.drawMap([{ x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }]);
   }
 
   pause(select) {

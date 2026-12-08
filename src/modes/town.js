@@ -2,7 +2,7 @@
 import { nringAreaItem } from './nringfree.js';
 import * as THREE from 'three';
 import { DriveSession } from '../session.js';
-import { Hud } from '../ui/hud.js';
+import { Hud, MAP_COLORS, rivalMapColor } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
 import { NODES, AREAS, LAYOUTS, COURSES, TOUGE_LAYOUTS, HARUNA_UNLOCK_WINS, SHUTO_UNLOCK_WINS, CIRCUIT_LAYOUTS, STORY_CIRCUIT_LAYOUTS, townRoadBetween, laneOffset, areaStart, arriveSpot } from '../data/map.js';
 import { TrackDayMode, SESSION_TIME } from './trackday.js';
@@ -239,9 +239,9 @@ export class TownMode {
     this.hud.update(dt);
     this.hud.drawTach(P.car);
     this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[P.carId].name}</span></div><div>エリア <b>${AREAS[this.area].name}</b></div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>戦績 <b>${st.wins}</b>勝 ${st.losses}敗</div>`;
-    // マップ：自車＝水色、倒したことのあるライバル＝緑、まだ倒していないライバル＝赤
-    const cars = s.entries.map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, color: e.isPlayer ? '#33e1ff' : e.rival && st.defeated[e.rival.id] ? '#3ddc6a' : '#ff4d6d' }));
-    const pois = g.world.poiMarkers.map((m) => ({ x: m.x, z: m.z, color: m.poi.type === 'shop' ? '#ff3b6b' : '#2ee6a8', label: m.poi.type === 'shop' ? 'SHOP' : 'GS' }));
+    // マップ：自車＝赤、ライバル＝まだ戦っていない青・倒した濃い緑・倒しておらず負けたことがあるオレンジ（hud.js の rivalMapColor）
+    const cars = s.entries.map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, self: e.isPlayer, color: e.rival ? rivalMapColor(st, e.rival.id) : MAP_COLORS.fresh }));
+    const pois = g.world.poiMarkers.map((m) => ({ x: m.x, z: m.z, color: m.poi.type === 'shop' ? '#b388ff' : '#2ee6a8', label: m.poi.type === 'shop' ? 'SHOP' : 'GS' }));
     // 依頼：★＝依頼主の場所、依頼中は目的地
     if (this.quest) pois.push({ x: this.quest.goal.x, z: this.quest.goal.z, color: QUEST_TYPES[this.quest.q.type].color, label: 'GOAL' });
     else for (const m of this.qMarkers) pois.push({ x: m.x, z: m.z, color: STAR_COLOR, label: '★依頼' });

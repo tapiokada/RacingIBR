@@ -15,7 +15,7 @@ import { PART_BY_ID, CATEGORY_NAME, RANK_STARS } from '../data/parts.js';
 import { buildSpec } from '../physics/spec.js';
 import { activeCar, fuelState, addPart, fmtMoney } from '../save.js';
 import { TownMode, keyName } from './town.js';
-import { Hud } from '../ui/hud.js';
+import { Hud, rivalMapColor } from '../ui/hud.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { pauseMenu, subMenuItem, LapTracker, Countdown } from './common.js';
 import { openSetup } from '../ui/setup.js';
@@ -416,13 +416,13 @@ export class ShutoFreeMode {
     } else this.hud.tl.innerHTML = `<div class="who">${name}</div><div class="hint">FREE RUN（首都高）　R:リセット　Esc:メニュー</div>`;
     this.hud.mapZoom = this.bt ? 500 : 1200; this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
     const st2 = story ? st : null;
-    const dots = this.session.entries.filter((e) => e.rival).map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, color: st2 && st2.defeated[e.rival.id] ? '#3ddc6a' : '#ff4d6d' }));
+    const dots = this.session.entries.filter((e) => e.rival).map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, color: rivalMapColor(this.game.story, e.rival.id) }));
     const pois = [];
     if (this.quest) { pois.push({ x: this.quest.goal.x, z: this.quest.goal.z, color: QUEST_TYPES[this.quest.q.type].color, label: 'GOAL' }); this.quest.runner.drawHud(); }
     else if (story && postedQuests(st, 'shinkan').length) { const p = paSpot('quest'); pois.push({ x: p.x, z: p.z, color: STAR_COLOR, label: '★依頼' }); }
     if (story && this.area === 'shinkan') for (const [k, label, color] of [['gs', 'GS', '#2fd3c8'], ['shop', 'SHOP', '#ff4d6d']]) { const p = paSpot(k); pois.push({ x: p.x, z: p.z, color, label }); }
     if (this.quest) this.hud.mapZoom = 3000;
-    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, color: '#33e1ff' }], pois);
+    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }], pois);
     this.updateLabels();
   }
 

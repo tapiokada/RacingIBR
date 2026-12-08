@@ -17,6 +17,7 @@ export function newGameState() {
     garage: [{ carId: PLAYER.car, color: PLAYER.color, colorName: 'クリスタルホワイト', year: 2022, km: 12400, equipped: stock }],
     active: 0,
     defeated: {},
+    lostTo: {}, // 負けたことのあるライバル（id → 回数）。マップの色分け
     area: 'west', // 現在のエリア
     pos: null, // null = GS前（{x,z,h,area}）
     playtime: 0,
