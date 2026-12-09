@@ -2,6 +2,11 @@
 import { el } from './ui.js';
 import { NODES, AREAS } from '../data/map.js';
 
+// 左下のマップの拡大率（全モード共通）
+export const MAP_ZOOM_STEPS = [1, 2, 4, 8];
+let mapZoomLv = 0;
+export function setMapZoomLevel(lv) { mapZoomLv = ((lv % MAP_ZOOM_STEPS.length) + MAP_ZOOM_STEPS.length) % MAP_ZOOM_STEPS.length; return mapZoomLv; }
+
 // マップの印の色：自車＝赤（大きめ・白い縁取り）。ライバル＝まだ戦っていない青・倒した濃い緑・倒しておらず負けたことがあるオレンジ
 export const MAP_COLORS = { self: '#ff2a2a', fresh: '#3d8bff', defeated: '#11843a', lost: '#ff9a1f' };
 export function rivalMapColor(st, id) {
@@ -150,6 +155,8 @@ export class Hud {
   }
 
   // ミニマップ
+  // 拡大率（全モード共通。走行中に「マップの拡大率」キーで切り替え、設定に保存）：×1 はそのモードの標準の表示
+  // （コース全体、または街などの自車中心の表示）。×2 以上は自車を中心に、標準の表示をその倍率で拡大
   setMapCourse(path, area = 'west') { this.course = path; this.roads = AREAS[area].roads; this.mapBounds = null; }
   // 任意の折れ線群（首都高のネットワークなど）。[[x,z],...] の配列
   setMapLines(lines) { this.mapLines = lines; this.course = null; this.roads = []; this.mapBounds = null; }
@@ -167,15 +174,21 @@ export class Hud {
       this.mapBounds = { sc, ox: W / 2 - ((minX + maxX) / 2) * sc, oz: H / 2 - ((minZ + maxZ) / 2) * sc };
     }
     let { sc, ox, oz } = this.mapBounds;
-    // 拡大表示（バトル中）：mapZoom[m]四方を、mapCenter（自車）を中心に表示
+    const kz = MAP_ZOOM_STEPS[mapZoomLv] || 1;
+    const self = cars.find((k) => k.self);
+    // 拡大表示（街・バトル中など）：mapZoom[m]四方を、mapCenter（自車）を中心に表示
+    const centered = (this.mapZoom && this.mapCenter) || (kz > 1 && self);
     if (this.mapZoom && this.mapCenter) {
-      sc = Math.min(W, H) / this.mapZoom;
+      sc = (Math.min(W, H) / this.mapZoom) * kz;
       ox = W / 2 - this.mapCenter.x * sc; oz = H / 2 - this.mapCenter.z * sc;
+    } else if (kz > 1 && self) {
+      sc *= kz;
+      ox = W / 2 - self.x * sc; oz = H / 2 - self.z * sc;
     }
     const P = (x, z) => [ox + x * sc, oz + z * sc];
     c.save();
     c.beginPath(); c.roundRect(0, 0, W, H, 14); c.clip();
-    const lw = this.mapZoom && this.mapCenter ? Math.max(4, 9 * sc) : 4; // 拡大時は実際の道幅に近い太さ
+    const lw = centered ? Math.max(4, 9 * sc) : 4; // 拡大時は実際の道幅に近い太さ
     c.fillStyle = 'rgba(5,10,20,0.6)';
     c.beginPath(); c.roundRect(0, 0, W, H, 14); c.fill();
     c.lineCap = 'round'; c.lineJoin = 'round';
@@ -227,9 +240,11 @@ export class Hud {
       if (car.self) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }
       c.restore();
     }
-    if (this.mapZoom && this.mapCenter) {
+    if (centered || kz > 1) {
+      // 表示している範囲（一辺の長さ）と倍率
+      const span = Math.min(W, H) / sc, m = span >= 1000 ? `${(span / 1000).toFixed(span >= 10000 ? 0 : 1)}km` : `${Math.round(span / 10) * 10}m`;
       c.fillStyle = 'rgba(220,230,255,0.75)'; c.font = '10px sans-serif'; c.textAlign = 'right';
-      c.fillText(`${this.mapZoom}m`, W - 10, H - 8);
+      c.fillText(kz > 1 ? `×${kz}　${m}` : m, W - 10, H - 8);
     }
     c.restore();
   }

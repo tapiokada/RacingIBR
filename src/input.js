@@ -12,6 +12,7 @@ export const ACTIONS = [
   { id: 'right', name: '右ハンドル', def: 'KeyL' },
   { id: 'mirror', name: 'バックミラー', def: 'KeyK' },
   { id: 'view', name: '視点切り替え', def: 'KeyI' },
+  { id: 'mapZoom', name: 'マップの拡大率', def: 'KeyM' },
   { id: 'flash', name: 'パッシング', def: 'KeyH' },
   { id: 'interact', name: '決定／入店', def: 'Enter' },
   { id: 'reset', name: '車両リセット', def: 'KeyR' },
@@ -27,6 +28,7 @@ export const DEFAULT_SETTINGS = {
   brightness: 1.0,
   hudScale: 1.3, // HUD の大きさ（1.0 / 1.15 / 1.3 / 1.5 / 1.7）
   aiLevel: 'mid', // AI レベル（easy 初級 / mid 中級 / pro 上級）
+  mapZoomLv: 0, // 左下のマップの拡大率の段階（MAP_ZOOM_STEPS の番号。走行中にキーで切り替え）
 };
 
 export function loadSettings() {

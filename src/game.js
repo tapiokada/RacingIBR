@@ -9,7 +9,8 @@ import { AmagasakiWorld } from './render/amagasaki.js';
 import { YokohamaWorld } from './render/yokohama.js';
 import { AREAS } from './data/map.js';
 import { CameraRig } from './render/cameras.js';
-import { Input, loadSettings } from './input.js';
+import { Input, loadSettings, saveSettings } from './input.js';
+import { setMapZoomLevel } from './ui/hud.js';
 import { AudioSys } from './audio.js';
 import { el } from './ui/ui.js';
 
@@ -18,6 +19,7 @@ export class Game {
     this.container = container;
     this.settings = loadSettings();
     setAiLevel(this.settings.aiLevel);
+    setMapZoomLevel(this.settings.mapZoomLv || 0);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -97,6 +99,8 @@ export class Game {
     this.clock = now;
     this.t += dt;
     try {
+      // 左下のマップの拡大率（走行画面でキーを押すたびに ×1 → ×2 → ×4 → ×8 → ×1。設定に保存）
+      if (this.mode?.hud && !this.mode.paused && this.input.hit('mapZoom')) { this.settings.mapZoomLv = setMapZoomLevel((this.settings.mapZoomLv || 0) + 1); saveSettings(this.settings); }
       if (this.mode && this.mode.update) this.mode.update(dt);
       this.audio.setEnginesPaused(!!this.mode?.paused); // ポーズ中・セッティング画面ではエンジン音を止める
       this.world.update(this.t);
