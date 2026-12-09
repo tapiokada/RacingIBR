@@ -1,5 +1,6 @@
 // レース共通：周回・セクター計測、カウントダウン、ポーズ
 import { el, Menu, panel } from '../ui/ui.js';
+import { openSettings } from '../ui/settings.js';
 
 export class LapTracker {
   constructor(path, startDist = 0) {
@@ -81,7 +82,21 @@ export class Countdown {
 }
 
 // opts.select：最初にカーソルを置く項目のラベル（サブメニューから戻ったとき元の項目に）
+// 「再開」で始まるポーズメニュー（各モードのメイン）には、共通設定（キー配置・画面・サウンド）を自動で加える（opts.noSettings で外す）
+export const SETTINGS_LABEL = '共通設定（キー配置・画面・サウンド）';
+export function settingsItem(game, reopen) {
+  return {
+    label: SETTINGS_LABEL, sub: 'キーの割り当て・マップの向き・明るさ・HUDの大きさなど（タイトルの共通設定と同じ）',
+    action: () => openSettings(game, () => { game.input.pressed.clear(); reopen(SETTINGS_LABEL); }),
+  };
+}
 export function pauseMenu(game, title, items, onResume, opts = {}) {
+  if (!opts.noSettings && items[0]?.label === '再開' && !items.some((it) => it.label === SETTINGS_LABEL)) {
+    const reopen = (label) => pauseMenu(game, title, items, onResume, { ...opts, select: label });
+    items = [...items];
+    const at = items.findLastIndex((it) => /タイトルへ|リタイア|やめる|終了|戻る/.test(it.label));
+    items.splice(at > 0 ? at : items.length, 0, settingsItem(game, reopen));
+  }
   const box = panel(title);
   const dlg = el('div', { class: 'screen dialog' }, box);
   const close = () => { game.input.pressed.clear(); menu.destroy(); dlg.remove(); };

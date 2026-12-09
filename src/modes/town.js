@@ -7,7 +7,7 @@ import { el, Menu, panel } from '../ui/ui.js';
 import { NODES, AREAS, LAYOUTS, COURSES, TOUGE_LAYOUTS, HARUNA_UNLOCK_WINS, SHUTO_UNLOCK_WINS, CIRCUIT_LAYOUTS, STORY_CIRCUIT_LAYOUTS, STORY_RACE_LAYOUTS, raceShortName, trackdayFee, townRoadBetween, laneOffset, areaStart, arriveSpot } from '../data/map.js';
 import { TrackDayMode, SESSION_TIME } from './trackday.js';
 import { raceEntryItems } from './raceweekend.js';
-import { pauseMenu, subMenuItem } from './common.js';
+import { pauseMenu, subMenuItem, settingsItem } from './common.js';
 import { ALL_RIVALS } from '../data/rivals.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { CruiseAI } from '../ai.js';
@@ -480,6 +480,7 @@ export class TownMode {
         },
       }]),
       { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整（★5フルカスタマイズパーツ）とパワー/トルク曲線', action: () => { menu.destroy(); dlg.remove(); this.openSetting(); } },
+      { ...settingsItem(g, reopen), action: () => { closeMain(); settingsItem(g, reopen).action(); } },
       subMenuItem(g, {
         label: 'エリア切り替え', sub: '東池袋・榛名山・首都高（C1・新環状 大黒PA）・南横浜・ニュルブルクリンクなどへ移動', reopen, beforeOpen: closeMain,
         items: [
