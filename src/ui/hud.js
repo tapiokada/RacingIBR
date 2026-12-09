@@ -3,9 +3,11 @@ import { el } from './ui.js';
 import { NODES, AREAS } from '../data/map.js';
 
 // 左下のマップの拡大率（全モード共通）
-export const MAP_ZOOM_STEPS = [1, 2, 4, 8];
-let mapZoomLv = 0;
-export function setMapZoomLevel(lv) { mapZoomLv = ((lv % MAP_ZOOM_STEPS.length) + MAP_ZOOM_STEPS.length) % MAP_ZOOM_STEPS.length; return mapZoomLv; }
+// 段階 lv の倍率は 2^lv（×1 は常に全体）。段階の数はマップの広さで変わる（×8 まで、それでも一辺 250m より広ければさらに倍に）
+let mapZoomLv = 0, mapLevels = 4;
+export function setMapZoomLevel(lv) { mapZoomLv = Math.max(0, Math.min(7, lv | 0)); return mapZoomLv; }
+// キーで次の段階へ（今のマップの最後の段階の次は ×1）
+export function nextMapZoomLevel() { return setMapZoomLevel(Math.min(mapZoomLv, mapLevels - 1) + 1 >= mapLevels ? 0 : Math.min(mapZoomLv, mapLevels - 1) + 1); }
 
 // マップの印の色：自車＝赤（大きめ・白い縁取り）。ライバル＝まだ戦っていない青・倒した濃い緑・倒しておらず負けたことがあるオレンジ
 export const MAP_COLORS = { self: '#ff2a2a', fresh: '#3d8bff', defeated: '#11843a', lost: '#ff9a1f' };
@@ -174,14 +176,13 @@ export class Hud {
       this.mapBounds = { sc, ox: W / 2 - ((minX + maxX) / 2) * sc, oz: H / 2 - ((minZ + maxZ) / 2) * sc };
     }
     let { sc, ox, oz } = this.mapBounds;
-    const kz = MAP_ZOOM_STEPS[mapZoomLv] || 1;
-    const self = cars.find((k) => k.self);
-    // 拡大表示（街・バトル中など）：mapZoom[m]四方を、mapCenter（自車）を中心に表示
-    const centered = (this.mapZoom && this.mapCenter) || (kz > 1 && self);
-    if (this.mapZoom && this.mapCenter) {
-      sc = (Math.min(W, H) / this.mapZoom) * kz;
-      ox = W / 2 - this.mapCenter.x * sc; oz = H / 2 - this.mapCenter.z * sc;
-    } else if (kz > 1 && self) {
+    // ×1 は常にマップ全体。×2 以上は自車を中心に、全体の表示をその倍率で拡大（mapZoom はモードの旧設定で、今は使わない）
+    const whole = Math.min(W, H) / sc;
+    mapLevels = Math.max(4, Math.min(8, Math.ceil(Math.log2(Math.max(1, whole / 250))) + 1));
+    const kz = 2 ** Math.min(mapZoomLv, mapLevels - 1);
+    const self = cars.find((k) => k.self) || this.mapCenter;
+    const centered = kz > 1 && self;
+    if (centered) {
       sc *= kz;
       ox = W / 2 - self.x * sc; oz = H / 2 - self.z * sc;
     }
@@ -240,11 +241,11 @@ export class Hud {
       if (car.self) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }
       c.restore();
     }
-    if (centered || kz > 1) {
+    if (centered) {
       // 表示している範囲（一辺の長さ）と倍率
       const span = Math.min(W, H) / sc, m = span >= 1000 ? `${(span / 1000).toFixed(span >= 10000 ? 0 : 1)}km` : `${Math.round(span / 10) * 10}m`;
       c.fillStyle = 'rgba(220,230,255,0.75)'; c.font = '10px sans-serif'; c.textAlign = 'right';
-      c.fillText(kz > 1 ? `×${kz}　${m}` : m, W - 10, H - 8);
+      c.fillText(`×${kz}　${m}`, W - 10, H - 8);
     }
     c.restore();
   }
