@@ -7,6 +7,9 @@ import { NODES, AREAS } from '../data/map.js';
 let mapZoomLv = 0, mapLevels = 4;
 export function setMapZoomLevel(lv) { mapZoomLv = Math.max(0, Math.min(7, lv | 0)); return mapZoomLv; }
 // キーで次の段階へ（今のマップの最後の段階の次は ×1）
+// マップの向き：'north'＝北が上、'heading'＝進行方向が上
+let mapUp = 'north';
+export function setMapUp(v) { mapUp = v === 'heading' ? 'heading' : 'north'; return mapUp; }
 export function nextMapZoomLevel() { return setMapZoomLevel(Math.min(mapZoomLv, mapLevels - 1) + 1 >= mapLevels ? 0 : Math.min(mapZoomLv, mapLevels - 1) + 1); }
 
 // マップの印の色：自車＝赤（大きめ・白い縁取り）。ライバル＝まだ戦っていない青・倒した濃い緑・倒しておらず負けたことがあるオレンジ
@@ -157,8 +160,8 @@ export class Hud {
   }
 
   // ミニマップ
-  // 拡大率（全モード共通。走行中に「マップの拡大率」キーで切り替え、設定に保存）：×1 はそのモードの標準の表示
-  // （コース全体、または街などの自車中心の表示）。×2 以上は自車を中心に、標準の表示をその倍率で拡大
+  // 拡大率（全モード共通。走行中に「マップの拡大率」キーで切り替え、設定に保存）：×1 は常にマップ全体。×2 以上は自車を中心に、全体の表示をその倍率で拡大
+  // 向き（「マップの向き」キー・共通設定）：北が上／進行方向が上（自車の向きに合わせて回す。×1 は全体を回しても枠に収まる大きさ）
   setMapCourse(path, area = 'west') { this.course = path; this.roads = AREAS[area].roads; this.mapBounds = null; }
   // 任意の折れ線群（首都高のネットワークなど）。[[x,z],...] の配列
   setMapLines(lines) { this.mapLines = lines; this.course = null; this.roads = []; this.mapBounds = null; }
@@ -173,20 +176,31 @@ export class Hud {
       const pts = this.mapLines ? this.mapLines.flat().map(([x, z]) => ({ x, z })) : this.course ? Array.from({ length: this.course.n }, (_, i) => ({ x: this.course.x[i], z: this.course.z[i] })) : this.roads.flatMap((r) => r.nodes.map((id) => NODES[id]));
       for (const p of pts) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
       const sc = Math.min((W - 30) / (maxX - minX), (H - 30) / (maxZ - minZ));
-      this.mapBounds = { sc, ox: W / 2 - ((minX + maxX) / 2) * sc, oz: H / 2 - ((minZ + maxZ) / 2) * sc };
+      const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+      let R = 1; for (const p of pts) R = Math.max(R, Math.hypot(p.x - cx, p.z - cz));
+      this.mapBounds = { sc, scR: (Math.min(W, H) - 24) / (2 * R), cx, cz };
     }
-    let { sc, ox, oz } = this.mapBounds;
-    // ×1 は常にマップ全体。×2 以上は自車を中心に、全体の表示をその倍率で拡大（mapZoom はモードの旧設定で、今は使わない）
+    const heading = mapUp === 'heading';
+    const self = cars.find((k) => k.self) || this.mapCenter;
+    // 向き：進行方向が上のときは、自車の前（画面では (sin h, cos h)）が真上を向くように回す（少しなめらかに追従）
+    let rot = 0;
+    if (heading && self && self.h != null) {
+      const want = -Math.PI / 2 - Math.atan2(Math.cos(self.h), Math.sin(self.h));
+      if (this.mapRot == null) this.mapRot = want;
+      let d = want - this.mapRot; d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.mapRot += d * 0.2;
+      rot = this.mapRot;
+    } else this.mapRot = null;
+    // ×1 は常にマップ全体（回すときは回しても収まる大きさ）。×2 以上は自車を中心に、全体の表示をその倍率で拡大
+    let sc = heading ? this.mapBounds.scR : this.mapBounds.sc;
     const whole = Math.min(W, H) / sc;
     mapLevels = Math.max(4, Math.min(8, Math.ceil(Math.log2(Math.max(1, whole / 250))) + 1));
     const kz = 2 ** Math.min(mapZoomLv, mapLevels - 1);
-    const self = cars.find((k) => k.self) || this.mapCenter;
     const centered = kz > 1 && self;
-    if (centered) {
-      sc *= kz;
-      ox = W / 2 - self.x * sc; oz = H / 2 - self.z * sc;
-    }
-    const P = (x, z) => [ox + x * sc, oz + z * sc];
+    if (centered) sc *= kz;
+    const px = centered ? self.x : this.mapBounds.cx, pz = centered ? self.z : this.mapBounds.cz; // 画面の中心に来る点
+    const cr = Math.cos(rot), sr = Math.sin(rot);
+    const P = (x, z) => { const dx = (x - px) * sc, dy = (z - pz) * sc; return [W / 2 + dx * cr - dy * sr, H / 2 + dx * sr + dy * cr]; };
     c.save();
     c.beginPath(); c.roundRect(0, 0, W, H, 14); c.clip();
     const lw = centered ? Math.max(4, 9 * sc) : 4; // 拡大時は実際の道幅に近い太さ
@@ -235,10 +249,18 @@ export class Hud {
     // 自車（self）は最後に、大きく白い縁取りで
     for (const car of [...cars.filter((k) => !k.self), ...cars.filter((k) => k.self)]) {
       const [x, y] = P(car.x, car.z);
-      c.save(); c.translate(x, y); c.rotate(-car.h + Math.PI);
+      c.save(); c.translate(x, y); c.rotate(-car.h + Math.PI + rot);
       const k = car.self ? 1.6 : 1;
       c.fillStyle = car.self ? MAP_COLORS.self : car.color; c.beginPath(); c.moveTo(0, -7 * k); c.lineTo(5 * k, 5 * k); c.lineTo(0, 2.5 * k); c.lineTo(-5 * k, 5 * k); c.closePath(); c.fill();
       if (car.self) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }
+      c.restore();
+    }
+    if (heading) {
+      // 北の向き（N の矢印）
+      c.save(); c.translate(W - 18, 18); c.rotate(rot);
+      c.fillStyle = 'rgba(5,10,20,0.55)'; c.beginPath(); c.arc(0, 0, 11, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#ff5a5a'; c.beginPath(); c.moveTo(0, -9); c.lineTo(4, -1); c.lineTo(-4, -1); c.closePath(); c.fill();
+      c.fillStyle = '#dde'; c.font = 'bold 8px sans-serif'; c.textAlign = 'center'; c.fillText('N', 0, 8);
       c.restore();
     }
     if (centered) {

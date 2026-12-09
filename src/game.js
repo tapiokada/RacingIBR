@@ -10,7 +10,7 @@ import { YokohamaWorld } from './render/yokohama.js';
 import { AREAS } from './data/map.js';
 import { CameraRig } from './render/cameras.js';
 import { Input, loadSettings, saveSettings } from './input.js';
-import { setMapZoomLevel, nextMapZoomLevel } from './ui/hud.js';
+import { setMapZoomLevel, nextMapZoomLevel, setMapUp } from './ui/hud.js';
 import { AudioSys } from './audio.js';
 import { el } from './ui/ui.js';
 
@@ -20,6 +20,7 @@ export class Game {
     this.settings = loadSettings();
     setAiLevel(this.settings.aiLevel);
     setMapZoomLevel(this.settings.mapZoomLv || 0);
+    setMapUp(this.settings.mapUp);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -101,6 +102,7 @@ export class Game {
     try {
       // 左下のマップの拡大率（走行画面でキーを押すたびに ×1（全体）→ ×2 → ×4 → ×8（広いマップはさらに）→ ×1。設定に保存）
       if (this.mode?.hud && !this.mode.paused && this.input.hit('mapZoom')) { this.settings.mapZoomLv = nextMapZoomLevel(); saveSettings(this.settings); }
+      if (this.mode?.hud && !this.mode.paused && this.input.hit('mapUp')) { this.settings.mapUp = setMapUp(this.settings.mapUp === 'heading' ? 'north' : 'heading'); saveSettings(this.settings); this.mode.hud.flash?.('', 1.0, this.settings.mapUp === 'heading' ? 'マップ：進行方向が上' : 'マップ：北が上'); }
       if (this.mode && this.mode.update) this.mode.update(dt);
       this.audio.setEnginesPaused(!!this.mode?.paused); // ポーズ中・セッティング画面ではエンジン音を止める
       this.world.update(this.t);

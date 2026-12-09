@@ -2,6 +2,7 @@
 import { el, panel } from './ui.js';
 import { ACTIONS, DEFAULT_SETTINGS, keyLabel, saveSettings } from '../input.js';
 import { AI_LEVELS, AI_LEVEL_NAME, setAiLevel } from '../ai.js';
+import { setMapUp } from './hud.js';
 
 export function openSettings(game, onClose) {
   const s = game.settings;
@@ -83,6 +84,8 @@ export function openSettings(game, onClose) {
       list.appendChild(row);
       show();
     }
+    opt('マップの向き', () => (s.mapUp === 'heading' ? '進行方向が上' : '北が上'), () => { s.mapUp = setMapUp(s.mapUp === 'heading' ? 'north' : 'heading'); });
+    list.appendChild(el('div', { class: 'hint' }, '左下のマップ。走行中も「マップの向き」キー（初期値 O）で切り替えられます。拡大率は「マップの拡大率」キー（初期値 M）。'));
     list.appendChild(el('div', { class: 'key-sep' }, 'サウンド'));
     vol('BGM音量', 'bgm');
     vol('効果音・エンジン音量', 'se');

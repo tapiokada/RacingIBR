@@ -13,6 +13,7 @@ export const ACTIONS = [
   { id: 'mirror', name: 'バックミラー', def: 'KeyK' },
   { id: 'view', name: '視点切り替え', def: 'KeyI' },
   { id: 'mapZoom', name: 'マップの拡大率', def: 'KeyM' },
+  { id: 'mapUp', name: 'マップの向き（北が上／進行方向が上）', def: 'KeyO' },
   { id: 'flash', name: 'パッシング', def: 'KeyH' },
   { id: 'interact', name: '決定／入店', def: 'Enter' },
   { id: 'reset', name: '車両リセット', def: 'KeyR' },
@@ -28,6 +29,7 @@ export const DEFAULT_SETTINGS = {
   brightness: 1.0,
   hudScale: 1.3, // HUD の大きさ（1.0 / 1.15 / 1.3 / 1.5 / 1.7）
   aiLevel: 'mid', // AI レベル（easy 初級 / mid 中級 / pro 上級）
+  mapUp: 'north', // 左下のマップの向き（north 北が上 / heading 進行方向が上）
   mapZoomLv: 0, // 左下のマップの拡大率の段階（倍率 2^段階。0＝全体。走行中にキーで切り替え）
 };
 
