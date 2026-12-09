@@ -124,7 +124,7 @@ export function openSettings(game, onClose) {
     else if (e.code === 'Escape') close();
   });
 
-  const close = () => { off(); game.input.capture = null; wrap.remove(); onClose && onClose(); };
+  const close = () => { off(); game.input.capture = null; wrap.remove(); game.mode?.session?.applySettings?.(); onClose && onClose(); };
   build();
   game.ui.appendChild(wrap);
   return close;

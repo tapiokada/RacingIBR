@@ -25,6 +25,14 @@ export class DriveSession {
     this.flash = 0;
   }
 
+  // 共通設定の変更（ポーズ中に変えたトランスミッション・スピン防止アシスト）を自分の車にすぐ反映する
+  applySettings() {
+    const s = this.game.settings, P = this.player?.car;
+    if (!P) return;
+    P.auto = s.transmission === 'AT';
+    P.spinAssist = !!s.spinAssist;
+  }
+
   addCar({ carId, equipped, setup = null, color, isPlayer = false, name = '', ai = null, fuel = null }) {
     const spec = buildSpec(carId, equipped, setup);
     const s = this.game.settings;
