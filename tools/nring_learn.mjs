@@ -1,6 +1,7 @@
 // 段階3：超級（ニュル24h）の目標速度をライバルごとに作り込む（学習走行）。
 // 100m ごとの区間の倍率 f を、1周ごとに「問題なし（ラインからのずれ・滑り・車の向き・壁なし）なら +UP、問題があればその区間と手前 2 区間を −DN」で直して ITER 周走り、
 // 壁に当たらなかった周のうち一番速い周の f を src/data/nring_learn.js に書き出す（ほかのライバルの値は残す）。AI はゲームと同じく 1/60 秒ごとに更新
+// ライセンス試験のお手本（ノーマル GR86・つくば）：LICENSE=1 KEY=tsukuba_2000 ITER=12 node tools/nring_learn.mjs
 // usage: node tools/nring_learn.mjs   （RIVALS=id1,id2（省略：サーキットレースに出るライバル＋ニュルのライバル）  ITER=6  KEY=nring_24h  OUT=結果のjson（並列用）  MERGE=json1,json2）
 import fs from 'fs';
 import { LAYOUTS } from '../src/data/map.js';
@@ -16,7 +17,7 @@ const L = LAYOUTS.find((l) => l.key === KEY), base = getCoursePath(L), g = new C
 const ITER = +(process.env.ITER || 6), UP = 0.02, DN = 0.04, dt = 1 / 500, AIN = Math.round(500 / 60);
 function lapWith(r, f) {
   const car = new Vehicle(buildSpec(r.car, r.parts, r.setup || null), { auto: true, ground: g });
-  const ai = new RaceAI(car, base, r.skill, { mistakes: false, level: 'super', learn: false });
+  const ai = new RaceAI(car, base, r.skill, { mistakes: false, level: 'super', learn: false, ultraAny: !!process.env.LICENSE });
   const path = ai.path;
   if (f) ai.profile = applyFactors(ai.profile, path, f);
   const nSeg = Math.ceil(path.length / LEARN_SEG), bad = new Uint8Array(nSeg);
@@ -62,6 +63,7 @@ if (process.env.MERGE) {
   const res = Object.assign({}, ...process.env.MERGE.split(',').map((p) => JSON.parse(fs.readFileSync(p, 'utf8'))));
   write(res); console.log('merged', Object.keys(res).length);
 } else {
+  if (process.env.LICENSE) { const { LICENSE_CAR } = await import('../src/data/licenses.js'); const { CARS } = await import('../src/data/cars.js'); const r = { id: 'license', car: LICENSE_CAR, parts: { ...CARS[LICENSE_CAR].stock }, skill: 0.97 }; write({ license: learn(r) }); process.exit(0); }
   const ids = process.env.RIVALS ? process.env.RIVALS.split(',') : ALL_RIVALS.filter((x) => !['c1', 'shinkan', 'yokohama'].includes(x.area)).map((x) => x.id);
   const res = {};
   for (const id of ids) res[id] = learn(ALL_RIVALS.find((x) => x.id === id));

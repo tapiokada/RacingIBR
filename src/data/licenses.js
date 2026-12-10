@@ -2,7 +2,8 @@
 // 実在の制度をモチーフにしたゲーム独自の試験。実際の資格取得条件を再現したものではない。
 // 段階（STAGES）ごとに試験（TESTS）があり、全試験をブロンズ以上で合格するとその段階のライセンスを取得。
 // いまは国内B・国内A を実装（ほかの段階は一覧に「準備中」と表示）。
-// 基準タイムは、ノーマル GR86 で上級 AI（お手本）が同じ条件で走ったタイムから決めた（tools/license_cal.mjs）。
+// ゴールドの基準：AI で走る試験は、ニュル24h の超級と同じ運転（ultraAny）がノーマル GR86 で同じ条件で走った記録（tools/license_cal.mjs）。
+// 決めた経路をなぞる試験（停止・スラローム・ジムカーナ・ピット）は経路のお手本の記録。
 
 export const LICENSE_CAR = '86-GR'; // 試験車両：ノーマル GR86（固定性能。チューニング・セッティングは使わない）
 export const LICENSE_LAYOUT = 'tsukuba_2000';
@@ -47,7 +48,7 @@ export const TESTS = [
     brief: '荷重移動のリズムを体で覚える。パイロンに触れたら失格だ。' },
   { id: 'B-05', stage: 'B', name: 'コーナリング基礎', kind: 'section', pass: 'コースアウトせずに区間を走る（タイムでメダル）',
     start: { s: 1990, lat: 'line', v: 80 }, from: 2010, to: 2124 + 560, noOff: true,
-    medal: T(26.3, 27.5, 30), ghost: 'ai',
+    medal: T(25.81, 27.5, 30), ghost: 'ai',
     brief: '1コーナーから S 字まで。白線の内側に車を収めたまま走りきること。' },
   { id: 'B-06', stage: 'B', name: 'ジムカーナ', kind: 'gymkhana', pass: 'スラローム → パイロン周り360°（左回り）→ 停止枠。規定タイム以内（パイロンタッチ1本 +5秒）',
     start: { s: 1975, lat: 0, v: 0 }, pylons: { s1: 2000, d: 14, n: 4, side0: -1 }, turn: { s: 2078, lat: 0, r: 5.5, dir: 1 }, box: { s: 2124 + 72, lat: 0, len: 6, wid: 4 },
@@ -59,33 +60,33 @@ export const TESTS = [
     medal: { type: 'err', gold: 1, silver: 2, bronze: 3 }, ghost: 'route',
     brief: 'ホームストレートの全開から、決めた場所にぴたりと止める。ブレーキの踏み始めと抜き方がすべて。' },
   { id: 'A-02', stage: 'A', name: 'ヘアピン攻略', kind: 'section', pass: '第2ヘアピンの区間タイム',
-    start: { s: 1000, lat: 'line', v: 105 }, from: 1120, to: 1320, noOff: true, medal: T(10.7, 11.1, 11.6), ghost: 'ai',
+    start: { s: 1000, lat: 'line', v: 105 }, from: 1120, to: 1320, noOff: true, medal: T(10.42, 11.1, 11.6), ghost: 'ai',
     brief: '第2ヘアピンは立ち上がりがバックストレートにつながる。入口で欲張ると出口で全部失う。' },
   { id: 'A-03', stage: 'A', name: 'S字コーナー攻略', kind: 'section', pass: 'S字の区間タイム',
-    start: { s: 280, lat: 'line', v: 85 }, from: 360, to: 560, noOff: true, medal: T(7.35, 7.65, 8.05), ghost: 'ai',
+    start: { s: 280, lat: 'line', v: 85 }, from: 360, to: 560, noOff: true, medal: T(7.28, 7.65, 8.05), ghost: 'ai',
     brief: '切り返しで車を落ち着かせられるか。ひとつ目の向きが、ふたつ目の速さを決める。' },
   { id: 'A-04', stage: 'A', name: '高速コーナリング', kind: 'section', pass: 'コースアウトなしで最終コーナーを抜ける（タイムでメダル）',
-    start: { s: 1600, lat: 'line', v: 135 }, from: 1680, to: 2040, noOff: true, medal: T(13.1, 13.5, 14.1), ghost: 'ai',
+    start: { s: 1600, lat: 'line', v: 135 }, from: 1680, to: 2040, noOff: true, medal: T(13.14, 13.5, 14.1), ghost: 'ai',
     brief: '速度が高いほど、小さなミスが大きな事故になる。白線の内側で、一番速く。' },
   { id: 'A-05', stage: 'A', name: 'レーシングライン', kind: 'line', pass: '1周の走行評価 80点以上（ラインからのずれ 60%・ペース 40%）',
-    start: { s: 1700, lat: 'line', v: 110 }, refLap: 82.6, medal: { type: 'score', gold: 95, silver: 90, bronze: 80 }, ghost: 'ai',
+    start: { s: 1700, lat: 'line', v: 110 }, refLap: 82.6, medal: { type: 'score', gold: 96.8, silver: 90, bronze: 80 }, ghost: 'ai',
     brief: '路面に示したラインをなぞりながら1周。ラインは速さのためだけでなく、周りから予想される走りでもある。' },
   { id: 'A-06', stage: 'A', name: 'ピットイン・アウト', kind: 'pit', pass: 'ピットロード 60km/h 以下・ピット出口の白線を越えない・ピットボックスで停止（2秒）',
     start: { s: 1640, lat: 0, v: 110 }, limit: 60, stopT: 2, finish: { s: 2124 + 300 }, medal: T(52, 55, 62), ghost: 'route',
     brief: 'ピットは時間を失う場所であり、人が働く場所でもある。速度制限と白線は絶対だ。リミッターは付いていない。' },
   { id: 'A-07', stage: 'A', name: '黄旗・赤旗への対応', kind: 'flags', pass: '黄旗区間で減速・追い越し禁止、赤旗で減速（80km/h 以下）しピット入口まで',
     start: { s: 1900, lat: 'line', v: 90 }, yellow: { from: 2124 + 340, to: 2124 + 580, k: 0.85 }, red: { at: 2124 + 1400, limit: 80, within: 4, end: 2124 + 1800 },
-    slowCar: { s: 2124 + 150, vmax: 55 }, wreck: { s: 2124 + 470, lat: 8.6 }, medal: T(78.5, 81, 86), ghost: 'ai',
+    slowCar: { s: 2124 + 150, vmax: 55 }, wreck: { s: 2124 + 470, lat: 8.6 }, medal: T(77.67, 81, 86), ghost: 'ai',
     brief: '黄旗の先には止まった車がいる。赤旗は「レースを止める」合図だ。速さを競う場面ではない。' },
   { id: 'A-08', stage: 'A', name: '先行車の追い越し', kind: 'overtake', pass: '接触なしで3台を抜く（3周以内）',
     start: { s: 1990, lat: -2, v: 100 }, cars: [{ s: 2124 + 40, lat: 2 }, { s: 2124 + 120, lat: -2 }, { s: 2124 + 240, lat: 2 }], laps: 3,
-    medal: T(155, 170, 195), ghost: 'ai',
+    medal: T(150.93, 170, 195), ghost: 'ai',
     brief: '抜くのは速さではなく判断だ。並んだら相手の居場所を残すこと。触れたら失格。' },
   { id: 'A-09', stage: 'A', name: 'サーキット全周走行', kind: 'laps', laps: 1, pass: '1周のタイム（重大なコースアウトは無効）',
-    start: { s: 1700, lat: 'line', v: 110 }, medal: T(83.2, 85.6, 89), ghost: 'ai', exemptBy: 'circuitLap',
+    start: { s: 1700, lat: 'line', v: 110 }, medal: T(82.18, 85.6, 89), ghost: 'ai', exemptBy: 'circuitLap',
     brief: 'ローリングスタートからコントロールラインを越えた1周を計測する。' },
   { id: 'A-10', stage: 'A', name: '連続周回試験（最終試験）', kind: 'laps', laps: 5, pass: '5周の平均タイム（接触・重大なコースアウト・旗信号違反は失格）',
-    start: { s: 1700, lat: 'line', v: 110 }, medal: T(83.7, 86.1, 89.5), ghost: 'ai', final: true,
+    start: { s: 1700, lat: 'line', v: 110 }, medal: T(82.18, 86.1, 89.5), ghost: 'ai', final: true,
     brief: 'つくば5周連続アタック。1周の速さではなく、5周続けられる速さを見る。' },
 ];
 export const TEST_BY_ID = Object.fromEntries(TESTS.map((t) => [t.id, t]));

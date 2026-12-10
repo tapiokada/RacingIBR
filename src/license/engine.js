@@ -134,9 +134,10 @@ export function pitBoxPose(path) { const C = path.C, s = boxSOf(C), i = path.pos
 export function makeDemoDriver(test, path, car, skill = 0.97) {
   if (test.ghost === 'route') {
     const r = demoRoute(test, path);
-    return new RouteDriver(car, r.pts, { stop: r.stop, holdAt: r.holdAt >= 0 ? r.holdAt : null, hold: r.hold || 0, aStop: test.board ? 8.5 : 6.5 });
+    const E = globalThis.process?.env || {};
+    return new RouteDriver(car, r.pts, { stop: r.stop, holdAt: r.holdAt >= 0 ? r.holdAt : null, hold: r.hold || 0, aStop: +(E.RD_STOP || (test.board ? 8.5 : 6.5)), aLat: +(E.RD_LAT || 7.2), aDec: +(E.RD_DEC || 6.5) });
   }
-  const ai = new RaceAI(car, path, skill, { level: 'pro', mistakes: false });
+  const ai = new RaceAI(car, path, skill, { level: 'super', ultraAny: true, mistakes: false }); // ゴールドの基準：ニュル24h の超級と同じ運転（ライン・目標速度を抑えない・追い抜き）
   if (test.kind === 'flags') {
     // 黄旗区間は上限、赤旗のあとは 75km/h（違反しない走り）。遅い車は黄旗区間で抜かない
     const run = new LicenseRun(test, path); run.spec = car.spec;

@@ -175,7 +175,7 @@ export class RaceAI {
   constructor(car, path, skill = 0.85, opts = {}) {
     this.level = opts.level || aiLevel;
     if (this.level === 'ultra') this.level = 'special';
-    if (ULTRA_LEVELS.includes(this.level) && !ultraCapable(path)) this.level = 'pro'; // 特級・超級はまずニュル24h だけ。ほかのコースでは上級
+    if (ULTRA_LEVELS.includes(this.level) && !ultraCapable(path) && !(opts.ultraAny && proCapable(path))) this.level = 'pro'; // 特級・超級はまずニュル24h だけ。ほかのコースでは上級（ultraAny：ライセンス試験のお手本はつくばでも超級）
     if (this.level === 'pro') { if (proCapable(path)) path = proPath(path); else this.level = 'mid'; }
     this.ultra = ULTRA_LEVELS.includes(this.level);
     if (this.ultra) path = ultraPath(path);
