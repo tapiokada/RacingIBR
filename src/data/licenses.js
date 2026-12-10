@@ -1,0 +1,261 @@
+// ライセンス試験（TEAM OVERTAKE：ニュル24h 出場までの道のり）
+// 実在の制度をモチーフにしたゲーム独自の試験。実際の資格取得条件を再現したものではない。
+// 段階（STAGES）ごとに試験（TESTS）があり、全試験をブロンズ以上で合格するとその段階のライセンスを取得。
+// いまは国内B・国内A を実装（ほかの段階は一覧に「準備中」と表示）。
+// 基準タイムは、ノーマル GR86 で上級 AI（お手本）が同じ条件で走ったタイムから決めた（tools/license_cal.mjs）。
+
+export const LICENSE_CAR = '86-GR'; // 試験車両：ノーマル GR86（固定性能。チューニング・セッティングは使わない）
+export const LICENSE_LAYOUT = 'tsukuba_2000';
+export const INSTRUCTOR = '篠原 教官';
+
+export const STAGES = [
+  { id: 'B', name: '国内Bライセンス', theme: '競技規則・基本知識', ready: true, unlock: 'ジムカーナ・サーキットトライアル・公認スピード競技（準備中）', venue: 'つくば山麓サーキット' },
+  { id: 'A', name: '国内Aライセンス', theme: 'サーキット走行技術', ready: true, need: 'B', unlock: '国内公認レース・ワンメイクレース・国内耐久レース', venue: 'つくば山麓サーキット TC2000' },
+  { id: 'R', name: '国内公認レース参戦', theme: '対車両戦闘・レース実績', ready: false, need: 'A' },
+  { id: 'IC', name: '国際C-Cライセンス', theme: '高度な運転技術・競技実績', ready: false, need: 'R' },
+  { id: 'N', name: 'ニュルブルクリンク走行適性試験', theme: 'コース習熟・安全管理', ready: false, need: 'IC' },
+  { id: 'DPN', name: 'DMSB Permit Nordschleife', theme: 'ニュルでの競技走行・実績', ready: false, need: 'N' },
+  { id: 'E', name: '国内耐久レース適性試験（TEAM OVERTAKE）', theme: '耐久の管理能力', ready: false, need: 'A' },
+  { id: 'NLS', name: 'NLS参戦', theme: '実戦での耐久レース能力証明', ready: false, need: 'DPN' },
+  { id: '24H', name: 'ニュル24h出場', theme: '最終目標', ready: false, need: 'NLS' },
+];
+
+// 各段階の試験数（準備中の段階を含む全61試験。全試験ゴールドで隠し称号）
+export const STAGE_TEST_COUNT = { B: 6, A: 10, R: 0, IC: 12, N: 11, DPN: 10, E: 10, NLS: 2, '24H': 0 };
+export const TOTAL_TESTS = Object.values(STAGE_TEST_COUNT).reduce((a, b) => a + b, 0);
+export const HIDDEN_TITLE = 'パーフェクト・ライセンス';
+
+// メダル判定：time（少ないほど良い）／score（多いほど良い）／err（停止位置の誤差。少ないほど良い）
+// 境界値はゲーム用の暫定値（車両物理・AI の速さに合わせて調整）
+const T = (gold, silver, bronze) => ({ type: 'time', gold, silver, bronze });
+
+export const TESTS = [
+  // ---------------- 国内B ----------------
+  { id: 'B-01', stage: 'B', name: '競技規則筆記試験', kind: 'quiz', bank: 'rules', count: 10, pass: '10問中8問正解',
+    medal: { type: 'score', gold: 10, silver: 9, bronze: 8 },
+    brief: 'サーキットでは、速さより先に規則を覚えることが求められる。走る前に知っておくべきことの確認だ。' },
+  { id: 'B-02', stage: 'B', name: 'フラッグの理解', kind: 'quiz', bank: 'flags', count: 10, pass: '10問全問正解（タイムでメダル）',
+    medal: { type: 'time', gold: 40, silver: 70, bronze: 600 }, needAll: true,
+    brief: '旗はオフィシャルからの唯一の言葉だ。見た瞬間に意味が分からなければ、誰かを危険にさらす。' },
+  { id: 'B-03', stage: 'B', name: '発進・加速・停止', kind: 'stop', pass: '70km/h 以上まで加速し、停止枠の中に止まる',
+    start: { s: 1990, lat: -2, v: 0 }, box: { s: 2160, lat: -2, len: 5, wid: 3.6 }, minV: 70,
+    medal: T(11.9, 12.8, 14.5), ghost: 'route',
+    brief: 'まっすぐ加速して、決められた枠に止める。簡単そうに見えて、止まる位置を狙えるかで差がつく。' },
+  { id: 'B-04', stage: 'B', name: 'スラローム走行', kind: 'slalom', pass: 'パイロンに触れず、左右交互に抜けてゴール',
+    start: { s: 1985, lat: 0, v: 0 }, pylons: { s1: 2015, d: 15, n: 8, side0: -1 }, finish: { s: 2154 },
+    medal: T(18, 19.5, 22.5), ghost: 'route',
+    brief: '荷重移動のリズムを体で覚える。パイロンに触れたら失格だ。' },
+  { id: 'B-05', stage: 'B', name: 'コーナリング基礎', kind: 'section', pass: 'コースアウトせずに区間を走る（タイムでメダル）',
+    start: { s: 1990, lat: 'line', v: 80 }, from: 2010, to: 2124 + 560, noOff: true,
+    medal: T(26.3, 27.5, 30), ghost: 'ai',
+    brief: '1コーナーから S 字まで。白線の内側に車を収めたまま走りきること。' },
+  { id: 'B-06', stage: 'B', name: 'ジムカーナ', kind: 'gymkhana', pass: 'スラローム → パイロン周り360°（左回り）→ 停止枠。規定タイム以内（パイロンタッチ1本 +5秒）',
+    start: { s: 1975, lat: 0, v: 0 }, pylons: { s1: 2000, d: 14, n: 4, side0: -1 }, turn: { s: 2078, lat: 0, r: 5.5, dir: 1 }, box: { s: 2124 + 72, lat: 0, len: 6, wid: 4 },
+    medal: T(26.5, 29, 33), penalty: 5, ghost: 'route',
+    brief: 'スラロームからパイロンを左回りで一周し、最後は枠に止める。順番を間違えたらミスコースで失格。' },
+  // ---------------- 国内A ----------------
+  { id: 'A-01', stage: 'A', name: '高速走行からの制動', kind: 'stop', pass: '100m 看板を 120km/h 以上で通過し、停止枠の中に止まる（中心からの誤差でメダル）',
+    start: { s: 1880, lat: 0, v: 95 }, board: { s: 2124 - 45, minV: 120 }, box: { s: 2124 + 55, lat: 0, len: 6, wid: 8 },
+    medal: { type: 'err', gold: 1, silver: 2, bronze: 3 }, ghost: 'route',
+    brief: 'ホームストレートの全開から、決めた場所にぴたりと止める。ブレーキの踏み始めと抜き方がすべて。' },
+  { id: 'A-02', stage: 'A', name: 'ヘアピン攻略', kind: 'section', pass: '第2ヘアピンの区間タイム',
+    start: { s: 1000, lat: 'line', v: 105 }, from: 1120, to: 1320, noOff: true, medal: T(10.7, 11.1, 11.6), ghost: 'ai',
+    brief: '第2ヘアピンは立ち上がりがバックストレートにつながる。入口で欲張ると出口で全部失う。' },
+  { id: 'A-03', stage: 'A', name: 'S字コーナー攻略', kind: 'section', pass: 'S字の区間タイム',
+    start: { s: 280, lat: 'line', v: 85 }, from: 360, to: 560, noOff: true, medal: T(7.35, 7.65, 8.05), ghost: 'ai',
+    brief: '切り返しで車を落ち着かせられるか。ひとつ目の向きが、ふたつ目の速さを決める。' },
+  { id: 'A-04', stage: 'A', name: '高速コーナリング', kind: 'section', pass: 'コースアウトなしで最終コーナーを抜ける（タイムでメダル）',
+    start: { s: 1600, lat: 'line', v: 135 }, from: 1680, to: 2040, noOff: true, medal: T(13.1, 13.5, 14.1), ghost: 'ai',
+    brief: '速度が高いほど、小さなミスが大きな事故になる。白線の内側で、一番速く。' },
+  { id: 'A-05', stage: 'A', name: 'レーシングライン', kind: 'line', pass: '1周の走行評価 80点以上（ラインからのずれ 60%・ペース 40%）',
+    start: { s: 1700, lat: 'line', v: 110 }, refLap: 82.6, medal: { type: 'score', gold: 95, silver: 90, bronze: 80 }, ghost: 'ai',
+    brief: '路面に示したラインをなぞりながら1周。ラインは速さのためだけでなく、周りから予想される走りでもある。' },
+  { id: 'A-06', stage: 'A', name: 'ピットイン・アウト', kind: 'pit', pass: 'ピットロード 60km/h 以下・ピット出口の白線を越えない・ピットボックスで停止（2秒）',
+    start: { s: 1640, lat: 0, v: 110 }, limit: 60, stopT: 2, finish: { s: 2124 + 300 }, medal: T(52, 55, 62), ghost: 'route',
+    brief: 'ピットは時間を失う場所であり、人が働く場所でもある。速度制限と白線は絶対だ。リミッターは付いていない。' },
+  { id: 'A-07', stage: 'A', name: '黄旗・赤旗への対応', kind: 'flags', pass: '黄旗区間で減速・追い越し禁止、赤旗で減速（80km/h 以下）しピット入口まで',
+    start: { s: 1900, lat: 'line', v: 90 }, yellow: { from: 2124 + 340, to: 2124 + 580, k: 0.85 }, red: { at: 2124 + 1400, limit: 80, within: 4, end: 2124 + 1800 },
+    slowCar: { s: 2124 + 150, vmax: 55 }, wreck: { s: 2124 + 470, lat: 8.6 }, medal: T(78.5, 81, 86), ghost: 'ai',
+    brief: '黄旗の先には止まった車がいる。赤旗は「レースを止める」合図だ。速さを競う場面ではない。' },
+  { id: 'A-08', stage: 'A', name: '先行車の追い越し', kind: 'overtake', pass: '接触なしで3台を抜く（3周以内）',
+    start: { s: 1990, lat: -2, v: 100 }, cars: [{ s: 2124 + 40, lat: 2 }, { s: 2124 + 120, lat: -2 }, { s: 2124 + 240, lat: 2 }], laps: 3,
+    medal: T(155, 170, 195), ghost: 'ai',
+    brief: '抜くのは速さではなく判断だ。並んだら相手の居場所を残すこと。触れたら失格。' },
+  { id: 'A-09', stage: 'A', name: 'サーキット全周走行', kind: 'laps', laps: 1, pass: '1周のタイム（重大なコースアウトは無効）',
+    start: { s: 1700, lat: 'line', v: 110 }, medal: T(83.2, 85.6, 89), ghost: 'ai', exemptBy: 'circuitLap',
+    brief: 'ローリングスタートからコントロールラインを越えた1周を計測する。' },
+  { id: 'A-10', stage: 'A', name: '連続周回試験（最終試験）', kind: 'laps', laps: 5, pass: '5周の平均タイム（接触・重大なコースアウト・旗信号違反は失格）',
+    start: { s: 1700, lat: 'line', v: 110 }, medal: T(83.7, 86.1, 89.5), ghost: 'ai', final: true,
+    brief: 'つくば5周連続アタック。1周の速さではなく、5周続けられる速さを見る。' },
+];
+export const TEST_BY_ID = Object.fromEntries(TESTS.map((t) => [t.id, t]));
+export const stageTests = (stage) => TESTS.filter((t) => t.stage === stage);
+
+export const MEDALS = ['gold', 'silver', 'bronze'];
+export const MEDAL_NAME = { gold: 'GOLD', silver: 'SILVER', bronze: 'BRONZE' };
+export const MEDAL_COLOR = { gold: '#ffcf3a', silver: '#d6dbe4', bronze: '#d08b52' };
+const MEDAL_RANK = { gold: 3, silver: 2, bronze: 1 };
+
+// 結果の値からメダル（null = 不合格）
+export function medalOf(test, value) {
+  const m = test.medal;
+  if (value == null || !Number.isFinite(value)) return null;
+  const better = m.type === 'score' ? (a, b) => a >= b : (a, b) => a <= b;
+  for (const k of MEDALS) if (better(value, m[k])) return k;
+  return null;
+}
+export function fmtMedalValue(test, v) {
+  if (v == null || !Number.isFinite(v)) return '--';
+  const m = test.medal;
+  if (m.type === 'err') return `${v.toFixed(2)}m`;
+  if (m.type === 'score') return test.kind === 'quiz' ? `${v}問正解` : `${v.toFixed(1)}点`;
+  if (v >= 60) { const mm = Math.floor(v / 60); return `${mm}:${(v - mm * 60).toFixed(3).padStart(6, '0')}`; }
+  return `${v.toFixed(3)}秒`;
+}
+
+// ---------------- 記録（story.licenses） ----------------
+export function licState(st) {
+  const L = (st.licenses ||= {});
+  L.tests ||= {}; L.granted ||= {}; L.stats ||= { attempts: 0, incidents: 0 };
+  return L;
+}
+export const testRec = (st, id) => licState(st).tests[id] || null;
+export const hasLicense = (st, stage) => !!licState(st).granted[stage];
+export function stageOpen(st, stage) {
+  const S = STAGES.find((x) => x.id === stage);
+  return !!S && S.ready && (!S.need || hasLicense(st, S.need));
+}
+export function testPassed(st, id) { const r = testRec(st, id); return !!(r && (r.medal || r.exempt)); }
+
+// 試験の結果を記録する。res = { value, pass, incident, detail }。戻り値：{ medal, improved, granted（新たに取得した段階）, title }
+export function recordResult(st, test, res) {
+  const L = licState(st);
+  L.stats.attempts++;
+  if (res.incident) L.stats.incidents++;
+  const r = (L.tests[test.id] ||= { tries: 0, passes: 0 });
+  r.tries++;
+  const medal = res.pass ? medalOf(test, res.value) : null;
+  let improved = false;
+  if (medal) {
+    r.passes++;
+    const better = r.best == null || (test.medal.type === 'score' ? res.value > r.best : res.value < r.best);
+    if (better) { r.best = res.value; r.detail = res.detail || null; r.date = new Date().toISOString(); improved = true; }
+    if (!r.medal || MEDAL_RANK[medal] > MEDAL_RANK[r.medal]) { r.medal = medal; improved = true; }
+    r.exempt = false;
+  }
+  if (res.stats) r.stats = res.stats; // 安定性などの評価に使う値（最後に合格した走り）
+  const granted = checkGrant(st);
+  const title = checkTitle(st);
+  return { medal, improved, granted, title };
+}
+
+// 段階の全試験に合格していればライセンスを授与（戻り値：新たに取得した段階の id の配列）
+export function checkGrant(st) {
+  const L = licState(st), out = [];
+  for (const S of STAGES) {
+    if (!S.ready || L.granted[S.id] || !stageOpen(st, S.id)) continue;
+    if (stageTests(S.id).every((t) => testPassed(st, t.id))) { L.granted[S.id] = new Date().toISOString(); out.push(S.id); }
+  }
+  return out;
+}
+// 全61試験ゴールドで隠し称号
+export function checkTitle(st) {
+  const L = licState(st);
+  if (L.title) return false;
+  const golds = Object.values(L.tests).filter((r) => r.medal === 'gold').length;
+  if (golds >= TOTAL_TESTS) { L.title = new Date().toISOString(); return true; }
+  return false;
+}
+
+// 免除：通常のサーキット走行（走行会・レース）でノーマル GR86 の記録が基準を満たしていれば合格扱い（ブロンズ相当・メダルなし）
+export function checkExempt(st, stockPwr) {
+  const L = licState(st), out = [];
+  for (const t of TESTS) {
+    if (t.exemptBy !== 'circuitLap' || testPassed(st, t.id) || !stageOpen(st, t.stage)) continue;
+    const lap = st.circuitLaps?.[LICENSE_LAYOUT];
+    if (lap && lap.carId === LICENSE_CAR && (lap.pwr == null || lap.pwr >= stockPwr - 0.05) && lap.time <= t.medal.bronze) {
+      (L.tests[t.id] ||= { tries: 0, passes: 0 }).exempt = true; out.push(t.id);
+    }
+  }
+  if (out.length) checkGrant(st);
+  return out;
+}
+
+// ---------------- ドライバー評価（5項目） ----------------
+// スピード（ベストラップ・区間タイム）・バトル（追い越し）・安定性（ラップのばらつき・ライン）・管理能力（停止精度・ピット）・安全性（接触・コースアウト・違反）
+export const SKILLS = [['speed', 'スピード'], ['battle', 'バトル'], ['stable', '安定性'], ['manage', '管理能力'], ['safety', '安全性']];
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+export function driverRatings(st) {
+  const L = licState(st), R = (id) => L.tests[id], out = {};
+  const avg = (xs) => { const v = xs.filter((x) => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+  const timeScore = (id, k = 400) => { const r = R(id), t = TEST_BY_ID[id]; return r?.best != null ? clamp(100 - (r.best / t.medal.gold - 1) * k, 0, 100) : null; };
+  out.speed = avg(['B-05', 'A-02', 'A-03', 'A-04', 'A-09', 'A-10'].map((id) => timeScore(id)));
+  out.battle = avg([timeScore('A-08', 150)]);
+  const sd = R('A-10')?.stats?.sd;
+  out.stable = avg([sd != null ? clamp(100 - sd * 40, 0, 100) : null, R('A-05')?.best ?? null]);
+  const err = R('A-01')?.best;
+  out.manage = avg([err != null ? clamp(100 - err * 15, 0, 100) : null, timeScore('A-06', 300), timeScore('B-03', 200)]);
+  out.safety = L.stats.attempts >= 3 ? Math.round(clamp(100 - (L.stats.incidents / L.stats.attempts) * 80, 0, 100)) : null;
+  return out;
+}
+// チームメイト（ゲーム内の想定値。試験の結果ではなく、ストーリー上のそれぞれの持ち味）
+export const TEAM_RATINGS = [
+  { name: 'ゼロ', note: 'ストリート最速。レースの管理は苦手', v: { speed: 97, battle: 82, stable: 74, manage: 50, safety: 66 } },
+  { name: 'ノア', note: '安定して速い。夜間・長いスティント向き', v: { speed: 88, battle: 72, stable: 92, manage: 84, safety: 90 } },
+  { name: 'カナタ', note: '峠仕込みのバトル。熱くなりやすい', v: { speed: 93, battle: 94, stable: 68, manage: 55, safety: 62 } },
+  { name: '辻本アキラ', note: '機械に強い。トラブル時の判断役', v: { speed: 80, battle: 70, stable: 86, manage: 95, safety: 88 } },
+];
+
+// ---------------- 筆記試験 ----------------
+// [問題, 正解, 不正解…]
+export const QUIZ_RULES = [
+  ['ピットロードの制限速度を超えて走ると？', 'ペナルティ（ドライブスルーなど）の対象になる', '速度が出ていなければ問題ない', 'ピットの作業時間が短くなる', 'タイヤが温まるので推奨される'],
+  ['黄旗が出ている区間での追い越しは？', '黄旗区間を抜けるまで禁止', '相手が遅ければ許される', '直線なら許される', 'ブレーキング中なら許される'],
+  ['グリッドでエンジンが止まってしまったら？', '腕を上げてオフィシャルとほかのドライバーに知らせる', 'すぐに車を降りる', '後ろの車に押してもらう', '何もせずスタートを待つ'],
+  ['コースアウトしてコースに戻るときは？', '安全を確かめ、ほかの車の進路を妨げずに戻る', '最短距離で急いで戻る', 'コースを横切って反対側から戻る', 'ハザードを出せばいつでも戻ってよい'],
+  ['順位を守るための進路変更（ブロック）は？', '同じ直線で1回まで。相手の真横に並んだら幅を残す', '何回でもよい', 'ブレーキング中に何回でもよい', '相手が並んだら幅寄せしてよい'],
+  ['走行中に車が止まってしまったら？', 'できるだけコース外の安全な場所に止め、マーシャルの指示に従う', 'その場で修理する', 'コースの真ん中に止めて助けを待つ', '逆走してピットへ戻る'],
+  ['赤旗で競技が中断されたら？', '直ちに減速し、追い越しをせずにピット（指示された場所）へ向かう', 'そのままの速さでピットへ急ぐ', '止まった場所でエンジンを切って待つ', '順位を確定させるため全開で1周する'],
+  ['青旗が振られたら？', '後ろから速い車が来ている。進路を譲る', '前方に事故車がいる', '最終ラップの合図', 'ピットに入れという指示'],
+  ['レースで必要な装備は？', 'ヘルメット・耐火性のレーシングスーツ・グローブ・シューズなど', 'ヘルメットだけ', '運動靴と手袋', '普段着でよい'],
+  ['車検（公式車両検査）とは？', '車両が規則に合っているか競技の前に検査すること', '公道の車検と同じもの', 'タイムを計測すること', 'ドライバーの健康診断'],
+  ['フォーメーションラップでの追い越しは？', '原則禁止（出遅れた車が元の位置へ戻る場合などを除く）', '自由に追い越してよい', 'タイヤを温めるためなら許される', 'ピットアウトした車だけ許される'],
+  ['ジャンプスタート（フライング）とは？', 'スタート合図より前に車を動かすこと（ペナルティ）', '縁石を使って跳ねること', 'ローリングスタートのこと', '予選で最初に走ること'],
+  ['ピット出口の白線（ブレンドライン）は？', '越えたり踏んだりしてコースへ出てはいけない', '越えた方が速く合流できる', '雨の日だけ守ればよい', '後続がいなければ越えてよい'],
+  ['周回遅れになりそうなときは？', '青旗に従い、急な進路変更をせずに速い車へラインを譲る', '急にブレーキを踏んで止まる', '追い越されないように守る', 'ピットへ入らなければならない'],
+  ['チェッカーを受けたあとは？', '減速してクールダウンラップを走り、追い越しをせずにピットへ', '全開でもう1周する', 'その場で止まって車を降りる', 'コースを逆走してピットへ戻る'],
+  ['接触してほかの車をコース外へ押し出したら？', 'ペナルティの対象になりうる', 'レースの一部なので何もない', '押し出された側にペナルティ', '抜いた側の順位が上がるだけ'],
+  ['白旗の意味は？', '前方に低速の車両（作業車・救急車など）がいる', '競技の終了', 'コースクリア', 'ピットへ入れ'],
+  ['黄色と赤の縦縞の旗の意味は？', '路面が滑りやすい（オイル・砂・水など）', '最終ラップ', 'ペナルティ', 'スタートのやり直し'],
+  ['緑旗の意味は？', '危険区間の終わり（コースクリア）', '追い越し禁止', 'ピットロードの入口', 'レースの中断'],
+  ['国内Bライセンスで出られる競技は？', 'ジムカーナ・サーキットトライアルなど（公認レースは国内A以上）', 'すべての国際レース', 'ニュル24時間レース', '公認レースすべて'],
+];
+
+// 旗：[名前, 描き方, 意味]
+export const FLAGS = [
+  ['緑旗', 'green', 'コースクリア（危険区間の終わり）'],
+  ['黄旗（1本・振動）', 'yellow', '前方に危険。減速し、追い越し禁止'],
+  ['黄旗（2本・振動）', 'yellow2', '大きな危険。大幅に減速して止まれるように。追い越し禁止'],
+  ['赤旗', 'red', '競技の中断。減速し、追い越しをせずにピットへ'],
+  ['青旗', 'blue', '後ろから速い車が来ている。進路を譲る'],
+  ['白旗', 'white', '前方に低速の車両（作業車・救急車など）'],
+  ['黒旗（ゼッケン表示）', 'black', '表示された車はピットへ（失格・ペナルティ）'],
+  ['オレンジボール旗', 'meatball', '車両に不具合。表示された車はピットへ'],
+  ['黄赤縦縞旗', 'oil', '路面が滑りやすい（オイル・砂・水など）'],
+  ['黒白斜め旗', 'bw', '非スポーツマン的行為への警告'],
+  ['チェッカーフラッグ', 'checker', '競技（走行）の終了'],
+];
+
+// 問題を出題順に並べる（rand：0..1 の乱数）。選択肢もシャッフル
+export function makeQuiz(test, rand = Math.random) {
+  const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  if (test.bank === 'flags') {
+    const qs = shuffle(FLAGS).slice(0, test.count);
+    return qs.map((f) => {
+      const wrong = shuffle(FLAGS.filter((x) => x !== f)).slice(0, 3).map((x) => x[2]);
+      const choices = shuffle([f[2], ...wrong]);
+      return { q: 'この旗の意味は？', flag: f[1], flagName: f[0], choices, answer: choices.indexOf(f[2]) };
+    });
+  }
+  return shuffle(QUIZ_RULES).slice(0, test.count).map(([q, ok, ...ng]) => { const choices = shuffle([ok, ...ng]); return { q, choices, answer: choices.indexOf(ok) }; });
+}
