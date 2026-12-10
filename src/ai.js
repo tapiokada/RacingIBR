@@ -1,5 +1,5 @@
 // AIドライバー（レース用 / 街流し用）
-import { steerLimit, BRAKE_SYSTEM } from './physics/vehicle.js';
+import { steerLimit, BRAKE_SYSTEM, STEER } from './physics/vehicle.js';
 import { NODES, townRoadBetween, laneOffset, roadPolyline } from './data/map.js';
 
 const polyCache = new Map();
@@ -26,8 +26,8 @@ export function steerToward(car, tx, tz) {
 // mid（中級）：これまでの AI（道の端から約 2.1〜2.2m 内側までを使う最小曲率に近いライン）
 // pro（上級）：アウト・イン・アウト。サーキットで道幅いっぱい（端から約 1.45m）を使い、外から入ってイン側の縁石をかすめ外へ立ち上がる、
 //   半径の大きい最小曲率ラインを走る（はらんだら切り増し・アクセルを戻し、滑り始めたらブレーキを抜く）。壁に囲まれた道（首都高・街・峠・ニュル北コース）では中級と同じ
-export const AI_LEVELS = ['easy', 'mid', 'pro'];
-export const AI_LEVEL_NAME = { easy: '初級', mid: '中級', pro: '上級' };
+export const AI_LEVELS = ['easy', 'mid', 'pro', 'ultra'];
+export const AI_LEVEL_NAME = { easy: '初級', mid: '中級', pro: '上級', ultra: '超上級' };
 let aiLevel = 'mid';
 export function setAiLevel(l) { if (AI_LEVELS.includes(l)) aiLevel = l; }
 export function getAiLevel() { return aiLevel; }
@@ -36,13 +36,13 @@ export const AI_EASY = { throttle: 0.6, brake: 0.45, skill: 0.85, wander: 0.45 }
 // サーキット・街のコース：最小曲率ライン（曲率の2乗の和が最小になる線＝アウトから入ってインの縁石をかすめ、アウトへ立ち上がる）を
 // 勾配法で求める（道の端から PRO_EDGE m まで。カルッセルのバンクなど決まった線はそのまま）。峠・首都高・街（両側が壁）は中級と同じ
 const PRO_EDGE = 1.45;
-export function minCurvatureOffsets(path, edge = PRO_EDGE, closed = !path.open) {
+export function minCurvatureOffsets(path, edge = PRO_EDGE, closed = !path.open, edgeAt = null) {
   const n = path.n, off = Float64Array.from(path.lineOff), nx = new Float64Array(n), nz = new Float64Array(n);
   for (let i = 0; i < n; i++) { const [a, b] = path.normal(i); nx[i] = a; nz[i] = b; }
   const fixed = new Uint8Array(n);
   if (path.forceOff) for (let i = 0; i < n; i++) if (!Number.isNaN(path.forceOff[i])) { fixed[i] = 1; off[i] = path.forceOff[i]; }
   if (!closed) { fixed[0] = fixed[n - 1] = 1; }
-  const lim = (i) => Math.max(0, path.hw[i] - edge);
+  const lim = (i) => Math.max(0, path.hw[i] - (edgeAt ? edgeAt(i) : edge));
   const px = new Float64Array(n), pz = new Float64Array(n), dx = new Float64Array(n), dz = new Float64Array(n);
   const at = (i) => (closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i)));
   // 粗い間隔（16点）から細かく（2点）：曲率 ≒ 2階差分。E = Σ|p[i-k] − 2p[i] + p[i+k]|² の勾配で offset を動かす
@@ -65,6 +65,25 @@ const proPaths = new WeakMap();
 // 上級のラインを使える経路か：サーキット（コースの外がランオフ）だけ。首都高・街・峠（両側が壁・ガードレールで道幅が狭い）は中級と同じ走り
 // 北コース（ガードレールに囲まれた狭い区間 zone=1 を含むコース）は首都高・峠と同じ扱い：道幅いっぱいのラインは壁に当たる
 export function proCapable(path) { return !!(path.circuit && path.C && !path.C.highway && !(path.C.zone && path.C.zone.some((z) => z === 1)) && path.buildRacingLine && path.lineOff); }
+// 超上級を使えるコース（まずはニュル24時間耐久コースだけ）
+export function ultraCapable(path) { return !!(path.C && /^nring_24h/.test(path.C.id)); }
+// 超上級のライン：上級と同じ最小曲率ライン。ただし北コースの区間（zone=1：路肩のすぐ外がガードレール）は道の端から ULTRA_EDGE_NS m まで
+// 超上級の目標速度の倍率（ライン追従と広いラインだけで中級より約 9〜10% 速くなるので、狙いの「上級（ニュル24h では中級）より約 5% 速い」に抑える）
+const ULTRA_EDGE_NS = 2.5;
+export let ULTRA_V_K = +(globalThis.process?.env?.ULTRA_K || 0.94);
+const ultraPaths = new WeakMap();
+export function ultraPath(path) {
+  let p = ultraPaths.get(path);
+  if (!p) {
+    p = Object.create(path);
+    const Z = path.C.zone;
+    p.forceOff = Float32Array.from(minCurvatureOffsets(path, PRO_EDGE, !path.open, (i) => (Z && Z[i] === 1 ? ULTRA_EDGE_NS : PRO_EDGE)));
+    p.frictionCircle = true;
+    p.buildRacingLine();
+    ultraPaths.set(path, p);
+  }
+  return p;
+}
 export function proPath(path) {
   if (!proCapable(path)) return path;
   let p = proPaths.get(path);
@@ -86,10 +105,15 @@ export function proPath(path) {
 export class RaceAI {
   constructor(car, path, skill = 0.85, opts = {}) {
     this.level = opts.level || aiLevel;
+    if (this.level === 'ultra' && !ultraCapable(path)) this.level = 'pro'; // 超上級はまずニュル24h だけ。ほかのコースでは上級
     if (this.level === 'pro') { if (proCapable(path)) path = proPath(path); else this.level = 'mid'; }
+    this.ultra = this.level === 'ultra';
+    if (this.ultra) path = ultraPath(path);
+    this.lastSt = 0;
     this.car = car; this.path = path; this.skill = skill;
     // 初級はブレーキを AI_EASY.brake までしか踏まないので、その分だけ早めにブレーキを始める目標速度にする
     this.profile = this.level === 'easy' ? path.speedProfile({ ...car.spec, brakeTorque: car.spec.brakeTorque * AI_EASY.brake }, skill * AI_EASY.skill) : path.speedProfile(car.spec, skill);
+    if (this.ultra) for (let i = 0; i < this.profile.length; i++) this.profile[i] *= ULTRA_V_K;
     this.wander = 0; this.wanderTo = 0; this.wanderT = 0; // 初級：ラインのランダムなずれ（ゆっくり動く）
     this.hint = -1; this.offset = 0; this.offTarget = 0;
     this.stuck = 0; this.reverseT = 0;
@@ -178,12 +202,12 @@ export class RaceAI {
     }
     const extra = clamp(this.offTarget + wob, -lim - path.lineOff[ti], lim - path.lineOff[ti]);
     const tx = path.lx[ti] + rx * extra, tz = path.lz[ti] + rz * extra;
-    let steer = steerToward(car, tx, tz);
+    let steer = this.ultra ? this.ultraSteer(pr, extra, dt) : steerToward(car, tx, tz);
     // 小さなコーナーでイン側の縁に寄りすぎたら切り増しを抑える（先読み点への直線がインを削るため）
     {
       const k = path.curv[pr.i];
       const inside = Math.abs(k) > 0.02 ? Math.sign(k) : 0; // +1 = 右コーナー（イン側=右）
-      if (inside !== 0 && Math.sign(steer) === inside) {
+      if (!this.ultra && inside !== 0 && Math.sign(steer) === inside) {
         const room = path.hw[pr.i] - inside * pr.lat - car.spec.car.width / 2;
         if (room < 1.2) steer *= clamp((room - 0.2) / 1.0, 0, 1);
       }
@@ -195,7 +219,7 @@ export class RaceAI {
     vt = Math.min(vt * this.boost, this.vmax);
     // 上級：ラインよりコーナーの外側へはらんだら（限界を超えている）アクセルを戻す（ブレーキは踏まない：曲がりながらのブレーキでスライドする）
     let lift = 0;
-    if (this.level === 'pro') {
+    if (this.level === 'pro' || this.ultra) {
       const k = path.curv[pr.i], out = Math.abs(k) > 0.001 ? -Math.sign(k) * (pr.lat - path.lineOff[pr.i]) : 0;
       lift = clamp(out - 1.2, 0, 1); // 1.2m を超えてはらんだら、1m ごとに全開→全閉
       // 目標速度より十分遅い（曲がりきれずに速度が落ちた・立ち上がりで目標が上がった）ときは戻さない：ヘアピンで止まってしまう・遅くなる。
@@ -204,7 +228,7 @@ export class RaceAI {
       lift = Math.max(lift * clamp((v / Math.max(vt, 1) - 0.85) / 0.1, 0, 1), out > 1.2 && v > 14 ? clamp(1.5 - room, 0, 1) : 0);
       // はらんだ分だけイン側へ切り増す（先読みだけでは戻りきらない）。ブレーキ中・リアが滑っているときは切り増さない（スピンする）
       const beta = Math.atan2(car.vv, Math.max(Math.abs(car.vu), 3));
-      if (out > 1 && v > 14 && !(car.input && car.input.brake > 0) && Math.abs(beta) < 0.05) steer = clamp(steer + Math.sign(k) * clamp((out - 1) * 0.15, 0, 0.4), -1, 1);
+      if (!this.ultra && out > 1 && v > 14 && !(car.input && car.input.brake > 0) && Math.abs(beta) < 0.05) steer = clamp(steer + Math.sign(k) * clamp((out - 1) * 0.15, 0, 0.4), -1, 1);
     }
     // ---- ミス（オーバーラン・立ち上がりでアクセルを開けすぎる）----
     {
@@ -232,7 +256,7 @@ export class RaceAI {
     if (vCap < 1e8 && v > vCap) { throttle = 0; brake = Math.max(brake, clamp((v - vCap) * 0.45, 0, 1)); } // 前の車に追突しない
     if (brake > 0) throttle = 0;
     throttle *= 1 - lift;
-    if (this.level === 'pro' && brake > 0 && car.slip > 1.0) brake *= clamp(1.6 - car.slip * 0.6, 0.3, 1); // 上級：タイヤが滑り始めたらブレーキを抜く（スピンしない）
+    if ((this.level === 'pro' || this.ultra) && brake > 0 && car.slip > 1.0) brake *= clamp(1.6 - car.slip * 0.6, 0.3, 1); // 上級：タイヤが滑り始めたらブレーキを抜く（スピンしない）
     // スライド時のカウンターステア（車体スリップ角の方向へ当て舵）とアクセルオフ
     {
       const beta = Math.atan2(car.vv, Math.max(Math.abs(car.vu), 3));
@@ -270,6 +294,46 @@ export class RaceAI {
     if (this.level === 'easy') { throttle = Math.min(throttle, AI_EASY.throttle); brake = Math.min(brake, AI_EASY.brake); }
     car.input = { throttle, brake: brake / BRAKE_SYSTEM, steer }; // AI のペダル量は BRAKE_SYSTEM 導入前の効き（目標速度・ペダルの調整はその効きで合わせてある）
     this.started = true;
+  }
+
+  // 超上級のハンドル：ラインの曲がりから必要な舵角を前もって切り（フィードフォワード）、ラインからの横のずれ・向きのずれ・ヨーレートの偏差を打ち消す（フィードバック）。
+  // 先読みの点へ向けて切るだけ（steerToward）だと、高速では先読みが遠くなってコーナーの内側を削る・反応が遅れて外へはらむ（ニュルで 2m 前後ずれる）。
+  // extra：ラインからの目標のずらし量（追い抜き・回避）
+  ultraSteer(pr, extra, dt) {
+    const car = this.car, path = this.path, n = path.n, v = Math.max(car.speed, 1);
+    const nxt = (i) => (i + 1) % n;
+    // ラインの曲率は 2m ごとの点から求めるので細かく揺れる（そのまま使うとハンドルが小刻みに振れる）：前後 8m で平均したもの
+    if (!path.curvS || path.curvS.length !== n) {
+      const cs = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        let sum = path.curv[i] * path.lseg[i], w = path.lseg[i];
+        for (let k = (i + 1) % n, d = path.lseg[i]; d < 8; k = (k + 1) % n) { sum += path.curv[k] * path.lseg[k]; w += path.lseg[k]; d += path.lseg[k]; }
+        for (let k = (i - 1 + n) % n, d = 0; d < 8; k = (k - 1 + n) % n) { sum += path.curv[k] * path.lseg[k]; w += path.lseg[k]; d += path.lseg[k]; }
+        cs[i] = sum / (w || 1);
+      }
+      path.curvS = cs;
+    }
+    // ライン上の向き（h と同じ向きの取り方）と、横のずれ（＋＝ラインより右）
+    const i = pr.i, j = nxt(i);
+    const psi = Math.atan2(path.lx[j] - path.lx[i], path.lz[j] - path.lz[i]);
+    let he = car.h - psi; he = Math.atan2(Math.sin(he), Math.cos(he)); // ＋＝ラインより左を向いている（右旋回で h は減る）
+    const e = pr.lat - (path.lineOff[i] + extra);
+    // 先読みの曲率：舵の遅れ（切る速さの制限・タイヤの遅れ）の分だけ先（0.12〜0.35 秒先）の平均
+    const t0 = 0.12, t1 = 0.35;
+    let k = i, d = 0, ks = 0, kn = 0;
+    while (d < Math.max(3, v * t1) && kn < 400) { if (d >= v * t0) { ks += path.curvS[k]; kn++; } d += path.lseg[k]; k = nxt(k); }
+    const kap = kn ? ks / kn : path.curvS[i];
+    // 必要な舵角：幾何（L·κ）＋コンプライアンスステア（横Gで切れ角が減る分）
+    const ay = v * v * kap;
+    const ff = Math.atan(car.L * kap) + ((STEER.cf + STEER.cr) * Math.PI / 180) * clamp(ay / 9.81, -1.3, 1.3);
+    // フィードバック：横のずれ（速度で割って高速ほど穏やかに）・向きのずれ・ヨーレート（w＞0＝右へ回る）
+    const fb = -Math.atan((0.9 * e) / (v * 0.55 + 4)) + he * 0.9 - 0.05 * (car.w - v * path.curvS[i]);
+    const lim = steerLimit(car.spec, car.L, car.speed);
+    let st = clamp((ff + fb) / lim, -1, 1);
+    // 前輪がグリップの頂点を越えて押し出している（アンダーステア）ときは、それ以上切り増さない（切るほど曲がらなくなる）
+    if (car.slip > 1.15 && Math.abs(st) > Math.abs(this.lastSt || 0) && v > 8) st = this.lastSt + (st - this.lastSt) * 0.2;
+    this.lastSt = st;
+    return st;
   }
 }
 

@@ -4,8 +4,9 @@ import { LAYOUTS } from '../src/data/map.js';
 import { getCoursePath, resolveWalls } from '../src/physics/track.js';
 import { CircuitGround, CIRCUITS } from '../src/physics/circuit.js';
 import { buildSpec } from '../src/physics/spec.js';
-import { Vehicle } from '../src/physics/vehicle.js';
-import { RaceAI } from '../src/ai.js';
+import { Vehicle, steerLimit } from '../src/physics/vehicle.js';
+import { defaultSetup } from '../src/physics/setup.js';
+import { RaceAI, ultraPath, ULTRA_V_K } from '../src/ai.js';
 import { ALL_RIVALS } from '../src/data/rivals.js';
 const KEY = process.env.KEY || 'nring_24h';
 const L = LAYOUTS.find((l) => l.key === KEY || l.course.circuit === KEY);
@@ -28,18 +29,27 @@ function minCurv(path, eGP, eNS) {
 function variantPath(eGP, eNS) { const p = Object.create(base); p.forceOff = Float32Array.from(minCurv(base, eGP, eNS)); p.frictionCircle = true; p.buildRacingLine(); return p; }
 const VARIANTS = {
   mid: () => ({ path: base, level: 'mid' }),
+  ultra: () => ({ path: ultraPath(base), level: 'ultra', k: ULTRA_V_K }), // 本番の超上級（ライン・目標速度の倍率込み）
+  ultraMidLine: () => ({ path: base, level: 'ultra' }),
+  ultraPro20: () => ({ path: variantPath(1.45, 2.0), level: 'ultra' }),
+  ultraPro16: () => ({ path: variantPath(1.45, 1.6), level: 'ultra' }),
+  ultraPro25: () => ({ path: variantPath(1.45, 2.5), level: 'ultra' }),
   pro20: () => ({ path: variantPath(1.45, 2.0), level: 'pro' }),
   pro25: () => ({ path: variantPath(1.45, 2.5), level: 'pro' }),
   pro30: () => ({ path: variantPath(1.45, 3.0), level: 'pro' }),
 };
 function run(name) {
-  const { path, level } = VARIANTS[name]();
-  const car = new Vehicle(buildSpec(r.car, r.parts, r.setup || null), { auto: true, ground: g });
+  const { path, level, k = 1 } = VARIANTS[name]();
+  // SETUP='{"freqF":2.2}'：ライバルのセッティングに上書き（SETUP=default でその車の初期セッティング）
+  const SP = process.env.SETUP || '';
+  const setup = SP === 'default' ? defaultSetup(r.car) : { ...(r.setup || defaultSetup(r.car)), ...(SP ? JSON.parse(SP) : {}) };
+  const car = new Vehicle(buildSpec(r.car, r.parts, setup), { auto: true, ground: g });
   const p = path.posAt(-150, 0); car.place(p.x, p.z, p.h, 0);
   // proCapable を通さずに渡す（RaceAI は level=pro でも proCapable が偽なら mid にするので、作ったあとで戻す）
-  const ai = new RaceAI(car, path, r.skill, { mistakes: false, level });
-  ai.level = level; ai.path = path; ai.profile = path.speedProfile(car.spec, r.skill);
-  let devSum = 0, devN = 0, dev2 = 0; let t = 0, dist = -150, hint = -1, prevS = null, t1 = null, hits = 0, inHit = false, off = 0, inOff = false, slow = [];
+  const skill = +(process.env.SKILL || r.skill);
+  const ai = new RaceAI(car, path, skill, { mistakes: false, level, vmax: +(process.env.VMAX || 1e9) / 3.6 });
+  ai.level = level; ai.ultra = level === 'ultra'; ai.path = path; ai.profile = path.speedProfile(car.spec, skill).map((x) => x * k);
+  let airT = 0, lowT = 0, botT = 0, satT = 0, slipT = 0; let devSum = 0, devN = 0, dev2 = 0; let t = 0, dist = -150, hint = -1, prevS = null, t1 = null, hits = 0, inHit = false, off = 0, inOff = false, slow = [];
   const seg = new Float64Array(26); // 1km ごとの区間タイム
   let lastKm = 0, lastT = 0;
   while (t < 900) {
@@ -49,13 +59,16 @@ function run(name) {
     prevS = pr.s;
     if (t1 === null && dist >= 0) { t1 = t; lastT = t; }
     if (t1 !== null) {
-      const dev = pr.lat - path.lineOff[pr.i]; devSum += dev * dev; devN++; if (Math.abs(dev) > 2) dev2 += dt;
+      if (car.air > 0) airT += dt; if (car.bottom > 0) botT += dt; if (Math.min(...car.wheelLoads) < car.m * 9.81 * 0.25 * 0.15) lowT += dt;
+      if (car.speed > 20 && Math.abs(car.steer) >= 0.98 * steerLimit(car.spec, car.L, car.speed)) satT += dt; if (car.slip > 1.0) slipT += dt;
+      const dev = pr.lat - path.lineOff[pr.i];
+      if (process.env.TRACE && dist > +process.env.TRACE - 250 && dist < +process.env.TRACE + 150 && Math.round(t * 500) % 50 === 0) console.log(`${(dist / 1000).toFixed(3)}km v${(car.speed * 3.6).toFixed(0)} dev${dev.toFixed(2)} hw${path.hw[pr.i].toFixed(1)} R${(1 / Math.abs(path.curv[pr.i] || 1e-4)).toFixed(0)} st${car.input.steer.toFixed(2)} th${car.input.throttle.toFixed(2)} br${car.input.brake.toFixed(2)} slip${car.slip.toFixed(2)} beta${Math.atan2(car.vv, Math.abs(car.vu)).toFixed(2)} w${car.w.toFixed(3)} rd${(car.speed * path.curv[pr.i]).toFixed(3)} g${car.gear}`); devSum += dev * dev; devN++; if (Math.abs(dev) > 2) dev2 += dt;
       if (h > 0 && !inHit) { hits++; const b = Math.round(pr.s / 100) / 10; if (!slow.some((x) => x.km === b)) slow.push({ km: b, v: (car.speed * 3.6) | 0, d: +dev.toFixed(1), k: +(1 / Math.max(1e-4, Math.abs(path.curv[pr.i]))).toFixed(0), crest: +(car.y - (car.gy ?? car.y)).toFixed(2) }); } inHit = h > 0;
       const o = Math.abs(pr.lat) > path.hw[pr.i] + 0.3; if (o && !inOff) off++; inOff = o;
       const km = Math.floor(dist / 1000); if (km > lastKm && km <= 25) { seg[lastKm] = t - lastT; lastT = t; lastKm = km; }
-      if (dist >= path.length) return { name, lap: +(t - t1).toFixed(2), hits, off, spots: slow.length, rmsDev: +Math.sqrt(devSum / devN).toFixed(2), over2m: +dev2.toFixed(1), walls: slow.map((x) => `${x.km}km/${x.v}kmh/dev${x.d}/R${x.k}`).join(' '), seg: Array.from(seg.slice(0, lastKm)).map((x) => +x.toFixed(1)) };
+      if (dist >= path.length) return { name, lap: +(t - t1).toFixed(2), hits, off, spots: slow.length, rmsDev: +Math.sqrt(devSum / devN).toFixed(2), airT: +airT.toFixed(1), lowLoadT: +lowT.toFixed(1), bottomT: +botT.toFixed(1), steerSatT: +satT.toFixed(1), slipT: +slipT.toFixed(1), over2m: +dev2.toFixed(1), walls: slow.map((x) => `${x.km}km/${x.v}kmh/dev${x.d}/R${x.k}`).join(' '), seg: Array.from(seg.slice(0, lastKm)).map((x) => +x.toFixed(1)) };
     }
   }
-  return { name, lap: null, dist: dist | 0, hits, off, spots: slow.length, walls: slow.map((x) => `${x.km}km/${x.v}`).join(' ') };
+  return { name, lap: null, dist: dist | 0, rmsDev: +Math.sqrt(devSum / devN).toFixed(2), over2m: +dev2.toFixed(1), slipT: +slipT.toFixed(1), hits, off, spots: slow.length, walls: slow.map((x) => `${x.km}km/${x.v}`).join(' ') };
 }
 for (const v of (process.env.VARIANTS || 'mid,pro25').split(',')) console.log(JSON.stringify(run(v)));

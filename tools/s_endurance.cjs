@@ -8,6 +8,8 @@ module.exports = async (pg, OUT) => {
     await pg.evaluate((k) => document.querySelectorAll('.menu-item')[k].click(), i);
     await pg.waitForTimeout(300);
   };
+  // AILEVEL=ultra など：ライバルの AI レベル
+  if (process.env.AILEVEL) await pg.evaluate((l) => { window.__dbg.game.settings.aiLevel = l; window.__dbg.setAiLevel(l); }, process.env.AILEVEL);
   await pg.evaluate(() => { const { game } = window.__dbg; const { TownMode, newGameState } = window.__dbgModes; const st = game.story = newGameState(); st.money = 3000000; game.setMode(new TownMode(game)); });
   await pg.waitForTimeout(1500);
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
@@ -30,6 +32,7 @@ module.exports = async (pg, OUT) => {
     m.session.controlsEnabled = false; m.P.ai = new AI(m.P.car, m.path, 0.9, {});
     m.session.readPlayerInput = function () {};
   }, DUR);
+  console.log('levels', await pg.evaluate(() => window.__dbg.game.mode.cars.map((e) => e.ai && e.ai.level).join(',')));
   const st = () => pg.evaluate(() => { const m = window.__dbg.game.mode; return { t: +m.raceT.toFixed(0), state: m.state, flag: m.flag, cars: m.raceOrder().map((x) => `${x.e.id.slice(0, 6)}:L${x.o.finish != null ? x.o.finLaps + '🏁' : x.o.tr.lap}${x.e.pit ? `/${x.e.pit.state[0]}${x.e.pit.stops}` : ''}/${x.e.car.fuel ? x.e.car.fuel.liters.toFixed(1) : '-'}L`).join(' ') }; });
   let shot = false;
   for (let k = 0; k < 200; k++) {

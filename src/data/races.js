@@ -3,6 +3,7 @@ import { PITS } from './pits.js';
 import { ALL_RIVALS, RIVAL_BY_ID } from './rivals.js';
 import { STORY_RACE_LAYOUTS } from './map.js';
 import { REF_TIMES } from './reftimes.js';
+import { getAiLevel } from '../ai.js';
 import { buildSpec } from '../physics/spec.js';
 
 // クラス：パワーウェイトレシオ（車両重量kg ÷ 最高出力PS）で分ける
@@ -76,8 +77,11 @@ export function pickEntrants(cls, wins, seed) {
 }
 
 // ライバルの基準ラップ（単独・ミスなしのフライングラップ。tools/reftimes.mjs で計算）
+// 超上級（ニュル24h）は中級の基準ラップより平均約 5% 速い（tools/nring_ai_study.mjs で全ニュルライバルを測ると 3.7〜6.4%）
+export const ULTRA_REF_K = 0.95;
 export function refLap(layoutKey, rivalId) {
-  return REF_TIMES[layoutKey]?.[rivalId] ?? null;
+  const t = REF_TIMES[layoutKey]?.[rivalId] ?? null;
+  return t != null && getAiLevel() === 'ultra' && /^nring_24h/.test(layoutKey) ? t * ULTRA_REF_K : t;
 }
 
 // ライバルの1周のタイムを見積もる（コース上を走っていない時間の分＝セッションを途中で終えたとき・省略したとき）
