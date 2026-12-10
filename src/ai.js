@@ -26,10 +26,12 @@ export function steerToward(car, tx, tz) {
 // mid（中級）：これまでの AI（道の端から約 2.1〜2.2m 内側までを使う最小曲率に近いライン）
 // pro（上級）：アウト・イン・アウト。サーキットで道幅いっぱい（端から約 1.45m）を使い、外から入ってイン側の縁石をかすめ外へ立ち上がる、
 //   半径の大きい最小曲率ラインを走る（はらんだら切り増し・アクセルを戻し、滑り始めたらブレーキを抜く）。壁に囲まれた道（首都高・街・峠・ニュル北コース）では中級と同じ
-export const AI_LEVELS = ['easy', 'mid', 'pro', 'ultra'];
-export const AI_LEVEL_NAME = { easy: '初級', mid: '中級', pro: '上級', ultra: '超上級' };
+export const AI_LEVELS = ['easy', 'mid', 'pro', 'special', 'super'];
+export const AI_LEVEL_NAME = { easy: '初級', mid: '中級', pro: '上級', special: '特級', super: '超級' };
+// 特級・超級（ultra 系）：ニュル24h 専用の新しいハンドル操作とライン。特級は目標速度を抑えて中級より約 5% 速い、超級は抑えない（約 10% 速い）
+export const ULTRA_LEVELS = ['special', 'super'];
 let aiLevel = 'mid';
-export function setAiLevel(l) { if (AI_LEVELS.includes(l)) aiLevel = l; }
+export function setAiLevel(l) { if (l === 'ultra') l = 'special'; if (AI_LEVELS.includes(l)) aiLevel = l; } // 'ultra'：以前の「超上級」（＝特級）
 export function getAiLevel() { return aiLevel; }
 export const AI_EASY = { throttle: 0.6, brake: 0.45, skill: 0.85, wander: 0.45 }; // 初級：開度の上限、目標速度の腕前の係数、ラインのずれ（道の余裕に対する割合）
 // 上級のライン：同じ経路を元に、ラインだけ引き直したもの（経路ごとにキャッシュ）。
@@ -65,12 +67,12 @@ const proPaths = new WeakMap();
 // 上級のラインを使える経路か：サーキット（コースの外がランオフ）だけ。首都高・街・峠（両側が壁・ガードレールで道幅が狭い）は中級と同じ走り
 // 北コース（ガードレールに囲まれた狭い区間 zone=1 を含むコース）は首都高・峠と同じ扱い：道幅いっぱいのラインは壁に当たる
 export function proCapable(path) { return !!(path.circuit && path.C && !path.C.highway && !(path.C.zone && path.C.zone.some((z) => z === 1)) && path.buildRacingLine && path.lineOff); }
-// 超上級を使えるコース（まずはニュル24時間耐久コースだけ）
+// 特級・超級を使えるコース（まずはニュル24時間耐久コースだけ）
 export function ultraCapable(path) { return !!(path.C && /^nring_24h/.test(path.C.id)); }
-// 超上級のライン：上級と同じ最小曲率ライン。ただし北コースの区間（zone=1：路肩のすぐ外がガードレール）は道の端から ULTRA_EDGE_NS m まで
-// 超上級の目標速度の倍率（ライン追従と広いラインだけで中級より約 9〜10% 速くなるので、狙いの「上級（ニュル24h では中級）より約 5% 速い」に抑える）
-const ULTRA_EDGE_NS = 2.5;
-export let ULTRA_V_K = +(globalThis.process?.env?.ULTRA_K || 0.94);
+// 特級・超級のライン：上級と同じ最小曲率ライン。ただし北コースの区間（zone=1：路肩のすぐ外がガードレール）は道の端から ULTRA_EDGE_NS m まで
+// 特級の目標速度の倍率（ライン追従と広いラインだけで中級より約 9〜10% 速くなるので、狙いの「上級（ニュル24h では中級）より約 5% 速い」に抑える）
+const ULTRA_EDGE_NS = 1.45; // 段階1 では 2.5m。新しいハンドル操作ではラインからのずれが平均 0.2m なので、GP 区間と同じ 1.45m まで使っても壁に当たらない（1周 −2.1%）
+export const ULTRA_V_K = { special: +(globalThis.process?.env?.ULTRA_K || 0.91), super: 1.0 };
 const ultraPaths = new WeakMap();
 export function ultraPath(path) {
   let p = ultraPaths.get(path);
@@ -105,15 +107,16 @@ export function proPath(path) {
 export class RaceAI {
   constructor(car, path, skill = 0.85, opts = {}) {
     this.level = opts.level || aiLevel;
-    if (this.level === 'ultra' && !ultraCapable(path)) this.level = 'pro'; // 超上級はまずニュル24h だけ。ほかのコースでは上級
+    if (this.level === 'ultra') this.level = 'special';
+    if (ULTRA_LEVELS.includes(this.level) && !ultraCapable(path)) this.level = 'pro'; // 特級・超級はまずニュル24h だけ。ほかのコースでは上級
     if (this.level === 'pro') { if (proCapable(path)) path = proPath(path); else this.level = 'mid'; }
-    this.ultra = this.level === 'ultra';
+    this.ultra = ULTRA_LEVELS.includes(this.level);
     if (this.ultra) path = ultraPath(path);
     this.lastSt = 0;
     this.car = car; this.path = path; this.skill = skill;
     // 初級はブレーキを AI_EASY.brake までしか踏まないので、その分だけ早めにブレーキを始める目標速度にする
     this.profile = this.level === 'easy' ? path.speedProfile({ ...car.spec, brakeTorque: car.spec.brakeTorque * AI_EASY.brake }, skill * AI_EASY.skill) : path.speedProfile(car.spec, skill);
-    if (this.ultra) for (let i = 0; i < this.profile.length; i++) this.profile[i] *= ULTRA_V_K;
+    if (this.ultra) { const k = ULTRA_V_K[this.level]; for (let i = 0; i < this.profile.length; i++) this.profile[i] *= k; }
     this.wander = 0; this.wanderTo = 0; this.wanderT = 0; // 初級：ラインのランダムなずれ（ゆっくり動く）
     this.hint = -1; this.offset = 0; this.offTarget = 0;
     this.stuck = 0; this.reverseT = 0;
@@ -296,7 +299,7 @@ export class RaceAI {
     this.started = true;
   }
 
-  // 超上級のハンドル：ラインの曲がりから必要な舵角を前もって切り（フィードフォワード）、ラインからの横のずれ・向きのずれ・ヨーレートの偏差を打ち消す（フィードバック）。
+  // 特級・超級のハンドル：ラインの曲がりから必要な舵角を前もって切り（フィードフォワード）、ラインからの横のずれ・向きのずれ・ヨーレートの偏差を打ち消す（フィードバック）。
   // 先読みの点へ向けて切るだけ（steerToward）だと、高速では先読みが遠くなってコーナーの内側を削る・反応が遅れて外へはらむ（ニュルで 2m 前後ずれる）。
   // extra：ラインからの目標のずらし量（追い抜き・回避）
   ultraSteer(pr, extra, dt) {
@@ -327,7 +330,8 @@ export class RaceAI {
     const ay = v * v * kap;
     const ff = Math.atan(car.L * kap) + ((STEER.cf + STEER.cr) * Math.PI / 180) * clamp(ay / 9.81, -1.3, 1.3);
     // フィードバック：横のずれ（速度で割って高速ほど穏やかに）・向きのずれ・ヨーレート（w＞0＝右へ回る）
-    const fb = -Math.atan((0.9 * e) / (v * 0.55 + 4)) + he * 0.9 - 0.05 * (car.w - v * path.curvS[i]);
+    const E = globalThis.process?.env || {}, KHE = +(E.KHE || 0.9), KHV = +(E.KHV || 30), KYAW = +(E.KYAW || 0.1); // 向きの補正は高速（30m/s〜）ほど弱く、ヨーレートの偏差で揺れを抑える（強すぎると 180km/h からのブレーキでハンドルが振れてスピン）
+    const fb = -Math.atan((0.9 * e) / (v * 0.55 + 4)) + he * KHE * (KHV ? clamp(KHV / v, 0.3, 1) : 1) - KYAW * (car.w - v * path.curvS[i]);
     const lim = steerLimit(car.spec, car.L, car.speed);
     let st = clamp((ff + fb) / lim, -1, 1);
     // 前輪がグリップの頂点を越えて押し出している（アンダーステア）ときは、それ以上切り増さない（切るほど曲がらなくなる）

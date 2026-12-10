@@ -8,7 +8,7 @@ import { Vehicle } from '../src/physics/vehicle.js';
 import { RaceAI } from '../src/ai.js';
 import { ALL_RIVALS } from '../src/data/rivals.js';
 const L = LAYOUTS.find((l) => l.key === 'nring_24h'), path = getCoursePath(L), g = new CircuitGround(CIRCUITS.nring_24h);
-const level = process.env.LEVEL || 'ultra', dt = 1 / 250;
+const level = process.env.LEVEL || 'special', dt = 1 / 250;
 // 遅い車が前（追い抜きが起きるように）
 const rv = ALL_RIVALS.filter((r) => r.area === 'nring').sort((a, b) => a.skill - b.skill);
 const cars = rv.map((r, k) => {

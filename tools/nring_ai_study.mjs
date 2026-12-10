@@ -29,11 +29,14 @@ function minCurv(path, eGP, eNS) {
 function variantPath(eGP, eNS) { const p = Object.create(base); p.forceOff = Float32Array.from(minCurv(base, eGP, eNS)); p.frictionCircle = true; p.buildRacingLine(); return p; }
 const VARIANTS = {
   mid: () => ({ path: base, level: 'mid' }),
-  ultra: () => ({ path: ultraPath(base), level: 'ultra', k: ULTRA_V_K }), // 本番の超上級（ライン・目標速度の倍率込み）
-  ultraMidLine: () => ({ path: base, level: 'ultra' }),
-  ultraPro20: () => ({ path: variantPath(1.45, 2.0), level: 'ultra' }),
-  ultraPro16: () => ({ path: variantPath(1.45, 1.6), level: 'ultra' }),
-  ultraPro25: () => ({ path: variantPath(1.45, 2.5), level: 'ultra' }),
+  special: () => ({ path: ultraPath(base), level: 'special', k: ULTRA_V_K.special }), // 本番の特級（ライン・目標速度の倍率込み）
+  super: () => ({ path: ultraPath(base), level: 'super', k: ULTRA_V_K.super }), // 本番の超級
+  ultraMidLine: () => ({ path: base, level: 'special' }),
+  ultraPro20: () => ({ path: variantPath(1.45, 2.0), level: 'super' }),
+  ultraPro16: () => ({ path: variantPath(1.45, 1.6), level: 'super' }),
+  ultraPro145: () => ({ path: variantPath(1.45, 1.45), level: 'super' }),
+  ultraPro12: () => ({ path: variantPath(1.2, 1.2), level: 'super' }),
+  ultraPro25: () => ({ path: variantPath(1.45, 2.5), level: 'super' }),
   pro20: () => ({ path: variantPath(1.45, 2.0), level: 'pro' }),
   pro25: () => ({ path: variantPath(1.45, 2.5), level: 'pro' }),
   pro30: () => ({ path: variantPath(1.45, 3.0), level: 'pro' }),
@@ -48,7 +51,7 @@ function run(name) {
   // proCapable を通さずに渡す（RaceAI は level=pro でも proCapable が偽なら mid にするので、作ったあとで戻す）
   const skill = +(process.env.SKILL || r.skill);
   const ai = new RaceAI(car, path, skill, { mistakes: false, level, vmax: +(process.env.VMAX || 1e9) / 3.6 });
-  ai.level = level; ai.ultra = level === 'ultra'; ai.path = path; ai.profile = path.speedProfile(car.spec, skill).map((x) => x * k);
+  ai.level = level; ai.ultra = level === 'special' || level === 'super'; ai.path = path; ai.profile = path.speedProfile(car.spec, skill).map((x) => x * k);
   let airT = 0, lowT = 0, botT = 0, satT = 0, slipT = 0; let devSum = 0, devN = 0, dev2 = 0; let t = 0, dist = -150, hint = -1, prevS = null, t1 = null, hits = 0, inHit = false, off = 0, inOff = false, slow = [];
   const seg = new Float64Array(26); // 1km ごとの区間タイム
   let lastKm = 0, lastT = 0;

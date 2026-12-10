@@ -77,11 +77,12 @@ export function pickEntrants(cls, wins, seed) {
 }
 
 // ライバルの基準ラップ（単独・ミスなしのフライングラップ。tools/reftimes.mjs で計算）
-// 超上級（ニュル24h）は中級の基準ラップより平均約 5% 速い（tools/nring_ai_study.mjs で全ニュルライバルを測ると 3.7〜6.4%）
-export const ULTRA_REF_K = 0.95;
+// 特級・超級（ニュル24h）は中級の基準ラップより速い（tools/nring_ai_study.mjs で全ニュルライバルを測った平均）
+export const ULTRA_REF_K = { special: 0.95, super: 0.89 };
 export function refLap(layoutKey, rivalId) {
   const t = REF_TIMES[layoutKey]?.[rivalId] ?? null;
-  return t != null && getAiLevel() === 'ultra' && /^nring_24h/.test(layoutKey) ? t * ULTRA_REF_K : t;
+  const k = ULTRA_REF_K[getAiLevel()];
+  return t != null && k && /^nring_24h/.test(layoutKey) ? t * k : t;
 }
 
 // ライバルの1周のタイムを見積もる（コース上を走っていない時間の分＝セッションを途中で終えたとき・省略したとき）

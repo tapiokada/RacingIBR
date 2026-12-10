@@ -28,7 +28,7 @@ export const DEFAULT_SETTINGS = {
   keysRev: 1,
   brightness: 1.0,
   hudScale: 1.3, // HUD の大きさ（1.0 / 1.15 / 1.3 / 1.5 / 1.7）
-  aiLevel: 'mid', // AI レベル（easy 初級 / mid 中級 / pro 上級）
+  aiLevel: 'mid', // AI レベル（easy 初級 / mid 中級 / pro 上級 / special 特級 / super 超級）
   mapUp: 'north', // 左下のマップの向き（north 北が上 / heading 進行方向が上）
   mapZoomLv: 0, // 左下のマップの拡大率の段階（倍率 2^段階。0＝全体。走行中にキーで切り替え）
 };

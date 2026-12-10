@@ -18,6 +18,7 @@ export class Game {
   constructor(container) {
     this.container = container;
     this.settings = loadSettings();
+    if (this.settings.aiLevel === 'ultra') this.settings.aiLevel = 'special'; // 以前の「超上級」＝特級
     setAiLevel(this.settings.aiLevel);
     setMapZoomLevel(this.settings.mapZoomLv || 0);
     setMapUp(this.settings.mapUp);
