@@ -132,7 +132,7 @@ export class RaceWeekendMode {
       e.id = id;
       const p = placeFn(k);
       e.car.place(p.x, p.z, p.h, 0);
-      e.ai = new RaceAI(e.car, this.path, r.skill, { margin: r.margin });
+      e.ai = new RaceAI(e.car, this.path, r.skill, { margin: r.margin, rid: r.id });
       this.cars.push(e);
     });
   }

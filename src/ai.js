@@ -1,6 +1,7 @@
 // AIドライバー（レース用 / 街流し用）
 import { steerLimit, BRAKE_SYSTEM, STEER } from './physics/vehicle.js';
 import { NODES, townRoadBetween, laneOffset, roadPolyline } from './data/map.js';
+import { NRING_LEARN } from './data/nring_learn.js';
 
 const polyCache = new Map();
 function cachedPoly(r) { if (!polyCache.has(r)) polyCache.set(r, roadPolyline(r)); return polyCache.get(r); }
@@ -38,8 +39,9 @@ export const AI_EASY = { throttle: 0.6, brake: 0.45, skill: 0.85, wander: 0.45 }
 // サーキット・街のコース：最小曲率ライン（曲率の2乗の和が最小になる線＝アウトから入ってインの縁石をかすめ、アウトへ立ち上がる）を
 // 勾配法で求める（道の端から PRO_EDGE m まで。カルッセルのバンクなど決まった線はそのまま）。峠・首都高・街（両側が壁）は中級と同じ
 const PRO_EDGE = 1.45;
-export function minCurvatureOffsets(path, edge = PRO_EDGE, closed = !path.open, edgeAt = null) {
-  const n = path.n, off = Float64Array.from(path.lineOff), nx = new Float64Array(n), nz = new Float64Array(n);
+// lo/hi：点ごとの横の範囲（省略時は ±(道幅の半分 − edge)）。init：初期の線（省略時は今のライン）。ks・iters：粗い間隔→細かい間隔と各回の繰り返し数
+export function minCurvatureOffsets(path, edge = PRO_EDGE, closed = !path.open, edgeAt = null, lo = null, hi = null, init = null, ks = [16, 8, 4, 2], iters = 1500) {
+  const n = path.n, off = Float64Array.from(init || path.lineOff), nx = new Float64Array(n), nz = new Float64Array(n);
   for (let i = 0; i < n; i++) { const [a, b] = path.normal(i); nx[i] = a; nz[i] = b; }
   const fixed = new Uint8Array(n);
   if (path.forceOff) for (let i = 0; i < n; i++) if (!Number.isNaN(path.forceOff[i])) { fixed[i] = 1; off[i] = path.forceOff[i]; }
@@ -48,16 +50,17 @@ export function minCurvatureOffsets(path, edge = PRO_EDGE, closed = !path.open, 
   const px = new Float64Array(n), pz = new Float64Array(n), dx = new Float64Array(n), dz = new Float64Array(n);
   const at = (i) => (closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i)));
   // 粗い間隔（16点）から細かく（2点）：曲率 ≒ 2階差分。E = Σ|p[i-k] − 2p[i] + p[i+k]|² の勾配で offset を動かす
-  for (const k of [16, 8, 4, 2]) {
-    for (let it = 0; it < 1500; it++) {
+  if (lo) for (let i = 0; i < n; i++) if (!fixed[i]) off[i] = Math.max(lo[i], Math.min(hi[i], off[i]));
+  for (const k of ks) {
+    for (let it = 0; it < iters; it++) {
       for (let i = 0; i < n; i++) { px[i] = path.x[i] + nx[i] * off[i]; pz[i] = path.z[i] + nz[i] * off[i]; }
       for (let i = 0; i < n; i++) { const a = at(i - k), b = at(i + k); dx[i] = px[a] - 2 * px[i] + px[b]; dz[i] = pz[a] - 2 * pz[i] + pz[b]; }
       for (let i = 0; i < n; i++) {
         if (fixed[i]) continue;
         const a = at(i - k), b = at(i + k);
         const gx = dx[a] - 2 * dx[i] + dx[b], gz = dz[a] - 2 * dz[i] + dz[b];
-        const L = lim(i);
-        off[i] = Math.max(-L, Math.min(L, off[i] - 0.05 * (gx * nx[i] + gz * nz[i])));
+        const L = lim(i), o = off[i] - 0.05 * (gx * nx[i] + gz * nz[i]);
+        off[i] = lo ? Math.max(lo[i], Math.min(hi[i], o)) : Math.max(-L, Math.min(L, o));
       }
     }
   }
@@ -85,6 +88,70 @@ export function ultraPath(path) {
     ultraPaths.set(path, p);
   }
   return p;
+}
+// 段階3（超級・ニュル24h）：ライバルごとに学習した区間（LEARN_SEG m）ごとの目標速度の倍率 f を掛け、
+// ブレーキの効き（元の目標速度の最大の減速度の 0.9 倍）で後ろ向きにつなぎ直す（倍率を上げた区間の手前でブレーキを始められるように）。
+// tools/nring_learn.mjs と同じ計算
+export const LEARN_SEG = 100;
+export function learnedFactors(courseId, rid) {
+  const t = NRING_LEARN[courseId]?.[rid];
+  if (!t) return null;
+  const b = typeof atob === 'function' ? atob(t) : Buffer.from(t, 'base64').toString('binary');
+  return Float64Array.from(b, (c) => 0.8 + c.charCodeAt(0) / 500); // 0.8〜1.31 を 1/500 刻み
+}
+export function encodeFactors(f) {
+  const s = String.fromCharCode(...Array.from(f, (x) => Math.max(0, Math.min(255, Math.round((x - 0.8) * 500)))));
+  return typeof btoa === 'function' ? btoa(s) : Buffer.from(s, 'binary').toString('base64');
+}
+export function applyFactors(prof0, path, f) {
+  const n = path.n, v = new Float32Array(n);
+  let aBrake = 0;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n, ds = path.lseg[i] || 2; aBrake = Math.max(aBrake, (prof0[i] ** 2 - prof0[j] ** 2) / (2 * ds)); }
+  aBrake *= 0.9;
+  for (let i = 0; i < n; i++) v[i] = Math.min(95, prof0[i] * f[Math.floor(path.s[i] / LEARN_SEG) % f.length]);
+  for (let pass = 0; pass < 2; pass++) for (let k = n - 1; k >= 0; k--) { const j = (k + 1) % n; v[k] = Math.min(v[k], Math.sqrt(v[j] * v[j] + 2 * aBrake * (path.lseg[k] || 2))); }
+  return v;
+}
+// 段階4（特級・超級の追い抜き）：ライン候補。第1候補＝そのコースの最速ライン（ultraPath）。第2・第3候補＝第1候補から左・右へ
+// 少なくとも OVT_G m 離れた範囲で曲率が最小の線（前の車が第1候補を走っていても横に並べる線）。離れられない所（第1候補が道の端に寄っている所）は道の端
+export const OVT_G = 2.8;
+export let OVERTAKE_ON = !!(globalThis.process?.env?.OVT); // 試作：既定は切（tools で OVT=1）
+export function setOvertake(on) { OVERTAKE_ON = !!on; }
+const ovtCache = new WeakMap();
+export function overtakeLines(L1) {
+  let c = ovtCache.get(L1);
+  if (c) return c;
+  const n = L1.n, Z = L1.C?.zone, edge = (i) => (Z && Z[i] === 1 ? ULTRA_EDGE_NS : PRO_EDGE);
+  const lim = (i) => Math.max(0, L1.hw[i] - edge(i));
+  const mk = (side) => {
+    const lo = new Float64Array(n), hi = new Float64Array(n), init = new Float64Array(n), sep = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = L1.lineOff[i] + side * OVT_G, L = lim(i);
+      if (side < 0) { lo[i] = -L; hi[i] = Math.max(-L, Math.min(L, a)); } else { hi[i] = L; lo[i] = Math.min(L, Math.max(-L, a)); }
+      init[i] = Math.max(lo[i], Math.min(hi[i], a));
+    }
+    const p = Object.create(L1);
+    p.forceOff = Float32Array.from(minCurvatureOffsets(Object.getPrototypeOf(L1), PRO_EDGE, !L1.open, null, lo, hi, init, [4, 2], 400)); // 元の経路（決まった線はカルッセルだけ）
+    p.frictionCircle = true; p.buildRacingLine();
+    for (let i = 0; i < n; i++) sep[i] = Math.abs(p.lineOff[i] - L1.lineOff[i]); // 第1候補との横の間隔
+    p.sep = sep; p.side = side;
+    return p;
+  };
+  c = [mk(-1), mk(1)];
+  ovtCache.set(L1, c);
+  return c;
+}
+// 相手の車（spec）が第1候補を走ったときの目標速度と累積時間（追い抜きの見積もり用。経路と車ごとにキャッシュ）
+const oppCache = new WeakMap();
+function oppTimes(path, spec) {
+  let m = oppCache.get(path); if (!m) oppCache.set(path, (m = new WeakMap()));
+  let r = m.get(spec);
+  if (!r) {
+    const v = path.speedProfile(spec, 0.92), T = new Float64Array(path.n + 1);
+    for (let i = 0; i < path.n; i++) T[i + 1] = T[i] + (path.lseg[i] || 2) / Math.max(3, v[i]);
+    r = { v, T }; m.set(spec, r);
+  }
+  return r;
 }
 export function proPath(path) {
   if (!proCapable(path)) return path;
@@ -117,6 +184,18 @@ export class RaceAI {
     // 初級はブレーキを AI_EASY.brake までしか踏まないので、その分だけ早めにブレーキを始める目標速度にする
     this.profile = this.level === 'easy' ? path.speedProfile({ ...car.spec, brakeTorque: car.spec.brakeTorque * AI_EASY.brake }, skill * AI_EASY.skill) : path.speedProfile(car.spec, skill);
     if (this.ultra) { const k = ULTRA_V_K[this.level]; for (let i = 0; i < this.profile.length; i++) this.profile[i] *= k; }
+    // 超級：ライバルごとに学習した目標速度（opts.rid：ライバルの id。学習していない車はそのまま）
+    if (this.level === 'super' && opts.rid && opts.learn !== false) { const f = learnedFactors(path.C.id, opts.rid); if (f) { this.profile = applyFactors(this.profile, path, f); this.learned = true; } }
+    // 段階4：追い抜き（ライン候補・それぞれの目標速度・ライン上の累積時間）
+    this.ovtOn = this.ultra && (opts.overtake ?? OVERTAKE_ON);
+    if (this.ovtOn) {
+      this.cands = overtakeLines(path);
+      const k = ULTRA_V_K[this.level];
+      this.cProf = this.cands.map((p) => { const v = p.speedProfile(car.spec, skill); for (let i = 0; i < v.length; i++) v[i] *= k; return v; });
+      const cum = (v, p) => { const T = new Float64Array(p.n + 1); for (let i = 0; i < p.n; i++) T[i + 1] = T[i] + (p.lseg[i] || 2) / Math.max(3, v[i]); return T; };
+      this.T1 = cum(this.profile, path); this.Tc = this.cProf.map((v, j) => cum(v, this.cands[j]));
+      this.plan = null; this.planT = 0;
+    }
     this.wander = 0; this.wanderTo = 0; this.wanderT = 0; // 初級：ラインのランダムなずれ（ゆっくり動く）
     this.hint = -1; this.offset = 0; this.offTarget = 0;
     this.stuck = 0; this.reverseT = 0;
@@ -188,6 +267,25 @@ export class RaceAI {
       const u = rx0 * f0 + rz0 * f1, w = rx0 * -f1 + rz0 * f0;
       if (u > 0 && u < CL + 4 + v * 0.3 && Math.abs(w) < W + 0.35) vCap = Math.min(vCap, Math.max(0, o.vu * Math.cos(o.h - car.h)) + Math.max(-3, u - CL - 1.2) * 0.8);
     }
+    let line = null; // 追い抜き中に沿う候補の線
+    if (this.ovtOn) {
+      this.overtakePlan(dt, pr, others);
+      if (this.plan) {
+        const C = this.cands[this.plan.c];
+        want = C.lineOff[pr.i] - path.lineOff[pr.i]; conflict = true;
+        // 横に並んでいる間は、相手の実際の位置から OVT_G 以上離れる（相手は第1候補からずれていることがある）。道幅が足りなければ下がる
+        const o = this.plan.o, po = path.project(o.x, o.z, pr.i);
+        let ds = po.s - pr.s; if (ds < -path.length / 2) ds += path.length; if (ds > path.length / 2) ds -= path.length;
+        if (Math.abs(ds) < CL + 6) {
+          const sg = Math.sign(want) || 1, oRel = po.lat - path.lineOff[pr.i];
+          const edge = path.hw[pr.i] - car.spec.car.width / 2 - 0.4;
+          const need = clamp(oRel + sg * OVT_G, -edge - path.lineOff[pr.i], edge - path.lineOff[pr.i]);
+          if (sg * need > sg * want) want = need;
+          if (sg * (want - oRel) < OVT_G - 0.5 && ds > -CL) { vCap = Math.min(vCap, Math.max(0, o.vu) - 3); if (ds > 2) this.plan = null; }
+        }
+        if (Math.abs(this.offTarget - want) < 0.6) line = C;
+      }
+    }
     this.offTarget += (want - this.offTarget) * Math.min(1, dt * (conflict ? 3 : 1.2));
 
     const Ld = 4 + v * 0.4;
@@ -205,7 +303,7 @@ export class RaceAI {
     }
     const extra = clamp(this.offTarget + wob, -lim - path.lineOff[ti], lim - path.lineOff[ti]);
     const tx = path.lx[ti] + rx * extra, tz = path.lz[ti] + rz * extra;
-    let steer = this.ultra ? this.ultraSteer(pr, extra, dt) : steerToward(car, tx, tz);
+    let steer = this.ultra ? (line ? this.ultraSteer(pr, extra - (line.lineOff[pr.i] - path.lineOff[pr.i]), dt, line) : this.ultraSteer(pr, extra, dt)) : steerToward(car, tx, tz);
     // 小さなコーナーでイン側の縁に寄りすぎたら切り増しを抑える（先読み点への直線がインを削るため）
     {
       const k = path.curv[pr.i];
@@ -218,7 +316,8 @@ export class RaceAI {
 
     // 速度
     let vt = 1e9;
-    for (let k = 1, d = 0; d < 8; k++) { const j = path.open ? Math.min(n - 1, pr.i + k) : (pr.i + k) % n; vt = Math.min(vt, this.profile[j]); d += path.lseg[j]; if (path.open && j === n - 1) break; }
+    const prof = this.plan ? (line ? this.cProf[this.plan.c] : null) : this.profile; // 候補へ移る途中は両方の遅い方
+    for (let k = 1, d = 0; d < 8; k++) { const j = path.open ? Math.min(n - 1, pr.i + k) : (pr.i + k) % n; vt = Math.min(vt, prof ? prof[j] : Math.min(this.profile[j], this.cProf[this.plan.c][j])); d += path.lseg[j]; if (path.open && j === n - 1) break; }
     vt = Math.min(vt * this.boost, this.vmax);
     // 上級：ラインよりコーナーの外側へはらんだら（限界を超えている）アクセルを戻す（ブレーキは踏まない：曲がりながらのブレーキでスライドする）
     let lift = 0;
@@ -302,11 +401,72 @@ export class RaceAI {
   // 特級・超級のハンドル：ラインの曲がりから必要な舵角を前もって切り（フィードフォワード）、ラインからの横のずれ・向きのずれ・ヨーレートの偏差を打ち消す（フィードバック）。
   // 先読みの点へ向けて切るだけ（steerToward）だと、高速では先読みが遠くなってコーナーの内側を削る・反応が遅れて外へはらむ（ニュルで 2m 前後ずれる）。
   // extra：ラインからの目標のずらし量（追い抜き・回避）
-  ultraSteer(pr, extra, dt) {
-    const car = this.car, path = this.path, n = path.n, v = Math.max(car.speed, 1);
+  // 段階4：追い抜きの計画（0.2 秒ごと）。前の車（150m 以内）より第1候補の目標速度が速いとき、
+  // 「第2・第3候補へ移る地点（今から 0〜300m 先）」のそれぞれについて、ライン上の累積時間で自分と相手がその先の各地点を通る時刻を見積もり、
+  // 移るまでは相手の後ろ（追いついたら相手の速さ）、移ったあとは候補の目標速度で走るとして、相手の前に（車長＋4m）出る地点を求める。
+  // 横に並んでいる間に候補と相手の線（第1候補）の間隔が足りない所があれば、その案は使えない。一番早く前に出られる案の移る地点が「今」なら候補へ移る
+  overtakePlan(dt, pr, others) {
+    const car = this.car, path = this.path, n = path.n, CL = car.spec.car.length;
+    if ((this.planT -= dt) > 0 && !this.plan) return;
+    this.planT = 0.2;
+    // 前の一番近い車
+    let opp = null;
+    for (const o of others) {
+      const po = path.project(o.x, o.z, -1);
+      let ds = po.s - pr.s; if (ds < -path.length / 2) ds += path.length; if (ds > path.length / 2) ds -= path.length;
+      if (ds > -(CL + 6) && ds < 150 && (!opp || ds < opp.ds)) opp = { o, po, ds };
+    }
+    const P = this.plan;
+    if (P) {
+      P.t += dt;
+      // 前に出た・相手がいなくなった・長すぎる → 第1候補へ戻る
+      if (!opp || opp.o !== P.o || opp.ds < -(CL + 8) || P.t > 20) { this.plan = null; return; }
+      // この先 60m で候補の間隔が足りなくなるのに、まだ前に出ていない → やめて後ろへ
+      // まだ横に並んでいない（相手の後ろ 2m 以上）のに、この先 80m で候補の間隔が足りなくなる → やめて後ろへ。並んだあとは候補を走り切る（間隔は通常の回避と速度の制限で取る）
+      if (opp.ds > 2) { const C = this.cands[P.c]; for (let k = 0, d = 0; d < 80; k++) { const j = (pr.i + k) % n; if (C.sep[j] < OVT_G - 0.4) { this.plan = null; return; } d += path.lseg[j]; } }
+      return;
+    }
+    if (!opp || opp.ds < CL) return; // 横に並んでいる車は通常の回避に任せる
+    const io = opp.po.i, vo = Math.max(3, opp.o.vu);
+    const tAt = (T, a, b) => { let x = T[b] - T[a]; if (x < 0) x += T[T.length - 1]; return x; }; // ライン上の a→b の時間
+    // 相手の走り：相手の車の性能で第1候補を走ったときの累積時間（車ごとにキャッシュ）を、今の速さとの比で合わせる
+    const To = oppTimes(path, opp.o.spec);
+    const rho = clamp(vo / Math.max(5, To.v[io]), 0.5, 1.3);
+    const oppT = (j) => tAt(To.T, io, j) / rho; // 相手がライン上の点 j を通る時刻（今から）
+    // この先 400m で、相手より速く走れる見込みがなければ追い抜かない
+    { let j = pr.i; for (let d = 0; d < 400; ) { d += path.lseg[j]; j = (j + 1) % n; } if (tAt(this.T1, pr.i, j) > oppT(j) - 0.05) return; }
+    const follow = (CL + 3) / vo;
+    const oDev = opp.po.lat - path.lineOff[io]; // 相手の第1候補からのずれ（＋＝右）：この先も同じだけずれているとみる
+    let best = null;
+    for (let c = 0; c < 2; c++) {
+      const C = this.cands[c], Tc = this.Tc[c];
+      for (let d0 = 0; d0 <= 300; d0 += 20) {
+        let myT = 0, j = pr.i, s = 0, sw = false, ok = true, done = null, prevJ = pr.i;
+        while (s < 1500) {
+          const step = 5; let jj = j; for (let q = 0; q < step; q++) { s += path.lseg[jj]; jj = (jj + 1) % n; }
+          if (!sw && s >= d0) sw = true;
+          myT += tAt(sw ? Tc : this.T1, prevJ, jj);
+          prevJ = jj; j = jj;
+          let ds = ((j - io + n) % n); const ahead = ds < n / 2; // j が相手より先か
+          const to = ahead ? oppT(j) : -1;
+          if (!sw) { if (ahead) myT = Math.max(myT, to + follow); continue; }
+          // 候補の上：相手の近く（前後に車長＋6m 分と 0.6 秒）では、第1候補との間隔が要る
+          if (ahead && Math.abs(myT - to) < (CL + 6) / vo + 0.6 && C.sep[j] - Math.max(0, C.side * oDev) < OVT_G - 0.1) { ok = false; break; }
+          if (ahead && myT + (CL + 8) / vo < to) { done = { myT, j }; break; }
+        }
+        if (ok && done && (!best || done.myT < best.myT)) best = { c, d0, myT: done.myT };
+      }
+    }
+    if (best && best.d0 === 0) this.plan = { c: best.c, o: opp.o, t: 0 };
+    this.lastBest = best;
+  }
+
+  // line：沿う線（追い抜き中は第2・第3候補。extra はその線からのずらし量）
+  ultraSteer(pr, extra, dt, line = this.path) {
+    const car = this.car, path = line, n = path.n, v = Math.max(car.speed, 1);
     const nxt = (i) => (i + 1) % n;
     // ラインの曲率は 2m ごとの点から求めるので細かく揺れる（そのまま使うとハンドルが小刻みに振れる）：前後 8m で平均したもの
-    if (!path.curvS || path.curvS.length !== n) {
+    if (!Object.prototype.hasOwnProperty.call(path, 'curvS')) { // 候補の線は第1候補を継いでいるので、自分の曲率で作る
       const cs = new Float32Array(n);
       for (let i = 0; i < n; i++) {
         let sum = path.curv[i] * path.lseg[i], w = path.lseg[i];

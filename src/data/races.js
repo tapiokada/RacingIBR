@@ -78,7 +78,7 @@ export function pickEntrants(cls, wins, seed) {
 
 // ライバルの基準ラップ（単独・ミスなしのフライングラップ。tools/reftimes.mjs で計算）
 // 特級・超級（ニュル24h）は中級の基準ラップより速い（tools/nring_ai_study.mjs で全ニュルライバルを測った平均）
-export const ULTRA_REF_K = { special: 0.95, super: 0.89 };
+export const ULTRA_REF_K = { special: 0.95, super: 0.875 };
 export function refLap(layoutKey, rivalId) {
   const t = REF_TIMES[layoutKey]?.[rivalId] ?? null;
   const k = ULTRA_REF_K[getAiLevel()];

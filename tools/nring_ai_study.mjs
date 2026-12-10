@@ -6,13 +6,13 @@ import { CircuitGround, CIRCUITS } from '../src/physics/circuit.js';
 import { buildSpec } from '../src/physics/spec.js';
 import { Vehicle, steerLimit } from '../src/physics/vehicle.js';
 import { defaultSetup } from '../src/physics/setup.js';
-import { RaceAI, ultraPath, ULTRA_V_K } from '../src/ai.js';
+import { RaceAI, ultraPath, ULTRA_V_K, learnedFactors, applyFactors } from '../src/ai.js';
 import { ALL_RIVALS } from '../src/data/rivals.js';
 const KEY = process.env.KEY || 'nring_24h';
 const L = LAYOUTS.find((l) => l.key === KEY || l.course.circuit === KEY);
 const base = getCoursePath(L), C = CIRCUITS[L.course.circuit], g = new CircuitGround(C);
 const r = ALL_RIVALS.find((x) => x.id === (process.env.RIVAL || 'nr_dieter'));
-const dt = 1 / 500;
+const dt = 1 / 500, AIN = process.env.AIHZ ? Math.round(500 / +process.env.AIHZ) : 0;
 // 区間ごとに道の端からの余裕を変えた最小曲率ライン（GP 区間 eGP・北コース eNS）
 function minCurv(path, eGP, eNS) {
   const n = path.n, off = Float64Array.from(path.lineOff), nx = new Float64Array(n), nz = new Float64Array(n);
@@ -52,11 +52,15 @@ function run(name) {
   const skill = +(process.env.SKILL || r.skill);
   const ai = new RaceAI(car, path, skill, { mistakes: false, level, vmax: +(process.env.VMAX || 1e9) / 3.6 });
   ai.level = level; ai.ultra = level === 'special' || level === 'super'; ai.path = path; ai.profile = path.speedProfile(car.spec, skill).map((x) => x * k);
-  let airT = 0, lowT = 0, botT = 0, satT = 0, slipT = 0; let devSum = 0, devN = 0, dev2 = 0; let t = 0, dist = -150, hint = -1, prevS = null, t1 = null, hits = 0, inHit = false, off = 0, inOff = false, slow = [];
+  // LEARN=1：超級で、学習した目標速度（src/data/nring_learn.js）を使う
+  if (process.env.LEARN && level === 'super') { const f = learnedFactors(path.C.id, r.id); if (f) ai.profile = applyFactors(ai.profile, path, f); else console.log('  (学習データなし)'); }
+  let stepN = 0; let airT = 0, lowT = 0, botT = 0, satT = 0, slipT = 0; let devSum = 0, devN = 0, dev2 = 0; let t = 0, dist = -150, hint = -1, prevS = null, t1 = null, hits = 0, inHit = false, off = 0, inOff = false, slow = [];
   const seg = new Float64Array(26); // 1km ごとの区間タイム
   let lastKm = 0, lastT = 0;
   while (t < 900) {
-    ai.update(dt); car.step(dt); const h = resolveWalls(car, path.corridor); t += dt;
+    // AIHZ=60：ゲームと同じく AI はフレームごと（1/60 秒）に更新し、物理は 1/500 秒で刻む
+    if (!AIN || stepN % AIN === 0) ai.update(AIN ? AIN * dt : dt); stepN++;
+    car.step(dt); const h = resolveWalls(car, path.corridor); t += dt;
     const pr = path.project(car.x, car.z, hint); hint = pr.i;
     if (prevS != null) { let ds = pr.s - prevS; if (ds < -path.length / 2) ds += path.length; if (ds > path.length / 2) ds -= path.length; if (Math.abs(ds) < 30) dist += ds; }
     prevS = pr.s;
