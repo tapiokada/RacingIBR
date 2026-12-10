@@ -115,7 +115,7 @@ export function applyFactors(prof0, path, f) {
 // 段階4（特級・超級の追い抜き）：ライン候補。第1候補＝そのコースの最速ライン（ultraPath）。第2・第3候補＝第1候補から左・右へ
 // 少なくとも OVT_G m 離れた範囲で曲率が最小の線（前の車が第1候補を走っていても横に並べる線）。離れられない所（第1候補が道の端に寄っている所）は道の端
 export const OVT_G = 2.8;
-export let OVERTAKE_ON = !!(globalThis.process?.env?.OVT); // 試作：既定は切（tools で OVT=1）
+export let OVERTAKE_ON = globalThis.process?.env?.OVT !== '0'; // 特級・超級（24h コース）で使う。tools では OVT=0 で切
 export function setOvertake(on) { OVERTAKE_ON = !!on; }
 const ovtCache = new WeakMap();
 export function overtakeLines(L1) {
@@ -194,7 +194,7 @@ export class RaceAI {
       this.cProf = this.cands.map((p) => { const v = p.speedProfile(car.spec, skill); for (let i = 0; i < v.length; i++) v[i] *= k; return v; });
       const cum = (v, p) => { const T = new Float64Array(p.n + 1); for (let i = 0; i < p.n; i++) T[i + 1] = T[i] + (p.lseg[i] || 2) / Math.max(3, v[i]); return T; };
       this.T1 = cum(this.profile, path); this.Tc = this.cProf.map((v, j) => cum(v, this.cands[j]));
-      this.plan = null; this.planT = 0;
+      this.plan = null; this.planT = 0; this.retreat = null;
     }
     this.wander = 0; this.wanderTo = 0; this.wanderT = 0; // 初級：ラインのランダムなずれ（ゆっくり動く）
     this.hint = -1; this.offset = 0; this.offTarget = 0;
@@ -281,12 +281,35 @@ export class RaceAI {
           const edge = path.hw[pr.i] - car.spec.car.width / 2 - 0.4;
           const need = clamp(oRel + sg * OVT_G, -edge - path.lineOff[pr.i], edge - path.lineOff[pr.i]);
           if (sg * need > sg * want) want = need;
-          if (sg * (want - oRel) < OVT_G - 0.5 && ds > -CL) { vCap = Math.min(vCap, Math.max(0, o.vu) - 3); if (ds > 2) this.plan = null; }
+          if (sg * (want - oRel) < OVT_G - 0.5 && ds > -CL) { vCap = Math.min(vCap, Math.max(0, o.vu) - 3); if (ds > 2) { this.retreat = { o, t: 12 }; this.plan = null; this.why = "narrow"; } }
         }
         if (Math.abs(this.offTarget - want) < 0.6) line = C;
+      } else if (this.retreat) {
+        // 追い抜きをやめたあと：相手の後ろ（車長＋3m）について走る。並んでいる間は相手の前へ寄らず、横に離れる。
+        // 後ろについたら第1候補を走り、計画がまた立つ（この先に候補の間隔がある）まで並びにいかない（最長 12 秒）
+        const R = this.retreat, o = R.o, po = path.project(o.x, o.z, pr.i);
+        let ds = po.s - pr.s; if (ds < -path.length / 2) ds += path.length; if (ds > path.length / 2) ds -= path.length;
+        R.t -= dt;
+        if (R.t <= 0 || ds < -(CL + 8) || ds > 80) this.retreat = null;
+        else {
+          const gapT = CL + 3 + v * 0.1;
+          vCap = Math.min(vCap, Math.max(0, o.vu) + clamp((ds - gapT) * 0.9, -4, 2));
+          const oRel = po.lat - path.lineOff[pr.i];
+          if (ds < CL + 1) {
+            const sg = Math.sign(this.offTarget - oRel) || 1, edge = path.hw[pr.i] - car.spec.car.width / 2 - 0.4;
+            const need = clamp(oRel + sg * OVT_G, -edge - path.lineOff[pr.i], edge - path.lineOff[pr.i]);
+            want = sg * need > sg * this.offTarget ? need : this.offTarget;
+          } else want = 0;
+          conflict = true;
+        }
       }
     }
-    this.offTarget += (want - this.offTarget) * Math.min(1, dt * (conflict ? 3 : 1.2));
+    {
+      let d = (want - this.offTarget) * Math.min(1, dt * (conflict ? 3 : 1.2));
+      // 特級・超級：横へ動く速さを速度に応じて制限する（高速の S 字で左右へ大きく振ると姿勢を崩す。170km/h で約 1.4m/s）
+      if (this.ultra) { const r = clamp(65 / Math.max(v, 1), 1.2, 4) * dt; d = clamp(d, -r, r); }
+      this.offTarget += d;
+    }
 
     const Ld = 4 + v * 0.4;
     let ti = pr.i, acc = 0;
@@ -384,7 +407,7 @@ export class RaceAI {
       return;
     }
     if (v < 1.5 && this.started && !(path.open && pr.i > n - 40)) { this.stuck += dt; this.stuckLong = (this.stuckLong || 0) + dt; if (this.stuck > 2.2) { this.stuck = 0; this.reverseT = 1.4; } }
-    else { this.stuck = 0; if (v > 4) this.stuckLong = 0; }
+    else { this.stuck = 0; if (v > 4 && !(v < 6 && Math.abs(pr.lat) > path.hw[pr.i] - 0.5)) this.stuckLong = 0; else if (v >= 1.5) this.stuckLong = (this.stuckLong || 0) + dt; } // コースの外で壁に沿ってのろのろ動いている間も数える
     // グラベル・バリアで長く動けないとき（約8秒）はコースへ戻す（オフィシャルの救出に相当。その分のタイムは失う）
     if ((this.stuckLong || 0) > 8 && Math.abs(pr.lat) > path.hw[pr.i] - 0.5) {
       this.stuckLong = 0; this.reverseT = 0;
@@ -420,13 +443,13 @@ export class RaceAI {
     if (P) {
       P.t += dt;
       // 前に出た・相手がいなくなった・長すぎる → 第1候補へ戻る
-      if (!opp || opp.o !== P.o || opp.ds < -(CL + 8) || P.t > 20) { this.plan = null; return; }
+      if (!opp || opp.o !== P.o || opp.ds < -(CL + 8) || P.t > 20) { this.why = !opp ? "noopp" : opp.o !== P.o ? "chg" : P.t > 20 ? "time" : "done"; this.plan = null; return; }
       // この先 60m で候補の間隔が足りなくなるのに、まだ前に出ていない → やめて後ろへ
       // まだ横に並んでいない（相手の後ろ 2m 以上）のに、この先 80m で候補の間隔が足りなくなる → やめて後ろへ。並んだあとは候補を走り切る（間隔は通常の回避と速度の制限で取る）
-      if (opp.ds > 2) { const C = this.cands[P.c]; for (let k = 0, d = 0; d < 80; k++) { const j = (pr.i + k) % n; if (C.sep[j] < OVT_G - 0.4) { this.plan = null; return; } d += path.lseg[j]; } }
+      if (opp.ds > CL * 0.6) { const C = this.cands[P.c]; for (let k = 0, d = 0; d < 80; k++) { const j = (pr.i + k) % n; if (C.sep[j] < OVT_G - 0.4) { this.why = "sep80"; this.retreat = { o: P.o, t: 12 }; this.plan = null; return; } d += path.lseg[j]; } }
       return;
     }
-    if (!opp || opp.ds < CL) return; // 横に並んでいる車は通常の回避に任せる
+    if (!opp || opp.ds < (this.retreat ? CL + 3 : CL)) return; // 横に並んでいる車は通常の回避に任せる
     const io = opp.po.i, vo = Math.max(3, opp.o.vu);
     const tAt = (T, a, b) => { let x = T[b] - T[a]; if (x < 0) x += T[T.length - 1]; return x; }; // ライン上の a→b の時間
     // 相手の走り：相手の車の性能で第1候補を走ったときの累積時間（車ごとにキャッシュ）を、今の速さとの比で合わせる
@@ -440,6 +463,8 @@ export class RaceAI {
     let best = null;
     for (let c = 0; c < 2; c++) {
       const C = this.cands[c], Tc = this.Tc[c];
+      // 相手のすぐ後ろ（車長＋6m 以内）で、相手の反対側にいるときはその側の候補へ移らない（相手の後ろを横切る）
+      if (opp.ds < CL + 6 && C.side * (pr.lat - opp.po.lat) < -0.5) continue;
       for (let d0 = 0; d0 <= 300; d0 += 20) {
         let myT = 0, j = pr.i, s = 0, sw = false, ok = true, done = null, prevJ = pr.i;
         while (s < 1500) {
@@ -457,7 +482,7 @@ export class RaceAI {
         if (ok && done && (!best || done.myT < best.myT)) best = { c, d0, myT: done.myT };
       }
     }
-    if (best && best.d0 === 0) this.plan = { c: best.c, o: opp.o, t: 0 };
+    if (best && best.d0 === 0) { this.plan = { c: best.c, o: opp.o, t: 0 }; this.retreat = null; }
     this.lastBest = best;
   }
 

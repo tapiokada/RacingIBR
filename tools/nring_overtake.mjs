@@ -28,7 +28,7 @@ function run(s0, ovt) {
     for (const c of cars) { c.car.step(dt); if (resolveWalls(c.car, path.corridor) > 0) walls++; }
     const hit = Math.abs(F.car.x - S.car.x) < 8 && Math.abs(F.car.z - S.car.z) < 8 ? collideCars(F.car, S.car) : 0;
     if (hit > 0) contactT += dt;
-    if (hit > 0 && t - lastC > 0.5) { contacts++; if (E.TRACE) { const pf = path.project(F.car.x, F.car.z, -1), ps = path.project(S.car.x, S.car.z, -1); console.log(`contact t${t.toFixed(1)} s${(pf.s / 1000).toFixed(2)}km ds${(ps.s - pf.s).toFixed(1)} latF${(pf.lat - path.lineOff[pf.i]).toFixed(2)} latS${(ps.lat - path.lineOff[ps.i]).toFixed(2)} vF${(F.car.speed * 3.6) | 0} vS${(S.car.speed * 3.6) | 0} plan${F.ai.plan ? F.ai.plan.c : '-'} hw${path.hw[pf.i].toFixed(1)} sep${F.ai.cands ? F.ai.cands[0].sep[pf.i].toFixed(1) + '/' + F.ai.cands[1].sep[pf.i].toFixed(1) : ''}`); } }
+    if (hit > 0 && t - lastC > 0.5) { contacts++; if (E.TRACE) { const pf = path.project(F.car.x, F.car.z, -1), ps = path.project(S.car.x, S.car.z, -1); console.log(`contact t${t.toFixed(1)} s${(pf.s / 1000).toFixed(2)}km ds${(ps.s - pf.s).toFixed(1)} latF${(pf.lat - path.lineOff[pf.i]).toFixed(2)} latS${(ps.lat - path.lineOff[ps.i]).toFixed(2)} vF${(F.car.speed * 3.6) | 0} vS${(S.car.speed * 3.6) | 0} plan${F.ai.plan ? F.ai.plan.c : '-' + (F.ai.why || '')} best${F.ai.lastBest ? F.ai.lastBest.c + '@' + F.ai.lastBest.d0 : '-'} offT${F.ai.offTarget.toFixed(2)} hw${path.hw[pf.i].toFixed(1)} sep${F.ai.cands ? F.ai.cands[0].sep[pf.i].toFixed(1) + '/' + F.ai.cands[1].sep[pf.i].toFixed(1) : ''}`); } }
     if (hit > 0) lastC = t;
     t += dt;
     if (k % 50 === 0) {
