@@ -20,6 +20,7 @@ import { FUEL_PRICE } from '../data/cars.js';
 import { openShop } from '../ui/shop.js';
 import { openSetup } from '../ui/setup.js';
 import { GarageMode } from './garage.js';
+import { openLicenseCenter } from './license.js';
 import { openRanking } from '../ui/ranking.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { BattleMode } from './battle.js';
@@ -77,6 +78,7 @@ export class TownMode {
     this.hud.flash(this.opts.message || AREAS[area].name, 2.2, this.opts.message ? '' : 'ライバルの後ろでパッシング（' + keyName(g, 'flash') + '）してバトルを挑め！');
     // 本編の走行のあと：続きの本文を再生
     if (this.opts.eqScene && currentEQ(st) && eqState(st).obj) openEQ(g, this);
+    else if (this.opts.license) this.openLicense(this.opts.license);
     this.eqNoticeT = 3; // 本編の次の話が別のエリアで待っているときの知らせ（依頼と違い、別エリアでも気づける）
   }
 
@@ -479,6 +481,7 @@ export class TownMode {
           g.transition(() => g.setMode(new GarageMode(g, { area: this.area, returnPos: pos, view: g.rig.mode, townMode: TownMode })));
         },
       }]),
+      ...(this.quest ? [] : [{ label: 'ライセンスセンター', sub: 'ライセンス試験（国内B・国内A …）：筆記・実技（ノーマル GR86・つくば）、取得状況・メダル・ドライバー評価', action: () => { menu.destroy(); dlg.remove(); this.openLicense({}); } }]),
       { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整（★5フルカスタマイズパーツ）とパワー/トルク曲線', action: () => { menu.destroy(); dlg.remove(); this.openSetting(); } },
       { ...settingsItem(g, reopen), action: () => { closeMain(); settingsItem(g, reopen).action(); } },
       subMenuItem(g, {
@@ -557,6 +560,18 @@ export class TownMode {
     ], { onBack: resume, index: select });
     box.appendChild(menu.root);
     g.ui.appendChild(dlg);
+  }
+
+  // ライセンスセンター（試験を始めると街を離れ、終わるとこの位置へ戻る）。sel：{ stage, test }
+  openLicense(sel = {}) {
+    const g = this.game, P = this.session.player.car;
+    this.paused = true;
+    const returnPos = { x: P.x, z: P.z, h: P.h, area: this.area };
+    openLicenseCenter(g, {
+      ...sel, returnPos, townMode: TownMode,
+      onClose: () => { this.paused = false; },
+      beforeLaunch: () => { this.leaving = true; this.session.controlsEnabled = false; },
+    });
   }
 
   // セッティング画面（変更はその場で車両に反映し、ガレージの車に保存）

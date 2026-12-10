@@ -8,6 +8,7 @@ import { buildCarModel, syncCarModel } from '../render/carModel.js';
 import { activeCar } from '../save.js';
 import { openCircuitRanking } from '../ui/ranking.js';
 import { openSetup } from '../ui/setup.js';
+import { openLicenseCenter } from './license.js';
 import { powerGraph } from '../ui/graph.js';
 import { canvasTex } from '../render/world.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -206,6 +207,15 @@ export class GarageMode {
         },
       },
       { label: 'サーキットのタイムランキング', sub: '筑波・鈴鹿・富士：ライバルの参考ラップと、あなたの自己ベスト（走行会・サーキットレース）', action: () => { close(); this.openRanking(); } },
+      {
+        label: 'ライセンスセンター', sub: 'ライセンス試験（国内B・国内A …）：筆記・実技（ノーマル GR86・つくば）、取得状況・メダル・ドライバー評価',
+        action: () => {
+          close();
+          this.busy = true;
+          this.root.style.display = 'none';
+          openLicenseCenter(g, { returnPos: this.opts.returnPos, townMode: this.opts.townMode, onClose: () => { g.input.pressed.clear(); this.busy = false; this.root.style.display = ''; } });
+        },
+      },
       { label: 'キャンセル', action: () => close() },
     ], { onBack: () => close() });
     box.appendChild(menu.root);

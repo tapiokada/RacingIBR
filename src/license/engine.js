@@ -2,7 +2,11 @@
 // ・LicenseRun：試験 1 回分。コースの距離（s。スタートからつなげた値＝sAbs）と横位置（lat）で、通過・停止・違反を判定する
 // ・お手本の運転：route（パイロン・停止枠・ピットなど、決めた経路を速度の上限つきでなぞる RouteDriver）か ai（上級の RaceAI）
 import { steerToward, RaceAI, proPath } from '../ai.js';
-import { BRAKE_SYSTEM } from '../physics/vehicle.js';
+import { BRAKE_SYSTEM, Vehicle, collideCars, carsOverlap } from '../physics/vehicle.js';
+import { resolveWalls } from '../physics/track.js';
+import { buildSpec } from '../physics/spec.js';
+import { CARS } from '../data/cars.js';
+import { LICENSE_CAR } from '../data/licenses.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const KMH = 3.6;
@@ -123,6 +127,8 @@ export function demoRoute(test, path) {
 }
 // ピットボックスの位置（コントロールラインからの s。PitStop と同じ：ガレージの列の中ほど）
 export function boxSOf(C) { const b = C.pit.boxes; return b[0] + (b[1] - b[0]) * 0.55; }
+// ピットボックスの枠（描画用）：{ s, lat }
+export function pitBoxPose(path) { const C = path.C, s = boxSOf(C), i = path.posAt(s).i; return { s, lat: C.hw[i] + C.pit.dIn[i] + C.pit.w[i] * 0.62, w: C.pit.w[i] }; }
 
 // お手本の運転を作る（car：お手本の車。ゲームではすり抜けるゴースト、校正ツールでは自分の車）
 export function makeDemoDriver(test, path, car, skill = 0.97) {
@@ -192,7 +198,7 @@ export class LicenseRun {
     const lat = st.lat === 'line' ? proPath(this.path).lineOff[this.path.posAt(st.s).i] : st.lat;
     const p = this.path.posAt(st.s, lat);
     const others = [];
-    if (T.kind === 'overtake') for (const c of T.cars) others.push({ type: 'ai', s: c.s, lat: c.lat, v: 85, level: 'mid', skill: 0.8, vmax: 95 });;
+    if (T.kind === 'overtake') for (const c of T.cars) others.push({ type: 'ai', s: c.s, lat: c.lat, v: 85, level: 'mid', skill: 0.8, vmax: 95 });
     if (T.kind === 'flags') { others.push({ type: 'ai', s: T.slowCar.s, lat: 0, v: T.slowCar.vmax, level: 'mid', skill: 0.9, vmax: T.slowCar.vmax, role: 'slow' }); others.push({ type: 'parked', s: T.wreck.s, lat: T.wreck.lat, h: 1.1, role: 'wreck' }); }
     return { x: p.x, z: p.z, h: p.h, v: st.v / KMH, pylons: this.pylons, others };
   }
@@ -395,3 +401,47 @@ export class LicenseRun {
     }
   }
 }
+
+// ---------------- お手本の走り（試験と同じ条件。ほかの車も含めて丸ごとシミュレーション） ----------------
+// 校正ツールでは最後まで一気に、ゲームではゴーストとして実時間で進める（advance(dt)）。
+// ゲームのゴーストは car だけを半透明で描き、お手本用のほかの車（cars）は描かない（プレイヤーの試験の車とは別）
+export const PHYS_DT = 1 / 500;
+const CTRL_N = 8; // 運転・判定は 1/60 秒ごと（物理 8 ステップ）
+export const mkLicenseCar = (ground) => new Vehicle(buildSpec(LICENSE_CAR, { ...CARS[LICENSE_CAR].stock }, null), { auto: true, ground });
+export class DemoSim {
+  constructor(test, path, ground, { skill = 0.97 } = {}) {
+    this.run = new LicenseRun(test, path);
+    const lay = this.run.layout();
+    this.car = mkLicenseCar(ground); this.car.place(lay.x, lay.z, lay.h, lay.v);
+    this.drv = makeDemoDriver(test, path, this.car, skill);
+    this.path = path;
+    this.others = lay.others.map((o) => {
+      const c = mkLicenseCar(ground); const p = path.posAt(o.s, o.lat);
+      c.place(p.x, p.z, o.h != null ? p.h + o.h : p.h, o.type === 'ai' ? o.v / KMH : 0);
+      const ai = o.type === 'ai' ? new RaceAI(c, path, o.skill, { level: o.level, mistakes: false, vmax: o.vmax / KMH }) : null;
+      return { car: c, ai, sAbs: o.s, role: o.role };
+    });
+    this.k = 0; this.acc = 0; this.wall = false; this.contact = false; this.t = 0;
+  }
+  get done() { return this.run.done; }
+  stepPhys() {
+    const { car, others, run, path } = this;
+    if (this.k % CTRL_N === 0) {
+      for (const o of others) { run.trackOther(o); if (o.ai) o.ai.update(CTRL_N * PHYS_DT, [car, ...others.filter((x) => x !== o).map((x) => x.car)]); else o.car.input = { throttle: 0, brake: 1, steer: 0 }; }
+      this.drv.update(CTRL_N * PHYS_DT, others.map((o) => o.car));
+      if (this.k > 0) run.step(CTRL_N * PHYS_DT, car, { others, contact: this.contact, wall: this.wall });
+      this.wall = false; this.contact = false;
+    }
+    this.k++; this.t += PHYS_DT;
+    car.step(PHYS_DT); if (resolveWalls(car, path.corridor) > 0) this.wall = true;
+    for (const o of others) { o.car.step(PHYS_DT); resolveWalls(o.car, path.corridor); if (Math.abs(o.car.x - car.x) < 8 && Math.abs(o.car.z - car.z) < 8 && collideCars(car, o.car) > 0) this.contact = true; }
+    for (let a = 0; a < others.length; a++) for (let b = a + 1; b < others.length; b++) { const A = others[a].car, B = others[b].car; if (Math.abs(A.x - B.x) < 8 && Math.abs(A.z - B.z) < 8) collideCars(A, B); }
+  }
+  // 実時間で進める（終わったら止まったまま）
+  advance(dt) {
+    this.acc += Math.min(dt, 0.05);
+    while (this.acc >= PHYS_DT) { this.acc -= PHYS_DT; if (!this.run.done) this.stepPhys(); else { this.car.input = { throttle: 0, brake: 1, steer: 0 }; this.car.step(PHYS_DT); } }
+  }
+  runToEnd() { while (!this.run.done) this.stepPhys(); return this.run; }
+}
+export { carsOverlap };
