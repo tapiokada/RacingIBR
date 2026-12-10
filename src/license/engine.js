@@ -13,6 +13,8 @@ const KMH = 3.6;
 
 // ---------------- 決めた経路をなぞる運転（パイロン・停止・ピットのお手本） ----------------
 // pts：[{x,z,v}]（約 0.5m おき。v は速度の上限 m/s）。stop=true なら最後の点で止まる。hold：止まったあと待つ秒数（ピット）
+const A_BRAKE = +(globalThis.process?.env?.A_BRAKE || 10.5); // ブレーキ全開の減速度の目安 [m/s²]（ノーマル GR86）
+const STOP_GAP = +(globalThis.process?.env?.STOP_GAP || 0.1); // 止まる点のこの距離手前で踏み切る（1.2m/s からの制動距離ぶん）
 export class RouteDriver {
   constructor(car, pts, { stop = false, aLat = 7.2, aDec = 6.5, aStop = 6.5, holdAt = null, hold = 0 } = {}) {
     this.car = car; this.stop = stop; this.aStop = aStop; this.hint = 0; this.holdAt = holdAt; this.hold = hold; this.held = 0;
@@ -26,7 +28,7 @@ export class RouteDriver {
       v[i] = Math.min(b.v ?? 1e9, k > 1e-4 ? Math.sqrt(aLat / k) : 1e9);
     }
     const d = (i) => Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
-    if (stop) v[n - 1] = 0;
+    // 止まる点の減速は先読みに入れない（入れると止まる点の手前 2m ほどで速度 0 を拾って早く止まる）。止まる点までは update で距離から決める
     for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * aDec * d(i)));
     this.pts = pts; this.v = v;
     this.cum = new Float64Array(n); for (let i = 1; i < n; i++) this.cum[i] = this.cum[i - 1] + d(i - 1);
@@ -46,14 +48,17 @@ export class RouteDriver {
     if (ti === n - 1 && this.cum[n - 1] - this.cum[bi] < 1) steer = 0;
     let vt = 1e9;
     for (let i = bi; i < n && this.cum[i] - this.cum[bi] < 2 + sp * 0.35; i++) vt = Math.min(vt, this.v[i]);
+    let aReq = 0;
     if (stopIdx >= 0) {
-      // 止まる点の手前：その距離で止まれる速さ。最後の 0.6m まではゆっくり進み、そこで踏み切る
+      // 止まる点の手前：その距離で止まれる速さ。最後はゆっくり進み、STOP_GAP 手前で踏み切る。
+      // ブレーキは「残りの距離で止まるのに要る減速度」をそのまま踏む（フィードフォワード）＋速さのずれで補正
       const dist = this.cum[stopIdx] - this.cum[bi] - ((car.x - P[bi].x) * Math.sin(car.h) + (car.z - P[bi].z) * Math.cos(car.h));
-      vt = Math.min(vt, dist > 0.35 ? Math.max(1.2, Math.sqrt(2 * this.aStop * Math.max(0, dist - 0.35))) : 0);
+      vt = Math.min(vt, dist > STOP_GAP ? Math.max(1.2, Math.sqrt(2 * this.aStop * Math.max(0, dist - STOP_GAP))) : 0);
+      if (sp > 1.5 && vt < sp) aReq = (sp * sp - 1.2 * 1.2) / (2 * Math.max(0.3, dist - STOP_GAP));
     }
     const e = vt - sp;
-    const throttle = clamp(e * 0.9, 0, 1);
-    const brake = vt === 0 ? 1 : clamp(-e * 0.6, 0, 1);
+    const throttle = aReq > 0 ? 0 : clamp(e * 0.9, 0, 1);
+    const brake = vt === 0 ? 1 : clamp(aReq / A_BRAKE + Math.max(0, -e) * 0.6, 0, 1);
     car.input = { throttle, brake: brake / BRAKE_SYSTEM, steer };
   }
 }
@@ -134,8 +139,9 @@ export function pitBoxPose(path) { const C = path.C, s = boxSOf(C), i = path.pos
 export function makeDemoDriver(test, path, car, skill = 0.97) {
   if (test.ghost === 'route') {
     const r = demoRoute(test, path);
-    const E = globalThis.process?.env || {};
-    return new RouteDriver(car, r.pts, { stop: r.stop, holdAt: r.holdAt >= 0 ? r.holdAt : null, hold: r.hold || 0, aStop: +(E.RD_STOP || (test.board ? 8.5 : 6.5)), aLat: +(E.RD_LAT || 7.2), aDec: +(E.RD_DEC || 6.5) });
+    // 経路のお手本の攻め具合：横G aLat・減速 aDec・停止の減速 aStop（試験ごとに、合格できる限界まで上げた値 test.demo。tools/license_route_opt.mjs）
+    const E = globalThis.process?.env || {}, D = test.demo || {};
+    return new RouteDriver(car, r.pts, { stop: r.stop, holdAt: r.holdAt >= 0 ? r.holdAt : null, hold: r.hold || 0, aStop: +(E.RD_STOP || D.aStop || 6.5), aLat: +(E.RD_LAT || D.aLat || 7.2), aDec: +(E.RD_DEC || D.aDec || 6.5) });
   }
   const ai = new RaceAI(car, path, skill, { level: 'super', ultraAny: true, mistakes: false }); // ゴールドの基準：ニュル24h の超級と同じ運転（ライン・目標速度を抑えない・追い抜き）
   if (test.kind === 'flags') {
