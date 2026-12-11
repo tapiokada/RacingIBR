@@ -424,7 +424,8 @@ export class LicenseRun {
       const o = ctx.contactO, [ax, az] = car.worldVel(), [bx, bz] = o.car.worldVel(), dv = Math.hypot(ax - bx, az - bz);
       this.hitCool = 2;
       if (this.atFault(o, sAbs, lat, CL0(car))) {
-        if (dv > 4.5) { this.fail(`重大な接触（自分の責任・相対速度 ${(dv * KMH).toFixed(0)}km/h）`); return true; }
+        // 重大な接触：強く当てた（相対速度 16km/h 超）。渋滞・事故の現場で止まりかけ（自分が 20km/h 未満）の接触は警告だけ
+        if (dv > 4.5 && car.speed > 5.5) { this.fail(`重大な接触（自分の責任・相対速度 ${(dv * KMH).toFixed(0)}km/h）`); return true; }
         if (warn('軽い接触（自分の責任）')) return true;
       } else this.msgs.push('接触（相手の責任）');
     }
