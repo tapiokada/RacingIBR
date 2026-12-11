@@ -10,8 +10,10 @@ export class Rain {
   constructor(scene) {
     this.scene = scene;
     this.saved = { fog: scene.fog, bg: scene.background };
-    scene.fog = new THREE.Fog(0x3b3f48, 40, 620);
-    scene.background = new THREE.Color(0x30333b);
+    this.wetFog = new THREE.Fog(0x3b3f48, 40, 620); this.wetBg = new THREE.Color(0x30333b);
+    scene.fog = this.wetFog;
+    scene.background = this.wetBg;
+    this.on = true;
     const pos = new Float32Array(N * 6);
     this.p = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) { this.p[i * 3] = (Math.random() - 0.5) * BOX.w; this.p[i * 3 + 1] = Math.random() * BOX.h; this.p[i * 3 + 2] = (Math.random() - 0.5) * BOX.d; }
@@ -41,6 +43,14 @@ export class Rain {
       a[k + 3] = x + sx * LEN; a[k + 4] = cy + y - LEN; a[k + 5] = z + sz * LEN;
     }
     this.geo.attributes.position.needsUpdate = true;
+  }
+
+  // 部分的な雨：降っている区間だけ雨と霧（off で元の空に戻す）
+  setActive(on) {
+    if (on === this.on) return;
+    this.on = on; this.mesh.visible = on;
+    this.scene.fog = on ? this.wetFog : this.saved.fog;
+    this.scene.background = on ? this.wetBg : this.saved.bg;
   }
 
   dispose() {

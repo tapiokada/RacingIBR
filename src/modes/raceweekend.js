@@ -23,7 +23,7 @@ import { areaOfLayout, STORY_RACE_LAYOUTS, raceShortName } from '../data/map.js'
 import { eqDriveDone, eqFailDialog } from './story.js';
 import { CLASSES, classOfPwr, pwrOf, pickEntrants, raceMoney, RACE_FORMAT, SESSION_LEN, refLap, simSession, ENDURANCE, hasPitLane, enduranceMoney } from '../data/races.js';
 import { AIPit } from './aipit.js';
-import { recordRaceFinish, STAGES, recordResult, testRec, MEDAL_NAME, HIDDEN_TITLE } from '../data/licenses.js';
+import { recordRaceFinish, grantInfo, recordResult, testRec, MEDAL_NAME, HIDDEN_TITLE } from '../data/licenses.js';
 import { prepLicenseCar } from '../license/engine.js';
 import { FIELD_BY_ID, fieldColor, RacePenalty, suspendRace, restoreRace, clearSuspend, licenseTest } from '../license/race.js';
 
@@ -504,7 +504,7 @@ export class RaceWeekendMode {
       prev != null ? el('tr', {}, el('th', {}, '自己ベスト'), el('td', {}, `${prev}位`)) : null,
     ];
     const grants = [];
-    for (const sid of out.granted || []) { const S = STAGES.find((x) => x.id === sid); grants.push(el('div', { class: 'lic-grant' }, `${S.name} 取得！`, S.unlock ? el('div', { class: 'hint' }, `解放：${S.unlock}`) : null)); }
+    for (const sid of out.granted || []) { const S = grantInfo(sid); grants.push(el('div', { class: 'lic-grant' }, `${S.name} 取得！`, S.unlock ? el('div', { class: 'hint' }, `解放：${S.unlock}`) : null)); }
     if (out.title) grants.push(el('div', { class: 'lic-grant' }, `隠し称号「${HIDDEN_TITLE}」を獲得！`));
     const table = el('table', { class: 'rec-table' }, el('tr', {}, el('th', {}, '#'), el('th', {}, 'ドライバー'), el('th', {}, 'タイム'), el('th', {}, 'ベストラップ')),
       ...rank.map((x, i) => el('tr', { class: x.e === this.P ? 'me' : '' }, el('td', {}, String(i + 1)), el('td', {}, this.nameOf(x.e.id)), el('td', {}, x.o.finish != null && !(retired && x.e === this.P) ? `${fmtTime(x.o.finish)}${x.o.estimated ? '*' : ''}` : 'DNF'), el('td', {}, x.o.laps.length ? fmtTime(Math.min(...x.o.laps)) : '--'))));
@@ -571,7 +571,7 @@ export class RaceWeekendMode {
         el('td', {}, x.o.finish == null || !wk.money ? '' : fmtMoney(wk.money.prize[i])))));
     const box = panel(wk.story ? `本編 ${wk.story.eq.id} — 決勝 結果` : this.endu ? `${enduName(wk)} — 決勝 結果` : '決勝 結果',
       el('div', { class: 'reward' }, pos ? `${pos}位${pos === 1 ? '　優勝！' : ''}${wk.story ? '　完走！' : wk.arcade ? '' : `　賞金 ${fmtMoney(prize)}`}` : 'リタイア'),
-      table, ...licGranted.map((id) => el('div', { class: 'reward' }, `${STAGES.find((x) => x.id === id).name} 達成！（ライセンスセンター）`)), el('div', { class: 'hint' }, this.endu ? '* はチェッカーを受ける前の車のペースから見積もった周回数・タイム' : '* はゴール前の車のペースから見積もったタイム'));
+      table, ...licGranted.map((id) => el('div', { class: 'reward' }, `${grantInfo(id).name} 達成！（ライセンスセンター）`)), el('div', { class: 'hint' }, this.endu ? '* はチェッカーを受ける前の車のペースから見積もった周回数・タイム' : '* はゴール前の車のペースから見積もったタイム'));
     const dlg = el('div', { class: 'screen dialog result' }, box);
     const menu = new Menu(g, wk.arcade
       ? [

@@ -519,7 +519,7 @@ export class Vehicle {
       // キャンバー：ネガティブ量（ロールで外輪は減る）。横グリップは2.5°付近が最大、縦グリップは静的キャンバーで低下
       const e = wh.camber - wh.side * relRollDeg * 0.35;
       const latMul = 1 + 0.024 * e - 0.0048 * e * e;
-      const mu = s.mu * Math.max(0.6, 1 - 0.08 * (Fz / fz0 - 1)) * offMul * this.surfMu[i] * (this.rt ? this.rt.grip[i] : 1);
+      const mu = s.mu * Math.max(0.6, 1 - 0.08 * (Fz / fz0 - 1)) * offMul * this.surfMu[i] * (this.rt ? this.rt.grip[i] : 1) * (this.wheelGrip ? this.wheelGrip[i] : 1); // wheelGrip：パンクした輪のグリップ（ライセンス試験）
       const sx = kappa / kp, sy = alpha / ap;
       const sm = Math.hypot(sx, sy);
       let fx = 0, fy = 0, slope = 0;

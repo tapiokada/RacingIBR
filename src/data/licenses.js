@@ -28,7 +28,9 @@ export const STAGES = [
   { id: 'R', name: '国内公認レース参戦', theme: '対車両戦闘・レース実績', ready: true, need: 'A', races: 5, unlock: '国際C-Cライセンスの受験資格', venue: '国内のサーキットレース（車・コース自由）' },
   { id: 'IC', name: '国際C-Cライセンス', theme: '高度な運転技術・競技実績', ready: true, need: 'R', unlock: '対応する海外レース・ニュル競技走行資格への挑戦', venue: '鈴鹿（GR86 レース仕様）' },
   { id: 'N', name: 'ニュルブルクリンク走行適性試験', theme: 'コース習熟・安全管理', ready: true, need: 'IC', unlock: 'DMSB Permit Nordschleife（ニュル競技走行資格）への挑戦', venue: 'ニュルブルクリンク 北コース（ノーマル GR86）' },
-  { id: 'DPN', name: 'DMSB Permit Nordschleife', theme: 'ニュルでの競技走行・実績', ready: false, need: 'N' },
+  { id: 'DPN', name: 'DMSB Permit Nordschleife', theme: 'ニュルでの競技走行・実績', ready: true, need: 'N', unlock: 'Permit A：NLS（SP3・SP4 クラス）への参戦資格', venue: 'ニュルブルクリンク 24時間耐久コース（GR86 レース仕様）',
+    // 段階で昇格：DPN-01〜05 で Permit C、DPN-06〜09 で Permit B、DPN-10 で Permit A（＝この段階の取得）
+    tiers: [{ id: 'C', n: 5, name: 'Permit C', unlock: '夜間・ウェット・部分的な降雨・車両トラブルの試験（DPN-06〜09）' }, { id: 'B', n: 9, name: 'Permit B', unlock: '最終試験 DPN-10 ニュルブルクリンク混走試験' }] },
   { id: 'E', name: '国内耐久レース適性試験（TEAM OVERTAKE）', theme: '耐久の管理能力', ready: false, need: 'A' },
   { id: 'NLS', name: 'NLS参戦', theme: '実戦での耐久レース能力証明', ready: false, need: 'DPN' },
   { id: '24H', name: 'ニュル24h出場', theme: '最終目標', ready: false, need: 'NLS' },
@@ -46,7 +48,10 @@ const SZ = 'suzuka_gp'; // 国際C-C の会場：鈴鹿
 const NR = 'nring_24h'; // ニュルの試験の会場：24時間耐久コース（北コースの区間・1周。GP のピットを使う試験も）
 // 北コースの区間タイム（ゴールド＝超級のお手本・シルバー＋3%・ブロンズ＋7%）
 const NT = (g) => T(g, +(g * 1.03).toFixed(1), +(g * 1.07).toFixed(1));
-const NSEC = { 'N-01': NT(45.09), 'N-02': NT(39.36), 'N-03': NT(28.13), 'N-04': NT(33.79), 'N-05': NT(24.08), 'N-06': NT(33.15), 'N-07': NT(24.58), 'N-08': NT(34.02), 'N-09': NT(29.09), 'N-10': NT(61.96), 'N-11': NT(586.82) };
+// DMSB Permit の試験（ゴールド＝超級のお手本・シルバー＋4%・ブロンズ＋10%）
+const DT = (g) => T(g, +(g * 1.04).toFixed(1), +(g * 1.1).toFixed(1));
+const DPT = { 'DPN-02': DT(86.37), 'DPN-03': DT(57.51), 'DPN-04': DT(277.51), 'DPN-05': DT(56.39), 'DPN-06': NT(538.77), 'DPN-07': NT(568.57), 'DPN-08': DT(233.16), 'DPN-09': DT(160.07), 'DPN-10': DT(700) };
+const NSEC = { 'N-01': NT(45.09), 'N-02': NT(39.36), 'N-03': NT(28.13), 'N-04': NT(33.8), 'N-05': NT(24.08), 'N-06': NT(33.16), 'N-07': NT(24.58), 'N-08': NT(34.02), 'N-09': NT(29.09), 'N-10': NT(61.96), 'N-11': NT(586.82) };
 
 export const TESTS = [
   // ---------------- 国内B ----------------
@@ -171,6 +176,53 @@ export const TESTS = [
   { id: 'N-11', stage: 'N', name: '北コース1周（最終試験）', kind: 'section', layout: NR, afterAll: true, pass: 'ノーマル GR86・単独で北コース1周（約20.8km）。コースアウト・壁への接触なし',
     start: { s: 4000, lat: 'line', v: 80 }, from: 4066, to: 24763, noOff: true, medal: NSEC['N-11'], ghost: 'ai', final: true,
     brief: '区間の全部をつなげる。20.8km、170以上のコーナー。一度でも壁に触れたら、その周回は終わりだ。' },
+  // ---------------- DMSB Permit Nordschleife（ニュル24時間耐久コース・GR86 レース仕様。Permit C → B → A） ----------------
+  { id: 'DPN-01', stage: 'DPN', name: 'ニュル専用競技規則', kind: 'quiz', bank: 'nring', count: 10, needAll: true, pass: '10問全問正解（解答時間でメダル）',
+    medal: T(70, 110, 900), brief: '北コースには北コースの決まりがある。Code 60、混走、夜と雨。走る前に頭に入れておくこと。' },
+  { id: 'DPN-02', stage: 'DPN', name: 'Code 60 対応', kind: 'section', layout: NR, car: 'race', pass: 'Code 60 区間（アデナウアー・フォルスト〜メッツゲスフェルト）を 60km/h 以下で走り、区間の中で追い越さない（タイムでメダル）',
+    start: { s: 9350, lat: 'line', v: 80 }, from: 9400, to: 11300, zones: [{ type: 'code60', from: 10000, to: 10900 }],
+    cars: [{ s: 9500, lat: 0, v: 85, level: 'super', skill: 0.9, boost: 0.9, vmax: 400, car: 'race' }], demoOvt: false,
+    medal: DPT['DPN-02'], ghost: 'ai',
+    brief: 'フックスレーレを下りきった先に Code 60。ピンクのボードが見えたら、区間に入る前に 60km/h まで落としきる。' },
+  { id: 'DPN-03', stage: 'DPN', name: '黄旗区間走行', kind: 'section', layout: NR, car: 'race', pass: '黄旗区間で減速し（上限を超えない）、区間の中で追い越さない（タイムでメダル）',
+    start: { s: 18150, lat: 'line', v: 100 }, from: 18200, to: 19700, zones: [{ type: 'yellow', from: 18700, to: 19300, k: 0.8 }],
+    slowCar: { s: 18420, vmax: 80, v: 80, car: 'normal' }, wreck: { s: 18960, lat: 'edge' }, demoOvt: false,
+    medal: DPT['DPN-03'], ghost: 'ai',
+    brief: 'ブリュンヒェンは見物客も多い名所で、事故も多い。黄旗の先には止まった車がいる。遅い車がいても、黄旗の中では抜かない。' },
+  { id: 'DPN-04', stage: 'DPN', name: 'GT3 混走', kind: 'blue', layout: NR, car: 'race', pass: '上位クラス（GT3）10台に安全に抜かせる（直線ですぐ後ろに付かれたまま 6秒以上ふさがない。接触なし）',
+    start: { s: 16500, lat: 'line', v: 120 }, cars: [150, 260, 380, 510, 650, 800, 960, 1130, 1310, 1500].map((d) => ({ s: 16500 - d, lat: 0, v: 110, level: 'super', skill: 0.97, vmax: 400, car: 'fast', role: 'fast', bold: true, margin: 1.5 })),
+    finishS: 24700, blueMax: 6, blueHold: true, blueYield: true, faultContact: true, demoOvt: false, demoMargin: 2, medal: DPT['DPN-04'], ghost: 'ai',
+    brief: 'GT3 は直線で 40km/h 以上速い。ミラーで早く見つけて、ラインを変えずに、抜ける場所を相手に分かるように走る。' },
+  { id: 'DPN-05', stage: 'DPN', name: '下位クラス車両の追い越し', kind: 'overtake', layout: NR, car: 'race', pass: '接触せずに下位クラスの車5台を抜く（ガルゲンコップフ〜GP コースの1コーナー、4.7km 以内。タイムでメダル）',
+    start: { s: 20990, lat: 'line', v: 100 }, cars: [21150, 21300, 21450, 21600, 21750].map((s, k) => ({ s, lat: 0, v: 100, level: 'super', skill: 0.9, boost: 0.8, vmax: 120, car: 'normal' })),
+    within: 4700, lapped: 'hold', clean: true, demoBold: true, medal: DPT['DPN-05'], ghost: 'ai',
+    brief: '下位クラスの車は北コースを走り慣れていないかもしれない。相手から見える場所で、余裕を持って抜くこと。' },
+  { id: 'DPN-06', stage: 'DPN', name: '夜間走行', kind: 'section', layout: NR, car: 'race', tier: 'C', night: true, demoBoost: 0.93, pass: '夜の北コースを1周（コースアウト・壁への接触なし。タイムでメダル）',
+    start: { s: 4000, lat: 'line', v: 80 }, from: 4066, to: 24763, noOff: true, medal: DPT['DPN-06'], ghost: 'ai',
+    brief: 'ヘッドライトが照らすのは 100m 先まで。その先のコーナーは、覚えているかどうかだけだ。' },
+  { id: 'DPN-07', stage: 'DPN', name: 'ウェット走行', kind: 'section', layout: NR, car: 'race', tier: 'C', wet: 0.7, pass: '雨の北コースを1周（コースアウト・壁への接触なし。タイムでメダル）',
+    start: { s: 4000, lat: 'line', v: 80 }, from: 4066, to: 24763, noOff: true, medal: DPT['DPN-07'], ghost: 'ai',
+    brief: '濡れた北コースは、まるで別のコースだ。グリップは晴れの7割。20.8km、一度も気を抜かずに。' },
+  { id: 'DPN-08', stage: 'DPN', name: '部分的な降雨', kind: 'section', layout: NR, car: 'race', tier: 'C', pass: 'ところどころ雨の北コース（ハッツェンバッハ〜ブライトシャイト）を、路面に合わせて走る（コースアウト・壁への接触なし）',
+    start: { s: 4380, lat: 'line', v: 110 }, from: 4420, to: 13000, noOff: true, rainZones: [{ from: 6350, to: 8250, k: 0.62 }, { from: 9400, to: 11050, k: 0.62 }], demoOvt: false,
+    medal: DPT['DPN-08'], ghost: 'ai',
+    brief: '北コースは長いので、一方は晴れ、一方は雨ということがよくある。濡れた区間に入る前に、速度を落としておくこと。' },
+  { id: 'DPN-09', stage: 'DPN', name: '車両トラブル対応', kind: 'pit', layout: NR, car: 'race', tier: 'C', pass: 'パンクしたら 8秒以内に 80km/h 以下へ落とし、そのままピットへ戻ってボックスに止まる（ピットロード 60km/h 以下）',
+    start: { s: 22600, lat: 0, v: 150 }, puncture: { at: 22700, within: 8, limit: 80, wheel: 3, grip: 0.4 }, limit: 60, stopT: 2, finish: { s: 25251 + 300 },
+    medal: DPT['DPN-09'], ghost: 'route', demo: { aLat: 7.5, aDec: 7.5, aStop: 8.5 },
+    brief: 'デッティンガー・ヘーエの全開の途中で右リアがパンク。速度を落とし、後ろから来る車の邪魔をせずにピットへ帰ってくる。' },
+  { id: 'DPN-10', stage: 'DPN', name: 'ニュルブルクリンク混走試験（最終試験）', kind: 'mixed', layout: NR, car: 'race', tier: 'B', laps: 3, final: true,
+    pass: '60台の混走で24時間耐久コースを3周。平均ラップ・自分に責任のある接触なし・規則違反なし（Code 60・黄旗・青旗）・補正ラップの差 15秒以内',
+    start: { s: 25251 - 600, lat: 'line', v: 150 },
+    field: [
+      { n: 14, name: 'GT3', role: 'fast', car: 'fast', level: 'super', skill: 0.97, margin: 1.5, bold: true },
+      { n: 25, name: 'SP3', role: 'same', car: 'race', level: 'super', skill: 0.92, boost: 0.95, margin: 1.2 },
+      { n: 20, name: 'V3', role: 'slow', car: 'normal', level: 'super', skill: 0.9, boost: 0.85, vmax: 175, margin: 1.2 },
+    ],
+    zones: [{ type: 'code60', from: 10000, to: 10900, lap: 2 }, { type: 'yellow', from: 18700, to: 19300, k: 0.8, lap: 3 }],
+    blueMax: 8, blueHold: true, spreadMax: 15, faultContact: true, lapped: 'hold', ghost: 'none',
+    medal: DPT['DPN-10'],
+    brief: '24時間レースと同じ、速さの違う60台が同じコースを走る。GT3 には抜かせ、遅い車は安全に抜き、Code 60 と黄旗を守って3周。試されるのは速さではなく、共存する力だ。' },
 ];
 export const TEST_BY_ID = Object.fromEntries(TESTS.map((t) => [t.id, t]));
 export const stageTests = (stage) => TESTS.filter((t) => t.stage === stage);
@@ -211,7 +263,19 @@ export function stageOpen(st, stage) {
   return !!S && S.ready && (!S.need || hasLicense(st, S.need));
 }
 // 最終試験の受験資格（afterAll：同じ段階のほかの試験すべてに合格してから）
-export function testLocked(st, test) { return !!test.afterAll && !stageTests(test.stage).every((x) => x === test || testPassed(st, x.id)); }
+// tier：その段階の途中の資格（Permit C・B）を取ってから
+export function testLocked(st, test) {
+  if (test.tier && !licState(st).granted[`${test.stage}-${test.tier}`]) return `Permit ${test.tier} を取得すると受験できます`;
+  if (test.afterAll && !stageTests(test.stage).every((x) => x === test || testPassed(st, x.id))) return `${STAGES.find((x) => x.id === test.stage).name}のほかの試験すべてに合格すると受験できます`;
+  return false;
+}
+// 取得したもの（段階の id、または段階の途中の資格 'DPN-C' など）の名前と解放の説明
+export function grantInfo(id) {
+  const S = STAGES.find((x) => x.id === id);
+  if (S) return { name: S.tiers ? `${S.name}（${'Permit A'}）` : S.name, unlock: S.unlock };
+  const [sid, tid] = id.split('-'), P = STAGES.find((x) => x.id === sid), T2 = P?.tiers?.find((x) => x.id === tid);
+  return { name: `${P?.name || sid}（${T2?.name || tid}）`, unlock: T2?.unlock };
+}
 export function testPassed(st, id) { const r = testRec(st, id); return !!(r && (r.medal || r.exempt)); }
 
 // 試験の結果を記録する。res = { value, pass, incident, detail }。戻り値：{ medal, improved, granted（新たに取得した段階）, title }
@@ -241,6 +305,8 @@ export function checkGrant(st) {
   const L = licState(st), out = [];
   for (const S of STAGES) {
     if (!S.ready || L.granted[S.id] || !stageOpen(st, S.id)) continue;
+    const tests = stageTests(S.id);
+    for (const T2 of S.tiers || []) { const k = `${S.id}-${T2.id}`; if (!L.granted[k] && tests.slice(0, T2.n).every((t) => testPassed(st, t.id))) { L.granted[k] = new Date().toISOString(); out.push(k); } }
     const races = S.races ? (L.raceFinishes || 0) >= S.races : true; // 段階R：国内A取得後のサーキットレース完走数
     if (races && stageTests(S.id).every((t) => testPassed(st, t.id))) { L.granted[S.id] = new Date().toISOString(); out.push(S.id); }
   }
@@ -328,6 +394,26 @@ export const QUIZ_RULES = [
   ['国内Bライセンスで出られる競技は？', 'ジムカーナ・サーキットトライアルなど（公認レースは国内A以上）', 'すべての国際レース', 'ニュル24時間レース', '公認レースすべて'],
 ];
 
+// ニュル（DMSB Permit Nordschleife）の筆記：ゲームの中の規則（実際の競技規則の再現ではない）
+export const QUIZ_NRING = [
+  ['「Code 60」のボード（ピンクの旗）が出た区間では？', '60km/h 以下で走り、追い越し禁止', '60km/h まで減速すれば追い越してよい', '60秒以内にピットへ入る', '前の車と 60m 以上離れる'],
+  ['Code 60 の区間が終わるのは？', '緑旗（緑のボード）が出た地点', '前の車が加速したとき', '60秒走ったとき', '次のコーナーの出口'],
+  ['Code 60 の区間で、前の車との間が大きく開いた。どうする？', '60km/h 以下を守ったまま走る（追いつくための加速はしない）', '区間の中で追いつくまで加速する', '止まって後ろの車を待つ', '路肩に寄ってハザードを出す'],
+  ['北コースで黄旗が2本振られている。どうする？', '大きく減速し、いつでも止まれる速度で。追い越し禁止', '1本のときと同じでよい', '追い越しは禁止だが速度はそのままでよい', 'すぐに赤旗と同じくピットへ戻る'],
+  ['後ろから上位クラス（GT3 など）が近づいてきた。下位クラスの車がすべきことは？', '急な進路変更をせず、予想しやすいラインのまま抜かせる', 'すぐに急ブレーキをかけて道を空ける', '抜かれないように守る', 'コーナーの中で急に外へ避ける'],
+  ['下位クラスの車を抜くときに気をつけることは？', '相手に分かる場所で余裕を持って抜く。見えないコーナーの中で無理に並ばない', '相手は譲るはずなのでどこでも並んでよい', 'パッシングを続けて道を空けさせる', 'クラクションで知らせればどこでも抜いてよい'],
+  ['ニュルの北コース（ノルトシュライフェ）の1周の長さは？', '約20.8km', '約5.1km', '約13km', '約42km'],
+  ['24時間耐久コースのレイアウトは？', 'GP コースと北コースをつないだ約25km', '北コースだけを2周', 'GP コースだけ', '北コースの半分'],
+  ['北コースが「難しい」と言われる理由として正しいのは？', '起伏・ジャンプ・見えないコーナーが多く、場所によって路面の状態も違う', 'コースが平らで目印がない', 'ピットが北コースの中にいくつもある', '一方通行ではない'],
+  ['夜間の北コースで大切なことは？', 'コースの記憶と、前の車のライト・反射板で先を読む。見えない分だけ余裕を持つ', 'ヘッドライトを消して前の車に付いていく', '昼と同じ場所でブレーキを踏めばよい', '見通しが悪いので追い越しは常に禁止'],
+  ['コースの一部だけ雨が降っている。どう走る？', '濡れた区間の手前で速度を落とし、区間ごとに路面に合わせて走る', '1周の半分が乾いていれば全開でよい', '濡れた区間はアクセルを全開にして早く抜ける', 'ワイパーを動かせば晴れと同じ速度で走れる'],
+  ['走行中にタイヤがパンクした。どうする？', '速度を落とし、ほかの車の進路をふさがないようにピットへ戻る', 'その場で止まってタイヤを交換する', '全開でピットへ急ぐ', 'コースを逆走して近道する'],
+  ['黄旗の先に事故車が止まっている。正しいのは？', '黄旗区間で減速し、追い越さずに事故車の横を通る', '事故車の手前で止まって助ける', '事故車の後ろで止まって待つ', '急いで通り抜ける'],
+  ['ガードレールに当たって走れなくなった。どうする？', '安全な場所に車を止め、ガードレールの外へ避難してマーシャルの指示に従う', '車の中で待つ', 'コースを歩いてピットへ戻る', '後続の車に押してもらう'],
+  ['混走のレースで「速さ」より先に求められることは？', '周りの車と安全に共存すること（抜かせる・抜くの予測できる走り）', '1周でも速いラップを出すこと', '誰にも抜かれないこと', 'できるだけ他車の後ろに付くこと'],
+  ['青旗が振られたのに道を譲らず、何度もふさいだら？', 'ペナルティの対象になりうる', '何もない', '後ろの車がペナルティ', '順位が上がる'],
+];
+
 // 旗：[名前, 描き方, 意味]
 export const FLAGS = [
   ['緑旗', 'green', 'コースクリア（危険区間の終わり）'],
@@ -354,5 +440,5 @@ export function makeQuiz(test, rand = Math.random) {
       return { q: 'この旗の意味は？', flag: f[1], flagName: f[0], choices, answer: choices.indexOf(f[2]) };
     });
   }
-  return shuffle(QUIZ_RULES).slice(0, test.count).map(([q, ok, ...ng]) => { const choices = shuffle([ok, ...ng]); return { q, choices, answer: choices.indexOf(ok) }; });
+  return shuffle(test.bank === 'nring' ? QUIZ_NRING : QUIZ_RULES).slice(0, test.count).map(([q, ok, ...ng]) => { const choices = shuffle([ok, ...ng]); return { q, choices, answer: choices.indexOf(ok) }; });
 }

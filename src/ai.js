@@ -71,6 +71,8 @@ const proPaths = new WeakMap();
 // 北コース（ガードレールに囲まれた狭い区間 zone=1 を含むコース）は首都高・峠と同じ扱い：道幅いっぱいのラインは壁に当たる
 export function proCapable(path) { return !!(path.circuit && path.C && !path.C.highway && !(path.C.zone && path.C.zone.some((z) => z === 1)) && path.buildRacingLine && path.lineOff); }
 // 特級・超級を使えるコース（まずはニュル24時間耐久コースだけ）
+// ニュル（長いコース・混走の台数が多い）：遠い車を見ない・射影は前回の点から探す（全体を探す射影が重い）
+const NR_CULL = (path) => !!(path.C && /^nring/.test(path.C.id));
 export function ultraCapable(path) { return !!(path.C && /^nring_24h/.test(path.C.id)); }
 // 特級・超級のライン：上級と同じ最小曲率ライン。ただし北コースの区間（zone=1：路肩のすぐ外がガードレール）は道の端から ULTRA_EDGE_NS m まで
 // 特級の目標速度の倍率（ライン追従と広いラインだけで中級より約 9〜10% 速くなるので、狙いの「上級（ニュル24h では中級）より約 5% 速い」に抑える）
@@ -221,7 +223,8 @@ export class RaceAI {
     const hwNow = path.hw[pr.i];
     let want = 0, conflict = false, vCap = 1e9;
     for (const o of others) {
-      const po = path.project(o.x, o.z, -1);
+      if (NR_CULL(path) && (Math.abs(o.x - car.x) > 160 || Math.abs(o.z - car.z) > 160)) continue; // 遠い車は見ない（全体を探す射影が重い：ニュルの混走）
+      const po = path.project(o.x, o.z, NR_CULL(path) ? o.prHint ?? -1 : -1); o.prHint = po.i; // prHint：その車の前回の射影の点（コースの点の番号はライン違いの経路でも同じ）。長いコース（ニュル）だけ：全体を探す射影が重い
       let ds = po.s - pr.s;
       if (!path.open) { if (ds < -path.length / 2) ds += path.length; if (ds > path.length / 2) ds -= path.length; }
       // 自車基準の相対位置（前後u・左右w）。ヘアピンなどでコース上の距離がずれても実際の位置で判断する
@@ -239,7 +242,7 @@ export class RaceAI {
       const lim = hwNow - W / 2 - 0.3;
       // 相手はこの先レーシングラインへ寄っていく（プレイヤーも大抵ライン取りをする）ので、その位置とも間隔を取れる側を選ぶ
       let pred = po.lat;
-      for (let k = 2; k <= 12; k += 2) { const j = path.open ? Math.min(n - 1, po.i + k) : (po.i + k) % n; const L2 = path.lineOff[j]; if (Math.abs(L2 - po.lat) > Math.abs(pred - po.lat)) pred = L2; }
+      if (o.yieldLat == null) for (let k = 2; k <= 12; k += 2) { const j = path.open ? Math.min(n - 1, po.i + k) : (po.i + k) % n; const L2 = path.lineOff[j]; if (Math.abs(L2 - po.lat) > Math.abs(pred - po.lat)) pred = L2; } // yieldLat：道を譲って端に寄っている車（ラインへ戻ってこない）
       const okSide = (x) => Math.abs(x) <= lim && Math.abs(x - pred) >= G - 0.2;
       const sides = [Math.min(po.lat, pred) - G, Math.max(po.lat, pred) + G].filter(okSide);
       const pref = dlat > 0 ? Math.min(po.lat, pred) - G : Math.max(po.lat, pred) + G; // 今いる側
@@ -435,7 +438,8 @@ export class RaceAI {
     // 前の一番近い車
     let opp = null;
     for (const o of others) {
-      const po = path.project(o.x, o.z, -1);
+      if (NR_CULL(path) && (Math.abs(o.x - car.x) > 200 || Math.abs(o.z - car.z) > 200)) continue;
+      const po = path.project(o.x, o.z, NR_CULL(path) ? o.prHint ?? -1 : -1); o.prHint = po.i;
       let ds = po.s - pr.s; if (ds < -path.length / 2) ds += path.length; if (ds > path.length / 2) ds -= path.length;
       if (ds > -(CL + 6) && ds < 150 && (!opp || ds < opp.ds)) opp = { o, po, ds };
     }

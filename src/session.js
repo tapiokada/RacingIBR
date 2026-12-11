@@ -146,22 +146,24 @@ export class DriveSession {
     if (this.frozen) {
       for (const e of this.entries) { e.car.vu = 0; e.car.vv = 0; e.car.w = 0; }
     }
-    const others = (e) => this.entries.filter((x) => x !== e).map((x) => x.car);
-    for (const e of this.entries) if (e.ai && !this.frozen && !(e.aiOverride && e.aiOverride(dt, others(e)))) e.ai.update(dt, others(e)); // aiOverride：AI のピットインなど（true の間は RaceAI の代わりに運転）
-    updateDraft(this.entries.map((e) => e.car), dt);
+    // sleep：遠くの車（ライセンス試験のニュル混走。コース上の位置だけ簡易に進める）は運転・物理・当たり・描画をしない
+    const act = this.entries.some((e) => e.sleep) ? this.entries.filter((e) => !e.sleep) : this.entries;
+    const others = (e) => act.filter((x) => x !== e).map((x) => x.car);
+    for (const e of act) if (e.ai && !this.frozen && !(e.aiOverride && e.aiOverride(dt, others(e)))) e.ai.update(dt, others(e)); // aiOverride：AI のピットインなど（true の間は RaceAI の代わりに運転）
+    updateDraft(act.map((e) => e.car), dt);
     this.acc += Math.min(dt, 0.05);
     let n = 0;
     while (this.acc >= PHYS_DT && n < 40) {
       this.acc -= PHYS_DT; n++;
-      for (const e of this.entries) {
+      for (const e of act) {
         const before = e.car.speed;
         e.car.step(PHYS_DT);
         const hit = resolveWalls(e.car, this.corridor);
         if (hit > 0) e.impact = Math.max(e.impact || 0, before);
       }
-      for (let i = 0; i < this.entries.length; i++)
-        for (let j = i + 1; j < this.entries.length; j++) {
-          const a = this.entries[i].car, b = this.entries[j].car;
+      for (let i = 0; i < act.length; i++)
+        for (let j = i + 1; j < act.length; j++) {
+          const a = act[i].car, b = act[j].car;
           if (a.ghostT > 0 || b.ghostT > 0) continue; // リセット直後はすり抜け
           if (Math.abs(a.x - b.x) < 8 && Math.abs(a.z - b.z) < 8) collideCars(a, b);
         }
@@ -170,6 +172,7 @@ export class DriveSession {
     this.time += dt;
     this.watchdog(dt);
     for (const e of this.entries) {
+      if (e.sleep) { e.model.visible = false; continue; }
       if (e.flash > 0) e.flash -= dt;
       const fl = e.flash > 0 ? (Math.sin(e.flash * 40) > 0 ? 1 : 0) : 0;
       syncCarModel(e.model, e.car, { flash: fl });
@@ -193,6 +196,7 @@ export class DriveSession {
   // 直前の正常な位置（全輪接地・姿勢が普通）に戻してから、いつものリセット（道路中央・進行方向・0km/h）をする
   watchdog(dt) {
     for (const e of this.entries) {
+      if (e.sleep) continue;
       const c = e.car;
       const broken = ![c.x, c.z, c.y, c.h, c.vu, c.vv, c.vy].every(Number.isFinite) || c.speed * 3.6 > 500;
       const flipped = Math.abs(c.ph) > 1.1 || Math.abs(c.th) > 1.1;
