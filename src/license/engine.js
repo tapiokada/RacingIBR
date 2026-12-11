@@ -1008,7 +1008,7 @@ export function corrLaps(segs) {
 const LOD_ON = 450, LOD_OFF = 560;
 const WET_PIT_T = 40; // NLS：雨でウェットに替えるピットの時間（ピットロード＋作業）[秒]
 // 簡易計算の速さの補正（NLS：クラスの順位を数えるので、物理で走った1周と同じになるように。24h コースで測った比）
-const LOD_K = { race: 0.924, fast: 0.98, normal: 0.986 };
+const LOD_K = { race: 0.9, fast: 0.96, normal: 0.97 }; // 物理の1周との比（0.924・0.98・0.986）に、混走で詰まる分（約 2〜3%）を足した値
 export class LodTraffic {
   constructor(run, path) { this.run = run; this.path = path; this.L = path.length; }
   wrap(d) { const L = this.L; d = ((d % L) + L) % L; return d > L / 2 ? d - L : d; }
