@@ -553,7 +553,7 @@ export class LicenseRun {
     if (T.kind === 'nls') {
       // クラスの順位：同じクラスの車の走った距離（ピットの作業をまだしていない車は、その時間ぶん後ろとみなす）
       const cls = (ctx.others || []).filter((o) => o.role === 'race');
-      const eff = (o) => o.sAbs - (o.o?.pitT && !o.pitted ? o.o.pitT * 40 : 0);
+      const eff = (o) => o.sAbs - (o.o?.pitT && !o.pitted ? o.o.pitT * 40 : 0) - (o.wetDue ? WET_PIT_T * 40 : 0);
       value = 1 + cls.filter((o) => eff(o) > this.sAbs).length; stats.classN = cls.length + 1;
     }
     if (T.medal.type !== 'pos' && value > T.medal.bronze) return this.fail(`${T.score === 'total' ? '合計タイム' : '平均ラップ'} ${fmtLap(value)}（${fmtLap(T.medal.bronze)} 以内が必要）`, false);
@@ -738,7 +738,7 @@ export class LicenseRun {
     this.meWK = 1;
     if (T.weather) {
       let wet = false; for (const w of T.weather) if (this.prog >= w.at) wet = w.wet;
-      if (wet !== this.wet) { this.wet = wet; this.msgs.push(wet ? '雨が降ってきた' : '雨が上がった（路面が乾いてきた）'); if (wet && this.rainProg == null) this.rainProg = this.prog; }
+      if (wet !== this.wet) { this.wet = wet; this.msgs.push(wet ? '雨が降ってきた' : '雨が上がった（路面が乾いてきた）'); if (wet && this.rainProg == null) this.rainProg = this.prog; if (wet && T.kind === 'nls') for (const o of others) if (o.role === 'race' && o.o?.pitT) o.wetDue = true; } // NLS：同じクラスの車もウェットに替えにピットへ入る（簡易計算の間に WET_PIT_T 秒）
       const setK = (c, k) => { c.mu0 ??= c.spec.mu; c.spec.mu = c.mu0 * k; if (c.rt) c.rt.dry = !wet; };
       const km = weatherK(me.rt?.compound, wet); setK(me, km); this.meWK = Math.sqrt(km);
       if (meAi) { meAi.boost0 ??= meAi.boost; meAi.boost = meAi.boost0 * this.meWK; }
@@ -1005,6 +1005,7 @@ export function corrLaps(segs) {
 // 自分から ON m 以内の車だけ AI と物理で走らせ、OFF m より遠い車は、その車の AI の目標速度でコース上の位置（sAbs）だけ進める。
 // 近づいたらレーシングライン上に置き直して物理に戻す（ほかの車と重なる位置なら少し待つ）
 const LOD_ON = 450, LOD_OFF = 560;
+const WET_PIT_T = 40; // NLS：雨でウェットに替えるピットの時間（ピットロード＋作業）[秒]
 // 簡易計算の速さの補正（NLS：クラスの順位を数えるので、物理で走った1周と同じになるように。24h コースで測った比）
 const LOD_K = { race: 0.924, fast: 0.98, normal: 0.986 };
 export class LodTraffic {
@@ -1029,6 +1030,7 @@ export class LodTraffic {
       o.noRevive = Math.max(0, (o.noRevive || 0) - dt);
       if (o.active === false) {
         if (o.o.pitT && !o.pitted && o.sAbs > this.L * (o.o.pitLap + 1) - 200) { o.pitted = true; o.pitHold = o.o.pitT; }
+        if (o.wetDue) { o.wetDue = false; o.pitHold = (o.pitHold || 0) + WET_PIT_T; }
         if (o.pitHold > 0) { o.pitHold -= dt; o.vSim = 0; continue; }
         if (!all && !o.noRevive && Math.abs(d) < LOD_ON) {
           const i = path.posAt(o.sAbs).i, lat = o.ai ? o.ai.path.lineOff[i] : 0, p = path.posAt(o.sAbs, lat);
@@ -1155,7 +1157,7 @@ export function suspendState(run, car, others) {
   const r = {}; for (const [k, v] of Object.entries(run)) if (!RUN_SKIP.has(k) && (isPlain(v) || RUN_KEEP.has(k))) r[k] = v;
   return {
     testId: run.test.id, run: r, me: poseOf(car),
-    others: others.map((o) => ({ sAbs: o.sAbs, active: o.active !== false, vSim: o.vSim ?? null, hint: o.hint ?? -1, prevS: o.prevS ?? null, pitted: !!o.pitted, pitHold: o.pitHold || 0, pose: o.active === false ? null : poseOf(o.car) })),
+    others: others.map((o) => ({ sAbs: o.sAbs, active: o.active !== false, vSim: o.vSim ?? null, hint: o.hint ?? -1, prevS: o.prevS ?? null, pitted: !!o.pitted, pitHold: o.pitHold || 0, wetDue: !!o.wetDue, pose: o.active === false ? null : poseOf(o.car) })),
   };
 }
 export function restoreState(S, run, car, others) {
@@ -1163,7 +1165,7 @@ export function restoreState(S, run, car, others) {
   setPose(car, S.me);
   S.others.forEach((s, k) => {
     const o = others[k]; if (!o) return;
-    o.sAbs = s.sAbs; o.hint = s.hint; o.prevS = s.prevS; o.lat = null; o.pitted = !!s.pitted; o.pitHold = s.pitHold || 0;
+    o.sAbs = s.sAbs; o.hint = s.hint; o.prevS = s.prevS; o.lat = null; o.pitted = !!s.pitted; o.pitHold = s.pitHold || 0; o.wetDue = !!s.wetDue;
     if (s.active && s.pose) { setPose(o.car, s.pose); o.active = true; } else { o.active = false; o.vSim = s.vSim ?? 30; }
   });
 }
