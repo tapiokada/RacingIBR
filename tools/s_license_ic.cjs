@@ -1,5 +1,6 @@
 // 国際C-C（鈴鹿）の実技試験・模擬レースの確認。国内B・A・STEP3 は取得済みにして始める。
 // usage: OUT=dir SCRIPT=tools/s_license_ic.cjs TEST=IC-01 node tools/smoke.cjs
+//   ニュル：STAGE='^ニュルブルクリンク走行' GRANT=B,A,R,IC TEST=N-07（STAGE は段階の行の正規表現、GRANT は取得済みにする段階）
 //   IC-01〜11：自分の車をお手本の運転で走らせる。IC-12：AI で数十秒走り、中断セーブ → 再開 → リタイアで結果
 module.exports = async (pg, OUT) => {
   const TEST = process.env.TEST || 'IC-01';
@@ -13,9 +14,9 @@ module.exports = async (pg, OUT) => {
   const openCenter = async () => {
     await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
     await clickLabel('^ライセンスセンター');
-    await clickLabel('^国際C-Cライセンス');
+    await clickLabel(process.env.STAGE || '^国際C-Cライセンス');
   };
-  await pg.evaluate(() => { const { game } = window.__dbg; const { TownMode, newGameState } = window.__dbgModes; game.story = newGameState(); game.story.licenses = { tests: {}, granted: { B: '2026-01-01', A: '2026-01-02', R: '2026-01-03' }, raceFinishes: 5, stats: { attempts: 0, incidents: 0 } }; game.setMode(new TownMode(game)); });
+  await pg.evaluate((G) => { const { game } = window.__dbg; const { TownMode, newGameState } = window.__dbgModes; game.story = newGameState(); game.story.licenses = { tests: {}, granted: Object.fromEntries(G.map((k) => [k, '2026-01-01'])), raceFinishes: 5, stats: { attempts: 0, incidents: 0 } }; game.setMode(new TownMode(game)); }, (process.env.GRANT || 'B,A,R').split(','));
   await pg.waitForTimeout(1500);
   await openCenter();
   await pg.screenshot({ path: OUT + '/ic_stage.png' });

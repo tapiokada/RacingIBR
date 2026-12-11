@@ -18,7 +18,7 @@ import { ReplayMode } from './replay.js';
 import { RaceAI } from '../ai.js';
 import { buildSpec } from '../physics/spec.js';
 import {
-  STAGES, STAGE_TEST_COUNT, TOTAL_TESTS, HIDDEN_TITLE, INSTRUCTOR, LICENSE_CAR, LICENSE_LAYOUT, TEST_BY_ID, stageTests,
+  STAGES, STAGE_TEST_COUNT, TOTAL_TESTS, HIDDEN_TITLE, INSTRUCTOR, LICENSE_CAR, LICENSE_LAYOUT, TEST_BY_ID, stageTests, testLocked,
   MEDALS, MEDAL_NAME, MEDAL_COLOR, medalOf, fmtMedalValue, licState, testRec, hasLicense, stageOpen, testPassed,
   recordResult, checkExempt, SKILLS, driverRatings, TEAM_RATINGS, makeQuiz, FLAGS, testCar, carDef, testLayoutKey,
 } from '../data/licenses.js';
@@ -161,6 +161,8 @@ export function openLicenseCenter(g, ctx) {
         items.push({ label: '中断したレースを再開', sub: `LAP ${lap}/${t.laps} から`, action: () => launchRace(t, S) });
         items.push({ label: '最初からやり直す', sub: '中断したレースは消えます（記録には残りません）', action: () => { clearSuspend(st); launchRace(t, null); } });
       } else items.push({ label: '模擬レースを始める', sub: `${t.laps}周・${t.field}台・${t.grid}番グリッド。メダルは順位（GOLD 1位・SILVER 3位以内・BRONZE 6位以内）。ポーズメニューから中断セーブできます`, action: () => launchRace(t, null) });
+    } else if (testLocked(st, t)) {
+      items.push({ label: '受験できません', sub: `${STAGES.find((x) => x.id === t.stage).name}のほかの試験（区間の試験）すべてに合格すると受験できます` , action: () => {} });
     } else {
       const hasBest = !!r?.replay;
       if (ghostPick === 'best' && !hasBest) ghostPick = 'ai';

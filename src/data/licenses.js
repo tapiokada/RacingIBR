@@ -27,7 +27,7 @@ export const STAGES = [
   { id: 'A', name: '国内Aライセンス', theme: 'サーキット走行技術', ready: true, need: 'B', unlock: '国内公認レース・ワンメイクレース・国内耐久レース', venue: 'つくば山麓サーキット TC2000' },
   { id: 'R', name: '国内公認レース参戦', theme: '対車両戦闘・レース実績', ready: true, need: 'A', races: 5, unlock: '国際C-Cライセンスの受験資格', venue: '国内のサーキットレース（車・コース自由）' },
   { id: 'IC', name: '国際C-Cライセンス', theme: '高度な運転技術・競技実績', ready: true, need: 'R', unlock: '対応する海外レース・ニュル競技走行資格への挑戦', venue: '鈴鹿（GR86 レース仕様）' },
-  { id: 'N', name: 'ニュルブルクリンク走行適性試験', theme: 'コース習熟・安全管理', ready: false, need: 'IC' },
+  { id: 'N', name: 'ニュルブルクリンク走行適性試験', theme: 'コース習熟・安全管理', ready: true, need: 'IC', unlock: 'DMSB Permit Nordschleife（ニュル競技走行資格）への挑戦', venue: 'ニュルブルクリンク 北コース（ノーマル GR86）' },
   { id: 'DPN', name: 'DMSB Permit Nordschleife', theme: 'ニュルでの競技走行・実績', ready: false, need: 'N' },
   { id: 'E', name: '国内耐久レース適性試験（TEAM OVERTAKE）', theme: '耐久の管理能力', ready: false, need: 'A' },
   { id: 'NLS', name: 'NLS参戦', theme: '実戦での耐久レース能力証明', ready: false, need: 'DPN' },
@@ -43,6 +43,10 @@ export const HIDDEN_TITLE = 'パーフェクト・ライセンス';
 // 境界値はゲーム用の暫定値（車両物理・AI の速さに合わせて調整）
 const T = (gold, silver, bronze) => ({ type: 'time', gold, silver, bronze });
 const SZ = 'suzuka_gp'; // 国際C-C の会場：鈴鹿
+const NR = 'nring_24h'; // ニュルの試験の会場：24時間耐久コース（北コースの区間・1周。GP のピットを使う試験も）
+// 北コースの区間タイム（ゴールド＝超級のお手本・シルバー＋3%・ブロンズ＋7%）
+const NT = (g) => T(g, +(g * 1.03).toFixed(1), +(g * 1.07).toFixed(1));
+const NSEC = { 'N-01': NT(45.09), 'N-02': NT(39.36), 'N-03': NT(28.13), 'N-04': NT(33.79), 'N-05': NT(24.08), 'N-06': NT(33.15), 'N-07': NT(24.58), 'N-08': NT(34.02), 'N-09': NT(29.09), 'N-10': NT(61.96), 'N-11': NT(586.82) };
 
 export const TESTS = [
   // ---------------- 国内B ----------------
@@ -149,6 +153,24 @@ export const TESTS = [
   { id: 'IC-12', stage: 'IC', name: '20周模擬レース（最終試験）', kind: 'race', layout: SZ, car: 'race', laps: 20, field: 12, grid: 10, pass: '6位以内・ペナルティなし（タイヤ摩耗・燃料消費あり。ピット戦略は自由）',
     medal: { type: 'pos', gold: 1, silver: 3, bronze: 6 }, final: true,
     brief: '鈴鹿20周・12台。10番グリッドから。ここまでの全部を、ひとつのレースの中で使う。' },
+  // ---------------- ニュルブルクリンク走行適性試験（北コース・ノーマル GR86。区間ごとに覚えてから1周） ----------------
+  // コースの距離は 24時間耐久コース（GP のピットストレートから）の s。北コースは s≈4066〜24763
+  ...[
+    ['N-01', 'ハッツェンバッハ', 4380, 110, 4420, 5760, '中低速の連続コーナー。荷重移動とリズム', '森に入ってすぐの連続コーナー。ひとつ目で乱れたリズムは、最後まで戻らない。'],
+    ['N-02', 'フルークプラッツ', 6480, 140, 6520, 8150, '高速のクレスト。車が軽くなる場所での姿勢', '丘を越える瞬間、車は軽くなる。そこでハンドルを切っていれば、着地した先は森だ。'],
+    ['N-03', 'フックスレーレ', 9330, 70, 9360, 10320, '急な下りと底のコンプレッション。高速からのブレーキング', '一気に下って底で押しつぶされ、上り返した先で急減速。ブレーキの場所は谷の向こうにある。'],
+    ['N-04', 'アデナウアー・フォルスト', 9980, 120, 10020, 11000, '見えないコーナーへの進入。コースの記憶と速度判断', '入口からは出口が見えない。見えてから曲がるのでは遅い。覚えていることを信じて走る。'],
+    ['N-05', 'ベルクヴェルク', 13060, 100, 13100, 14150, '上りへつながるコーナー。立ち上がり重視', 'この先は長い上り。コーナーの出口の速度が、そのまま次の1km の速さになる。'],
+    ['N-06', 'ケッセルヒェン', 13950, 160, 14000, 15450, '高速の上り区間。高速コーナーの安定性', '谷を駆け上がる高速区間。小さな修正で車を落ち着かせ、アクセルを緩めずに上りきる。'],
+    ['N-07', 'カルッセル', 15700, 90, 15750, 16500, 'バンク路面。進入と脱出の姿勢変化', 'コンクリートのバンクに落とし込み、車を預けて回る。入りと出の段差で姿勢を乱さないこと。'],
+    ['N-08', 'ブリュンヒェン', 18150, 100, 18200, 19200, '起伏のあるコーナー。トラクションの管理', '下りながら曲がり、上りながら踏む。荷重が抜けた後輪にアクセルを乗せすぎない。'],
+    ['N-09', 'プランツガルテン', 19250, 100, 19300, 20450, 'ジャンプと急な荷重変化', '跳ぶ前にまっすぐ、着地してから曲がる。荷重が戻る瞬間を待てるかどうか。'],
+    ['N-10', 'デッティンガー・ヘーエ〜ティーアガルテン', 21650, 120, 21700, 24760, '長い直線から高速コーナー。最終区間へのブレーキング判断', '2km の全開のあと、アントニウスブーヘの高速の左、そしてティーアガルテン。最高速からどこで踏むか。'],
+  ].map(([id, name, s, v, from, to, pass, brief]) => ({ id, stage: 'N', name, kind: 'section', layout: NR, pass: `${pass}（コースアウト・壁への接触なし。タイムでメダル）`,
+    start: { s, lat: 'line', v }, from, to, noOff: true, medal: NSEC[id], ghost: 'ai', brief })),
+  { id: 'N-11', stage: 'N', name: '北コース1周（最終試験）', kind: 'section', layout: NR, afterAll: true, pass: 'ノーマル GR86・単独で北コース1周（約20.8km）。コースアウト・壁への接触なし',
+    start: { s: 4000, lat: 'line', v: 80 }, from: 4066, to: 24763, noOff: true, medal: NSEC['N-11'], ghost: 'ai', final: true,
+    brief: '区間の全部をつなげる。20.8km、170以上のコーナー。一度でも壁に触れたら、その周回は終わりだ。' },
 ];
 export const TEST_BY_ID = Object.fromEntries(TESTS.map((t) => [t.id, t]));
 export const stageTests = (stage) => TESTS.filter((t) => t.stage === stage);
@@ -188,6 +210,8 @@ export function stageOpen(st, stage) {
   const S = STAGES.find((x) => x.id === stage);
   return !!S && S.ready && (!S.need || hasLicense(st, S.need));
 }
+// 最終試験の受験資格（afterAll：同じ段階のほかの試験すべてに合格してから）
+export function testLocked(st, test) { return !!test.afterAll && !stageTests(test.stage).every((x) => x === test || testPassed(st, x.id)); }
 export function testPassed(st, id) { const r = testRec(st, id); return !!(r && (r.medal || r.exempt)); }
 
 // 試験の結果を記録する。res = { value, pass, incident, detail }。戻り値：{ medal, improved, granted（新たに取得した段階）, title }
