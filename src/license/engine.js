@@ -303,7 +303,7 @@ export class LicenseRun {
         const row = Math.floor((k - 1) / 2), lat = k % 2 ? -G.lat : G.lat;
         // NLS：自分のクラスの車も遠くなったら簡易計算（lod）。ピット作業（ドライバー交代）は pitLap 周目のあと pitT 秒
         const sk = G.skills ? G.skills[(k * 7) % G.skills.length] : G.skill ?? 0.95;
-        others.push({ type: 'ai', s: G.s0 - row * G.row - (k % 2 ? 0 : G.row / 2), lat, v: G.v ?? 0, level: G.level || 'pro', skill: sk, vmax: G.vmax ?? 400, car: G.car, role: 'race', grid: k, boost: G.boost, margin: G.margin, lod: !!G.lod, pitT: G.pitT, pitLap: G.pitT ? 1 + (k % (G.pitLaps || 3)) : null, cls: G.cls });
+        others.push({ type: 'ai', s: G.s0 - row * G.row - (k % 2 ? 0 : G.row / 2), lat, v: G.v ?? 0, level: G.level || 'pro', skill: sk, vmax: G.vmax ?? 400, car: G.car, role: 'race', grid: k, boost: G.boost, margin: G.margin, lod: !!G.lod, pitT: G.pitT, pitLap: G.pitT ? 1 + (k % (G.pitLaps || 3)) : null, cls: G.cls, lodK: T.kind === 'nls' ? LOD_K[G.car] ?? 1 : 1 });
       }
     }
     if (T.sc) others.push({ type: 'ai', s: 0, lat: 0, v: 0, level: 'mid', skill: 0.9, vmax: T.sc.v, role: 'sc', parked: true });
@@ -315,7 +315,7 @@ export class LicenseRun {
         let d = ((k + 1) * this.L) / (N + 1) - this.L / 2;
         if (T.fieldGap) { const F = T.fieldGap, span = this.L - F.back - F.front; d = F.front + ((k + 0.5) * span) / N; if (d > this.L / 2) d -= this.L; } // NLS：グリッドの前後をあける（前 front m・後ろ back m）
         else if (Math.abs(d) < 150) d += d < 0 ? -150 : 150;
-        others.push({ type: 'ai', s: s0 + d, lat: 0, v: 100, level: c.level || 'super', skill: c.skill ?? 0.92, vmax: c.vmax ?? 400, car: c.car, boost: c.boost, margin: c.margin, bold: c.bold, role: c.role, lod: true, cls: c.name });
+        others.push({ type: 'ai', s: s0 + d, lat: 0, v: 100, level: c.level || 'super', skill: c.skill ?? 0.92, vmax: c.vmax ?? 400, car: c.car, boost: c.boost, margin: c.margin, bold: c.bold, role: c.role, lod: true, cls: c.name, lodK: T.kind === 'nls' ? LOD_K[c.car] ?? 1 : 1 });
       });
     }
     if (T.slowCar) { const S = T.slowCar; others.push({ type: 'ai', s: S.s, lat: 0, v: S.v ?? S.vmax, level: S.level || 'mid', skill: 0.9, vmax: S.vmax, car: S.car, role: 'slow' }); }
@@ -994,6 +994,8 @@ export function corrLaps(segs) {
 // 自分から ON m 以内の車だけ AI と物理で走らせ、OFF m より遠い車は、その車の AI の目標速度でコース上の位置（sAbs）だけ進める。
 // 近づいたらレーシングライン上に置き直して物理に戻す（ほかの車と重なる位置なら少し待つ）
 const LOD_ON = 450, LOD_OFF = 560;
+// 簡易計算の速さの補正（NLS：クラスの順位を数えるので、物理で走った1周と同じになるように。24h コースで測った比）
+const LOD_K = { race: 0.924, fast: 0.98, normal: 0.986 };
 export class LodTraffic {
   constructor(run, path) { this.run = run; this.path = path; this.L = path.length; }
   wrap(d) { const L = this.L; d = ((d % L) + L) % L; return d > L / 2 ? d - L : d; }
@@ -1016,7 +1018,7 @@ export class LodTraffic {
         }
         // 目標速度（その車の AI の速さの見積もり・規制区間の上限）に向けて加減速しながら進む
         const i = path.posAt(o.sAbs).i, ai = o.ai;
-        let vt = ai ? Math.min(ai.profile[i] * ai.boost, ai.vmax0 ?? ai.vmax) : 30;
+        let vt = ai ? Math.min(ai.profile[i] * ai.boost, ai.vmax0 ?? ai.vmax) * (o.o.lodK ?? 1) : 30;
         if (run.zones.length) vt = Math.min(vt, run.zoneCap(o.sAbs, i));
         o.vSim += clamp(vt - o.vSim, -9 * dt, 3.5 * dt);
         o.sAbs += o.vSim * dt;
