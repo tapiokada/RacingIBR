@@ -429,7 +429,8 @@ export class LicenseRun {
     }
     if (ctx.wall) {
       if ((ctx.wallDv || 0) > 3.5) { this.fail('壁に強く当たった（重大事故）'); return true; }
-      if (!this.wallCool || this.t - this.wallCool > 2) { this.wallCool = this.t; if (warn('壁に触れた')) return true; }
+      // 止まりかけで壁に寄りかかっているのは数えない（同じ接触が続いているだけ）
+      if (car.speed > 8 && (!this.wallCool || this.t - this.wallCool > 2)) { this.wallCool = this.t; if (warn('壁に触れた')) return true; }
     }
     if (off && !this.offWas && warn('走路外走行（4輪とも白線の外）')) return true;
     this.offWas = off;
@@ -804,7 +805,7 @@ export class LicenseRun {
       const straight = curvAt(this.path, this.hint) < 0.004;
       for (const o of others) {
         const d = this.sAbs - o.sAbs;
-        if (o.role === 'fast' && d > -2 && d < 30) { meAi.ovtOn = false; if (straight && !T.blueHold) meAi.vmax = Math.min(meAi.vmax, me.speed * 0.95); }
+        if (o.role === 'fast' && d > -2 && d < 30) { meAi.ovtOn = false; if (straight && (!T.blueHold || (T.kind === 'nls' && (this.blueT || 0) > 2))) meAi.vmax = Math.min(meAi.vmax, me.speed * 0.95); }
       }
       if (T.blueHold) {
         // 北コース（直線が少ない）：後ろ 40m 以内に来たら、ゆるいコーナーでも、そのときの速さの 9割で一定に走って先に行かせる
@@ -1008,10 +1009,16 @@ export class LodTraffic {
       if (!o.o || !o.o.lod) continue;
       const d = this.wrap(o.sAbs - me);
       if (o.active !== false && (all || Math.abs(d) > LOD_OFF)) { o.active = false; o.vSim = o.car.speed; }
+      // 事故などで止まったままの車（4秒）：コースから外して簡易計算に戻す（マーシャルが助け出した扱い。しばらくは戻さない）
+      if (o.active !== false && !o.o.parked) {
+        o.stuckT = o.car.speed < 2 ? (o.stuckT || 0) + dt : 0;
+        if (o.stuckT > 4) { o.active = false; o.vSim = 8; o.stuckT = 0; o.noRevive = 6; }
+      }
+      o.noRevive = Math.max(0, (o.noRevive || 0) - dt);
       if (o.active === false) {
         if (o.o.pitT && !o.pitted && o.sAbs > this.L * (o.o.pitLap + 1) - 200) { o.pitted = true; o.pitHold = o.o.pitT; }
         if (o.pitHold > 0) { o.pitHold -= dt; o.vSim = 0; continue; }
-        if (!all && Math.abs(d) < LOD_ON) {
+        if (!all && !o.noRevive && Math.abs(d) < LOD_ON) {
           const i = path.posAt(o.sAbs).i, lat = o.ai ? o.ai.path.lineOff[i] : 0, p = path.posAt(o.sAbs, lat);
           const clear = (!meCar || Math.hypot(meCar.x - p.x, meCar.z - p.z) > 14) && others.every((q) => q === o || q.active === false || Math.abs(q.car.x - p.x) > 12 || Math.abs(q.car.z - p.z) > 12);
           if (clear) { o.car.place(p.x, p.z, p.h, o.vSim); o.active = true; o.prevS = null; o.hint = i; o.lat = null; continue; }
