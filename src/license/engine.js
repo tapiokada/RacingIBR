@@ -1016,7 +1016,7 @@ export class LodTraffic {
   // meCar：自分の車（戻す位置が近すぎないか）。run.stint（チームメイトの周回の早送り）の間は全部簡易計算。
   // o.o.pitT：その車のピット作業（ドライバー交代を含む）の時間。pitLap 周目を過ぎたら、簡易計算の間にその時間だけ止まる
   update(dt, others, meCar = null) {
-    const run = this.run, path = this.path, me = run.sAbs, all = !!run.stint;
+    const run = this.run, path = this.path, me = run.sAbs, all = !!run.stint, nls = run.test.kind === 'nls';
     for (const o of others) {
       if (!o.o || !o.o.lod) continue;
       const d = this.wrap(o.sAbs - me);
@@ -1024,7 +1024,7 @@ export class LodTraffic {
       // 計算が壊れた車（速さ・位置が数でない）：簡易計算に戻す
       if (o.active !== false && !(Number.isFinite(o.car.speed) && Number.isFinite(o.car.x) && Number.isFinite(o.car.z))) { o.active = false; o.vSim = 20; o.noRevive = 6; if (!Number.isFinite(o.sAbs)) o.sAbs = me; }
       // 事故などで止まったままの車（4秒）：コースから外して簡易計算に戻す（マーシャルが助け出した扱い。しばらくは戻さない）
-      if (o.active !== false && !o.o.parked) {
+      if (nls && o.active !== false && !o.o.parked) {
         o.stuckT = o.car.speed < 2 ? (o.stuckT || 0) + dt : 0;
         if (o.stuckT > 4) { o.active = false; o.vSim = 8; o.stuckT = 0; o.noRevive = 6; }
       }
