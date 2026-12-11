@@ -518,7 +518,7 @@ export class LicenseTestMode {
     } else if (T.kind === 'mixed') {
       info = (run.flag === 'blue' ? `<div class="lic-hudflag f-blue">BLUE ${run.blueT.toFixed(1)}s</div>` : '')
         + `<div class="lbl">ラップ（補正）</div><div class="laps">${run.laps.map((l, i) => `<div>L${i + 1} ${fmtTime(l)}（${fmtTime(run.corr[i])}）</div>`).join('') || '<div>--</div>'}</div>`
-        + (run.lapStart != null ? `<div class="lbl">この周の補正 −${(run.lossLap || 0).toFixed(1)}秒${run.lossNow ? '（計上中）' : ''}</div>` : '')
+        + (run.lapStart != null ? `<div class="lbl">この周の規制・青旗・詰まり ${(run.lossLap || 0).toFixed(1)}秒${run.lossNow ? '（計上中）' : ''}</div>` : '')
         + (run.corr?.length > 1 ? `<div class="lbl">補正ラップの差 ${(Math.max(...run.corr) - Math.min(...run.corr)).toFixed(1)}秒（${T.spreadMax}秒以内）</div>` : '');
     } else if (T.kind === 'sc') {
       const ph = run.scPhase;
@@ -533,7 +533,7 @@ export class LicenseTestMode {
     if (T.kind === 'laps' && (car.fuel || car.rt)) info += `<div class="laps">${run.laps.map((l, i) => `<div>L${i + 1} ${fmtTime(l)}</div>`).join('')}</div>`;
     hud.tr.innerHTML = info;
     const gh = this.ghostKind !== 'none' ? `　ゴースト：${GHOST_NAMES[this.ghostKind]}` : '';
-    hud.tl.innerHTML = `<div class="who">ライセンス試験　<span>${this.def.name}${T.wet ? '・雨' : T.rainZones ? '・ところにより雨' : ''}${T.night ? '・夜' : ''}</span></div><div>${T.pass}</div><div class="hint">Escでメニュー（やり直し）　リセット・接触・コースアウトは失格${gh}</div>`;
+    hud.tl.innerHTML = `<div class="who">ライセンス試験　<span>${this.def.name}${T.wet ? '・雨' : T.rainZones ? '・ところにより雨' : ''}${T.night ? '・夜' : ''}</span></div><div>${T.short || T.pass}</div><div class="hint">Escでメニュー（やり直し）　リセット・接触・コースアウトは失格${gh}</div>`;
     const cars = this.others.filter((o) => !o.parkedNow).map((o) => { if (o.active === false) { const p = this.path.posAt(o.sAbs); return { x: p.x, z: p.z, h: p.h, color: ROLE_MAP[o.role] || '#4aa3ff' }; } return { x: o.car.x, z: o.car.z, h: o.car.h, color: ROLE_MAP[o.role] || '#4aa3ff' }; });
     if (this.ghostModel && this.ghostModel.visible) { const gc = this.demo ? this.demo.car : this.ghostCar; if (gc) cars.push({ x: gc.x, z: gc.z, h: gc.h, color: 'rgba(255,255,255,0.6)' }); }
     cars.push({ x: car.x, z: car.z, h: car.h, self: true });

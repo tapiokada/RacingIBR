@@ -718,8 +718,9 @@ export class LicenseRun {
   }
 
   // 混走（ニュル）：laps 周の平均ラップ。青旗に従う・規制区間を守る・自分に責任のある接触なし。
-  // 補正ラップ：規制区間・青旗（後ろに上位クラス）・前の車に詰まった間に、目安の速度より遅く走った分の時間を除いたラップ。その差（最大−最小）が spreadMax 秒以内
-  step_mixed(dt, car, ctx, { sAbs, i }) {
+  // 補正ラップ：コースを 1km ごとの区間に分け、規制区間・青旗（後ろに上位クラス）・前の車に詰まった時間が 2秒以上あった区間は、
+  // 全周のうちいちばん速いその区間のタイムに置き換えたラップ。その差（最大−最小）が spreadMax 秒以内
+  step_mixed(dt, car, ctx, { sAbs }) {
     const T = this.test, L = this.L, os = (ctx.others || []).filter((o) => o.active !== false);
     const fast = os.filter((o) => o.role === 'fast');
     const behind = fast.some((o) => sAbs - o.sAbs > 0 && sAbs - o.sAbs < 70);
@@ -728,16 +729,17 @@ export class LicenseRun {
     this.flag = behind ? 'blue' : null;
     this.blueT = stuck ? this.blueT + dt : Math.max(0, this.blueT - dt * 2);
     if (this.blueT > T.blueMax) return this.fail(`青旗に従わなかった（${T.blueMax}秒以上ふさいだ）`);
-    if (this.lapStart == null) { if (sAbs >= L) { this.lapStart = this.t; this.lapN = 0; this.lossLap = 0; this.corr = []; } return; }
-    // 目安の速度（中級の目標速度）より遅く走った分の時間：Δt × (1 − v/vref)
-    if (!this.refProf) this.refProf = proPath(this.path).speedProfile(car.spec, 0.97);
+    if (this.lapStart == null) { if (sAbs >= L) { this.lapStart = this.t; this.lapN = 0; this.corr = []; this.segs = []; this.segT = []; this.segL = []; } return; }
     const zone = this.zoneNow && sAbs >= this.zoneNow.a, blocked = os.some((o) => o.sAbs - sAbs > 0 && o.sAbs - sAbs < 35);
-    this.lossNow = zone || behind || blocked;
-    if (this.lossNow) this.lossLap += dt * Math.max(0, 1 - car.speed / Math.max(5, this.refProf[i]));
+    this.lossNow = !!(zone || behind || blocked);
+    const b = Math.max(0, Math.floor((sAbs - L * (this.lapN + 1)) / 1000));
+    this.segT[b] = (this.segT[b] || 0) + dt; if (this.lossNow) this.segL[b] = (this.segL[b] || 0) + dt;
+    this.lossLap = this.segL.reduce((a, x) => a + (x || 0), 0);
     if (sAbs >= L * (this.lapN + 2)) {
       const raw = this.t - this.lapStart;
-      this.laps.push(raw); this.corr.push(raw - this.lossLap);
-      this.lapStart = this.t; this.lapN++; this.lossLap = 0;
+      this.laps.push(raw); this.segs.push({ t: [...this.segT], l: [...this.segL] });
+      this.corr = corrLaps(this.segs);
+      this.lapStart = this.t; this.lapN++; this.segT = []; this.segL = []; this.lossLap = 0;
       this.msgs.push(`LAP ${this.lapN}`);
       if (this.lapN >= T.laps) {
         const avg = this.laps.reduce((a, b) => a + b, 0) / this.laps.length, spread = Math.max(...this.corr) - Math.min(...this.corr);
@@ -759,6 +761,16 @@ export class LicenseRun {
     }
     if (this.scPhase === 'green' && sAbs >= T.finishS) this.finish(this.t - this.tGreen, { stats: { pos: this.pos } });
   }
+}
+
+// 補正ラップ（step_mixed）。segs：周ごとの { t: 区間タイム[], l: 区間内の規制・青旗・詰まりの時間[] }
+export function corrLaps(segs) {
+  const n = Math.max(...segs.map((x) => x.t.length)), best = [];
+  for (let b = 0; b < n; b++) {
+    const clean = segs.filter((x) => x.t[b] != null && (x.l[b] || 0) < 2).map((x) => x.t[b]);
+    best[b] = clean.length ? Math.min(...clean) : Math.min(...segs.filter((x) => x.t[b] != null).map((x) => x.t[b]));
+  }
+  return segs.map((x) => x.t.reduce((a, t, b) => a + (t == null ? 0 : (x.l[b] || 0) >= 2 ? Math.min(t, best[b]) : t), 0));
 }
 
 // ---------------- 混走の遠い車（簡易計算） ----------------
@@ -873,7 +885,7 @@ function setPose(c, s) {
   if (c.rt && s.rt) { c.rt.life = [...s.rt.life]; c.rt.T = [...s.rt.T]; c.rt.update(); }
 }
 export function suspendState(run, car, others) {
-  const r = {}; for (const [k, v] of Object.entries(run)) if (!RUN_SKIP.has(k) && isPlain(v)) r[k] = v;
+  const r = {}; for (const [k, v] of Object.entries(run)) if (!RUN_SKIP.has(k) && (isPlain(v) || k === 'segs')) r[k] = v;
   return {
     testId: run.test.id, run: r, me: poseOf(car),
     others: others.map((o) => ({ sAbs: o.sAbs, active: o.active !== false, vSim: o.vSim ?? null, hint: o.hint ?? -1, prevS: o.prevS ?? null, pose: o.active === false ? null : poseOf(o.car) })),

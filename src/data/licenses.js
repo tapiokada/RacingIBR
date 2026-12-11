@@ -50,7 +50,7 @@ const NR = 'nring_24h'; // ニュルの試験の会場：24時間耐久コース
 const NT = (g) => T(g, +(g * 1.03).toFixed(1), +(g * 1.07).toFixed(1));
 // DMSB Permit の試験（ゴールド＝超級のお手本・シルバー＋4%・ブロンズ＋10%）
 const DT = (g) => T(g, +(g * 1.04).toFixed(1), +(g * 1.1).toFixed(1));
-const DPT = { 'DPN-02': DT(86.37), 'DPN-03': DT(57.51), 'DPN-04': DT(277.51), 'DPN-05': DT(56.39), 'DPN-06': NT(538.77), 'DPN-07': NT(568.57), 'DPN-08': DT(233.16), 'DPN-09': DT(160.07), 'DPN-10': DT(700) };
+const DPT = { 'DPN-02': DT(86.37), 'DPN-03': DT(57.69), 'DPN-04': DT(277.51), 'DPN-05': DT(58.92), 'DPN-06': NT(538.77), 'DPN-07': NT(568.57), 'DPN-08': DT(233.16), 'DPN-09': DT(160.07), 'DPN-10': DT(719.47) };
 const NSEC = { 'N-01': NT(45.09), 'N-02': NT(39.36), 'N-03': NT(28.13), 'N-04': NT(33.8), 'N-05': NT(24.08), 'N-06': NT(33.16), 'N-07': NT(24.58), 'N-08': NT(34.02), 'N-09': NT(29.09), 'N-10': NT(61.96), 'N-11': NT(586.82) };
 
 export const TESTS = [
@@ -212,7 +212,8 @@ export const TESTS = [
     medal: DPT['DPN-09'], ghost: 'route', demo: { aLat: 7.5, aDec: 7.5, aStop: 8.5 },
     brief: 'デッティンガー・ヘーエの全開の途中で右リアがパンク。速度を落とし、後ろから来る車の邪魔をせずにピットへ帰ってくる。' },
   { id: 'DPN-10', stage: 'DPN', name: 'ニュルブルクリンク混走試験（最終試験）', kind: 'mixed', layout: NR, car: 'race', tier: 'B', laps: 3, final: true,
-    pass: '60台の混走で24時間耐久コースを3周。平均ラップ・自分に責任のある接触なし・規則違反なし（Code 60・黄旗・青旗）・補正ラップの差 15秒以内',
+    short: '60台と3周：平均ラップ・自分に責任のある接触なし・違反なし・補正ラップの差 15秒以内',
+    pass: '60台の混走で24時間耐久コースを3周。平均ラップ・自分に責任のある接触なし・規則違反なし（Code 60・黄旗・青旗）・補正ラップ（1kmごとの区間で、規制・青旗・詰まりが2秒以上あった区間をいちばん速い周のタイムに置き換えたラップ）の差 15秒以内',
     start: { s: 25251 - 600, lat: 'line', v: 150 },
     field: [
       { n: 14, name: 'GT3', role: 'fast', car: 'fast', level: 'super', skill: 0.97, margin: 1.5, bold: true },

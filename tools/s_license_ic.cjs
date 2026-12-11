@@ -57,6 +57,29 @@ module.exports = async (pg, OUT) => {
     console.log('rec', await pg.evaluate(() => JSON.stringify(window.__dbg.game.story.licenses.tests['IC-12'] || null)), await pg.evaluate(() => !!window.__dbg.game.story.licenses.suspend));
     return;
   }
+  if (TEST === 'DPN-10') {
+    // 混走：お手本の運転で 60秒走り、中断セーブ → 再開 → 数秒走る
+    const st = () => pg.evaluate(() => { const m = window.__dbg.game.mode; return m.run ? JSON.stringify({ state: m.state, t: +m.run.t.toFixed(1), s: +m.run.sAbs.toFixed(0), lapN: m.run.lapN, act: m.others.filter((o) => o.active !== false).length, sleep: m.others.filter((o) => o.e.sleep).length, flag: m.run.flag }) : 'other'; });
+    await clickLabel('試験を始める');
+    await pg.waitForTimeout(2500);
+    await pg.evaluate(() => window.__dbg.game.mode.debugAuto());
+    for (let k = 0; k < 12; k++) { await pg.evaluate(() => window.__dbg.game.debugStep(5)); console.log(await st()); if (k === 4) await pg.screenshot({ path: OUT + '/dpn10_run.png' }); }
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
+    console.log('pause\n' + (await items()));
+    await clickLabel('中断セーブ');
+    await pg.waitForTimeout(3500);
+    console.log('suspend', await pg.evaluate(() => { const S = window.__dbg.game.story.licenses.suspendRun; return S ? `${S.testId} t=${S.run.t.toFixed(1)} s=${S.run.sAbs.toFixed(0)} others=${S.others.length} active=${S.others.filter((o) => o.active).length}` : 'none'; }));
+    await openCenter();
+    await clickLabel('DPN-10');
+    console.log('brief2\n' + (await items()));
+    await clickLabel('中断した試験を再開');
+    await pg.waitForTimeout(2500);
+    console.log('resumed', await st());
+    await pg.evaluate(() => window.__dbg.game.mode.debugAuto());
+    for (let k = 0; k < 3; k++) { await pg.evaluate(() => window.__dbg.game.debugStep(3)); console.log(await st()); }
+    await pg.screenshot({ path: OUT + '/dpn10_resumed.png' });
+    return;
+  }
   await clickLabel('試験を始める');
   await pg.waitForTimeout(2500);
   await pg.evaluate(() => window.__dbg.game.mode.debugAuto());
