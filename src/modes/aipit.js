@@ -4,7 +4,7 @@
 // 他のピットロードのある所（src/data/pits.js）と同じ、コースの右側のピットロードを使う
 import { PIT_LIMIT_KMH, pitWorkTime } from '../data/pits.js';
 import { steerToward } from '../ai.js';
-import { RaceTires, AMBIENT } from '../physics/racetire.js';
+import { RaceTires } from '../physics/racetire.js';
 
 const V_LANE = (PIT_LIMIT_KMH - 3) / 3.6;
 const V_IN = 45 / 3.6; // 入口を通る速度（分かれる所は曲がっているので低め）
@@ -159,7 +159,7 @@ export class AIPit {
       this.work -= dt;
       if (this.work <= 0) {
         if (car.fuel) car.fuel.liters = Math.min(car.fuel.tank, car.fuel.liters + this.want);
-        if (this.job?.compound) { car.rt = new RaceTires(this.job.compound); car.rt.T.fill(AMBIENT); }
+        if (this.job?.compound) { car.rt = new RaceTires(this.job.compound).warm(); } // ライセンス試験：タイヤウォーマーで温めてある
         this.stops++; this.state = 'exit';
         if (this.onService) this.onService({ compound: this.job?.compound || null, liters: this.want, change: this.job?.change || 0 });
       }

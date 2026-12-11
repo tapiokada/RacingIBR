@@ -9,6 +9,7 @@ import { LAYOUTS } from '../data/map.js';
 import { TEST_BY_ID, carDef, testLayoutKey, licState } from '../data/licenses.js';
 import { carsOverlap } from '../physics/vehicle.js';
 import { RaceTires } from '../physics/racetire.js';
+import { ENDURANCE } from '../data/races.js';
 
 // 相手（架空の名前。skill：上級 AI の腕。前のグリッドほど速い）
 export const LICENSE_FIELD = [
@@ -34,8 +35,10 @@ export function makeLicenseWk(test, { returnPos, townMode }) {
   const ids = LICENSE_FIELD.map((f) => f.id).slice(0, test.field - 1);
   const grid = [...ids]; grid.splice(test.grid - 1, 0, 'player');
   const def = carDef(test.car);
+  // E-10：時間制の耐久（RaceWeekendMode の耐久レースをそのまま使う。ピットストップの義務は test.minStops）
+  const endurance = test.endurance ? ENDURANCE.find((x) => x.min === test.endurance) : null;
   return {
-    layout, cls: 'license', entrants: ids, grid, laps: test.laps, money: null, returnPos, townMode, done: { practice: true, qualify: true },
+    layout, cls: 'license', entrants: ids, grid, laps: endurance ? null : test.laps, endurance, money: null, returnPos, townMode, done: { practice: true, qualify: true },
     license: { testId: test.id, mine: { carId: def.carId, equipped: { ...def.equipped }, setup: null, color: 0xff3030, fuel: 50, tireLife: {} }, name: def.name },
   };
 }
@@ -83,8 +86,8 @@ export function suspendRace(m) {
   const st = m.game.story, L = licState(st);
   L.suspend = {
     testId: m.wk.license.testId, raceT: m.raceT, grid: m.wk.grid, equipped: m.mine.equipped, tireLife: m.mine.tireLife,
-    pen: { list: m.pen.list, warn: m.pen.warn, jumped: !!m.pen.jumped },
-    cars: m.cars.map((e) => { const o = m.trk.get(e); return { id: e.id, car: carState(e.car), tr: Object.fromEntries(TR_KEYS.map((k) => [k, o.tr[k]])), laps: o.laps, finish: o.finish }; }),
+    pen: { list: m.pen.list, warn: m.pen.warn, jumped: !!m.pen.jumped }, myStops: m.myStops || 0, flag: !!m.flag,
+    cars: m.cars.map((e) => { const o = m.trk.get(e); return { id: e.id, car: carState(e.car), tr: Object.fromEntries(TR_KEYS.map((k) => [k, o.tr[k]])), laps: o.laps, finish: o.finish, stops: e.pit ? e.pit.stops : 0, fuel0: o.fuel0 ?? null, stops0: o.stops0 ?? null, perLap: o.perLap ?? null }; }),
   };
 }
 export function hasSuspend(st, testId) { return licState(st).suspend?.testId === testId; }
@@ -93,6 +96,7 @@ export function clearSuspend(st) { delete licState(st).suspend; }
 export function restoreRace(m, S) {
   m.raceT = S.raceT;
   m.pen.list = [...S.pen.list]; m.pen.warn = S.pen.warn; m.pen.jumped = S.pen.jumped;
+  m.myStops = S.myStops || 0; m.flag = !!S.flag;
   for (const c of S.cars) {
     const e = m.cars.find((x) => x.id === c.id);
     if (!e) continue;
@@ -104,6 +108,8 @@ export function restoreRace(m, S) {
     const o = m.trk.get(e);
     Object.assign(o.tr, c.tr, { hint: -1 }); o.tr.prevS = null;
     o.laps = c.laps; o.finish = c.finish;
+    if (e.pit) e.pit.stops = c.stops || 0;
+    if (c.perLap != null) { o.fuel0 = c.fuel0; o.stops0 = c.stops0; o.perLap = c.perLap; }
   }
 }
 export const licenseTest = (wk) => TEST_BY_ID[wk.license.testId];

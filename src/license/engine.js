@@ -9,7 +9,7 @@ import { CARS } from '../data/cars.js';
 import { testCar, carDef } from '../data/licenses.js';
 import { AIPit } from '../modes/aipit.js';
 import { DRIVER_CHANGE_T, PIT_LIMIT_KMH } from '../data/pits.js';
-import { AMBIENT } from '../physics/racetire.js';
+import { RaceTires } from '../physics/racetire.js';
 
 // 天候とタイヤによる路面のグリップの倍率（ライセンス試験の耐久・NLS）：雨の日のスリックはよく滑り、ウェットは乾いた路面で遅い
 export function weatherK(compound, wet) { return wet ? (compound === 'wet' ? 0.9 : 0.62) : compound === 'wet' ? 0.85 : 1; }
@@ -502,7 +502,7 @@ export class LicenseRun {
     if (car.fuel && car.fuel.liters <= 0) { car.fuel.liters = 0; return this.fail('チームメイトの周回中にガス欠（燃料が足りなかった）', false); }
     this.lapPit = true; this.lapTm = true;
     this.lapTick(car, ctx);
-    if (!this.done && toGo <= 0.3) { S.wait = DRIVER_CHANGE_T; if (car.rt) car.rt.T.fill(AMBIENT + 20); }
+    if (!this.done && toGo <= 0.3) { S.wait = DRIVER_CHANGE_T; if (car.rt) car.rt.warm(); } // チームメイトが走ってきたので温まっている
   }
   // 周回（コントロールラインを通過）。耐久・NLS の周の終わりの判定
   lapTick(car, ctx = {}) {
@@ -745,6 +745,21 @@ export class LicenseRun {
     }
     // 無線の燃料セーブ（お手本）：その周は直線の最高速度を抑える
     if (meAi && T.radio && T.demoSaveV) { const R = this.radioNow(); if (R && R.type === 'save') meAi.vmax = Math.min(meAi.vmax, T.demoSaveV / KMH); }
+    // NLS：スタートから最初の 4km は、同じクラスの車（お手本も）は追い越さず、すぐ前の車との間隔を保つ（1コーナーの多重事故を避ける）
+    if (T.kind === 'nls' && this.green) {
+      const list = [...others.filter((o) => o.role === 'race' && o.active !== false), { me: true, sAbs: this.sAbs, car: me }].sort((a, b) => b.sAbs - a.sAbs);
+      for (let k = 0; k < list.length; k++) {
+        const q = list[k], ai = q.me ? meAi : q.ai;
+        if (!ai) continue;
+        if (!q.me) { ai.ovt0 ??= ai.ovtOn; ai.ovtOn = ai.ovt0; }
+        if (q.sAbs >= L + 4000) continue;
+        ai.ovtOn = false;
+        const prev = list[k - 1];
+        if (!prev) continue;
+        const gap = prev.sAbs - q.sAbs - me.spec.car.length;
+        if (gap < 70) ai.vmax = Math.min(ai.vmax, Math.max(0, prev.car.speed + (gap - 12) * 0.35));
+      }
+    }
     // スタンディングスタート：1秒ごとに赤ランプが点き（5個）、消えたらスタート
     if (T.kind === 'start' && !this.green) {
       const S = T.lights;
@@ -1102,19 +1117,24 @@ export { carsOverlap };
 // ---------------- 中断セーブ（DPN-10 の混走） ----------------
 // 試験の進み（数・文字・数の配列だけ）と、自分・ほかの車の位置と速さ。遠い車（簡易計算中）は sAbs と速さだけ
 const RUN_SKIP = new Set(['test', 'path', 'L', 'msgs', 'pylons', 'zones', 'lineP', 'refProf', 'yProf', 'spec', 'result', 'zoneNow', 'zIn', 'done']);
+// 中断セーブに入れる、数値の配列でない値（JSON にできる記録）
+const RUN_KEEP = new Set(['segs', 'pitStops', 'lapInfo', 'use', 'radioOk', 'laps']);
 const isPlain = (v) => v == null || typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean' || (Array.isArray(v) && v.every((x) => typeof x === 'number'));
-const poseOf = (c) => ({ x: c.x, z: c.z, h: c.h, vu: c.vu, vv: c.vv, w: c.w, gear: c.gear, fuel: c.fuel ? c.fuel.liters : null, rt: c.rt ? { life: [...c.rt.life], T: [...c.rt.T] } : null });
+const poseOf = (c) => ({ x: c.x, z: c.z, h: c.h, vu: c.vu, vv: c.vv, w: c.w, gear: c.gear, fuel: c.fuel ? c.fuel.liters : null, rt: c.rt ? { compound: c.rt.compound, life: [...c.rt.life], T: [...c.rt.T] } : null });
 function setPose(c, s) {
   c.place(s.x, s.z, s.h, 0);
   c.vu = s.vu; c.vv = s.vv; c.w = s.w; if (s.gear != null) c.gear = s.gear; c.om.fill(c.vu / c.spec.tireRadius);
   if (c.fuel && s.fuel != null) c.fuel.liters = s.fuel;
-  if (c.rt && s.rt) { c.rt.life = [...s.rt.life]; c.rt.T = [...s.rt.T]; c.rt.update(); }
+  if (c.rt && s.rt) {
+    if (s.rt.compound && s.rt.compound !== c.rt.compound) { const dry = c.rt.dry; c.rt = new RaceTires(s.rt.compound); c.rt.dry = dry; } // ピットで替えたタイヤ（ウェットなど）
+    c.rt.life = [...s.rt.life]; c.rt.T = [...s.rt.T]; c.rt.update();
+  }
 }
 export function suspendState(run, car, others) {
-  const r = {}; for (const [k, v] of Object.entries(run)) if (!RUN_SKIP.has(k) && (isPlain(v) || k === 'segs')) r[k] = v;
+  const r = {}; for (const [k, v] of Object.entries(run)) if (!RUN_SKIP.has(k) && (isPlain(v) || RUN_KEEP.has(k))) r[k] = v;
   return {
     testId: run.test.id, run: r, me: poseOf(car),
-    others: others.map((o) => ({ sAbs: o.sAbs, active: o.active !== false, vSim: o.vSim ?? null, hint: o.hint ?? -1, prevS: o.prevS ?? null, pose: o.active === false ? null : poseOf(o.car) })),
+    others: others.map((o) => ({ sAbs: o.sAbs, active: o.active !== false, vSim: o.vSim ?? null, hint: o.hint ?? -1, prevS: o.prevS ?? null, pitted: !!o.pitted, pitHold: o.pitHold || 0, pose: o.active === false ? null : poseOf(o.car) })),
   };
 }
 export function restoreState(S, run, car, others) {
@@ -1122,7 +1142,7 @@ export function restoreState(S, run, car, others) {
   setPose(car, S.me);
   S.others.forEach((s, k) => {
     const o = others[k]; if (!o) return;
-    o.sAbs = s.sAbs; o.hint = s.hint; o.prevS = s.prevS; o.lat = null;
+    o.sAbs = s.sAbs; o.hint = s.hint; o.prevS = s.prevS; o.lat = null; o.pitted = !!s.pitted; o.pitHold = s.pitHold || 0;
     if (s.active && s.pose) { setPose(o.car, s.pose); o.active = true; } else { o.active = false; o.vSim = s.vSim ?? 30; }
   });
 }

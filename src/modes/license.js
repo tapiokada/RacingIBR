@@ -421,7 +421,7 @@ export class LicenseTestMode {
     const T = this.test, run = this.run;
     this.mine = { equipped: { ...this.def.equipped }, tireLife: {} };
     this.wk = { license: { testId: T.id } };
-    this.pitWet = !!T.weather;
+    this.pitWet = !!T.weather; this.pitWarm = true;
     if (T.change || T.order || T.kind === 'nls') {
       this.pitChangeOptions = () => {
         const left = T.laps - run.lapN - (run.lapStart != null ? 1 : 0), u = run.use && run.use.d > 500 ? run.use.f / run.use.d : 0.00025, out = [];

@@ -24,8 +24,8 @@ module.exports = async (pg, OUT) => {
   await clickLabel(TEST);
   await pg.screenshot({ path: OUT + '/ic_brief.png' });
   console.log('brief', await pg.evaluate(() => document.querySelector('.panel').innerText.slice(0, 500)));
-  if (TEST === 'IC-12') {
-    await clickLabel('模擬レースを始める');
+  if (TEST === 'IC-12' || TEST === 'E-10') {
+    await clickLabel('模擬レースを始める|決勝を始める|試験を始める');
     await pg.waitForTimeout(2500);
     // 自分の車も AI で（シグナル消灯まではブレーキ）
     await pg.evaluate(() => { const m = window.__dbg.game.mode, { RaceAI } = window.__dbg; m.P.ai = new RaceAI(m.P.car, m.path, 0.95, { level: 'pro' }); m.P.aiOverride = () => { if (m.state !== 'grid') return false; m.P.car.input = { throttle: 0, brake: 1, steer: 0 }; return true; }; m.session.readPlayerInput = () => {}; });
@@ -42,7 +42,7 @@ module.exports = async (pg, OUT) => {
     await pg.waitForTimeout(3500);
     console.log('suspend', await pg.evaluate(() => { const S = window.__dbg.game.story.licenses.suspend; return S ? `${S.testId} t=${S.raceT.toFixed(1)} cars=${S.cars.length} lap=${S.cars[0].tr.lap} dist=${S.cars[0].tr.dist.toFixed(0)}` : 'none'; }));
     await openCenter();
-    await clickLabel('IC-12');
+    await clickLabel(TEST);
     console.log('brief2\n' + (await items()));
     await clickLabel('中断したレースを再開');
     await pg.waitForTimeout(2500);
@@ -54,23 +54,23 @@ module.exports = async (pg, OUT) => {
     await pg.waitForTimeout(1500);
     await pg.screenshot({ path: OUT + '/ic12_result.png' });
     console.log('result', await pg.evaluate(() => (document.querySelector('.license .panel') || {}).innerText));
-    console.log('rec', await pg.evaluate(() => JSON.stringify(window.__dbg.game.story.licenses.tests['IC-12'] || null)), await pg.evaluate(() => !!window.__dbg.game.story.licenses.suspend));
+    console.log('rec', await pg.evaluate((T) => JSON.stringify(window.__dbg.game.story.licenses.tests[T] || null), TEST), await pg.evaluate(() => !!window.__dbg.game.story.licenses.suspend));
     return;
   }
-  if (TEST === 'DPN-10') {
+  if (TEST === 'DPN-10' || /^NLS/.test(TEST)) {
     // 混走：お手本の運転で 60秒走り、中断セーブ → 再開 → 数秒走る
     const st = () => pg.evaluate(() => { const m = window.__dbg.game.mode; return m.run ? JSON.stringify({ state: m.state, t: +m.run.t.toFixed(1), s: +m.run.sAbs.toFixed(0), lapN: m.run.lapN, act: m.others.filter((o) => o.active !== false).length, sleep: m.others.filter((o) => o.e.sleep).length, flag: m.run.flag }) : 'other'; });
-    await clickLabel('試験を始める');
+    await clickLabel('試験を始める|決勝を始める');
     await pg.waitForTimeout(2500);
     await pg.evaluate(() => window.__dbg.game.mode.debugAuto());
-    for (let k = 0; k < 12; k++) { await pg.evaluate(() => window.__dbg.game.debugStep(5)); console.log(await st()); if (k === 4) await pg.screenshot({ path: OUT + '/dpn10_run.png' }); }
+    for (let k = 0; k < (+process.env.STEPS || 12); k++) { await pg.evaluate(() => window.__dbg.game.debugStep(5)); console.log(await st()); if (k === 4) await pg.screenshot({ path: OUT + '/dpn10_run.png' }); }
     await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
     console.log('pause\n' + (await items()));
     await clickLabel('中断セーブ');
     await pg.waitForTimeout(3500);
     console.log('suspend', await pg.evaluate(() => { const S = window.__dbg.game.story.licenses.suspendRun; return S ? `${S.testId} t=${S.run.t.toFixed(1)} s=${S.run.sAbs.toFixed(0)} others=${S.others.length} active=${S.others.filter((o) => o.active).length}` : 'none'; }));
     await openCenter();
-    await clickLabel('DPN-10');
+    await clickLabel(TEST);
     console.log('brief2\n' + (await items()));
     await clickLabel('中断した試験を再開');
     await pg.waitForTimeout(2500);

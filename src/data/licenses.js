@@ -53,14 +53,34 @@ const DT = (g) => T(g, +(g * 1.04).toFixed(1), +(g * 1.1).toFixed(1));
 const DPT = { 'DPN-02': DT(86.37), 'DPN-03': DT(57.69), 'DPN-04': DT(277.51), 'DPN-05': DT(58.92), 'DPN-06': NT(538.77), 'DPN-07': NT(568.57), 'DPN-08': DT(233.16), 'DPN-09': DT(160.07), 'DPN-10': DT(719.47) };
 // 耐久適性（つくば・GR86 レース仕様）：ゴールド＝お手本（超級）・シルバー＋2%・ブロンズ＋5%
 const EZ = (g) => T(g, +(g * 1.02).toFixed(2), +(g * 1.05).toFixed(2));
-const ET = { 'E-01': EZ(999), 'E-02': EZ(999), 'E-03': EZ(999), 'E-04': EZ(999), 'E-05': EZ(999), 'E-06': EZ(999), 'E-07': EZ(9999), 'E-08': EZ(9999), 'E-09': EZ(9999) };
+const ET = { 'E-01': EZ(70.67), 'E-02': EZ(70.68), 'E-03': EZ(70.67), 'E-04': EZ(73.36), 'E-05': EZ(73.89), 'E-06': EZ(74.31), 'E-07': EZ(468.85), 'E-08': EZ(378.18), 'E-09': EZ(517.7) }; // 超級のお手本（tools/license_cal.mjs）
 const EFUEL = 4.3; // E-04 の燃料 [L]（全開で8周に足りない量。tools/license_cal.mjs で確かめた値）
+// NLS（24時間耐久コース）：start は控えの列（コントロールラインの手前 1.5km）。グリッド 26台（自分のクラス）＋混走 34台
+const NLS_L = 25251;
+const NLS_FUEL = 20; // スタート時の燃料 [L]（4周には足りない。1回は給油が要る）
+function NLS_RACE(id, name, o, pass, brief) {
+  return {
+    id, stage: 'NLS', name, kind: 'nls', layout: NR, car: 'race', laps: 4, fuel: NLS_FUEL, pits: true, change: true, minStops: 1, raceRules: true, warnMax: 4, final: id === 'NLS-02',
+    short: o.weather ? '4周：クラス13位以内・ピット＋ドライバー交代・重大事故/違反なし' : '4周を完走：ピット＋ドライバー交代・重大事故/違反なし',
+    pass, brief,
+    grid: { n: 26, me: 15, s0: NLS_L - 1500, row: 20, lat: 0, v: 80, level: 'super', skills: [0.93, 0.92, 0.91, 0.94, 0.9, 0.92], boost: 0.95, margin: 1.2, car: 'race', lod: true, pitT: 75, pitLaps: 3, cls: 'SP3' },
+    start: { grid: true, v: 80 }, formation: { v: 80, green: NLS_L - 300 },
+    field: [
+      { n: 14, name: 'GT3', role: 'fast', car: 'fast', level: 'super', skill: 0.97, margin: 1.5, bold: true },
+      { n: 20, name: 'V3', role: 'slow', car: 'normal', level: 'super', skill: 0.9, boost: 0.85, vmax: 175, margin: 1.2 },
+    ],
+    fieldGap: { front: 900, back: 2500 },
+    blueMax: 8, blueHold: true, faultContact: true, lapped: 'hold', ghost: 'none',
+    weather: o.weather, demoPit: [{ lap: 2, liters: 16, change: 1 }],
+    medal: { type: 'pos', gold: 1, silver: 5, bronze: o.bronze },
+  };
+}
 // E-09 の無線の指示（周の初めに出る。time・liters はお手本の記録から）
 const ERADIO = [
-  { lap: 2, type: 'push', time: 999, text: 'プッシュ。この周は {time} 以内で' },
-  { lap: 3, type: 'save', liters: 9, text: '燃料セーブ。この周の消費を {liters}L 以下に' },
+  { lap: 2, type: 'push', time: 71.0, text: 'プッシュ。この周は {time} 以内で' },
+  { lap: 3, type: 'save', liters: 0.56, text: '燃料セーブ。この周の消費を {liters}L 以下に' },
   { lap: 4, type: 'box', text: 'ボックス、ボックス。この周の終わりにピットイン（作業はなしでいい）' },
-  { lap: 6, type: 'steady', tol: 0.5, text: 'ペースを一定に。前の周との差を {tol}秒以内に' },
+  { lap: 7, type: 'steady', tol: 0.5, text: 'ペースを一定に。前の周との差を {tol}秒以内に' },
 ];
 const NSEC = { 'N-01': NT(45.09), 'N-02': NT(39.36), 'N-03': NT(28.13), 'N-04': NT(33.8), 'N-05': NT(24.08), 'N-06': NT(33.16), 'N-07': NT(24.58), 'N-08': NT(34.02), 'N-09': NT(29.09), 'N-10': NT(61.96), 'N-11': NT(586.82) };
 
@@ -275,6 +295,16 @@ export const TESTS = [
     pass: '24分耐久（12台・8番グリッド）でクラス3位以内。ピットストップ1回以上（必須）・ペナルティなし',
     medal: { type: 'pos', gold: 1, silver: 2, bronze: 3 },
     brief: '富士の24分耐久。全員がどこかで1回ピットに入る。コースの上だけでなく、ピットでも順位は動く。' },
+  // ---------------- NLS 参戦（ニュルの耐久シリーズ。24時間耐久コース・GR86 レース仕様・SP3 クラス） ----------------
+  // kind 'nls'：ローリングスタートから4周（実際の4時間レースを短くしたもの）。60台（GT3 14・自分のクラス SP3 26・遅いクラス V3 20）。
+  // ピットイン1回以上（給油）とドライバー交代（チームメイトの周は簡易計算で早送り）が必須。順位は自分のクラスの中で数える
+  // 「順位が悪くても、走行実績と安全基準を満たせば 24h の資格」：NLS-01 は完走すれば合格（メダルはクラス順位）
+  NLS_RACE('NLS-01', 'NLS 第1戦（4時間レース・晴れ）', { bronze: 26 },
+    'ローリングスタートから4周（4時間レースを短縮）。完走・重大事故なし・重大違反なし・ピット作業とドライバー交代を正しく終える（順位は問わない）',
+    '最初の NLS。勝つ必要はない。60台の中で4時間ぶんを走りきり、ピットで車をチームメイトに渡して、戻ってくること。それが実績になる。'),
+  NLS_RACE('NLS-02', 'NLS 第2戦（4時間レース・天候変動）', { bronze: 13, weather: [{ at: 0.55, wet: true }, { at: 1.75, wet: false }] },
+    'ローリングスタートから4周。途中で雨が降ってやむ。クラス上位50%（13位以内）・重大事故なし・重大違反なし・ピット作業とドライバー交代を正しく終える',
+    'アイフェルの天気は読めない。1周目の途中で雨が来る。タイヤを替えに入るか、スリックで耐えるか。決めるのは君だ。'),
 ];
 export const TEST_BY_ID = Object.fromEntries(TESTS.map((t) => [t.id, t]));
 export const stageTests = (stage) => TESTS.filter((t) => t.stage === stage);
