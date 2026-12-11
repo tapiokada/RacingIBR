@@ -162,6 +162,7 @@ export function makeDemoDriver(test, path, car, skill = 0.97) {
   if (test.demoBold) ai.bold = true; // 相手が並ばれたら譲る試験：並びにいく途中で追い抜きをやめない
   if (test.demoMargin) ai.margin = test.demoMargin; // 並走の試験：横の間隔を広めに取る
   if (test.rainZones) applyGripZones(ai, test.rainZones); // 部分的な雨：濡れた区間は目標速度を下げ、手前から減速する
+  if (test.demoZones) applyGripZones(ai, test.demoZones); // お手本が姿勢を乱しやすい所（ニュル 24h の 16km 付近）：手前から少し抑える
   if (test.kind === 'flags') {
     // 黄旗区間は上限、赤旗のあとは 75km/h（違反しない走り）。遅い車は黄旗区間で抜かない
     const run = new LicenseRun(test, path); run.spec = car.spec;

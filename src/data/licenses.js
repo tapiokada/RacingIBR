@@ -71,6 +71,7 @@ function NLS_RACE(id, name, o, pass, brief) {
     ],
     fieldGap: { front: 900, back: 2500 },
     blueMax: 8, blueHold: true, faultContact: true, lapped: 'hold', ghost: 'none',
+    demoZones: [{ from: 15800, to: 16200, k: 0.9 }], // お手本：16km 付近の右コーナー手前で姿勢を乱しやすいので少し抑える
     weather: o.weather, demoPit: o.demoPit || [{ lap: 2, liters: 16, change: 1, compound: 'medium' }],
     medal: { type: 'pos', gold: 1, silver: 5, bronze: o.bronze },
   };
