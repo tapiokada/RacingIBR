@@ -1,0 +1,109 @@
+// 国際C-C の最終試験（IC-12：20周模擬レース）。決勝はサーキットレース（RaceWeekendMode）の決勝をそのまま使い、
+// wk.license でライセンス試験の条件にする：
+// ・全車 GR86 レース仕様（レーシングタイヤ ミディアム・燃料満タン。タイヤの摩耗・燃料の消費あり。ピット戦略は自由）
+// ・相手は上級 AI（11台。名前は架空）。自分は 10番グリッド
+// ・ペナルティ：フライング（シグナル消灯前に 1m 以上動いた）・走路外走行（4輪とも白線の外。3回までは警告、4回目から）・
+//   自分から当てた接触（自分が後ろから当たった）。ペナルティが1つでもあれば不合格
+// ・中断セーブ：ポーズメニューから。レースの状態（全車の位置・速さ・燃料・タイヤ・周回）を story.licenses.suspend に保存してセーブする
+import { LAYOUTS } from '../data/map.js';
+import { TEST_BY_ID, carDef, testLayoutKey, licState } from '../data/licenses.js';
+import { carsOverlap } from '../physics/vehicle.js';
+import { RaceTires } from '../physics/racetire.js';
+
+// 相手（架空の名前。skill：上級 AI の腕。前のグリッドほど速い）
+export const LICENSE_FIELD = [
+  { id: 'lic_01', name: '久遠 迅', skill: 0.965, color: 0xd8262c },
+  { id: 'lic_02', name: '早瀬 理央', skill: 0.96, color: 0x2457c5 },
+  { id: 'lic_03', name: 'M. ホフマン', skill: 0.955, color: 0xf2f2f2 },
+  { id: 'lic_04', name: '鳴海 創', skill: 0.95, color: 0x1f9e5a },
+  { id: 'lic_05', name: '宮代 葵', skill: 0.945, color: 0xf2a91f },
+  { id: 'lic_06', name: 'L. ベルナール', skill: 0.94, color: 0x6a3fd0 },
+  { id: 'lic_07', name: '真柴 恭平', skill: 0.935, color: 0x20a0a8 },
+  { id: 'lic_08', name: '桐谷 夏帆', skill: 0.93, color: 0xc8304a },
+  { id: 'lic_09', name: '芹沢 大河', skill: 0.925, color: 0x8c8c8c },
+  { id: 'lic_10', name: '日向 蓮', skill: 0.92, color: 0x3d3d3d },
+  { id: 'lic_11', name: 'P. コヴァチ', skill: 0.915, color: 0x9bd12a },
+];
+export const FIELD_BY_ID = Object.fromEntries(LICENSE_FIELD.map((f) => [f.id, f]));
+const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+export const fieldColor = (id) => hex(FIELD_BY_ID[id]?.color ?? 0x4aa3ff);
+
+// 試験の週末（決勝だけ）
+export function makeLicenseWk(test, { returnPos, townMode }) {
+  const layout = LAYOUTS.find((l) => l.key === testLayoutKey(test));
+  const ids = LICENSE_FIELD.map((f) => f.id).slice(0, test.field - 1);
+  const grid = [...ids]; grid.splice(test.grid - 1, 0, 'player');
+  const def = carDef(test.car);
+  return {
+    layout, cls: 'license', entrants: ids, grid, laps: test.laps, money: null, returnPos, townMode, done: { practice: true, qualify: true },
+    license: { testId: test.id, mine: { carId: def.carId, equipped: { ...def.equipped }, setup: null, color: 0xff3030, fuel: 50, tireLife: {} }, name: def.name },
+  };
+}
+
+// ペナルティの判定（自分の車だけ）
+export class RacePenalty {
+  constructor(m) { this.m = m; this.list = []; this.warn = 0; this.offNow = false; this.hitT = 0; this.start0 = null; }
+  add(reason) { this.list.push(reason); this.m.hud.flash('PENALTY', 2.2, reason); this.m.game.audio.beep(260, 0.5, 0.3); }
+  // grid：スタート前（シグナル点灯中）
+  update(dt, grid) {
+    const m = this.m, car = m.P.car, path = m.path;
+    const tr = m.trk.get(m.P).tr;
+    if (grid) {
+      if (this.start0 == null) this.start0 = { x: car.x, z: car.z };
+      if (!this.jumped && Math.hypot(car.x - this.start0.x, car.z - this.start0.z) > 1) { this.jumped = true; this.add('フライング（シグナル消灯前にスタート）'); }
+      return;
+    }
+    // 走路外走行：4輪とも白線の外（ピットロードは除く）
+    const i = tr.hint, lat = tr.lat ?? 0, W = car.spec.car.width;
+    const inPit = m.pitStop && m.pitStop.state !== 'none';
+    const off = !inPit && i >= 0 && Math.abs(lat) > path.hw[i] + W / 2 - 0.1;
+    if (off && !this.offNow) {
+      this.warn++;
+      if (this.warn > 3) this.add(`走路外走行（${this.warn}回目）`);
+      else m.hud.flash('TRACK LIMITS', 1.6, `警告 ${this.warn}/3（4回目からペナルティ）`);
+    }
+    this.offNow = off;
+    // 自分から当てた接触：相手が前（走行距離が 1m 以上先）のときに重なった
+    this.hitT = Math.max(0, this.hitT - dt);
+    if (this.hitT === 0) {
+      for (const e of m.cars) {
+        if (e === m.P || Math.abs(e.car.x - car.x) > 8 || Math.abs(e.car.z - car.z) > 8 || !carsOverlap(car, e.car, 0.02)) continue;
+        const d = m.trk.get(e).tr.dist - tr.dist;
+        this.hitT = 2;
+        if (d > 1) { this.add(`接触（${m.nameOf(e.id)}に後ろから当てた）`); break; }
+      }
+    }
+  }
+}
+
+// ---------- 中断セーブ ----------
+const carState = (c) => ({ x: c.x, z: c.z, h: c.h, vu: c.vu, vv: c.vv, w: c.w, gear: c.gear, fuel: c.fuel ? c.fuel.liters : null, rt: c.rt ? { compound: c.rt.compound, life: [...c.rt.life], T: [...c.rt.T] } : null });
+const TR_KEYS = ['dist', 'prevS', 'lapStart', 'lap', 'sector', 'sectorStart', 'laps', 'sectors', 'curSectors', 'started'];
+export function suspendRace(m) {
+  const st = m.game.story, L = licState(st);
+  L.suspend = {
+    testId: m.wk.license.testId, raceT: m.raceT, grid: m.wk.grid, equipped: m.mine.equipped, tireLife: m.mine.tireLife,
+    pen: { list: m.pen.list, warn: m.pen.warn, jumped: !!m.pen.jumped },
+    cars: m.cars.map((e) => { const o = m.trk.get(e); return { id: e.id, car: carState(e.car), tr: Object.fromEntries(TR_KEYS.map((k) => [k, o.tr[k]])), laps: o.laps, finish: o.finish }; }),
+  };
+}
+export function hasSuspend(st, testId) { return licState(st).suspend?.testId === testId; }
+export function clearSuspend(st) { delete licState(st).suspend; }
+// 再開：enterRace のあとに呼ぶ（車を置き直し、周回・燃料・タイヤを戻す）
+export function restoreRace(m, S) {
+  m.raceT = S.raceT;
+  m.pen.list = [...S.pen.list]; m.pen.warn = S.pen.warn; m.pen.jumped = S.pen.jumped;
+  for (const c of S.cars) {
+    const e = m.cars.find((x) => x.id === c.id);
+    if (!e) continue;
+    const car = e.car, s = c.car;
+    car.place(s.x, s.z, s.h, 0);
+    car.vu = s.vu; car.vv = s.vv; car.w = s.w; car.gear = s.gear; car.om.fill(car.vu / car.spec.tireRadius);
+    if (car.fuel && s.fuel != null) car.fuel.liters = s.fuel;
+    if (s.rt) { car.rt = new RaceTires(s.rt.compound, e === m.P ? (m.mine.tireLife[`tire_race_${s.rt.compound[0]}`] = [...s.rt.life]) : [...s.rt.life]); car.rt.T = [...s.rt.T]; car.rt.update(); }
+    const o = m.trk.get(e);
+    Object.assign(o.tr, c.tr, { hint: -1 }); o.tr.prevS = null;
+    o.laps = c.laps; o.finish = c.finish;
+  }
+}
+export const licenseTest = (wk) => TEST_BY_ID[wk.license.testId];

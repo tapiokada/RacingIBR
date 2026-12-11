@@ -1,19 +1,32 @@
 // ライセンス試験（TEAM OVERTAKE：ニュル24h 出場までの道のり）
 // 実在の制度をモチーフにしたゲーム独自の試験。実際の資格取得条件を再現したものではない。
 // 段階（STAGES）ごとに試験（TESTS）があり、全試験をブロンズ以上で合格するとその段階のライセンスを取得。
-// いまは国内B・国内A を実装（ほかの段階は一覧に「準備中」と表示）。
+// いまは国内B・国内A・国内公認レース参戦（STEP3）・国際C-C を実装（ほかの段階は一覧に「準備中」と表示）。
 // ゴールドの基準：AI で走る試験は、ニュル24h の超級と同じ運転（ultraAny）がノーマル GR86 で同じ条件で走った記録（tools/license_cal.mjs）。
 // 決めた経路をなぞる試験（停止・スラローム・ジムカーナ・ピット）は、経路のお手本の攻め具合（demo）を合格できる限界まで上げた記録（tools/license_route_opt.mjs）。
+
+import { CARS } from './cars.js';
 
 export const LICENSE_CAR = '86-GR'; // 試験車両：ノーマル GR86（固定性能。チューニング・セッティングは使わない）
 export const LICENSE_LAYOUT = 'tsukuba_2000';
 export const INSTRUCTOR = '篠原 教官';
+// 試験車両：normal＝ノーマル GR86、race＝GR86 レース仕様（レーシングタイヤ ミディアム・サーキット車高調・ビッグキャリパー）、
+// fast＝上位クラスの車（997 GT3 にレーシングタイヤ。国際C-C の青旗の試験）
+export const CAR_DEFS = {
+  normal: { carId: LICENSE_CAR, parts: {}, name: 'ノーマル GR86' },
+  race: { carId: LICENSE_CAR, parts: { tire: 'tire_race_m', suspension: 'sus_circuit', brake: 'brk_big' }, name: 'GR86 レース仕様' },
+  race_s: { carId: LICENSE_CAR, parts: { tire: 'tire_race_s', suspension: 'sus_circuit', brake: 'brk_big' }, name: 'GR86 レース仕様（ソフトタイヤ）' },
+  fast: { carId: 'GT3-997', parts: { tire: 'tire_race_m', suspension: 'sus_circuit', brake: 'brk_big' }, name: '上位クラス（997 GT3）' },
+};
+export function carDef(key = 'normal') { const d = CAR_DEFS[key] || CAR_DEFS.normal; return { carId: d.carId, equipped: { ...CARS[d.carId].stock, ...d.parts }, name: d.name }; }
+export const testCar = (t) => carDef(t.car);
+export const testLayoutKey = (t) => t.layout || LICENSE_LAYOUT;
 
 export const STAGES = [
   { id: 'B', name: '国内Bライセンス', theme: '競技規則・基本知識', ready: true, unlock: 'ジムカーナ・サーキットトライアル・公認スピード競技（準備中）', venue: 'つくば山麓サーキット' },
   { id: 'A', name: '国内Aライセンス', theme: 'サーキット走行技術', ready: true, need: 'B', unlock: '国内公認レース・ワンメイクレース・国内耐久レース', venue: 'つくば山麓サーキット TC2000' },
-  { id: 'R', name: '国内公認レース参戦', theme: '対車両戦闘・レース実績', ready: false, need: 'A' },
-  { id: 'IC', name: '国際C-Cライセンス', theme: '高度な運転技術・競技実績', ready: false, need: 'R' },
+  { id: 'R', name: '国内公認レース参戦', theme: '対車両戦闘・レース実績', ready: true, need: 'A', races: 5, unlock: '国際C-Cライセンスの受験資格', venue: '国内のサーキットレース（車・コース自由）' },
+  { id: 'IC', name: '国際C-Cライセンス', theme: '高度な運転技術・競技実績', ready: true, need: 'R', unlock: '対応する海外レース・ニュル競技走行資格への挑戦', venue: '鈴鹿（GR86 レース仕様）' },
   { id: 'N', name: 'ニュルブルクリンク走行適性試験', theme: 'コース習熟・安全管理', ready: false, need: 'IC' },
   { id: 'DPN', name: 'DMSB Permit Nordschleife', theme: 'ニュルでの競技走行・実績', ready: false, need: 'N' },
   { id: 'E', name: '国内耐久レース適性試験（TEAM OVERTAKE）', theme: '耐久の管理能力', ready: false, need: 'A' },
@@ -29,6 +42,7 @@ export const HIDDEN_TITLE = 'パーフェクト・ライセンス';
 // メダル判定：time（少ないほど良い）／score（多いほど良い）／err（停止位置の誤差。少ないほど良い）
 // 境界値はゲーム用の暫定値（車両物理・AI の速さに合わせて調整）
 const T = (gold, silver, bronze) => ({ type: 'time', gold, silver, bronze });
+const SZ = 'suzuka_gp'; // 国際C-C の会場：鈴鹿
 
 export const TESTS = [
   // ---------------- 国内B ----------------
@@ -88,6 +102,53 @@ export const TESTS = [
   { id: 'A-10', stage: 'A', name: '連続周回試験（最終試験）', kind: 'laps', laps: 5, pass: '5周の平均タイム（接触・重大なコースアウト・旗信号違反は失格）',
     start: { s: 1700, lat: 'line', v: 110 }, medal: T(82.18, 86.1, 89.5), ghost: 'ai', final: true,
     brief: 'つくば5周連続アタック。1周の速さではなく、5周続けられる速さを見る。' },
+  // ---------------- 国際C-C（鈴鹿・GR86 レース仕様。相手は上級 AI） ----------------
+  { id: 'IC-01', stage: 'IC', name: 'スタンディングスタート', kind: 'start', layout: SZ, car: 'race', pass: 'フライングなし・1コーナーを抜けて順位を維持（5番グリッド。タイムでメダル）',
+    grid: { n: 8, me: 5, s0: -14, row: 16, lat: 2.8, level: 'pro', skill: 0.95, car: 'race' }, start: { grid: true, v: 0 }, lights: { wait: 1.2 }, check: { s: 900 },
+    medal: T(99, 99, 99), ghost: 'ai',
+    brief: '5つの赤ランプが消えた瞬間がスタート。動き出しが早ければフライング、遅ければ後ろに飲み込まれる。' },
+  { id: 'IC-02', stage: 'IC', name: 'ローリングスタート', kind: 'rolling', layout: SZ, car: 'race', pass: '隊列を守り（80km/h 前後・前と 60m 以内）、コントロールラインまで追い越さない',
+    grid: { n: 8, me: 5, s0: 5300, row: 16, lat: 2.8, v: 80, level: 'pro', skill: 0.95, car: 'race' }, start: { grid: true, v: 80 },
+    formation: { v: 80, green: 5632, line: 5782 }, check: { s: 5782 + 900 },
+    medal: T(99, 99, 99), ghost: 'ai',
+    brief: 'グリーンが出ても、コントロールラインを越えるまでは追い越し禁止。隊列のリズムを崩さないこと。' },
+  { id: 'IC-03', stage: 'IC', name: 'サイドバイサイド', kind: 'section', layout: SZ, car: 'race', pass: '並走したまま接触せずに S字を抜ける（タイムでメダル）',
+    start: { s: 760, lat: -2.8, v: 125 }, cars: [{ s: 760, lat: 2.8, v: 125, level: 'pro', skill: 0.95, vmax: 400, car: 'race', margin: 2.6 }], from: 800, to: 1300, noOff: true, demoMargin: 2.6,
+    medal: T(99, 99, 99), ghost: 'ai',
+    brief: '隣に車がいるとき、自分のラインは半分しかない。相手の居場所を残して S字を抜ける。' },
+  { id: 'IC-04', stage: 'IC', name: 'ブレーキングでの追い越し', kind: 'overtake', layout: SZ, car: 'race', pass: '接触なしで3台を抜く（3周以内）',
+    start: { s: 3950, lat: 'line', v: 140 }, cars: [4080, 4200, 4320].map((s, k) => ({ s, lat: k % 2 ? -2 : 2, v: 140, level: 'pro', skill: 0.88, boost: 0.9, vmax: 400, car: 'race' })), laps: 3, clean: true, demoBold: true,
+    medal: T(999, 999, 999), ghost: 'ai',
+    brief: 'バックストレートからシケインへ。抜くならブレーキングで、並んだら相手のラインを残すこと。' },
+  { id: 'IC-05', stage: 'IC', name: 'ディフェンス', kind: 'defend', layout: SZ, car: 'race', pass: '1周、抜かれずに走る（同じ直線での進路変更は1回まで）',
+    start: { s: 3950, lat: 'line', v: 140 }, cars: [{ s: 3930, lat: 2.5, v: 142, level: 'pro', skill: 0.97, vmax: 400, car: 'race' }, { s: 3905, lat: -2.5, v: 142, level: 'pro', skill: 0.97, vmax: 400, car: 'race' }], finishS: 3950 + 5782,
+    medal: T(999, 999, 999), ghost: 'ai',
+    brief: '守るのは「位置」であって「進路をふさぐこと」ではない。ラインを変えるのは一度だけだ。' },
+  { id: 'IC-06', stage: 'IC', name: '周回遅れの処理', kind: 'overtake', layout: SZ, car: 'race', pass: '接触せずに周回遅れ4台を抜く（2周以内。タイムでメダル）',
+    start: { s: 5600, lat: 'line', v: 150 }, cars: [{ s: 5760 }, { s: 6080 }, { s: 6450 }, { s: 6800 }].map((c) => ({ ...c, lat: 0, v: 100, level: 'pro', skill: 0.9, boost: 0.75, vmax: 125, car: 'race' })), laps: 2, lapped: true, demoOvt: false,
+    medal: T(999, 999, 999), ghost: 'ai',
+    brief: '周回遅れの車はこちらを待ってはくれない。どこで抜くかを先に決めて、時間を失わずに抜く。' },
+  { id: 'IC-07', stage: 'IC', name: '上位クラス車両への対応', kind: 'blue', layout: SZ, car: 'race', pass: '青旗が出たら進路を譲り（直線ですぐ後ろに付かれたまま 6秒以上ふさがない）、上位クラス5台を先に行かせる',
+    start: { s: 3950, lat: 'line', v: 140 }, cars: [60, 140, 230, 330, 430].map((d) => ({ s: 3950 - d, lat: 0, v: 150, level: 'pro', skill: 0.95, vmax: 400, car: 'fast', role: 'fast' })), finishS: 3950 + 5782, blueMax: 6, demoOvt: false,
+    medal: T(999, 999, 999), ghost: 'ai',
+    brief: '上位クラスの車は直線で一気に来る。ラインを外して、抜かせる場所を相手に分かるように示す。' },
+  { id: 'IC-08', stage: 'IC', name: 'ウェットコンディション', kind: 'laps', layout: SZ, car: 'race', wet: 0.7, laps: 3, pass: '雨の鈴鹿を3周連続で走る（平均タイム）',
+    start: { s: 5400, lat: 'line', v: 100 }, medal: T(999, 999, 999), ghost: 'ai',
+    brief: 'タイヤのグリップは晴れの7割。ブレーキを早く、アクセルはゆっくり。3周続けて走りきること。' },
+  { id: 'IC-09', stage: 'IC', name: 'タイヤマネジメント', kind: 'laps', layout: SZ, car: 'race_s', laps: 5, tireMin: 0.74, pass: 'ソフトタイヤで5周（平均タイム）。タイヤの残りが指定以上',
+    start: { s: 5400, lat: 'line', v: 100 }, medal: T(999, 999, 999), ghost: 'ai',
+    brief: 'ソフトタイヤは速いが減りが速い。滑らせない走りで、5周走ってもタイヤを残す。' },
+  { id: 'IC-10', stage: 'IC', name: '燃費マネジメント', kind: 'laps', layout: SZ, car: 'race', laps: 5, fuel: 7.5, pass: '決められた燃料で5周を走りきる（平均タイム）',
+    start: { s: 5400, lat: 'line', v: 100 }, medal: T(999, 999, 999), ghost: 'ai', demoVmax: 185,
+    brief: '全開で走ると足りない量だけ積んである。どこでアクセルを戻すかが勝負だ。' },
+  { id: 'IC-11', stage: 'IC', name: 'セーフティカー対応', kind: 'sc', layout: SZ, car: 'race', pass: 'SC 中は追い越さず隊列に追いつき、リスタートまで規則を守る',
+    grid: { n: 8, me: 5, s0: 300, row: 100, lat: 1.5, v: 140, level: 'pro', skill: 0.95, car: 'race' }, start: { grid: true, v: 140 },
+    sc: { at: 1350, v: 90, pitIn: 5782 - 505, green: 5782, catchT: 45 }, finishS: 5782 + 900, timeLimit: 420, demoOvt: false,
+    medal: T(999, 999, 999), ghost: 'ai',
+    brief: 'SC ボードが出たら追い越し禁止。隊列に追いつき、SC がピットに入ったらリスタートに備える。' },
+  { id: 'IC-12', stage: 'IC', name: '20周模擬レース（最終試験）', kind: 'race', layout: SZ, car: 'race', laps: 20, field: 12, grid: 10, pass: '6位以内・ペナルティなし（タイヤ摩耗・燃料消費あり。ピット戦略は自由）',
+    medal: { type: 'pos', gold: 1, silver: 3, bronze: 6 }, final: true,
+    brief: '鈴鹿20周・12台。10番グリッドから。ここまでの全部を、ひとつのレースの中で使う。' },
 ];
 export const TEST_BY_ID = Object.fromEntries(TESTS.map((t) => [t.id, t]));
 export const stageTests = (stage) => TESTS.filter((t) => t.stage === stage);
@@ -109,6 +170,7 @@ export function fmtMedalValue(test, v) {
   if (v == null || !Number.isFinite(v)) return '--';
   const m = test.medal;
   if (m.type === 'err') return `${v.toFixed(2)}m`;
+  if (m.type === 'pos') return `${v}位`;
   if (m.type === 'score') return test.kind === 'quiz' ? `${v}問正解` : `${v.toFixed(1)}点`;
   if (v >= 60) { const mm = Math.floor(v / 60); return `${mm}:${(v - mm * 60).toFixed(3).padStart(6, '0')}`; }
   return `${v.toFixed(3)}秒`;
@@ -155,9 +217,19 @@ export function checkGrant(st) {
   const L = licState(st), out = [];
   for (const S of STAGES) {
     if (!S.ready || L.granted[S.id] || !stageOpen(st, S.id)) continue;
-    if (stageTests(S.id).every((t) => testPassed(st, t.id))) { L.granted[S.id] = new Date().toISOString(); out.push(S.id); }
+    const races = S.races ? (L.raceFinishes || 0) >= S.races : true; // 段階R：国内A取得後のサーキットレース完走数
+    if (races && stageTests(S.id).every((t) => testPassed(st, t.id))) { L.granted[S.id] = new Date().toISOString(); out.push(S.id); }
   }
   return out;
+}
+// 段階R（国内公認レース参戦）：国内A取得後に、サーキットレース（ARCADE 以外）を完走した回数を数える。戻り値：新たに取得した段階
+export function recordRaceFinish(st, { layout, pos }) {
+  const L = licState(st);
+  if (!pos || !hasLicense(st, 'A')) return [];
+  L.raceFinishes = (L.raceFinishes || 0) + 1;
+  (L.raceLog ||= []).push({ layout, pos, date: new Date().toISOString() });
+  if (L.raceLog.length > 20) L.raceLog.shift();
+  return checkGrant(st);
 }
 // 全61試験ゴールドで隠し称号
 export function checkTitle(st) {

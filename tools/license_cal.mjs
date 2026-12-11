@@ -3,16 +3,21 @@
 import { LAYOUTS } from '../src/data/map.js';
 import { getCoursePath } from '../src/physics/track.js';
 import { CircuitGround, CIRCUITS } from '../src/physics/circuit.js';
-import { TESTS, LICENSE_LAYOUT, medalOf, fmtMedalValue } from '../src/data/licenses.js';
+import { TESTS, testLayoutKey, medalOf, fmtMedalValue } from '../src/data/licenses.js';
 import { DemoSim } from '../src/license/engine.js';
-const L = LAYOUTS.find((l) => l.key === LICENSE_LAYOUT), path = getCoursePath(L), g = new CircuitGround(CIRCUITS.tsukuba);
+const venues = {};
+export function venue(key) { // コースと地面（試験の会場ごとに一度だけ作る）
+  if (!venues[key]) { const L = LAYOUTS.find((l) => l.key === key); venues[key] = { path: getCoursePath(L), g: new CircuitGround(CIRCUITS[L.course.circuit]) }; }
+  return venues[key];
+}
 const only = process.argv[2] ? process.argv[2].split(',') : null;
 export function runTest(test, { skill = 0.97 } = {}) {
+  const { path, g } = venue(testLayoutKey(test));
   return new DemoSim(test, path, g, { skill }).runToEnd();
 }
 if (import.meta.url === `file://${process.argv[1]}`) {
   for (const t of TESTS) {
-    if (t.kind === 'quiz' || (only && !only.includes(t.id))) continue;
+    if (t.kind === 'quiz' || t.kind === 'race' || (only && !only.includes(t.id))) continue;
     const r = runTest(t).result;
     console.log(t.id.padEnd(5), t.name.padEnd(14), r.pass ? 'PASS' : 'FAIL', fmtMedalValue(t, r.value), r.pass ? medalOf(t, r.value) || '-' : '', r.reasons.join(' / '), JSON.stringify(r.detail), r.stats ? JSON.stringify(r.stats) : '');
   }

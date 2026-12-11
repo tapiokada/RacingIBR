@@ -446,7 +446,7 @@ export class RaceAI {
       if (!opp || opp.o !== P.o || opp.ds < -(CL + 8) || P.t > 20) { this.why = !opp ? "noopp" : opp.o !== P.o ? "chg" : P.t > 20 ? "time" : "done"; this.plan = null; return; }
       // この先 60m で候補の間隔が足りなくなるのに、まだ前に出ていない → やめて後ろへ
       // まだ横に並んでいない（相手の後ろ 2m 以上）のに、この先 80m で候補の間隔が足りなくなる → やめて後ろへ。並んだあとは候補を走り切る（間隔は通常の回避と速度の制限で取る）
-      if (opp.ds > CL * 0.6) { const C = this.cands[P.c]; for (let k = 0, d = 0; d < 80; k++) { const j = (pr.i + k) % n; if (C.sep[j] < OVT_G - 0.4) { this.why = "sep80"; this.retreat = { o: P.o, t: 12 }; this.plan = null; return; } d += path.lseg[j]; } }
+      if (opp.ds > CL * 0.6 && !this.bold) { const C = this.cands[P.c]; for (let k = 0, d = 0; d < 80; k++) { const j = (pr.i + k) % n; if (C.sep[j] < OVT_G - 0.4) { this.why = "sep80"; this.retreat = { o: P.o, t: 12 }; this.plan = null; return; } d += path.lseg[j]; } }
       return;
     }
     if (!opp || opp.ds < (this.retreat ? CL + 3 : CL)) return; // 横に並んでいる車は通常の回避に任せる

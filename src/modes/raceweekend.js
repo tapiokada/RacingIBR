@@ -10,7 +10,7 @@ import { el, Menu, panel } from '../ui/ui.js';
 import { RaceAI } from '../ai.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { RIVAL_BY_ID } from '../data/rivals.js';
-import { activeCar, fuelState, fmtMoney, fmtTime, recordCircuitLap } from '../save.js';
+import { activeCar, fuelState, fmtMoney, fmtTime, recordCircuitLap, saveGame } from '../save.js';
 import { openSetup } from '../ui/setup.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { LapTracker, pauseMenu, raceStartS } from './common.js';
@@ -23,6 +23,9 @@ import { areaOfLayout, STORY_RACE_LAYOUTS, raceShortName } from '../data/map.js'
 import { eqDriveDone, eqFailDialog } from './story.js';
 import { CLASSES, classOfPwr, pwrOf, pickEntrants, raceMoney, RACE_FORMAT, SESSION_LEN, refLap, simSession, ENDURANCE, hasPitLane, enduranceMoney } from '../data/races.js';
 import { AIPit } from './aipit.js';
+import { recordRaceFinish, STAGES, recordResult, testRec, MEDAL_NAME, HIDDEN_TITLE } from '../data/licenses.js';
+import { prepLicenseCar } from '../license/engine.js';
+import { FIELD_BY_ID, fieldColor, RacePenalty, suspendRace, restoreRace, clearSuspend, licenseTest } from '../license/race.js';
 
 const PHASE_NAME = { practice: 'プラクティス', qualify: '予選', race: '決勝' };
 const PIT_S = -110; // 時間制セッションでコースに出る位置（ホームストレート後方）
@@ -99,9 +102,11 @@ export class RaceWeekendMode {
     g.rig.setGallerySpots(path);
     this.session = new DriveSession(g, { corridor: path.corridor, path });
     // ARCADE（wk.arcade）：タイトルで選んだ車（ストーリーのセーブは使わない・燃料は減らない）
-    const mine = (this.mine = wk.arcade ? { ...wk.arcade.car, fuel: CARS[wk.arcade.car.carId].tank || 50 } : activeCar(g.story));
+    // ライセンス試験（wk.license）：試験の車（GR86 レース仕様。ストーリーのガレージの車は使わない）
+    const mine = (this.mine = wk.license ? wk.license.mine : wk.arcade ? { ...wk.arcade.car, fuel: CARS[wk.arcade.car.carId].tank || 50 } : activeCar(g.story));
     const P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine) });
     P.car.fuelRate = wk.arcade ? 0 : 1; // サーキットでは燃料は実燃費どおりに減る
+    if (wk.license) prepLicenseCar(P.car, licenseTest(wk));
     P.id = 'player';
     this.P = P;
     this.cars = [P];
@@ -118,10 +123,11 @@ export class RaceWeekendMode {
     g.rig.reset();
   }
 
-  nameOf(id) { return id === 'player' ? PLAYER.name : RIVAL_BY_ID[id].name; }
-  carOf(id) { return id === 'player' ? CARS[this.mine.carId].name : CARS[RIVAL_BY_ID[id].car].name; }
+  nameOf(id) { return id === 'player' ? PLAYER.name : FIELD_BY_ID[id] ? FIELD_BY_ID[id].name : RIVAL_BY_ID[id].name; }
+  carOf(id) { return this.wk.license ? this.wk.license.name : id === 'player' ? CARS[this.mine.carId].name : CARS[RIVAL_BY_ID[id].car].name; }
 
   addRivals(placeFn) {
+    if (this.wk.license) { this.addLicenseField(placeFn); return; }
     this.wk.entrants.forEach((id, k) => {
       const r = RIVAL_BY_ID[id];
       // 耐久レースの決勝：ライバルも燃料が減る（満タンでスタート）
@@ -133,6 +139,22 @@ export class RaceWeekendMode {
       const p = placeFn(k);
       e.car.place(p.x, p.z, p.h, 0);
       e.ai = new RaceAI(e.car, this.path, r.skill, { margin: r.margin, rid: r.id });
+      this.cars.push(e);
+    });
+  }
+
+  // ライセンス試験の相手：全車 GR86 レース仕様・上級 AI・燃料満タン（燃料・タイヤは減る）。シグナル消灯まではブレーキで止めておく
+  addLicenseField(placeFn) {
+    const T = licenseTest(this.wk), def = this.mine;
+    this.wk.entrants.forEach((id, k) => {
+      const f = FIELD_BY_ID[id], tank = CARS[def.carId].tank || 50;
+      const e = this.session.addCar({ carId: def.carId, equipped: { ...def.equipped, tire: 'tire_race_m' }, setup: null, color: f.color, name: f.name, fuel: { liters: tank, tank } });
+      prepLicenseCar(e.car, T);
+      e.id = id;
+      const p = placeFn(k);
+      e.car.place(p.x, p.z, p.h, 0);
+      e.ai = new RaceAI(e.car, this.path, f.skill, { level: 'pro', margin: 0.8 });
+      e.aiOverride = () => { if (this.state !== 'grid') return false; e.car.input = { throttle: 0, brake: 1, steer: 0 }; return true; };
       this.cars.push(e);
     });
   }
@@ -331,14 +353,22 @@ export class RaceWeekendMode {
       });
     }
     this.session.frozen = true; this.session.controlsEnabled = false;
+    if (wk.license) { this.session.frozen = false; this.session.controlsEnabled = true; this.pen = new RacePenalty(this); } // ライセンス試験：シグナル消灯前に動けばフライング
     this.session.resetRule = 'battle';
     this.session.onResetDenied = () => this.hud.flash('', 1.2, 'リセットは10km/h以下で使用できます');
     this.state = 'grid';
     this.raceT = 0;
     this.lightT = 0;
     this.goAt = 5.6 + 0.3 + Math.random() * 0.9; // 5灯点灯後、0.3〜1.2秒で消灯
-    this.hud.flash('決勝', 2, `${wk.layout.name}　${this.endu ? enduName(wk) : `${this.laps}LAP`}　グリッド ${pk + 1}番手`);
+    this.hud.flash(wk.license ? `${wk.license.testId} 模擬レース` : '決勝', 2, `${wk.layout.name}　${this.endu ? enduName(wk) : `${this.laps}LAP`}　グリッド ${pk + 1}番手`);
     g.world.setSignal?.(0);
+    // 中断セーブからの再開
+    if (wk.license && wk.license.resume) {
+      restoreRace(this, wk.license.resume);
+      wk.license.resume = null;
+      this.state = 'race';
+      this.hud.flash('再開', 2, `LAP ${this.trk.get(this.P).tr.lap + 1}/${this.laps}`);
+    }
   }
 
   updateRace(dt) {
@@ -355,6 +385,7 @@ export class RaceWeekendMode {
       }
     }
     if (this.state === 'race' || this.state === 'finish') this.raceT += dt;
+    if (this.pen && this.state !== 'finish' && this.state !== 'result') this.pen.update(dt, this.state === 'grid');
     for (const [e, o] of this.trk) {
       const ev = o.tr.update(e.car, this.raceT);
       // 通過記録（走行距離 → 時刻）。実際のタイム差を出すため、4m ごとに記録
@@ -400,7 +431,10 @@ export class RaceWeekendMode {
       return `${ahead ? '−' : '+'}${Math.max(0, this.raceT - t).toFixed(1)}s`;
     };
     this.hud.tr.innerHTML = `<div class="pos ${pi === 0 ? 'p1' : 'p2'}">P${pi + 1}<small>/${this.cars.length}</small></div><div class="laps standings">${rank.map((x, i) => `<div class="${x.e === this.P ? 'best' : ''}">${i + 1}. ${this.nameOf(x.e.id)}${x.e.pit?.active ? ' <span class="behind">PIT</span>' : ''}${x.e === this.P ? '' : ((g) => ` <span class="${g[0] === '+' ? 'behind' : 'ahead'}">${g}</span>`)(gapOf(x))}${x.o.finish != null ? ' 🏁' : ''}</div>`).join('')}</div>`;
-    this.hud.tl.innerHTML = `<div class="who">${this.wk.layout.name}　${this.endu ? enduName(wk) : '決勝'}</div><div class="hint">Esc：ポーズ／リタイア${this.endu ? `　燃料 ${this.P.car.fuel ? this.P.car.fuel.liters.toFixed(1) : '--'}L` : ''}</div>`;
+    if (wk.license) {
+      const T = licenseTest(wk), rt = this.P.car.rt;
+      this.hud.tl.innerHTML = `<div class="who">${T.id} ${T.name}　<span>${wk.license.name}</span></div><div>${T.pass}</div><div class="hint">燃料 ${this.P.car.fuel ? this.P.car.fuel.liters.toFixed(1) : '--'}L　タイヤ ${rt ? `${(Math.min(...rt.life) * 100).toFixed(0)}%` : '--'}　走路外 警告 ${Math.min(3, this.pen.warn)}/3　ペナルティ ${this.pen.list.length}</div><div class="hint">Esc：ポーズ（中断セーブ／リタイア）</div>`;
+    } else this.hud.tl.innerHTML = `<div class="who">${this.wk.layout.name}　${this.endu ? enduName(wk) : '決勝'}</div><div class="hint">Esc：ポーズ／リタイア${this.endu ? `　燃料 ${this.P.car.fuel ? this.P.car.fuel.liters.toFixed(1) : '--'}L` : ''}</div>`;
   }
 
   // 順位：ゴールした車はゴール順、走行中は走行距離順
@@ -449,6 +483,42 @@ export class RaceWeekendMode {
     this.P.ai.boost = 0.75;
   }
 
+  // ライセンス試験の結果：順位でメダル（GOLD 1位・SILVER 3位以内・BRONZE 6位以内）。ペナルティが1つでもあれば不合格
+  showLicenseResult(retired) {
+    const g = this.game, wk = this.wk, st = g.story, T = licenseTest(wk);
+    clearSuspend(st);
+    const rank = this.raceOrder(), pos = retired ? null : rank.findIndex((x) => x.e === this.P) + 1;
+    const po = this.trk.get(this.P);
+    const reasons = [];
+    if (retired) reasons.push('リタイア');
+    else if (pos > T.medal.bronze) reasons.push(`${pos}位（${T.medal.bronze}位以内が必要）`);
+    reasons.push(...this.pen.list.map((x) => `ペナルティ：${x}`));
+    const pass = !retired && pos <= T.medal.bronze && !this.pen.list.length;
+    const res = { pass, value: pass ? pos : null, reasons: pass ? [] : reasons, detail: { t: +this.raceT.toFixed(3), maxV: 0, laps: po.laps.map((x) => +x.toFixed(3)), hits: 0 }, incident: !pass && this.pen.list.length > 0, stats: { pos, pen: this.pen.list.length, warn: this.pen.warn } };
+    const prev = testRec(st, T.id)?.best ?? null;
+    const out = recordResult(st, T, res);
+    const rows = [
+      el('tr', {}, el('th', {}, '結果'), el('td', {}, pass ? `合格　${pos}位${out.medal ? `　${MEDAL_NAME[out.medal]}` : ''}` : `不合格　${reasons.join(' / ')}`)),
+      el('tr', {}, el('th', {}, '走路外走行'), el('td', {}, `${this.pen.warn}回（3回までは警告）`)),
+      po.laps.length ? el('tr', {}, el('th', {}, 'ベストラップ'), el('td', {}, fmtTime(Math.min(...po.laps)))) : null,
+      prev != null ? el('tr', {}, el('th', {}, '自己ベスト'), el('td', {}, `${prev}位`)) : null,
+    ];
+    const grants = [];
+    for (const sid of out.granted || []) { const S = STAGES.find((x) => x.id === sid); grants.push(el('div', { class: 'lic-grant' }, `${S.name} 取得！`, S.unlock ? el('div', { class: 'hint' }, `解放：${S.unlock}`) : null)); }
+    if (out.title) grants.push(el('div', { class: 'lic-grant' }, `隠し称号「${HIDDEN_TITLE}」を獲得！`));
+    const table = el('table', { class: 'rec-table' }, el('tr', {}, el('th', {}, '#'), el('th', {}, 'ドライバー'), el('th', {}, 'タイム'), el('th', {}, 'ベストラップ')),
+      ...rank.map((x, i) => el('tr', { class: x.e === this.P ? 'me' : '' }, el('td', {}, String(i + 1)), el('td', {}, this.nameOf(x.e.id)), el('td', {}, x.o.finish != null && !(retired && x.e === this.P) ? `${fmtTime(x.o.finish)}${x.o.estimated ? '*' : ''}` : 'DNF'), el('td', {}, x.o.laps.length ? fmtTime(Math.min(...x.o.laps)) : '--'))));
+    const box = panel(`${T.id}　${T.name}`, el('div', { class: 'lic-result ' + (pass ? 'ok' : 'ng') }, pass ? '合格' : '不合格'), el('table', { class: 'lic-table' }, ...rows), ...grants, table);
+    const dlg = el('div', { class: 'screen dialog result license' }, box);
+    const close = () => { menu.destroy(); dlg.remove(); };
+    const menu = new Menu(g, [
+      { label: 'ライセンスセンターへ', action: () => { close(); this.toCenter = true; this.leave('ライセンスセンター'); } },
+      { label: '街へ戻る', action: () => { close(); this.leave('サーキットから戻りました'); } },
+    ], { onBack: () => { close(); this.toCenter = true; this.leave('ライセンスセンター'); } });
+    box.appendChild(menu.root);
+    g.ui.appendChild(dlg);
+  }
+
   showRaceResult(retired = false) {
     if (this.state === 'result') return;
     const g = this.game, wk = this.wk, st = g.story;
@@ -467,6 +537,7 @@ export class RaceWeekendMode {
       o.estimated = true;
     }
     if (retired) this.trk.get(this.P).finish = null;
+    if (wk.license) { this.showLicenseResult(retired); return; }
     const fl = (o) => (o.finish == null ? -1 : o.finLaps ?? 0);
     const rows = [...this.trk.entries()].map(([e, o]) => ({ e, o })).sort((a, b) => (this.endu ? fl(b.o) - fl(a.o) : 0) || (a.o.finish ?? 1e9) - (b.o.finish ?? 1e9));
     const pos = retired ? null : rows.findIndex((x) => x.e === this.P) + 1;
@@ -479,6 +550,8 @@ export class RaceWeekendMode {
       rec.starts++;
       if (pos) { rec.best = Math.min(rec.best, pos); if (pos === 1) rec.wins++; }
     }
+    // ライセンス：国内A取得後の完走を「国内公認レース参戦」に数える
+    const licGranted = !wk.arcade && g.story ? recordRaceFinish(st, { layout: wk.layout.key, pos }) : [];
     this.session.controlsEnabled = false;
     const win = rows[0].o.finish, winLaps = rows[0].o.finLaps;
     // タイムの欄：耐久は周回数と差（周回遅れは +n Lap）
@@ -498,7 +571,7 @@ export class RaceWeekendMode {
         el('td', {}, x.o.finish == null || !wk.money ? '' : fmtMoney(wk.money.prize[i])))));
     const box = panel(wk.story ? `本編 ${wk.story.eq.id} — 決勝 結果` : this.endu ? `${enduName(wk)} — 決勝 結果` : '決勝 結果',
       el('div', { class: 'reward' }, pos ? `${pos}位${pos === 1 ? '　優勝！' : ''}${wk.story ? '　完走！' : wk.arcade ? '' : `　賞金 ${fmtMoney(prize)}`}` : 'リタイア'),
-      table, el('div', { class: 'hint' }, this.endu ? '* はチェッカーを受ける前の車のペースから見積もった周回数・タイム' : '* はゴール前の車のペースから見積もったタイム'));
+      table, ...licGranted.map((id) => el('div', { class: 'reward' }, `${STAGES.find((x) => x.id === id).name} 達成！（ライセンスセンター）`)), el('div', { class: 'hint' }, this.endu ? '* はチェッカーを受ける前の車のペースから見積もった周回数・タイム' : '* はゴール前の車のペースから見積もったタイム'));
     const dlg = el('div', { class: 'screen dialog result' }, box);
     const menu = new Menu(g, wk.arcade
       ? [
@@ -530,13 +603,22 @@ export class RaceWeekendMode {
     this.session.updateAudio(this.P);
     this.hud.update(dt);
     this.hud.drawTach(this.P.car);
-    this.hud.drawMap(this.cars.map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, self: e === this.P, color: this.wk.arcade ? MAP_COLORS.fresh : rivalMapColor(this.game.story, e.id) })).reverse());
+    this.hud.drawMap(this.cars.map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, self: e === this.P, color: this.wk.license ? fieldColor(e.id) : this.wk.arcade ? MAP_COLORS.fresh : rivalMapColor(this.game.story, e.id) })).reverse());
   }
 
   pause() {
     const g = this.game;
     this.paused = true;
     const resume = () => { this.paused = false; };
+    if (this.phase === 'race' && this.wk.license) {
+      const T = licenseTest(this.wk);
+      pauseMenu(g, `${T.id} ${T.name}`, [
+        { label: '再開', action: resume },
+        { label: '中断セーブして街へ戻る', sub: 'レースの状態を保存します。ライセンスセンターの IC-12 から続きを走れます', disabled: this.state !== 'race', action: () => { this.paused = false; suspendRace(this); saveGame(g.story); this.state = 'result'; this.leave('レースを中断しました（ライセンスセンターから再開できます）'); } },
+        { label: 'リタイア', sub: '不合格になります', action: () => { this.paused = false; this.showRaceResult(true); } },
+      ], resume);
+      return;
+    }
     if (this.phase === 'race') {
       pauseMenu(g, '決勝', [
         { label: '再開', action: resume },
@@ -586,7 +668,7 @@ export class RaceWeekendMode {
     const g = this.game, wk = this.wk, Town = wk.townMode, pos = wk.returnPos;
     if (this.hubDlg) { this.hubDlg.menu.destroy(); this.hubDlg.dlg.remove(); this.hubDlg = null; }
     if (wk.arcade) { g.transition(() => g.setMode(wk.arcade.back())); return; }
-    g.transition(() => g.setMode(new Town(g, { area: pos.area, returnPos: pos, message: msg })));
+    g.transition(() => g.setMode(new Town(g, { area: pos.area, returnPos: pos, message: msg, license: wk.license && this.toCenter ? { test: wk.license.testId } : undefined })));
   }
 
   exit() {

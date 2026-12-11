@@ -1,0 +1,74 @@
+// 国際C-C（鈴鹿）の実技試験・模擬レースの確認。国内B・A・STEP3 は取得済みにして始める。
+// usage: OUT=dir SCRIPT=tools/s_license_ic.cjs TEST=IC-01 node tools/smoke.cjs
+//   IC-01〜11：自分の車をお手本の運転で走らせる。IC-12：AI で数十秒走り、中断セーブ → 再開 → リタイアで結果
+module.exports = async (pg, OUT) => {
+  const TEST = process.env.TEST || 'IC-01';
+  const items = () => pg.evaluate(() => [...document.querySelectorAll('.menu-item')].map((b) => b.textContent.slice(0, 60)).join('\n'));
+  const clickLabel = async (re) => {
+    const i = await pg.evaluate((src) => { const r = new RegExp(src); return [...document.querySelectorAll('.menu-item')].findIndex((b) => r.test(b.textContent) && !b.classList.contains('disabled')); }, re);
+    if (i < 0) throw new Error('menu not found: ' + re + ' / ' + (await items()));
+    await pg.evaluate((k) => document.querySelectorAll('.menu-item')[k].click(), i);
+    await pg.waitForTimeout(300);
+  };
+  const openCenter = async () => {
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
+    await clickLabel('^ライセンスセンター');
+    await clickLabel('^国際C-Cライセンス');
+  };
+  await pg.evaluate(() => { const { game } = window.__dbg; const { TownMode, newGameState } = window.__dbgModes; game.story = newGameState(); game.story.licenses = { tests: {}, granted: { B: '2026-01-01', A: '2026-01-02', R: '2026-01-03' }, raceFinishes: 5, stats: { attempts: 0, incidents: 0 } }; game.setMode(new TownMode(game)); });
+  await pg.waitForTimeout(1500);
+  await openCenter();
+  await pg.screenshot({ path: OUT + '/ic_stage.png' });
+  console.log('stage\n' + (await items()));
+  await clickLabel(TEST);
+  await pg.screenshot({ path: OUT + '/ic_brief.png' });
+  console.log('brief', await pg.evaluate(() => document.querySelector('.panel').innerText.slice(0, 500)));
+  if (TEST === 'IC-12') {
+    await clickLabel('模擬レースを始める');
+    await pg.waitForTimeout(2500);
+    // 自分の車も AI で（シグナル消灯まではブレーキ）
+    await pg.evaluate(() => { const m = window.__dbg.game.mode, { RaceAI } = window.__dbg; m.P.ai = new RaceAI(m.P.car, m.path, 0.95, { level: 'pro' }); m.P.aiOverride = () => { if (m.state !== 'grid') return false; m.P.car.input = { throttle: 0, brake: 1, steer: 0 }; return true; }; m.session.readPlayerInput = () => {}; });
+    for (let k = 0; k < 9; k++) {
+      await pg.evaluate(() => window.__dbg.game.debugStep(5));
+      console.log(await pg.evaluate(() => { const m = window.__dbg.game.mode; const o = m.trk.get(m.P); return JSON.stringify({ state: m.state, t: +m.raceT.toFixed(1), dist: +o.tr.dist.toFixed(0), pos: m.raceOrder().findIndex((x) => x.e === m.P) + 1, pen: m.pen.list, warn: m.pen.warn }); }));
+      if (k === 1) await pg.screenshot({ path: OUT + '/ic12_start.png' });
+    }
+    await pg.screenshot({ path: OUT + '/ic12_run.png' });
+    // 中断セーブ
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
+    console.log('pause\n' + (await items()));
+    await clickLabel('中断セーブ');
+    await pg.waitForTimeout(3500);
+    console.log('suspend', await pg.evaluate(() => { const S = window.__dbg.game.story.licenses.suspend; return S ? `${S.testId} t=${S.raceT.toFixed(1)} cars=${S.cars.length} lap=${S.cars[0].tr.lap} dist=${S.cars[0].tr.dist.toFixed(0)}` : 'none'; }));
+    await openCenter();
+    await clickLabel('IC-12');
+    console.log('brief2\n' + (await items()));
+    await clickLabel('中断したレースを再開');
+    await pg.waitForTimeout(2500);
+    console.log('resumed', await pg.evaluate(() => { const m = window.__dbg.game.mode; const o = m.trk.get(m.P); return JSON.stringify({ state: m.state, t: +m.raceT.toFixed(1), dist: +o.tr.dist.toFixed(0), pos: m.raceOrder().findIndex((x) => x.e === m.P) + 1 }); }));
+    await pg.evaluate(() => window.__dbg.game.debugStep(3));
+    await pg.screenshot({ path: OUT + '/ic12_resumed.png' });
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
+    await clickLabel('リタイア');
+    await pg.waitForTimeout(1500);
+    await pg.screenshot({ path: OUT + '/ic12_result.png' });
+    console.log('result', await pg.evaluate(() => (document.querySelector('.license .panel') || {}).innerText));
+    console.log('rec', await pg.evaluate(() => JSON.stringify(window.__dbg.game.story.licenses.tests['IC-12'] || null)), await pg.evaluate(() => !!window.__dbg.game.story.licenses.suspend));
+    return;
+  }
+  await clickLabel('試験を始める');
+  await pg.waitForTimeout(2500);
+  await pg.evaluate(() => window.__dbg.game.mode.debugAuto());
+  let shot = 0;
+  for (let k = 0; k < 2400; k++) {
+    await pg.evaluate(() => window.__dbg.game.debugStep(1));
+    const s = await pg.evaluate(() => { const m = window.__dbg.game.mode; return m.run ? { state: m.state, t: +m.run.t.toFixed(1), s: +m.run.sAbs.toFixed(0), pos: m.run.pos, flag: m.run.flag, sc: m.run.scPhase, lights: m.run.lights, done: m.run.done } : { state: 'other' }; });
+    if (k % 10 === 0) console.log(JSON.stringify(s));
+    if (s.t > (+process.env.SHOT1 || 4) && shot === 0) { shot = 1; await pg.screenshot({ path: OUT + '/ic_run.png' }); }
+    if (s.t > (+process.env.SHOT2 || 1e9) && shot === 1) { shot = 2; await pg.screenshot({ path: OUT + '/ic_run2.png' }); }
+    if (s.state === 'done') break;
+  }
+  await pg.waitForTimeout(2000);
+  await pg.screenshot({ path: OUT + '/ic_result.png' });
+  console.log('result', await pg.evaluate(() => (document.querySelector('.license .panel') || {}).innerText));
+};

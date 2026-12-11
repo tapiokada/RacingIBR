@@ -89,7 +89,7 @@ export class PitStop {
 
   // タイヤ：交換しない／レーシングタイヤ（ストーリーは持っている種類だけ。ARCADE はすべて）
   tireOptions() {
-    const m = this.m, mine = m.mine, st = m.game.story, arcade = !!m.wk.arcade;
+    const m = this.m, mine = m.mine, st = m.game.story, arcade = !!(m.wk.arcade || m.wk.license); // ライセンス試験も無料・全種類
     const cur = PART_BY_ID[mine.equipped.tire];
     const opts = [{ id: null, label: '交換しない', sub: cur.race ? `${cur.name}　残り ${tireLifeText(tireLife(mine, cur.id))}` : cur.name }];
     for (const p of RACE_TIRES) {
@@ -114,7 +114,7 @@ export class PitStop {
   }
 
   fuelMenu(tire) {
-    const m = this.m, g = m.game, f = m.P.car.fuel, st = m.game.story, arcade = !!m.wk.arcade;
+    const m = this.m, g = m.game, f = m.P.car.fuel, st = m.game.story, arcade = !!(m.wk.arcade || m.wk.license); // ライセンス試験も無料・全種類
     const room = f ? Math.max(0, f.tank - f.liters) : 0;
     const amounts = [0];
     for (const a of [5, 10, 15, 20, 30, 40, 50, 60, 80]) if (a < room - 0.5) amounts.push(a);
@@ -143,7 +143,7 @@ export class PitStop {
   startService(tire, liters, cost) {
     const m = this.m;
     m.paused = false;
-    if (cost && m.game.story && !m.wk.arcade) m.game.story.money -= cost;
+    if (cost && m.game.story && !m.wk.arcade && !m.wk.license) m.game.story.money -= cost;
     this.job = { tire, liters };
     this.work = pitWorkTime(!!tire, liters);
     this.workText = [tire ? `${COMPOUNDS[PART_BY_ID[tire.id].race].name}に交換` : '', liters > 0 ? `給油 ${liters.toFixed(liters % 1 ? 1 : 0)}L` : ''].filter(Boolean).join('・') || '作業なし';

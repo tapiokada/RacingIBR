@@ -307,4 +307,9 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .lic-flag.f-checker i:nth-child(12n+1), .lic-flag.f-checker i:nth-child(12n+3), .lic-flag.f-checker i:nth-child(12n+5), .lic-flag.f-checker i:nth-child(12n+8), .lic-flag.f-checker i:nth-child(12n+10), .lic-flag.f-checker i:nth-child(12n+12) { background: #111; }
 .lic-hudflag { display: inline-block; padding: 6px 18px; font-size: 26px; font-weight: 900; letter-spacing: .15em; color: #111; border-radius: 4px; animation: licflag .5s infinite alternate; }
 .lic-hudflag.f-yellow { background: #ffd400; } .lic-hudflag.f-red { background: #e01818; color: #fff; } .lic-hudflag.f-green { background: #1fae3a; color: #fff; animation: none; }
+.lic-hudflag.f-blue { background: #1f5fe0; color: #fff; } .lic-hudflag.f-sc { background: #ffd400; font-size: 20px; }
+.lic-lights { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 6px; }
+.lic-lights i { width: 30px; height: 30px; border-radius: 50%; background: #2a0808; border: 3px solid #111; box-shadow: inset 0 0 6px #000; }
+.lic-lights i.on { background: #ff2020; box-shadow: 0 0 14px #ff3030; }
+.lic-lights.go i { background: #1a1a1a; }
 @keyframes licflag { from { opacity: 1; } to { opacity: .55; } }
