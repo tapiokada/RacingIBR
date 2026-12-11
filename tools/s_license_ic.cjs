@@ -1,6 +1,8 @@
 // 国際C-C（鈴鹿）の実技試験・模擬レースの確認。国内B・A・STEP3 は取得済みにして始める。
 // usage: OUT=dir SCRIPT=tools/s_license_ic.cjs TEST=IC-01 node tools/smoke.cjs
 //   ニュル：STAGE='^ニュルブルクリンク走行' GRANT=B,A,R,IC TEST=N-07（STAGE は段階の行の正規表現、GRANT は取得済みにする段階）
+//   ニュル24h：STAGE='^ニュル24h出場' GRANT=B,A,R,IC,N,DPN,E,NLS PRE=24H-01:650 TEST=24H-02 [ENDING=1]
+//   （PRE：合格済みにする試験と自己ベスト。ENDING：数秒走ったあと、クラス2位で完走したことにしてエンディングを確認）
 //   IC-01〜11：自分の車をお手本の運転で走らせる。IC-12：AI で数十秒走り、中断セーブ → 再開 → リタイアで結果
 module.exports = async (pg, OUT) => {
   const TEST = process.env.TEST || 'IC-01';
@@ -16,7 +18,8 @@ module.exports = async (pg, OUT) => {
     await clickLabel('^ライセンスセンター');
     await clickLabel(process.env.STAGE || '^国際C-Cライセンス');
   };
-  await pg.evaluate((G) => { const { game } = window.__dbg; const { TownMode, newGameState } = window.__dbgModes; game.story = newGameState(); game.story.licenses = { tests: {}, granted: Object.fromEntries(G.map((k) => [k, '2026-01-01'])), raceFinishes: 5, stats: { attempts: 0, incidents: 0 } }; game.setMode(new TownMode(game)); }, (process.env.GRANT || 'B,A,R').split(','));
+  await pg.evaluate((P) => { window.__pre = P; }, process.env.PRE ? process.env.PRE.split(',') : []);
+  await pg.evaluate((G) => { const { game } = window.__dbg; const { TownMode, newGameState } = window.__dbgModes; game.story = newGameState(); game.story.licenses = { tests: {}, granted: Object.fromEntries(G.map((k) => [k, '2026-01-01'])), raceFinishes: 5, stats: { attempts: 0, incidents: 0 } }; for (const p of (window.__pre || [])) { const [id, v] = p.split(':'); game.story.licenses.tests[id] = { tries: 1, passes: 1, medal: 'silver', best: +v }; } game.setMode(new TownMode(game)); }, (process.env.GRANT || 'B,A,R').split(','));
   await pg.waitForTimeout(1500);
   await openCenter();
   await pg.screenshot({ path: OUT + '/ic_stage.png' });
@@ -57,7 +60,7 @@ module.exports = async (pg, OUT) => {
     console.log('rec', await pg.evaluate((T) => JSON.stringify(window.__dbg.game.story.licenses.tests[T] || null), TEST), await pg.evaluate(() => !!window.__dbg.game.story.licenses.suspend));
     return;
   }
-  if (TEST === 'DPN-10' || /^NLS/.test(TEST)) {
+  if (TEST === 'DPN-10' || /^NLS|^24H-02/.test(TEST)) {
     // 混走：お手本の運転で 60秒走り、中断セーブ → 再開 → 数秒走る
     const st = () => pg.evaluate(() => { const m = window.__dbg.game.mode; return m.run ? JSON.stringify({ state: m.state, t: +m.run.t.toFixed(1), s: +m.run.sAbs.toFixed(0), lapN: m.run.lapN, act: m.others.filter((o) => o.active !== false).length, sleep: m.others.filter((o) => o.e.sleep).length, flag: m.run.flag }) : 'other'; });
     await clickLabel('試験を始める|決勝を始める');
@@ -78,6 +81,24 @@ module.exports = async (pg, OUT) => {
     await pg.evaluate(() => window.__dbg.game.mode.debugAuto());
     for (let k = 0; k < 3; k++) { await pg.evaluate(() => window.__dbg.game.debugStep(3)); console.log(await st()); }
     await pg.screenshot({ path: OUT + '/dpn10_resumed.png' });
+    console.log('hud', await pg.evaluate(() => document.querySelector('.hud')?.innerText.replace(/\n+/g, ' | ').slice(0, 600)));
+    if (process.env.NIGHT) { // 夜の見た目：時刻を進めたことにする
+      await pg.evaluate((p) => { const m = window.__dbg.game.mode; m.run.prog = +p; m.run.sAbs = m.run.L * (1 + +p); }, process.env.NIGHT);
+      await pg.evaluate(() => window.__dbg.game.debugStep(2));
+      await pg.screenshot({ path: OUT + '/h24_night.png' });
+      console.log('night', await pg.evaluate(() => { const m = window.__dbg.game.mode; return `hour=${m.run.hour?.toFixed(2)} nightK=${m.run.nightK?.toFixed(2)} wet=${m.run.wetNow}`; }));
+    }
+    if (process.env.ENDING) {
+      await pg.evaluate(() => { const m = window.__dbg.game.mode; m.run.done = true; m.run.result = { pass: true, value: 2, reasons: [], detail: { t: 5000, maxV: 220, laps: [] }, stats: { classN: 16, stops: 3 }, incident: false }; m.finish(); });
+      await pg.waitForTimeout(3000);
+      await pg.screenshot({ path: OUT + '/h24_ending.png' });
+      console.log('ending', await pg.evaluate(() => document.querySelector('.lic-ending')?.innerText.slice(0, 300)));
+      await pg.waitForTimeout(2000);
+      await pg.keyboard.press('Space'); await pg.waitForTimeout(800);
+      await pg.screenshot({ path: OUT + '/h24_result.png' });
+      console.log('result', await pg.evaluate(() => (document.querySelector('.license .panel') || {}).innerText));
+      console.log('granted', await pg.evaluate(() => JSON.stringify(window.__dbg.game.story.licenses.granted)));
+    }
     return;
   }
   await clickLabel('試験を始める');

@@ -1,7 +1,7 @@
 // ライセンス試験（TEAM OVERTAKE：ニュル24h 出場までの道のり）
 // 実在の制度をモチーフにしたゲーム独自の試験。実際の資格取得条件を再現したものではない。
 // 段階（STAGES）ごとに試験（TESTS）があり、全試験をブロンズ以上で合格するとその段階のライセンスを取得。
-// いまは国内B・国内A・国内公認レース参戦（STEP3）・国際C-C を実装（ほかの段階は一覧に「準備中」と表示）。
+// STEP1〜8（国内B → … → NLS参戦 → ニュル24h出場）を実装。
 // ゴールドの基準：AI で走る試験は、ニュル24h の超級と同じ運転（ultraAny）がノーマル GR86 で同じ条件で走った記録（tools/license_cal.mjs）。
 // 決めた経路をなぞる試験（停止・スラローム・ジムカーナ・ピット）は、経路のお手本の攻め具合（demo）を合格できる限界まで上げた記録（tools/license_route_opt.mjs）。
 
@@ -32,12 +32,12 @@ export const STAGES = [
     // 段階で昇格：DPN-01〜05 で Permit C、DPN-06〜09 で Permit B、DPN-10 で Permit A（＝この段階の取得）
     tiers: [{ id: 'C', n: 5, name: 'Permit C', unlock: '夜間・ウェット・部分的な降雨・車両トラブルの試験（DPN-06〜09）' }, { id: 'B', n: 9, name: 'Permit B', unlock: '最終試験 DPN-10 ニュルブルクリンク混走試験' }] },
   { id: 'E', name: '国内耐久レース適性試験（TEAM OVERTAKE）', theme: '耐久の管理能力', ready: true, need: 'A', unlock: 'TEAM OVERTAKE のニュル遠征メンバーの選考基準', venue: 'つくば・富士（GR86 レース仕様）' },
-  { id: 'NLS', name: 'NLS参戦', theme: '実戦での耐久レース能力証明', ready: true, need: 'DPN', unlock: 'ニュル24h 出場資格（STEP8・準備中）', venue: 'ニュルブルクリンク 24時間耐久コース（GR86 レース仕様・SP3 クラス）' },
-  { id: '24H', name: 'ニュル24h出場', theme: '最終目標', ready: false, need: 'NLS' },
+  { id: 'NLS', name: 'NLS参戦', theme: '実戦での耐久レース能力証明', ready: true, need: 'DPN', unlock: 'ニュル24h 出場資格（STEP8）', venue: 'ニュルブルクリンク 24時間耐久コース（GR86 レース仕様・SP3 クラス）' },
+  { id: '24H', name: 'ニュル24h出場', theme: '最終目標', ready: true, need: 'NLS', unlock: 'TEAM OVERTAKE の目標達成（エンディング）', venue: 'ニュルブルクリンク 24時間耐久コース（GR86 レース仕様・SP3 クラス）' },
 ];
 
-// 各段階の試験数（準備中の段階を含む全61試験。全試験ゴールドで隠し称号）
-export const STAGE_TEST_COUNT = { B: 6, A: 10, R: 0, IC: 12, N: 11, DPN: 10, E: 10, NLS: 2, '24H': 0 };
+// 各段階の試験数（全63試験。全試験ゴールドで隠し称号）
+export const STAGE_TEST_COUNT = { B: 6, A: 10, R: 0, IC: 12, N: 11, DPN: 10, E: 10, NLS: 2, '24H': 2 };
 export const TOTAL_TESTS = Object.values(STAGE_TEST_COUNT).reduce((a, b) => a + b, 0);
 export const HIDDEN_TITLE = 'パーフェクト・ライセンス';
 
@@ -75,6 +75,16 @@ function NLS_RACE(id, name, o, pass, brief) {
     weather: o.weather, demoPit: o.demoPit || [{ lap: 2, liters: 16, change: 1, compound: 'medium' }],
     medal: { type: 'pos', gold: 8, silver: o.silver, bronze: o.bronze }, // ゴールド：超級のお手本（クラス 10・12位）より上
   };
+}
+// ニュル24h（STEP8）：予選（Top-Qualifying 風の1周アタック）と決勝（24時間を10周に短縮）
+// 決勝のスタートは 15:30、1周 2.4時間（10周で 24時間）。夜は 21:30〜05:00 ごろ（3〜6周目）。夜中に雨（5周目の途中から7周目の初めまで）
+const H24Q = 645.66; // 予選のゴールド：超級のお手本の1周（tools/license_cal.mjs）
+export const H24 = { classN: 16, start: 15.5, perLap: 2.4 };
+// 予選のタイム → 決勝のクラスのグリッド：ほかのクラスの車の予選タイムを「お手本（ゴールド）の 1.004 倍から 0.6% 刻み」とみなし、その中の順位
+export function h24Grid(qual, gold) {
+  if (qual == null || !gold) return null;
+  let n = 1; for (let k = 0; k < H24.classN - 1; k++) if (gold * (1.004 + 0.006 * k) < qual) n++;
+  return n;
 }
 // E-09 の無線の指示（周の初めに出る。time・liters はお手本の記録から）
 const ERADIO = [
@@ -306,6 +316,23 @@ export const TESTS = [
   NLS_RACE('NLS-02', 'NLS 第2戦（4時間レース・天候変動）', { silver: 11, bronze: 13, weather: [{ at: 0.55, wet: true }, { at: 1.75, wet: false }], demoPit: [{ lap: 1, compound: 'wet' }, { lap: 2, liters: 16, change: 1, compound: 'medium' }] },
     'ローリングスタートから4周。途中で雨が降ってやむ。クラス上位50%（13位以内）・重大事故なし・重大違反なし・ピット作業とドライバー交代を正しく終える',
     'アイフェルの天気は読めない。1周目の途中で雨が来る。タイヤを替えに入るか、スリックで耐えるか。決めるのは君だ。'),
+  // ---------------- ニュル24h 出場（STEP8・最終目標。24時間耐久コース・GR86 レース仕様・SP3 クラス） ----------------
+  { id: '24H-01', stage: '24H', name: '予選（Top-Qualifying）', kind: 'laps', layout: NR, car: 'race', laps: 1,
+    pass: '24時間耐久コースを単独で1周アタック（重大なコースアウトは無効）。タイムで決勝のクラスのグリッドが決まる（ゴールドでクラスのポールポジション）',
+    start: { s: NLS_L - 600, lat: 'line', v: 150 }, medal: DT(H24Q), ghost: 'ai',
+    brief: 'いよいよ本番だ。予選のタイムが、そのまま決勝のグリッドになる。前から出られれば、夜までにクラスの先頭集団にいられる。' },
+  {
+    ...NLS_RACE('24H-02', 'ニュル24時間 決勝', { silver: 2, bronze: 3 }, '', ''),
+    stage: '24H', laps: 10, fuel: 25, minStops: 2, changeMin: 2, warnMax: 8, afterAll: true, final: true, clock: H24,
+    short: '10周（24時間を短縮）：クラス3位以内・ドライバー交代2回以上・重大事故/違反なし（警告8回まで）',
+    pass: 'ローリングスタートから10周（24時間を短縮。1周＝2.4時間）。夜と雨を越えてクラス3位以内（表彰台）。ドライバー交代2回以上（チームメイトの周は早送り）・重大事故なし・重大違反なし',
+    brief: '15時30分、スタート。夜が来て、雨が来て、また朝が来る。ゴールしたとき、表彰台に立っていること。TEAM OVERTAKE が、ここまで来た理由だ。',
+    grid: { ...NLS_RACE('x', '', {}, '', '').grid, n: H24.classN, me: 8, pitEvery: 4 },
+    gridFrom: '24H-01', // 決勝のグリッド：予選の自己ベストから（h24Grid）。予選の記録がなければ me
+    weather: [{ at: 4.35, wet: true }, { at: 6.15, wet: false }],
+    demoPit: [{ lap: 2, liters: 24, change: 2, compound: 'medium' }, { lap: 5, liters: 20, compound: 'wet' }, { lap: 7, liters: 12, change: 2, compound: 'medium' }],
+    medal: { type: 'pos', gold: 1, silver: 2, bronze: 3 },
+  },
 ];
 export const TEST_BY_ID = Object.fromEntries(TESTS.map((t) => [t.id, t]));
 export const stageTests = (stage) => TESTS.filter((t) => t.stage === stage);

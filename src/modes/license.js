@@ -20,7 +20,7 @@ import { buildSpec } from '../physics/spec.js';
 import {
   STAGES, STAGE_TEST_COUNT, TOTAL_TESTS, HIDDEN_TITLE, INSTRUCTOR, LICENSE_CAR, LICENSE_LAYOUT, TEST_BY_ID, stageTests, testLocked, grantInfo,
   MEDALS, MEDAL_NAME, MEDAL_COLOR, medalOf, fmtMedalValue, licState, testRec, hasLicense, stageOpen, testPassed,
-  recordResult, checkExempt, SKILLS, driverRatings, TEAM_RATINGS, makeQuiz, FLAGS, testCar, carDef, testLayoutKey,
+  recordResult, checkExempt, SKILLS, driverRatings, TEAM_RATINGS, makeQuiz, FLAGS, testCar, carDef, testLayoutKey, h24Grid,
 } from '../data/licenses.js';
 import { LicenseRun, DemoSim, carsOverlap, pitBoxPose, makeDemoDriver, prepLicenseCar, fuelOf, otherAI, LodTraffic, suspendState, restoreState } from '../license/engine.js';
 import { saveGame } from '../save.js';
@@ -41,6 +41,18 @@ const radioText = (R) => R.text.replace('{time}', fmtTime(R.time ?? 0)).replace(
 const SUSPENDABLE = { mixed: true, endu: true, nls: true };
 const KIND_NAME = { quiz: '筆記', stop: '制動・停止', slalom: 'スラローム', section: '区間タイム', gymkhana: 'ジムカーナ', line: 'ライン評価', pit: 'ピット', flags: 'フラッグ', overtake: '追い越し', laps: '周回', start: 'スタート', rolling: 'ローリングスタート', defend: 'ディフェンス', blue: '青旗', sc: 'セーフティカー', race: '模擬レース', mixed: '混走・連続周回', endu: '耐久', nls: 'NLS 決勝' };
 
+// ニュル24h の決勝：予選（gridFrom）の自己ベストからクラスのグリッド（予選の記録がなければ test.grid.me）
+function gridOf(st, t) {
+  if (!t.gridFrom) return t.grid?.me;
+  const Q = TEST_BY_ID[t.gridFrom], r = testRec(st, t.gridFrom);
+  return (r?.medal && h24Grid(r.best, Q.medal.gold)) || t.grid.me;
+}
+const withGrid = (st, t) => (t.gridFrom ? { ...t, grid: { ...t.grid, me: gridOf(st, t) } } : t);
+// レースの時刻（ニュル24h）：hour → 「1日目 15:30」
+function clockText(hour) {
+  const d = Math.floor(hour / 24), h = hour - d * 24, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
+  return `${d ? '2日目' : '1日目'} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
 // 試験の車両・会場の説明
 function carText(t) {
   const d = testCar(t), parts = t.car && t.car !== 'normal' ? `${d.name}（レーシングタイヤ・サーキット車高調・ビッグキャリパー）` : `ノーマル ${CARS[LICENSE_CAR].name}（セッティング・チューニングなし）`;
@@ -158,6 +170,7 @@ export function openLicenseCenter(g, ctx) {
         el('tr', {}, el('th', {}, '合格条件'), el('td', {}, t.pass)),
         el('tr', {}, el('th', {}, 'メダル'), el('td', {}, medalLine(t))),
         t.kind !== 'quiz' ? el('tr', {}, el('th', {}, '車両・会場'), el('td', {}, carText(t))) : null,
+        t.gridFrom ? el('tr', {}, el('th', {}, 'グリッド'), el('td', {}, testRec(st, t.gridFrom)?.medal ? `クラス ${gridOf(st, t)}番手（${t.gridFrom} 予選の自己ベスト ${fmtMedalValue(TEST_BY_ID[t.gridFrom], testRec(st, t.gridFrom).best)}）` : `クラス ${t.grid.me}番手（${t.gridFrom} 予選に合格すると、そのタイムで決まります）`)) : null,
         el('tr', {}, el('th', {}, '記録'), el('td', {}, r?.exempt && !r.medal ? '免除（走行会・レースの記録）　' : '', r?.best != null ? `自己ベスト ${fmtMedalValue(t, r.best)}` : '', r?.medal ? medalBadge(r.medal) : '', r?.tries ? `　挑戦 ${r.tries}回・合格 ${r.passes}回` : r?.exempt ? '' : '未挑戦')),
         t.exemptBy ? el('tr', {}, el('th', {}, '免除'), el('td', {}, `走行会・サーキットレースでノーマル ${CARS[LICENSE_CAR].name} の筑波のベストが ${fmtMedalValue(t, t.medal.bronze)} 以内なら免除`)) : null),
       t.kind === 'race' ? el('div', { class: 'hint' }, 'ペナルティ：フライング・走路外走行（4輪とも白線の外。3回までは警告）・自分から当てた接触。ペナルティが1つでもあれば不合格') : t.raceRules ? el('div', { class: 'hint' }, `失格：重大な接触（自分の責任で強く当てた）・壁に強く当たった・規則違反（Code 60・黄旗・青旗）・リセット。軽い接触・壁に触れた・走路外走行は警告（${t.warnMax ?? 4}回まで）。ピットロードの入口はコース右側（給油・タイヤ・ドライバー交代）`) : t.pits ? el('div', { class: 'hint' }, '失格になる行為：コースアウト（4輪とも白線の外）・壁や他車との接触・リセット。ピットロードの入口はコース右側（最終コーナーの先）。ボックスで止まると作業を選べます') : t.kind !== 'quiz' ? el('div', { class: 'hint' }, '失格になる行為：コースアウト（4輪とも白線の外）・壁や他車との接触・リセット。いつでもポーズメニューからやり直せます') : null,
@@ -180,7 +193,7 @@ export function openLicenseCenter(g, ctx) {
         const lap = (S.run.lapN ?? 0) + (S.run.lapStart != null ? 1 : 0);
         items.push({ label: '中断した試験を再開', sub: lap ? `LAP ${lap}/${t.laps} の途中から` : 'アウトラップの途中から', action: () => launch(t, 'none', S) });
         items.push({ label: '最初からやり直す', sub: '中断した試験は消えます（記録には残りません）', action: () => { delete licState(st).suspendRun; saveGame(st); launch(t, 'none'); } });
-      } else items.push({ label: t.kind === 'nls' ? '決勝を始める' : '試験を始める', sub: `${KIND_NAME[t.kind]}　${t.laps}周・ほかに ${t.field.reduce((a, c) => a + c.n, 0) + (t.grid ? t.grid.n - 1 : 0)}台。ポーズメニューから中断セーブできます`, action: () => launch(t, 'none') });
+      } else items.push({ label: t.kind === 'nls' ? '決勝を始める' : '試験を始める', sub: `${KIND_NAME[t.kind]}　${t.laps}周・${t.grid ? `クラス ${gridOf(st, t)}番グリッド・` : ''}ほかに ${t.field.reduce((a, c) => a + c.n, 0) + (t.grid ? t.grid.n - 1 : 0)}台。ポーズメニューから中断セーブできます`, action: () => launch(t, 'none') });
       if (r?.replay) items.push({ label: '自己ベストのリプレイを見る', action: () => watchBest(t) });
     } else {
       const hasBest = !!r?.replay;
@@ -293,7 +306,7 @@ export class LicenseTestMode {
   constructor(game, opts) { this.game = game; this.opts = opts; }
 
   enter() {
-    const g = this.game, T = (this.test = TEST_BY_ID[this.opts.testId]);
+    const g = this.game, T = (this.test = withGrid(g.story, TEST_BY_ID[this.opts.testId]));
     const layout = (this.layout = layoutOf(T));
     const path = (this.path = coursePath(layout));
     this.area = areaOfLayout(layout);
@@ -324,9 +337,9 @@ export class LicenseTestMode {
       return r;
     });
     if (T.field) this.lod = new LodTraffic(this.run, path); // 混走：遠い車は簡易計算（運転・物理・描画なし）
-    if (T.wet || T.rainZones || T.weather) this.rain = new Rain(g.world.scene);
+    if (T.wet || T.rainZones || T.weather) this.rain = new Rain(g.world.scene, { fog: !T.clock });
     if (T.rainZones || T.weather) this.rain.setActive(false); // 部分的な雨・天候の変化：濡れている間だけ降らせる
-    if (T.night) this.night = new Night(g.world.scene);
+    if (T.night || T.clock) this.night = new Night(g.world.scene, T.clock ? 0 : 1); // ニュル24h：昼 → 夜 → 朝（run.nightK）
     if (this.opts.resume) { restoreState(this.opts.resume, this.run, P.car, this.others); this.syncSleep(); } // 中断した試験の続き
     this.session.onReset = () => this.run.fail('リセットした', false);
     this.session.frozen = true;
@@ -465,6 +478,7 @@ export class LicenseTestMode {
     this.session.update(dt);
     for (const o of this.others) if (!o.e.ai) o.car.input = { throttle: 0, brake: 1, steer: 0 };
     if (this.rain && (this.test.rainZones || this.test.weather)) this.rain.setActive(!!run.wetNow);
+    if (this.night && this.test.clock) this.night.set(run.nightK || 0, !!run.wetNow);
     if (this.rain) this.rain.update(dt, g.rig.camera, Math.sin(this.P.car.h) * this.P.car.speed, Math.cos(this.P.car.h) * this.P.car.speed);
     if (this.state === 'run') {
       this.t += dt;
@@ -500,6 +514,8 @@ export class LicenseTestMode {
     }
     this.syncSleep();
     this.t = run.t;
+    if (this.night && this.test.clock) this.night.set(run.nightK || 0, !!run.wetNow);
+    if (this.rain && this.test.weather) this.rain.setActive(!!run.wetNow);
     while (run.msgs.length) this.hud.flash(run.msgs.shift(), 1.2);
     if (run.done) this.finish();
   }
@@ -569,6 +585,8 @@ export class LicenseTestMode {
       const R = run.radioNow();
       info = (run.flag === 'blue' ? `<div class="lic-hudflag f-blue">BLUE ${run.blueT.toFixed(1)}s</div>` : '')
         + (T.kind === 'nls' && run.pos != null ? `<div class="lbl">クラス順位</div><div class="big">P${run.pos}<small>/${this.others.filter((o) => o.role === 'race').length + 1}</small></div>` : '')
+        + (T.clock && run.hour != null ? `<div class="lbl">レース時刻 <b>${clockText(run.hour)}</b>${run.nightK > 0.5 ? '（夜）' : ''}　残り ${Math.max(0, T.laps - run.lapN)}周</div>` : '')
+        + (T.changeMin ? `<div class="lbl">ドライバー交代 ${run.pitStops.filter((p) => p.change).length}/${T.changeMin}回以上</div>` : '')
         + (R ? `<div class="lic-radio">📻 ${radioText(R)}</div>` : '')
         + (T.weather ? `<div class="lbl">路面 <b class="${run.wetNow ? 'neg' : ''}">${run.wetNow ? 'WET' : 'DRY'}</b>　タイヤ ${car.rt ? COMPOUNDS[car.rt.compound].name : '--'}</div>` : '')
         + (car.fuel ? `<div class="lbl">燃料 ${car.fuel.liters.toFixed(1)}L${run.use && run.use.d > 500 ? `（1周 約${(run.use.f / run.use.d * this.path.length).toFixed(2)}L）` : ''}</div>` : '')
@@ -595,7 +613,7 @@ export class LicenseTestMode {
     if (T.kind === 'laps' && (car.fuel || car.rt)) info += `<div class="laps">${run.laps.map((l, i) => `<div>L${i + 1} ${fmtTime(l)}</div>`).join('')}</div>`;
     hud.tr.innerHTML = info;
     const gh = this.ghostKind !== 'none' ? `　ゴースト：${GHOST_NAMES[this.ghostKind]}` : '';
-    hud.tl.innerHTML = `<div class="who">ライセンス試験　<span>${this.def.name}${T.wet ? '・雨' : T.rainZones ? '・ところにより雨' : ''}${T.night ? '・夜' : ''}</span></div><div>${T.short || T.pass}</div><div class="hint">Escでメニュー（やり直し）　リセット・接触・コースアウトは失格${gh}</div>`;
+    hud.tl.innerHTML = `<div class="who">ライセンス試験　<span>${this.def.name}${T.wet ? '・雨' : T.rainZones ? '・ところにより雨' : ''}${T.night || run.nightK > 0.5 ? '・夜' : ''}</span></div><div>${T.short || T.pass}</div><div class="hint">Escでメニュー（やり直し）　リセット・接触・コースアウトは失格${gh}</div>`;
     const cars = this.others.filter((o) => !o.parkedNow).map((o) => { if (o.active === false) { const p = this.path.posAt(o.sAbs); return { x: p.x, z: p.z, h: p.h, color: ROLE_MAP[o.role] || '#4aa3ff' }; } return { x: o.car.x, z: o.car.z, h: o.car.h, color: ROLE_MAP[o.role] || '#4aa3ff' }; });
     if (this.ghostModel && this.ghostModel.visible) { const gc = this.demo ? this.demo.car : this.ghostCar; if (gc) cars.push({ x: gc.x, z: gc.z, h: gc.h, color: 'rgba(255,255,255,0.6)' }); }
     cars.push({ x: car.x, z: car.z, h: car.h, self: true });
@@ -632,7 +650,7 @@ export class LicenseTestMode {
       const nextM = MEDALS.slice().reverse().find((m) => !medalOf(T, res.value) || MEDALS.indexOf(m) < MEDALS.indexOf(medalOf(T, res.value)));
       if (medalOf(T, res.value) !== 'gold' && nextM) {
         const tgt = T.medal[nextM], diff = T.medal.type === 'score' ? tgt - res.value : res.value - tgt;
-        row(`${MEDAL_NAME[nextM]} まで`, T.medal.type === 'score' ? `あと ${diff.toFixed(1)}点` : T.medal.type === 'err' ? `あと ${diff.toFixed(2)}m` : `あと ${diff.toFixed(3)}秒`);
+        row(`${MEDAL_NAME[nextM]} まで`, T.medal.type === 'score' ? `あと ${diff.toFixed(1)}点` : T.medal.type === 'err' ? `あと ${diff.toFixed(2)}m` : T.medal.type === 'pos' ? `あと ${diff}位` : `あと ${diff.toFixed(3)}秒`);
       }
       if (prevBest != null) row('自己ベスト', `${fmtMedalValue(T, prevBest)}${isBest ? '　→ 更新！' : ''}`);
     } else {
@@ -647,6 +665,8 @@ export class LicenseTestMode {
     if (s.rms != null) row('ライン', `ずれ（RMS）${s.rms.toFixed(2)}m → ${s.lineScore}点　ペース ${s.pace}点（${fmtTime(s.lap)}）`);
     if (T.penalty && d.hits) row('パイロンタッチ', `${d.hits}本（+${d.hits * T.penalty}秒）`);
     if (this.run.vBoard != null) row('看板通過', `${this.run.vBoard.toFixed(0)}km/h`);
+    if (T.id === '24H-01' && res.pass) row('決勝のグリッド', `クラス ${h24Grid(res.value, T.medal.gold)}番手（予選の自己ベストで決まります）`);
+    if (T.kind === 'nls' && s.classN) row('クラス', `${s.classN}台中 ${res.pass ? res.value : '--'}位　ピット ${s.stops}回`);
     const box = panel(`${T.id}　${T.name}`,
       el('div', { class: 'lic-result ' + (res.pass ? 'ok' : 'ng') }, res.pass ? '合格' : '不合格', out.medal ? medalBadge(out.medal) : null),
       el('table', { class: 'lic-table' }, ...rows),
@@ -660,7 +680,8 @@ export class LicenseTestMode {
       { label: '街へ戻る', action: () => { close(); this.leave(null); } },
     ], { onBack: () => { close(); this.leave({ test: T.id }); } });
     box.appendChild(menu.root);
-    g.ui.appendChild(dlg);
+    if ((out.granted || []).includes('24H')) { menu.root.style.display = 'none'; showEnding(g, res, () => { menu.root.style.display = ''; g.ui.appendChild(dlg); }); }
+    else g.ui.appendChild(dlg);
   }
 
   // 確認用（tools/s_license.cjs）：自分の車をお手本の運転で走らせる
@@ -760,4 +781,44 @@ function replayPose(r, t, G) {
   G.pitch = lerp(3); G.roll = lerp(4); G.steer = lerp(5); G.spinF = lerp(6); G.spinR = lerp(7); G.rpm = lerp(8); G.vu = lerp(9); G.gear = d[a + 10];
   G.input.brake = d[a + 11]; G.input.throttle = d[a + 12];
   if (S >= 19) { G.gy = lerp(15); G.gp = lerp(16); G.gr = lerp(17); G.heave = lerp(18); }
+}
+
+// ---------------- エンディング（ニュル24h 出場・STEP8 達成） ----------------
+// 流れる文（スタッフロール風）。クリック・キーで次へ（最後まで流れたら自動で閉じる）
+const ENDING = [
+  ['h', 'ニュルブルクリンク 24時間レース'],
+  ['', 'SP3 クラス　表彰台'],
+  ['gap'],
+  ['', 'つくばの小さな試験場から始まった。'],
+  ['', '停止枠に止まれず、パイロンを倒し、'],
+  ['', 'それでも、もう一度ヘルメットをかぶった。'],
+  ['gap'],
+  ['', '国内B、国内A、最初のレース。'],
+  ['', '鈴鹿の雨、北コースの 170 のコーナー。'],
+  ['', '夜の森、Code 60、背中に迫る GT3。'],
+  ['gap'],
+  ['', 'そしていま、24時間を走りきった。'],
+  ['gap'],
+  ['h', 'TEAM OVERTAKE'],
+  ['', `ドライバー　${'{me}'}`],
+  ['', `チーフインストラクター　${INSTRUCTOR}`],
+  ['', 'チームメイト・メカニック・ピットクルーのみんな'],
+  ['gap'],
+  ['', '「よくやった。だが、ここはゴールじゃない。'],
+  ['', '　次は、クラス優勝だ。」'],
+  ['gap'],
+  ['h', 'THE END'],
+  ['', '― ライセンスの記録はこれからも更新できます ―'],
+];
+function showEnding(g, res, onDone) {
+  const lines = ENDING.map(([k, t]) => (k === 'gap' ? el('div', { class: 'gap' }) : el('div', { class: k === 'h' ? 'h' : '' }, t.replace('{me}', PLAYER.name))));
+  const roll = el('div', { class: 'roll' }, el('div', { class: 'pos' }, `クラス ${res.value}位`), ...lines);
+  const scr = el('div', { class: 'screen lic-ending' }, roll, el('div', { class: 'hint skip' }, 'クリック／キーで次へ'));
+  g.ui.appendChild(scr);
+  g.audio.beep(880, 0.25, 0.15);
+  let done = false;
+  // 閉じたキーが結果のメニューに届かないように（止めて、少し待ってから結果を出す）
+  const close = (e) => { if (e && e.stopPropagation) { e.stopPropagation(); e.preventDefault(); } if (done) return; done = true; window.removeEventListener('keydown', close, true); scr.remove(); setTimeout(() => { g.input.pressed.clear(); onDone(); }, 250); };
+  setTimeout(() => { scr.addEventListener('click', close); window.addEventListener('keydown', close, true); }, 1500);
+  roll.addEventListener('animationend', close);
 }

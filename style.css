@@ -315,3 +315,11 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .lic-lights i.on { background: #ff2020; box-shadow: 0 0 14px #ff3030; }
 .lic-lights.go i { background: #1a1a1a; }
 @keyframes licflag { from { opacity: 1; } to { opacity: .55; } }
+/* ニュル24h のエンディング（スタッフロール風） */
+.lic-ending { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 120%, #1c2a4a 0%, #05070d 70%); overflow: hidden; z-index: 40; cursor: pointer; }
+.lic-ending .roll { position: absolute; left: 0; right: 0; top: 100%; text-align: center; color: #e8ecf4; font-size: 20px; line-height: 2; animation: lic-roll 46s linear forwards; padding: 0 16px; }
+.lic-ending .roll .pos { font-size: 44px; font-weight: 700; color: #ffcf3a; margin-bottom: 18px; }
+.lic-ending .roll .h { font-size: 30px; font-weight: 700; color: #fff; letter-spacing: .08em; margin-top: 10px; }
+.lic-ending .roll .gap { height: 56px; }
+.lic-ending .skip { position: absolute; right: 18px; bottom: 14px; opacity: .6; }
+@keyframes lic-roll { from { transform: translateY(0); } to { transform: translateY(calc(-100% - 100vh)); } }

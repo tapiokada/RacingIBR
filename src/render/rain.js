@@ -7,12 +7,12 @@ const FALL = 13; // 落ちる速さ [m/s]
 const LEN = 0.7; // 筋の長さ [m]
 
 export class Rain {
-  constructor(scene) {
-    this.scene = scene;
+  // fog：false なら霧・背景を変えない（ニュル24h：昼夜と雨の霧は Night.set がまとめて決める）
+  constructor(scene, { fog = true } = {}) {
+    this.scene = scene; this.fogOn = fog;
     this.saved = { fog: scene.fog, bg: scene.background };
     this.wetFog = new THREE.Fog(0x3b3f48, 40, 620); this.wetBg = new THREE.Color(0x30333b);
-    scene.fog = this.wetFog;
-    scene.background = this.wetBg;
+    if (fog) { scene.fog = this.wetFog; scene.background = this.wetBg; }
     this.on = true;
     const pos = new Float32Array(N * 6);
     this.p = new Float32Array(N * 3);
@@ -49,6 +49,7 @@ export class Rain {
   setActive(on) {
     if (on === this.on) return;
     this.on = on; this.mesh.visible = on;
+    if (!this.fogOn) return;
     this.scene.fog = on ? this.wetFog : this.saved.fog;
     this.scene.background = on ? this.wetBg : this.saved.bg;
   }

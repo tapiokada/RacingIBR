@@ -12,6 +12,15 @@ import { DRIVER_CHANGE_T, PIT_LIMIT_KMH } from '../data/pits.js';
 import { RaceTires } from '../physics/racetire.js';
 
 // 天候とタイヤによる路面のグリップの倍率（ライセンス試験の耐久・NLS）：雨の日のスリックはよく滑り、ウェットは乾いた路面で遅い
+// 夜の暗さ（0＝昼・1＝夜）：20:30〜22:00 に暗くなり、04:30〜06:00 に明ける
+export function nightOf(hour) {
+  const h = ((hour % 24) + 24) % 24;
+  if (h >= 22 || h < 4.5) return 1;
+  if (h >= 20.5) return (h - 20.5) / 1.5;
+  if (h >= 4.5 && h < 6) return 1 - (h - 4.5) / 1.5;
+  return 0;
+}
+export const NIGHT_AI_K = 0.03; // 夜の AI のペースの低下（3%）
 export function weatherK(compound, wet) { return wet ? (compound === 'wet' ? 0.9 : 0.62) : compound === 'wet' ? 0.85 : 1; }
 // チームメイト（ドライバー交代のあとを簡易計算で走る）：目標速度の profile × この値
 const TEAMMATE_K = 0.97;
@@ -304,7 +313,7 @@ export class LicenseRun {
         const row = Math.floor((k - 1) / 2), lat = k % 2 ? -G.lat : G.lat;
         // NLS：自分のクラスの車も遠くなったら簡易計算（lod）。ピット作業（ドライバー交代）は pitLap 周目のあと pitT 秒
         const sk = G.skills ? G.skills[(k * 7) % G.skills.length] : G.skill ?? 0.95;
-        others.push({ type: 'ai', s: G.s0 - row * G.row - (k % 2 ? 0 : G.row / 2), lat, v: G.v ?? 0, level: G.level || 'pro', skill: sk, vmax: G.vmax ?? 400, car: G.car, role: 'race', grid: k, boost: G.boost, margin: G.margin, lod: !!G.lod, pitT: G.pitT, pitLap: G.pitT ? 1 + (k % (G.pitLaps || 3)) : null, cls: G.cls, lodK: T.kind === 'nls' ? LOD_K[G.car] ?? 1 : 1 });
+        others.push({ type: 'ai', s: G.s0 - row * G.row - (k % 2 ? 0 : G.row / 2), lat, v: G.v ?? 0, level: G.level || 'pro', skill: sk, vmax: G.vmax ?? 400, car: G.car, role: 'race', grid: k, boost: G.boost, margin: G.margin, lod: !!G.lod, pitT: G.pitT, pitLap: G.pitT ? 1 + (k % (G.pitLaps || 3)) : null, pitEvery: G.pitEvery || 0, cls: G.cls, lodK: T.kind === 'nls' ? LOD_K[G.car] ?? 1 : 1 });
       }
     }
     if (T.sc) others.push({ type: 'ai', s: 0, lat: 0, v: 0, level: 'mid', skill: 0.9, vmax: T.sc.v, role: 'sc', parked: true });
@@ -410,6 +419,8 @@ export class LicenseRun {
     const ds = o.sAbs - sAbs;
     if (ds > CL * 0.5) return true;
     if (ds < -CL * 0.5) return false;
+    // 後ろから大きな速度差（15km/h 超）で並びかけてきた車との接触は、並びかけた側の責任
+    if (ds < 0 && this.vNow != null && o.car && Number.isFinite(o.car.speed) && o.car.speed - this.vNow > 4.2) return false; // NLS・24h（raceRules）だけ
     const toward = Math.sign((o.lat ?? 0) - lat) || 1;
     return this.latV * toward > -(o.latV || 0) * toward + 0.3;
   }
@@ -420,13 +431,15 @@ export class LicenseRun {
     const T = this.test, max = T.warnMax ?? 4;
     const warn = (why) => { this.warnN++; this.msgs.push(`警告 ${this.warnN}/${max}：${why}`); if (this.warnN > max) { this.fail(`警告が ${max} 回を超えた（${why}）`); return true; } return false; };
     this.hitCool = Math.max(0, (this.hitCool || 0) - dt);
+    // 当たる前の自分の速さ（当たった反動の速さで判定しない）：直前の 0.2 秒でいちばん遅い値
+    const vNow = car.speed; this.vNow = vNow; this.vHist = (this.vHist || []).concat(vNow).slice(-12); const vMe = Math.min(...this.vHist);
     if (ctx.contact && ctx.contactO && this.hitCool === 0) {
       const o = ctx.contactO, [ax, az] = car.worldVel(), [bx, bz] = o.car.worldVel(), dv = Math.hypot(ax - bx, az - bz);
       this.hitCool = 2;
       if (this.atFault(o, sAbs, lat, CL0(car))) {
         // 重大な接触：強く当てた（相対速度 16km/h 超）。渋滞・事故の現場で止まりかけ（自分が 20km/h 未満）の接触は警告だけ
-        if (dv > 4.5 && car.speed > 5.5) { this.fail(`重大な接触（自分の責任・相対速度 ${(dv * KMH).toFixed(0)}km/h）`); return true; }
-        if (car.speed > 5.5 && warn('軽い接触（自分の責任）')) return true;
+        if (dv > 4.5 && vMe > 5.5) { this.fail(`重大な接触（自分の責任・相対速度 ${(dv * KMH).toFixed(0)}km/h）`); return true; }
+        if (vMe > 5.5 && warn('軽い接触（自分の責任）')) return true;
       } else this.msgs.push('接触（相手の責任）');
     }
     if (ctx.wall) {
@@ -489,7 +502,7 @@ export class LicenseRun {
     this.t += dt;
     if (S.wait != null) { S.wait -= dt; if (S.wait <= 0) { this.stint = null; this.stintDone = true; this.msgs.push('交代：あなたの番（ピットアウト）'); } return; }
     const i = this.path.posAt(this.sAbs).i, rel = this.sAbs - L * Math.round(this.sAbs / L);
-    let vt = this.tmProf[i] * TEAMMATE_K * Math.sqrt(weatherK(car.rt?.compound, this.wet));
+    let vt = this.tmProf[i] * TEAMMATE_K * Math.sqrt(weatherK(car.rt?.compound, this.wet)) * (1 - NIGHT_AI_K * (this.nightK || 0));
     if (this.zones.length) vt = Math.min(vt, this.zoneCap(this.sAbs, i));
     const toGo = S.target - this.sAbs;
     if (P && toGo < 600 && rel >= P.pts[1][0] - 5) vt = Math.min(vt, (PIT_LIMIT_KMH - 3) / KMH); // ピットロード
@@ -546,6 +559,7 @@ export class LicenseRun {
     if (car.fuel) stats.fuel = +car.fuel.liters.toFixed(2);
     if (T.dmgShow || T.damage) stats.dmg = +this.dmg.toFixed(3);
     if (T.change && !this.pitStops.some((p) => p.change)) return this.fail('ドライバー交代をしなかった（必須）', false);
+    if (T.changeMin && this.pitStops.filter((p) => p.change).length < T.changeMin) return this.fail(`ドライバー交代 ${T.changeMin}回以上が必要（${this.pitStops.filter((p) => p.change).length}回）`, false);
     if (T.minStops && this.pitStops.length < T.minStops) return this.fail(`ピットストップ ${T.minStops}回以上が必要`, false);
     if (T.order && !this.orderDone) return this.fail('指示されたピット作業をしなかった', false);
     if (T.sdMax != null && sd > T.sdMax) return this.fail(`ラップのばらつき（標準偏差）${sd.toFixed(2)}秒（${T.sdMax}秒以内が必要）`, false);
@@ -554,7 +568,7 @@ export class LicenseRun {
     if (T.kind === 'nls') {
       // クラスの順位：同じクラスの車の走った距離（ピットの作業をまだしていない車は、その時間ぶん後ろとみなす）
       const cls = (ctx.others || []).filter((o) => o.role === 'race');
-      const eff = (o) => o.sAbs - (o.o?.pitT && !o.pitted ? o.o.pitT * 40 : 0) - (o.wetDue ? WET_PIT_T * 40 : 0);
+      const eff = (o) => o.sAbs - (o.o?.pitT ? pitsLeft(o, T.laps) * o.o.pitT * 40 : 0) - (o.wetDue ? WET_PIT_T * 40 : 0) - (o.pitHold > 0 ? o.pitHold * 40 : 0);
       value = 1 + cls.filter((o) => eff(o) > this.sAbs).length; stats.classN = cls.length + 1;
     }
     if (T.medal.type !== 'pos' && value > T.medal.bronze) return this.fail(`${T.score === 'total' ? '合計タイム' : '平均ラップ'} ${fmtLap(value)}（${fmtLap(T.medal.bronze)} 以内が必要）`, false);
@@ -746,6 +760,16 @@ export class LicenseRun {
       for (const o of others) { const k = wet ? 0.8 : 1; setK(o.car, k); if (o.ai) { o.ai.boostW ??= o.ai.boost; o.ai.boost = o.ai.boostW * Math.sqrt(k); } }
       this.wetNow = wet;
     }
+    // 時刻（ニュル24h）：clock { start 時, perLap 時間 }。夜（nightK 0〜1）は AI（お手本・チームメイトも）が少しペースを落とす
+    this.nightK = 0;
+    if (T.clock) {
+      this.hour = T.clock.start + Math.max(0, this.prog) * T.clock.perLap; this.nightK = nightOf(this.hour);
+      const nk = 1 - NIGHT_AI_K * this.nightK;
+      if (meAi) { meAi.boost0 ??= meAi.boost; meAi.boost = meAi.boost0 * this.meWK * nk; }
+      for (const o of others) if (o.ai) { o.ai.boostW ??= o.ai.boost; o.ai.boost = o.ai.boostW * Math.sqrt(this.wet ? 0.8 : 1) * nk; }
+    }
+    // 簡易計算の車（LodTraffic）の速さの倍率：雨・夜
+    this.aiEnvK = T.clock ? Math.sqrt(T.weather && this.wet ? 0.8 : 1) * (1 - NIGHT_AI_K * this.nightK) : null; // ニュル24h だけ（NLS は校正したときのまま）
     // 無線の燃料セーブ（お手本）：その周は直線の最高速度を抑える
     if (meAi && T.radio && T.demoSaveV) { const R = this.radioNow(); if (R && R.type === 'save') meAi.vmax = Math.min(meAi.vmax, T.demoSaveV / KMH); }
     // NLS：スタートから最初の 4km は、同じクラスの車（お手本も）は追い越さず、すぐ前の車との間隔を保つ（1コーナーの多重事故を避ける）
@@ -1007,6 +1031,16 @@ export function corrLaps(segs) {
 // 近づいたらレーシングライン上に置き直して物理に戻す（ほかの車と重なる位置なら少し待つ）
 const LOD_ON = 450, LOD_OFF = 560;
 const WET_PIT_T = 40; // NLS：雨でウェットに替えるピットの時間（ピットロード＋作業）[秒]
+// 同じクラスの AI の次のピットの周（pitLap 周目、そのあと pitEvery 周ごと。レースの最後の周より前だけ）。null＝もう入らない
+function nextPitLap(o, laps) {
+  if (!o.o?.pitT) return null;
+  const n = o.pitN ?? (o.pitted ? 1 : 0), E = o.o.pitEvery || 0;
+  if (n && !E) return null;
+  const l = o.o.pitLap + n * E;
+  return l < laps ? l : null;
+}
+// まだ入っていないピットの回数（クラスの順位の見積もり）
+function pitsLeft(o, laps) { let n = 0; const o2 = { o: o.o, pitN: o.pitN ?? (o.pitted ? 1 : 0) }; while (nextPitLap(o2, laps) != null) { n++; o2.pitN++; } return n; }
 // 簡易計算の速さの補正（NLS：クラスの順位を数えるので、物理で走った1周と同じになるように。24h コースで測った比）
 const LOD_K = { race: 0.9, fast: 0.96, normal: 0.97 }; // 物理の1周との比（0.924・0.98・0.986）に、混走で詰まる分（約 2〜3%）を足した値
 export class LodTraffic {
@@ -1030,7 +1064,8 @@ export class LodTraffic {
       }
       o.noRevive = Math.max(0, (o.noRevive || 0) - dt);
       if (o.active === false) {
-        if (o.o.pitT && !o.pitted && o.sAbs > this.L * (o.o.pitLap + 1) - 200) { o.pitted = true; o.pitHold = o.o.pitT; }
+        const pl = nextPitLap(o, run.test.laps);
+        if (pl != null && o.sAbs > this.L * (pl + 1) - 200) { o.pitN = (o.pitN || 0) + 1; o.pitted = true; o.pitHold = o.o.pitT; }
         if (o.wetDue) { o.wetDue = false; o.pitHold = (o.pitHold || 0) + WET_PIT_T; }
         if (o.pitHold > 0) { o.pitHold -= dt; o.vSim = 0; continue; }
         if (!all && !o.noRevive && Math.abs(d) < LOD_ON) {
@@ -1040,7 +1075,7 @@ export class LodTraffic {
         }
         // 目標速度（その車の AI の速さの見積もり・規制区間の上限）に向けて加減速しながら進む
         const i = path.posAt(o.sAbs).i, ai = o.ai;
-        let vt = ai ? Math.min(ai.profile[i] * ai.boost, ai.vmax0 ?? ai.vmax) * (o.o.lodK ?? 1) : 30;
+        let vt = ai ? Math.min(ai.profile[i] * (run.aiEnvK != null ? (ai.boostW ?? ai.boost) * run.aiEnvK : ai.boost), ai.vmax0 ?? ai.vmax) * (o.o.lodK ?? 1) : 30;
         if (run.zones.length) vt = Math.min(vt, run.zoneCap(o.sAbs, i));
         o.vSim += clamp(vt - o.vSim, -9 * dt, 3.5 * dt);
         o.sAbs += o.vSim * dt;
@@ -1158,7 +1193,7 @@ export function suspendState(run, car, others) {
   const r = {}; for (const [k, v] of Object.entries(run)) if (!RUN_SKIP.has(k) && (isPlain(v) || RUN_KEEP.has(k))) r[k] = v;
   return {
     testId: run.test.id, run: r, me: poseOf(car),
-    others: others.map((o) => ({ sAbs: o.sAbs, active: o.active !== false, vSim: o.vSim ?? null, hint: o.hint ?? -1, prevS: o.prevS ?? null, pitted: !!o.pitted, pitHold: o.pitHold || 0, wetDue: !!o.wetDue, pose: o.active === false ? null : poseOf(o.car) })),
+    others: others.map((o) => ({ sAbs: o.sAbs, active: o.active !== false, vSim: o.vSim ?? null, hint: o.hint ?? -1, prevS: o.prevS ?? null, pitted: !!o.pitted, pitN: o.pitN || 0, pitHold: o.pitHold || 0, wetDue: !!o.wetDue, pose: o.active === false ? null : poseOf(o.car) })),
   };
 }
 export function restoreState(S, run, car, others) {
@@ -1166,7 +1201,7 @@ export function restoreState(S, run, car, others) {
   setPose(car, S.me);
   S.others.forEach((s, k) => {
     const o = others[k]; if (!o) return;
-    o.sAbs = s.sAbs; o.hint = s.hint; o.prevS = s.prevS; o.lat = null; o.pitted = !!s.pitted; o.pitHold = s.pitHold || 0; o.wetDue = !!s.wetDue;
+    o.sAbs = s.sAbs; o.hint = s.hint; o.prevS = s.prevS; o.lat = null; o.pitted = !!s.pitted; o.pitN = s.pitN ?? (s.pitted ? 1 : 0); o.pitHold = s.pitHold || 0; o.wetDue = !!s.wetDue;
     if (s.active && s.pose) { setPose(o.car, s.pose); o.active = true; } else { o.active = false; o.vSim = s.vSim ?? 30; }
   });
 }
