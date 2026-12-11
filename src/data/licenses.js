@@ -63,7 +63,7 @@ function NLS_RACE(id, name, o, pass, brief) {
     id, stage: 'NLS', name, kind: 'nls', layout: NR, car: 'race', laps: 4, fuel: NLS_FUEL, pits: true, change: true, minStops: 1, raceRules: true, warnMax: 4, final: id === 'NLS-02',
     short: o.weather ? '4周：クラス13位以内・ピット＋ドライバー交代・重大事故/違反なし' : '4周を完走：ピット＋ドライバー交代・重大事故/違反なし',
     pass, brief,
-    grid: { n: 26, me: 15, s0: NLS_L - 1500, row: 20, lat: 0, v: 80, level: 'super', skills: [0.93, 0.92, 0.91, 0.94, 0.9, 0.92], boost: 0.95, margin: 1.2, car: 'race', lod: true, pitT: 75, pitLaps: 3, cls: 'SP3' },
+    grid: { n: 26, me: 15, s0: NLS_L - 1500, row: 20, lat: 0, v: 80, level: 'super', skills: [0.93, 0.92, 0.91, 0.94, 0.9, 0.92], boost: 0.9, margin: 1.2, car: 'race', lod: true, pitT: 75, pitLaps: 3, cls: 'SP3' },
     start: { grid: true, v: 80 }, formation: { v: 80, green: NLS_L - 300 },
     field: [
       { n: 14, name: 'GT3', role: 'fast', car: 'fast', level: 'super', skill: 0.97, margin: 1.5, bold: true },

@@ -762,6 +762,15 @@ export class LicenseRun {
         if (gap < 70) ai.vmax = Math.min(ai.vmax, Math.max(0, prev.car.speed + (gap - 12) * 0.35));
       }
     }
+    // NLS（お手本）：同じ車線のずっと遅い車（事故から立て直している車など）には、追い抜きを始めていなければ間隔を取って後ろにつく
+    if (meAi && T.kind === 'nls' && this.green && !meAi.plan) {
+      for (const o of others) {
+        if (o.active === false || !o.car) continue;
+        const gap = o.sAbs - this.sAbs - me.spec.car.length;
+        if (gap < 0 || gap > 90 || Math.abs((o.lat ?? 0) - (this.lat ?? 0)) > 2.2 || o.car.speed > me.speed - 6) continue;
+        meAi.vmax = Math.min(meAi.vmax, Math.max(0, o.car.speed + (gap - 10) * 0.4));
+      }
+    }
     // スタンディングスタート：1秒ごとに赤ランプが点き（5個）、消えたらスタート
     if (T.kind === 'start' && !this.green) {
       const S = T.lights;
