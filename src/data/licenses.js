@@ -71,7 +71,7 @@ function NLS_RACE(id, name, o, pass, brief) {
     ],
     fieldGap: { front: 900, back: 2500 },
     blueMax: 8, blueHold: true, faultContact: true, lapped: 'hold', ghost: 'none',
-    weather: o.weather, demoPit: [{ lap: 2, liters: 16, change: 1 }],
+    weather: o.weather, demoPit: o.demoPit || [{ lap: 2, liters: 16, change: 1, compound: 'medium' }],
     medal: { type: 'pos', gold: 1, silver: 5, bronze: o.bronze },
   };
 }
@@ -302,7 +302,7 @@ export const TESTS = [
   NLS_RACE('NLS-01', 'NLS 第1戦（4時間レース・晴れ）', { bronze: 26 },
     'ローリングスタートから4周（4時間レースを短縮）。完走・重大事故なし・重大違反なし・ピット作業とドライバー交代を正しく終える（順位は問わない）',
     '最初の NLS。勝つ必要はない。60台の中で4時間ぶんを走りきり、ピットで車をチームメイトに渡して、戻ってくること。それが実績になる。'),
-  NLS_RACE('NLS-02', 'NLS 第2戦（4時間レース・天候変動）', { bronze: 13, weather: [{ at: 0.55, wet: true }, { at: 1.75, wet: false }] },
+  NLS_RACE('NLS-02', 'NLS 第2戦（4時間レース・天候変動）', { bronze: 13, weather: [{ at: 0.55, wet: true }, { at: 1.75, wet: false }], demoPit: [{ lap: 1, compound: 'wet' }, { lap: 2, liters: 16, change: 1, compound: 'medium' }] },
     'ローリングスタートから4周。途中で雨が降ってやむ。クラス上位50%（13位以内）・重大事故なし・重大違反なし・ピット作業とドライバー交代を正しく終える',
     'アイフェルの天気は読めない。1周目の途中で雨が来る。タイヤを替えに入るか、スリックで耐えるか。決めるのは君だ。'),
 ];
