@@ -759,13 +759,13 @@ export class LicenseRun {
         const prev = list[k - 1];
         if (!prev) continue;
         const gap = prev.sAbs - q.sAbs - me.spec.car.length;
-        if (gap < 70) ai.vmax = Math.min(ai.vmax, Math.max(0, prev.car.speed + (gap - 12) * 0.35));
+        if (gap < 70 && Number.isFinite(prev.car.speed)) ai.vmax = Math.min(ai.vmax, Math.max(0, prev.car.speed + (gap - 12) * 0.35));
       }
     }
     // NLS（お手本）：同じ車線のずっと遅い車（事故から立て直している車など）には、追い抜きを始めていなければ間隔を取って後ろにつく
     if (meAi && T.kind === 'nls' && this.green && !meAi.plan) {
       for (const o of others) {
-        if (o.active === false || !o.car) continue;
+        if (o.active === false || !o.car || !Number.isFinite(o.car.speed) || !Number.isFinite(o.sAbs)) continue;
         const gap = o.sAbs - this.sAbs - me.spec.car.length;
         if (gap < 0 || gap > 90 || Math.abs((o.lat ?? 0) - (this.lat ?? 0)) > 2.2 || o.car.speed > me.speed - 6) continue;
         meAi.vmax = Math.min(meAi.vmax, Math.max(0, o.car.speed + (gap - 10) * 0.4));
@@ -1019,6 +1019,8 @@ export class LodTraffic {
       if (!o.o || !o.o.lod) continue;
       const d = this.wrap(o.sAbs - me);
       if (o.active !== false && (all || Math.abs(d) > LOD_OFF)) { o.active = false; o.vSim = o.car.speed; }
+      // 計算が壊れた車（速さ・位置が数でない）：簡易計算に戻す
+      if (o.active !== false && !(Number.isFinite(o.car.speed) && Number.isFinite(o.car.x) && Number.isFinite(o.car.z))) { o.active = false; o.vSim = 20; o.noRevive = 6; if (!Number.isFinite(o.sAbs)) o.sAbs = me; }
       // 事故などで止まったままの車（4秒）：コースから外して簡易計算に戻す（マーシャルが助け出した扱い。しばらくは戻さない）
       if (o.active !== false && !o.o.parked) {
         o.stuckT = o.car.speed < 2 ? (o.stuckT || 0) + dt : 0;
@@ -1031,7 +1033,7 @@ export class LodTraffic {
         if (!all && !o.noRevive && Math.abs(d) < LOD_ON) {
           const i = path.posAt(o.sAbs).i, lat = o.ai ? o.ai.path.lineOff[i] : 0, p = path.posAt(o.sAbs, lat);
           const clear = (!meCar || Math.hypot(meCar.x - p.x, meCar.z - p.z) > 14) && others.every((q) => q === o || q.active === false || Math.abs(q.car.x - p.x) > 12 || Math.abs(q.car.z - p.z) > 12);
-          if (clear) { o.car.place(p.x, p.z, p.h, o.vSim); o.active = true; o.prevS = null; o.hint = i; o.lat = null; continue; }
+          if (clear) { if (!Number.isFinite(o.vSim)) o.vSim = 20; o.car.place(p.x, p.z, p.h, o.vSim); o.active = true; o.prevS = null; o.hint = i; o.lat = null; continue; }
         }
         // 目標速度（その車の AI の速さの見積もり・規制区間の上限）に向けて加減速しながら進む
         const i = path.posAt(o.sAbs).i, ai = o.ai;
