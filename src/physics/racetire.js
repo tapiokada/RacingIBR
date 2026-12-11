@@ -9,6 +9,9 @@ export const COMPOUNDS = {
   soft: { key: 'S', name: 'ソフト', color: '#ff3b3b', lo: 70, hi: 95, heat: 1.08, wear: 1.7 },
   medium: { key: 'M', name: 'ミディアム', color: '#ffd400', lo: 80, hi: 105, heat: 1.0, wear: 1.5 },
   hard: { key: 'H', name: 'ハード', color: '#f2f2f2', lo: 88, hi: 115, heat: 0.95, wear: 1.1 },
+  // ウェット（ライセンス試験の雨のレース）：溝で水をはけるので濡れた路面でグリップが高い。乾いた路面ではグリップが低く、減りが速い
+  // （路面とのグリップの倍率は src/license/engine.js の weatherK。温度の範囲は広く、乾いた路面での減りは wearDry 倍）
+  wet: { key: 'W', name: 'ウェット', color: '#2f8cff', lo: 62, hi: 160, heat: 0.9, wear: 1.3, wearDry: 3.5 },
 };
 const HEAT_CAP = 3200; // トレッドの熱容量 [J/°C]（1輪）
 const HEAT_K = 0.72; // すべりの仕事のうちトレッドの温度になる割合
@@ -64,7 +67,7 @@ export class RaceTires {
       this.T[i] = T + ((q - h * (T - AMBIENT)) / cap) * dt;
       // 摩耗：温まっているほど（60°C〜適温の下限で増え、上限を超えるとさらに増える）
       const hot = smooth((T - 60) / (c.lo - 60)) * (T > c.hi ? 1 + 0.02 * (T - c.hi) : 1);
-      if (hot > 0 && P[i] > 0) this.life[i] = Math.max(0, this.life[i] - P[i] * WEAR_K * c.wear * hot * Math.pow(k, WEAR_LOAD - 1) * dt);
+      if (hot > 0 && P[i] > 0) this.life[i] = Math.max(0, this.life[i] - P[i] * WEAR_K * c.wear * (c.wearDry && this.dry ? c.wearDry : 1) * hot * Math.pow(k, WEAR_LOAD - 1) * dt);
     }
     this.update();
   }

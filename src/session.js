@@ -159,7 +159,7 @@ export class DriveSession {
         const before = e.car.speed;
         e.car.step(PHYS_DT);
         const hit = resolveWalls(e.car, this.corridor);
-        if (hit > 0) e.impact = Math.max(e.impact || 0, before);
+        if (hit > 0) { e.impact = Math.max(e.impact || 0, before); e.impactDv = Math.max(e.impactDv || 0, hit / e.car.m); } // impactDv：壁に当たった強さ（速度の変化 m/s）
       }
       for (let i = 0; i < act.length; i++)
         for (let j = i + 1; j < act.length; j++) {

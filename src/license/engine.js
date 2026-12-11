@@ -7,6 +7,14 @@ import { resolveWalls } from '../physics/track.js';
 import { buildSpec } from '../physics/spec.js';
 import { CARS } from '../data/cars.js';
 import { testCar, carDef } from '../data/licenses.js';
+import { AIPit } from '../modes/aipit.js';
+import { DRIVER_CHANGE_T, PIT_LIMIT_KMH } from '../data/pits.js';
+import { AMBIENT } from '../physics/racetire.js';
+
+// 天候とタイヤによる路面のグリップの倍率（ライセンス試験の耐久・NLS）：雨の日のスリックはよく滑り、ウェットは乾いた路面で遅い
+export function weatherK(compound, wet) { return wet ? (compound === 'wet' ? 0.9 : 0.62) : compound === 'wet' ? 0.85 : 1; }
+// チームメイト（ドライバー交代のあとを簡易計算で走る）：目標速度の profile × この値
+const TEAMMATE_K = 0.97;
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const CL0 = (car) => car.spec.car.length;
@@ -206,11 +214,14 @@ export class LicenseRun {
     this.flag = null; // 'yellow'|'red'|null（HUD）
     this.phase = 'run';
     this.stopT = 0;
-    this.pos = null; this.green = !(test.kind === 'start' || test.kind === 'rolling'); // スタート前（追い越し禁止・シグナル）
+    this.pos = null; this.green = !(test.kind === 'start' || test.kind === 'rolling' || test.formation); // スタート前（追い越し禁止・シグナル）
     this.lights = 0; this.blueT = 0; this.moves = 0;
     // 区間の規制（Code 60・黄旗）：zones の from/to はコースの s。lap（0〜）を付けるとその周回だけ
     this.zones = (test.zones || []).map((z) => ({ ...z, a: z.from + (z.lap || 0) * this.L, b: z.to + (z.lap || 0) * this.L }));
     this.zflag = null; this.zIn = null;
+    // 耐久・NLS：ピット作業の記録・周ごとの情報・警告（走路外・軽い接触）・車両の損傷
+    this.pitStops = []; this.lapInfo = []; this.warnN = 0; this.dmg = test.damage?.start ?? 0;
+    this.prog = (this.sAbs - this.L) / this.L; this.wet = false;
   }
 
   // 黄旗区間の速度の上限 [km/h]：上級 AI の目標速度 × k（＋3）
@@ -290,7 +301,9 @@ export class LicenseRun {
       for (let k = 1; k <= G.n; k++) {
         if (k === G.me) continue;
         const row = Math.floor((k - 1) / 2), lat = k % 2 ? -G.lat : G.lat;
-        others.push({ type: 'ai', s: G.s0 - row * G.row - (k % 2 ? 0 : G.row / 2), lat, v: G.v ?? 0, level: G.level || 'pro', skill: G.skill ?? 0.95, vmax: G.vmax ?? 400, car: G.car, role: 'race', grid: k });
+        // NLS：自分のクラスの車も遠くなったら簡易計算（lod）。ピット作業（ドライバー交代）は pitLap 周目のあと pitT 秒
+        const sk = G.skills ? G.skills[(k * 7) % G.skills.length] : G.skill ?? 0.95;
+        others.push({ type: 'ai', s: G.s0 - row * G.row - (k % 2 ? 0 : G.row / 2), lat, v: G.v ?? 0, level: G.level || 'pro', skill: sk, vmax: G.vmax ?? 400, car: G.car, role: 'race', grid: k, boost: G.boost, margin: G.margin, lod: !!G.lod, pitT: G.pitT, pitLap: G.pitT ? 1 + (k % (G.pitLaps || 3)) : null, cls: G.cls });
       }
     }
     if (T.sc) others.push({ type: 'ai', s: 0, lat: 0, v: 0, level: 'mid', skill: 0.9, vmax: T.sc.v, role: 'sc', parked: true });
@@ -299,7 +312,9 @@ export class LicenseRun {
       const list = []; for (const c of T.field) for (let k = 0; k < c.n; k++) list.push(c);
       const N = list.length, order = list.map((c, k) => [((k * 7919) % 104729) / 104729, c]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
       order.forEach((c, k) => {
-        let d = ((k + 1) * this.L) / (N + 1) - this.L / 2; if (Math.abs(d) < 150) d += d < 0 ? -150 : 150;
+        let d = ((k + 1) * this.L) / (N + 1) - this.L / 2;
+        if (T.fieldGap) { const F = T.fieldGap, span = this.L - F.back - F.front; d = F.front + ((k + 0.5) * span) / N; if (d > this.L / 2) d -= this.L; } // NLS：グリッドの前後をあける（前 front m・後ろ back m）
+        else if (Math.abs(d) < 150) d += d < 0 ? -150 : 150;
         others.push({ type: 'ai', s: s0 + d, lat: 0, v: 100, level: c.level || 'super', skill: c.skill ?? 0.92, vmax: c.vmax ?? 400, car: c.car, boost: c.boost, margin: c.margin, bold: c.bold, role: c.role, lod: true, cls: c.name });
       });
     }
@@ -348,18 +363,26 @@ export class LicenseRun {
     this.maxV = Math.max(this.maxV, kmh);
     const W = car.spec.car.width, CL = car.spec.car.length;
     // コースアウト（4輪とも白線の外）。ピットロードは除く
-    const inPitArea = T.kind === 'pit' && lat > 0 && path.C.pit && path.C.pit.dIn[i] >= 0;
+    // 分かれる所の少し手前・合流する所の少し先（白線をまたぐ所）もピットロード扱い
+    const inPitArea = (T.kind === 'pit' || T.pits) && lat > 0 && path.C.pit && (path.C.pit.dIn[i] >= 0 || path.C.pit.dIn[path.posAt(pr.s + 12, 0).i] >= 0 || path.C.pit.dIn[path.posAt(pr.s - 30, 0).i] >= 0);
+    this.inPitArea = inPitArea;
+    this.prog = (sAbs - this.L) / this.L;
     const off = !inPitArea && Math.abs(lat) > path.hw[i] + W / 2 - 0.1;
     this.offNow = off;
     this.latV = this.latPrev != null ? (lat - this.latPrev) / Math.max(dt, 1e-3) : 0; this.latPrev = lat;
-    if (ctx.contact) {
-      // faultContact（ニュルの混走）：自分に責任のある接触だけ失格（前の車に追突・並走中に自分から寄った）。後ろから当てられたのは続行
-      const o = ctx.contactO;
-      if (!T.faultContact || !o || this.atFault(o, sAbs, lat, CL0(car))) return this.fail('他車と接触');
-      if (!this.hitMsgT || this.t - this.hitMsgT > 3) { this.hitMsgT = this.t; this.msgs.push('接触（相手の責任）'); }
+    if (T.raceRules) { if (this.raceRules(dt, car, ctx, { sAbs, lat, off })) return; }
+    else {
+      if (ctx.contact) {
+        // faultContact（ニュルの混走）：自分に責任のある接触だけ失格（前の車に追突・並走中に自分から寄った）。後ろから当てられたのは続行
+        const o = ctx.contactO;
+        if (!T.faultContact || !o || this.atFault(o, sAbs, lat, CL0(car))) return this.fail('他車と接触');
+        if (!this.hitMsgT || this.t - this.hitMsgT > 3) { this.hitMsgT = this.t; this.msgs.push('接触（相手の責任）'); }
+      }
+      if (ctx.wall) return this.fail('壁に接触');
+      if (off) return this.fail('コースアウト（4輪とも白線の外）');
     }
-    if (ctx.wall) return this.fail('壁に接触');
-    if (off) return this.fail('コースアウト（4輪とも白線の外）');
+    if (T.damage && this.checkDamage(dt, car)) return;
+    if (T.laps && !inPitArea) this.trackUse(car);
     if (this.zones.length && this.checkZones(sAbs, i, kmh, ctx)) return;
     if (T.puncture && this.checkPuncture(car, sAbs, kmh)) return;
     // パイロン
@@ -388,6 +411,172 @@ export class LicenseRun {
     if (ds < -CL * 0.5) return false;
     const toward = Math.sign((o.lat ?? 0) - lat) || 1;
     return this.latV * toward > -(o.latV || 0) * toward + 0.3;
+  }
+
+  // NLS のレースの規則：重大事故（強く当てた・壁に強く当たった）は失格。軽い接触（自分の責任）・壁に触れた・走路外走行は警告で、
+  // 合わせて warnMax 回を超えると失格。後ろから当てられた接触は数えない
+  raceRules(dt, car, ctx, { sAbs, lat, off }) {
+    const T = this.test, max = T.warnMax ?? 4;
+    const warn = (why) => { this.warnN++; this.msgs.push(`警告 ${this.warnN}/${max}：${why}`); if (this.warnN > max) { this.fail(`警告が ${max} 回を超えた（${why}）`); return true; } return false; };
+    this.hitCool = Math.max(0, (this.hitCool || 0) - dt);
+    if (ctx.contact && ctx.contactO && this.hitCool === 0) {
+      const o = ctx.contactO, [ax, az] = car.worldVel(), [bx, bz] = o.car.worldVel(), dv = Math.hypot(ax - bx, az - bz);
+      this.hitCool = 2;
+      if (this.atFault(o, sAbs, lat, CL0(car))) {
+        if (dv > 4.5) { this.fail(`重大な接触（自分の責任・相対速度 ${(dv * KMH).toFixed(0)}km/h）`); return true; }
+        if (warn('軽い接触（自分の責任）')) return true;
+      } else this.msgs.push('接触（相手の責任）');
+    }
+    if (ctx.wall) {
+      if ((ctx.wallDv || 0) > 3.5) { this.fail('壁に強く当たった（重大事故）'); return true; }
+      if (!this.wallCool || this.t - this.wallCool > 2) { this.wallCool = this.t; if (warn('壁に触れた')) return true; }
+    }
+    if (off && !this.offWas && warn('走路外走行（4輪とも白線の外）')) return true;
+    this.offWas = off;
+    return false;
+  }
+  // 車両の損傷（E-06）：横G が g を超えるほど・縁石に乗るほど損傷が進む。max を超えたら失格
+  checkDamage(dt, car) {
+    const D = this.test.damage, i = this.i, path = this.path;
+    const aLat = Math.abs(car.speed * car.w);
+    let add = Math.max(0, aLat - D.g * 9.81) * D.gRate * dt;
+    if (Math.abs(this.lat) + car.spec.car.width / 2 > path.hw[i] + 0.15 && car.speed > 8) add += D.kerbRate * dt;
+    this.dmg += add; this.dmgNow = add > 0;
+    if (this.dmg >= D.max) { this.fail(`車両の損傷が悪化した（${Math.round(this.dmg * 100)}%・${Math.round(D.max * 100)}% 未満が必要）`, false); return true; }
+    return false;
+  }
+  // 燃料・タイヤの使い方（1m あたり）：ドライバー交代のあと、チームメイトの周回の簡易計算に使う
+  trackUse(car) {
+    const d = this.sAbs - (this.useS ?? this.sAbs);
+    if (this.useS != null && d > 0 && d < 30) {
+      const u = (this.use ||= { d: 0, f: 0, l: 0 });
+      u.d += d;
+      if (car.fuel && this.useF0 != null) u.f += Math.max(0, this.useF0 - car.fuel.liters);
+      if (car.rt && this.useL0 != null) u.l += Math.max(0, this.useL0 - Math.min(...car.rt.life));
+    }
+    this.useS = this.sAbs; this.useF0 = car.fuel ? car.fuel.liters : null; this.useL0 = car.rt ? Math.min(...car.rt.life) : null;
+  }
+
+  // ---------- 耐久・NLS：周回・ピット作業・ドライバー交代 ----------
+  // ピット作業が終わった（PitStop・AIPit から）。job：{ compound, liters, change：チームメイトが走る周回数 }
+  service(job, car) {
+    const T = this.test, lap = this.lapN + (this.lapStart != null ? 1 : 0);
+    this.pitStops.push({ lap, compound: job.compound || null, liters: job.liters || 0, change: job.change || 0, prog: +this.prog.toFixed(3) });
+    this.lapPit = true; this.pitNext = true;
+    if (T.noPit) return this.fail('この試験ではピットインできない（タイヤ・燃料はそのまま）', false);
+    if (T.order && lap === T.order.lap) {
+      const O = T.order, bad = [];
+      if ((job.compound || null) !== (O.compound || null)) bad.push(O.compound ? 'タイヤ交換' : 'タイヤを替えない');
+      if (Math.abs((job.liters || 0) - (O.liters || 0)) > 0.6) bad.push(`給油 ${O.liters}L`);
+      if ((job.change || 0) !== (O.change || 0)) bad.push(O.change ? `ドライバー交代（チームメイトが ${O.change}周）` : 'ドライバー交代なし');
+      if (bad.length) return this.fail(`ピット作業の指示と違う（指示：${bad.join('・')}）`, false);
+      this.orderDone = true;
+    }
+    if (job.change) this.startStint(job.change, car);
+  }
+  // チームメイトの周回（簡易計算）：いまのピットボックスから laps 周走って、同じピットボックスに戻って交代する
+  startStint(laps, car) {
+    if (!this.tmProf) { const mu = car.mu0 ?? car.spec.mu; this.tmProf = this.path.speedProfile({ ...car.spec, mu }, 0.95); }
+    this.stint = { laps, target: this.sAbs + laps * this.L, v: 0, wait: null, lapN0: this.lapN };
+    this.msgs.push(`ドライバー交代：チームメイトが ${laps}周`);
+  }
+  // 1/60 秒ごと（step の代わり）。others：LodTraffic が進める（全部簡易計算）
+  stintAdvance(dt, car, ctx = {}) {
+    const S = this.stint, L = this.L, P = this.path.C.pit;
+    this.t += dt;
+    if (S.wait != null) { S.wait -= dt; if (S.wait <= 0) { this.stint = null; this.stintDone = true; this.msgs.push('交代：あなたの番（ピットアウト）'); } return; }
+    const i = this.path.posAt(this.sAbs).i, rel = this.sAbs - L * Math.round(this.sAbs / L);
+    let vt = this.tmProf[i] * TEAMMATE_K * Math.sqrt(weatherK(car.rt?.compound, this.wet));
+    if (this.zones.length) vt = Math.min(vt, this.zoneCap(this.sAbs, i));
+    const toGo = S.target - this.sAbs;
+    if (P && toGo < 600 && rel >= P.pts[1][0] - 5) vt = Math.min(vt, (PIT_LIMIT_KMH - 3) / KMH); // ピットロード
+    vt = Math.min(vt, Math.sqrt(2 * 5 * Math.max(0, toGo)));
+    S.v += clamp(vt - S.v, -10 * dt, 4 * dt);
+    const ds = Math.max(0, Math.min(S.v * dt, toGo));
+    this.sAbs += ds; this.prog = (this.sAbs - L) / L;
+    S.lapsDone = this.lapN - S.lapN0;
+    // 燃料・タイヤ：自分の走りの 1m あたりの消費（測れていなければ目安）
+    const u = this.use && this.use.d > 500 ? this.use : null;
+    if (car.fuel) car.fuel.liters -= ds * (u ? u.f / u.d : 0.00025);
+    if (car.rt) { const w = ds * (u ? u.l / u.d : 0.00001) * (car.rt.c.wearDry && !this.wet ? car.rt.c.wearDry : 1); car.rt.life = car.rt.life.map((x) => Math.max(0, x - w)); car.rt.update(); }
+    if (car.fuel && car.fuel.liters <= 0) { car.fuel.liters = 0; return this.fail('チームメイトの周回中にガス欠（燃料が足りなかった）', false); }
+    this.lapPit = true; this.lapTm = true;
+    this.lapTick(car, ctx);
+    if (!this.done && toGo <= 0.3) { S.wait = DRIVER_CHANGE_T; if (car.rt) car.rt.T.fill(AMBIENT + 20); }
+  }
+  // 周回（コントロールラインを通過）。耐久・NLS の周の終わりの判定
+  lapTick(car, ctx = {}) {
+    const T = this.test, L = this.L, sAbs = this.sAbs;
+    if (this.lapStart == null) { if (sAbs >= L) { this.lapStart = this.t; this.lapN = 0; this.lapF0 = car.fuel?.liters ?? null; } return; }
+    if (sAbs < L * (this.lapN + 2)) return;
+    const raw = this.t - this.lapStart;
+    this.laps.push(raw);
+    this.lapInfo.push({ pit: !!this.lapPit, tm: !!this.lapTm, fuel: this.lapF0 != null && car.fuel ? +(this.lapF0 - car.fuel.liters).toFixed(3) : null, wet: this.wet });
+    this.lapPit = !!this.pitNext; this.pitNext = false; this.lapTm = !!this.stint;
+    this.lapStart = this.t; this.lapN++; this.lapF0 = car.fuel?.liters ?? null;
+    this.msgs.push(`LAP ${this.lapN}`);
+    if (T.radio && this.checkRadio(car)) return;
+    if (T.wetBy != null && this.rainProg != null && this.prog >= this.rainProg + T.wetBy && car.rt?.compound !== 'wet' && this.wet) return this.fail(`雨が降り始めてから ${T.wetBy}周以内にウェットタイヤに替えなかった`, false);
+    if (this.lapN >= T.laps) this.finishEndu(car, ctx);
+  }
+  // 無線の指示（E-09）：周の終わりに、その周の指示を守れたか
+  checkRadio(car) {
+    const T = this.test, k = this.lapN, R = T.radio.find((r) => r.lap === k), lap = this.laps[k - 1], info = this.lapInfo[k - 1];
+    if (!R) return false;
+    let bad = null;
+    if (R.type === 'push' && lap > R.time) bad = `プッシュ（${fmtLap(R.time)} 以内）→ ${fmtLap(lap)}`;
+    if (R.type === 'save' && info.fuel != null && info.fuel > R.liters) bad = `燃料セーブ（${R.liters}L 以下）→ ${info.fuel.toFixed(2)}L`;
+    if (R.type === 'box' && !this.pitStops.some((p) => p.lap === k)) bad = 'この周でピットイン';
+    if (R.type === 'steady' && k >= 2 && Math.abs(lap - this.laps[k - 2]) > R.tol) bad = `ペース一定（前の周との差 ${R.tol}秒以内）→ ${Math.abs(lap - this.laps[k - 2]).toFixed(2)}秒`;
+    if (bad) { this.fail(`無線の指示に従わなかった：${bad}`, false); return true; }
+    (this.radioOk ||= []).push(k); this.msgs.push('無線：了解（指示どおり）');
+    return false;
+  }
+  // 今の周の無線の指示（HUD・お手本）
+  radioNow() { const T = this.test; return T.radio && this.lapStart != null ? T.radio.find((r) => r.lap === this.lapN + 1) || null : null; }
+  finishEndu(car, ctx) {
+    const T = this.test, laps = this.laps, clean = laps.filter((_, k) => !this.lapInfo[k].pit && !this.lapInfo[k].tm && (T.sdWet || !this.lapInfo[k].wet));
+    const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+    const cAvg = clean.length ? avg(clean) : avg(laps), sd = clean.length > 1 ? Math.sqrt(clean.reduce((a, b) => a + (b - cAvg) ** 2, 0) / clean.length) : 0;
+    const stats = { sd: +sd.toFixed(3), best: Math.min(...laps), clean: clean.length, stops: this.pitStops.length };
+    if (car.rt) stats.tire = +Math.min(...car.rt.life).toFixed(3);
+    if (car.fuel) stats.fuel = +car.fuel.liters.toFixed(2);
+    if (T.dmgShow || T.damage) stats.dmg = +this.dmg.toFixed(3);
+    if (T.change && !this.pitStops.some((p) => p.change)) return this.fail('ドライバー交代をしなかった（必須）', false);
+    if (T.minStops && this.pitStops.length < T.minStops) return this.fail(`ピットストップ ${T.minStops}回以上が必要`, false);
+    if (T.order && !this.orderDone) return this.fail('指示されたピット作業をしなかった', false);
+    if (T.sdMax != null && sd > T.sdMax) return this.fail(`ラップのばらつき（標準偏差）${sd.toFixed(2)}秒（${T.sdMax}秒以内が必要）`, false);
+    if (T.tireMin != null && stats.tire < T.tireMin) return this.fail(`タイヤの摩耗が限度を超えた（残り ${(stats.tire * 100).toFixed(0)}%・${(T.tireMin * 100).toFixed(0)}% 以上が必要）`, false);
+    let value = T.score === 'total' ? this.t - (this.t0Total ?? 0) : cAvg;
+    if (T.kind === 'nls') {
+      // クラスの順位：同じクラスの車の走った距離（ピットの作業をまだしていない車は、その時間ぶん後ろとみなす）
+      const cls = (ctx.others || []).filter((o) => o.role === 'race');
+      const eff = (o) => o.sAbs - (o.o?.pitT && !o.pitted ? o.o.pitT * 40 : 0);
+      value = 1 + cls.filter((o) => eff(o) > this.sAbs).length; stats.classN = cls.length + 1;
+    }
+    if (T.medal.type !== 'pos' && value > T.medal.bronze) return this.fail(`${T.score === 'total' ? '合計タイム' : '平均ラップ'} ${fmtLap(value)}（${fmtLap(T.medal.bronze)} 以内が必要）`, false);
+    if (T.medal.type === 'pos' && value > T.medal.bronze) return this.fail(`クラス ${value}位（${T.medal.bronze}位以内が必要）`, false);
+    this.finish(value, { stats });
+  }
+  step_endu(dt, car, ctx, { sAbs }) {
+    const T = this.test;
+    if (T.formation && !this.green) { if (this.pos0 == null) this.pos0 = this.pos; if (this.pos < this.pos0) return this.fail('ローリングスタート：コントロールラインの前で追い越した'); }
+    else if (T.formation && this.tGreen != null && this.green0 == null) this.green0 = this.t;
+    if (T.kind === 'nls' && this.blueCheck(dt, car, ctx, sAbs)) return;
+    if (this.t0Total == null && this.test.score === 'total' && sAbs >= this.L) this.t0Total = this.t;
+    this.lapTick(car, ctx);
+  }
+  step_nls(dt, car, ctx, a) { this.step_endu(dt, car, ctx, a); }
+  // 青旗（混走）：上位クラスの車にふさいだ時間
+  blueCheck(dt, car, ctx, sAbs) {
+    const T = this.test, os = (ctx.others || []).filter((o) => o.active !== false), fast = os.filter((o) => o.role === 'fast');
+    const behind = fast.some((o) => sAbs - o.sAbs > 0 && sAbs - o.sAbs < 70);
+    let stuck = curvAt(this.path, this.hint) < 0.004 && fast.some((o) => sAbs - o.sAbs > 0 && sAbs - o.sAbs < 15);
+    if (stuck) { if (!this.lineP) this.lineP = proPath(this.path); if (car.input.throttle < 0.6 || Math.abs(this.lat - this.lineP.lineOff[this.hint]) > 1.4) stuck = false; }
+    this.flag = behind ? 'blue' : null;
+    this.blueT = stuck ? this.blueT + dt : Math.max(0, this.blueT - dt * 2);
+    if (T.blueMax && this.blueT > T.blueMax) { this.fail(`青旗に従わなかった（${T.blueMax}秒以上ふさいだ）`); return true; }
+    return false;
   }
 
   // スラロームの通過の向き（gymkhana と共通）
@@ -543,6 +732,19 @@ export class LicenseRun {
     this.spec = me.spec;
     for (const o of others) { o.hold = !!o.parkedNow; if (o.ai) o.ai.vmax = o.vmax0 ?? (o.vmax0 = o.ai.vmax); }
     if (meAi) { meAi.vmax = meAi.vmax0 ?? (meAi.vmax0 = meAi.vmax); meAi.ovtOn = meAi.ovt0 ?? (meAi.ovt0 = meAi.ovtOn); }
+    // 天候（耐久・NLS）：雨が降ると路面のグリップが下がる（タイヤによる。weatherK）。AI は目標速度を √k 倍（ほかの車はウェットに替えたとみなす）
+    this.meWK = 1;
+    if (T.weather) {
+      let wet = false; for (const w of T.weather) if (this.prog >= w.at) wet = w.wet;
+      if (wet !== this.wet) { this.wet = wet; this.msgs.push(wet ? '雨が降ってきた' : '雨が上がった（路面が乾いてきた）'); if (wet && this.rainProg == null) this.rainProg = this.prog; }
+      const setK = (c, k) => { c.mu0 ??= c.spec.mu; c.spec.mu = c.mu0 * k; if (c.rt) c.rt.dry = !wet; };
+      const km = weatherK(me.rt?.compound, wet); setK(me, km); this.meWK = Math.sqrt(km);
+      if (meAi) { meAi.boost0 ??= meAi.boost; meAi.boost = meAi.boost0 * this.meWK; }
+      for (const o of others) { const k = wet ? 0.86 : 1; setK(o.car, k); if (o.ai) { o.ai.boostW ??= o.ai.boost; o.ai.boost = o.ai.boostW * Math.sqrt(k); } }
+      this.wetNow = wet;
+    }
+    // 無線の燃料セーブ（お手本）：その周は直線の最高速度を抑える
+    if (meAi && T.radio && T.demoSaveV) { const R = this.radioNow(); if (R && R.type === 'save') meAi.vmax = Math.min(meAi.vmax, T.demoSaveV / KMH); }
     // スタンディングスタート：1秒ごとに赤ランプが点き（5個）、消えたらスタート
     if (T.kind === 'start' && !this.green) {
       const S = T.lights;
@@ -561,7 +763,7 @@ export class LicenseRun {
         prev = q;
       }
     };
-    if (T.kind === 'rolling' && !this.green) {
+    if ((T.kind === 'rolling' || T.formation) && !this.green) {
       queue(T.formation.v / KMH, 10);
       const lead = Math.max(...others.filter((o) => o.role === 'race').map((o) => o.sAbs), this.sAbs);
       if (lead >= T.formation.green) { this.green = true; this.tGreen = this.t; this.msgs.push('GREEN'); }
@@ -582,7 +784,7 @@ export class LicenseRun {
         if (near) o.ai.vmax = Math.min(o.ai.vmax, (o.yieldV2 ??= Math.max(15, o.car.speed * 0.9))); else o.yieldV2 = null;
       }
     }
-    if ((T.kind === 'blue' || T.kind === 'mixed') && meAi) {
+    if ((T.kind === 'blue' || T.kind === 'mixed' || T.kind === 'nls') && meAi) {
       // ラインは変えずに（後ろの車が抜く側を読めるように）、直線でだけ少しアクセルを戻す。コーナーやブレーキングで急に遅くならない
       const straight = curvAt(this.path, this.hint) < 0.004;
       for (const o of others) {
@@ -593,7 +795,7 @@ export class LicenseRun {
         // 北コース（直線が少ない）：後ろ 40m 以内に来たら、ゆるいコーナーでも、そのときの速さの 9割で一定に走って先に行かせる
         const gentle = curvAt(this.path, this.hint) < 0.007, near = others.some((o) => o.role === 'fast' && this.sAbs - o.sAbs > -2 && this.sAbs - o.sAbs < 40);
         meAi.boost0 ??= meAi.boost;
-        meAi.boost = near ? meAi.boost0 * 0.85 : meAi.boost0; // 譲っている間はコーナーの目標速度も 85%
+        meAi.boost = (near ? meAi.boost0 * 0.85 : meAi.boost0) * this.meWK; // 譲っている間はコーナーの目標速度も 85%
         if (near && gentle) meAi.vmax = Math.min(meAi.vmax, (this.blueV ??= Math.max(15, me.speed * 0.85))); else this.blueV = null;
       }
     }
@@ -781,16 +983,20 @@ export class LodTraffic {
   constructor(run, path) { this.run = run; this.path = path; this.L = path.length; }
   wrap(d) { const L = this.L; d = ((d % L) + L) % L; return d > L / 2 ? d - L : d; }
   // 1/60 秒ごと（run.control の前）。others：[{ car, ai, sAbs, o: { lod }, active }]
-  update(dt, others) {
-    const run = this.run, path = this.path, me = run.sAbs;
+  // meCar：自分の車（戻す位置が近すぎないか）。run.stint（チームメイトの周回の早送り）の間は全部簡易計算。
+  // o.o.pitT：その車のピット作業（ドライバー交代を含む）の時間。pitLap 周目を過ぎたら、簡易計算の間にその時間だけ止まる
+  update(dt, others, meCar = null) {
+    const run = this.run, path = this.path, me = run.sAbs, all = !!run.stint;
     for (const o of others) {
       if (!o.o || !o.o.lod) continue;
       const d = this.wrap(o.sAbs - me);
-      if (o.active !== false && Math.abs(d) > LOD_OFF) { o.active = false; o.vSim = o.car.speed; }
+      if (o.active !== false && (all || Math.abs(d) > LOD_OFF)) { o.active = false; o.vSim = o.car.speed; }
       if (o.active === false) {
-        if (Math.abs(d) < LOD_ON) {
+        if (o.o.pitT && !o.pitted && o.sAbs > this.L * (o.o.pitLap + 1) - 200) { o.pitted = true; o.pitHold = o.o.pitT; }
+        if (o.pitHold > 0) { o.pitHold -= dt; o.vSim = 0; continue; }
+        if (!all && Math.abs(d) < LOD_ON) {
           const i = path.posAt(o.sAbs).i, lat = o.ai ? o.ai.path.lineOff[i] : 0, p = path.posAt(o.sAbs, lat);
-          const clear = others.every((q) => q === o || q.active === false || Math.abs(q.car.x - p.x) > 12 || Math.abs(q.car.z - p.z) > 12);
+          const clear = (!meCar || Math.hypot(meCar.x - p.x, meCar.z - p.z) > 14) && others.every((q) => q === o || q.active === false || Math.abs(q.car.x - p.x) > 12 || Math.abs(q.car.z - p.z) > 12);
           if (clear) { o.car.place(p.x, p.z, p.h, o.vSim); o.active = true; o.prevS = null; o.hint = i; o.lat = null; continue; }
         }
         // 目標速度（その車の AI の速さの見積もり・規制区間の上限）に向けて加減速しながら進む
@@ -816,16 +1022,19 @@ export function licenseSpec(def, test) {
   return spec;
 }
 // 作った車を試験の条件にする（ゲームの DriveSession で作った車にも使う。雨のグリップは AI を作る前に）
-export function prepLicenseCar(car, test, { wet = true } = {}) {
+// me：自分の車（摩耗したタイヤ tireLife0・損傷 damage.grip は自分の車だけ）
+export function prepLicenseCar(car, test, { wet = true, me = false } = {}) {
   if (wet && test.wet) car.spec.mu *= test.wet;
   car.fuelRate = 1;
   if (car.rt) { const c = car.rt.c; car.rt.T = car.rt.T.map(() => (c.lo + c.hi) / 2); car.rt.update(); } // タイヤは温まった状態から（ウォームアップ走行のあと）
+  if (me && car.rt && test.tireLife0 != null) { car.rt.life = car.rt.life.map(() => test.tireLife0); car.rt.update(); }
+  if (me && test.damage?.grip) car.wheelGrip = [...test.damage.grip];
   return car;
 }
 export const fuelOf = (def, test) => (test.fuel != null ? { liters: test.fuel, tank: CARS[def.carId].tank || 50 } : null);
-export function mkLicenseCar(ground, def, test, { fuel = null } = {}) {
+export function mkLicenseCar(ground, def, test, { fuel = null, me = false } = {}) {
   const car = new Vehicle(licenseSpec(def, test), { auto: true, ground, fuel: fuel != null ? { liters: fuel, tank: CARS[def.carId].tank || 50 } : null });
-  return prepLicenseCar(car, test, { wet: false });
+  return prepLicenseCar(car, test, { wet: false, me });
 }
 // ほかの車の AI（layout の others の 1台）
 export function otherAI(o, car, path) { return o.type === 'ai' ? Object.assign(new RaceAI(car, path, o.skill, { level: o.level, mistakes: false, vmax: o.vmax / KMH, margin: o.margin }), o.boost ? { boost: o.boost } : {}, o.bold ? { bold: true } : {}) : null; }
@@ -834,7 +1043,7 @@ export class DemoSim {
     this.test = test;
     this.run = new LicenseRun(test, path);
     const lay = this.run.layout();
-    this.car = mkLicenseCar(ground, testCar(test), test, { fuel: test.fuel }); this.car.place(lay.x, lay.z, lay.h, lay.v);
+    this.car = mkLicenseCar(ground, testCar(test), test, { fuel: test.fuel, me: true }); this.car.place(lay.x, lay.z, lay.h, lay.v);
     this.drv = makeDemoDriver(test, path, this.car, skill);
     this.path = path;
     this.others = lay.others.map((o) => {
@@ -842,8 +1051,14 @@ export class DemoSim {
       c.place(p.x, p.z, o.h != null ? p.h + o.h : p.h, o.type === 'ai' ? o.v / KMH : 0);
       return { car: c, ai: otherAI(o, c, path), sAbs: o.s, role: o.role, o };
     });
-    this.k = 0; this.acc = 0; this.wall = false; this.contact = false; this.t = 0;
+    this.k = 0; this.acc = 0; this.wall = false; this.wallDv = 0; this.contact = false; this.t = 0;
     if (test.field) this.lod = new LodTraffic(this.run, path);
+    // お手本のピットイン（耐久・NLS）：demoPit [{ lap, liters, compound, change }] の周の終わりに入る（AIPit が運転）
+    if (test.demoPit && path.C.pit && this.drv instanceof RaceAI) {
+      this.pit = new AIPit(path, { car: this.car, ai: this.drv }, boxSOf(path.C));
+      this.pit.onService = (job) => this.run.service(job, this.car);
+      this.pitPlan = test.demoPit.map((x) => ({ ...x }));
+    }
   }
   get done() { return this.run.done; }
   stepPhys() {
@@ -851,16 +1066,27 @@ export class DemoSim {
     if (this.k % CTRL_N === 0) {
       const dtc = CTRL_N * PHYS_DT;
       for (const o of others) run.trackOther(o);
-      if (this.lod) this.lod.update(dtc, others);
+      if (this.lod) this.lod.update(dtc, others, car);
       const act = this.lod ? others.filter((o) => o.active !== false) : others;
+      // チームメイトの周回（ドライバー交代のあと）：自分の車はピットボックスに止めたまま、試験の時間と位置だけ簡易計算で進める
+      if (run.stint) {
+        run.control(dtc, car, act, null);
+        run.stintAdvance(dtc, car, { others });
+        car.input = { throttle: 0, brake: 1, steer: 0 };
+        this.k++; this.t += PHYS_DT; car.step(PHYS_DT);
+        return;
+      }
+      if (run.stintDone) { run.stintDone = false; run.prevS = null; }
       const { holdMe } = run.control(dtc, car, act, this.drv instanceof RaceAI ? this.drv : null);
       for (const o of act) { if (o.ai && !o.hold) o.ai.update(dtc, [car, ...act.filter((x) => x !== o).map((x) => x.car)]); else o.car.input = { throttle: 0, brake: 1, steer: 0 }; }
-      if (holdMe) car.input = { throttle: 0, brake: 1, steer: 0 }; else this.drv.update(dtc, act.map((o) => o.car));
-      if (this.k > 0) run.step(dtc, car, { others, contact: this.contact, contactO: this.contactO, wall: this.wall });
-      this.wall = false; this.contact = false; this.contactO = null;
+      if (this.pitPlan && run.lapStart != null) { const P = this.pitPlan.find((x) => !x.done && x.lap === run.lapN + 1); if (P && this.pit.state === 'none') { P.done = true; this.pit.request(P.liters || 0, { compound: P.compound || null, change: P.change || 0 }); } }
+      if (holdMe) car.input = { throttle: 0, brake: 1, steer: 0 };
+      else if (!(this.pit && this.pit.update(dtc, act.map((o) => o.car)))) this.drv.update(dtc, act.map((o) => o.car));
+      if (this.k > 0) run.step(dtc, car, { others, contact: this.contact, contactO: this.contactO, wall: this.wall, wallDv: this.wallDv });
+      this.wall = false; this.wallDv = 0; this.contact = false; this.contactO = null;
     }
     this.k++; this.t += PHYS_DT;
-    car.step(PHYS_DT); if (resolveWalls(car, path.corridor) > 0) this.wall = true;
+    car.step(PHYS_DT); { const h = resolveWalls(car, path.corridor); if (h > 0) { this.wall = true; this.wallDv = Math.max(this.wallDv, h / car.m); } }
     for (const o of others) { if (o.active === false) continue; o.car.step(PHYS_DT); resolveWalls(o.car, path.corridor); if (Math.abs(o.car.x - car.x) < 8 && Math.abs(o.car.z - car.z) < 8 && collideCars(car, o.car) > 0) { this.contact = true; this.contactO = o; } }
     for (let a = 0; a < others.length; a++) for (let b = a + 1; b < others.length; b++) { if (others[a].active === false || others[b].active === false) continue; const A = others[a].car, B = others[b].car; if (Math.abs(A.x - B.x) < 8 && Math.abs(A.z - B.z) < 8) collideCars(A, B); }
   }

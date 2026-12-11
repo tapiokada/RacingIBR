@@ -4,10 +4,12 @@
 // 他のピットロードのある所（src/data/pits.js）と同じ、コースの右側のピットロードを使う
 import { PIT_LIMIT_KMH, pitWorkTime } from '../data/pits.js';
 import { steerToward } from '../ai.js';
+import { RaceTires, AMBIENT } from '../physics/racetire.js';
 
 const V_LANE = (PIT_LIMIT_KMH - 3) / 3.6;
 const V_IN = 45 / 3.6; // 入口を通る速度（分かれる所は曲がっているので低め）
 const DECEL = 6; // 入口・ボックスへの減速 [m/s²]
+const APPROACH = 220; // 入口の何 m 手前から走る線に沿って右へ寄せるか
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class AIPit {
@@ -21,15 +23,24 @@ export class AIPit {
     this.buildLine();
   }
 
-  // ピットロードを走る線（入口の 150m 手前〜出口の先）。コースの中心線から横にずらした点は、曲がりの内側で乱れるのでならしておく
+  // ピットロードを走る線（入口の 200m 手前〜出口の先）。入口の手前はレーシングライン（RaceAI の線）からコースの右端へなめらかに寄せる。
+  // コースの中心線から横にずらした点は、曲がりの内側で乱れるのでならしておく
   buildLine() {
-    const path = this.path, s0 = this.a - 150, s1 = this.b + 20, st = 2;
+    const path = this.path, s0 = this.a - APPROACH, s1 = this.b + 70, st = 2, CL = this.C.length;
+    const lineOff = this.e.ai?.path?.lineOff || null;
+    const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
     const raw = [];
     for (let s = s0; s <= s1; s += st) {
       const i = path.posAt(s, 0).i;
       let lat;
-      if (s < this.a) lat = this.C.hw[i] - 1.4 + (this.laneLat(i) - (this.C.hw[i] - 1.4)) * Math.max(0, (s - s0) / (this.a - s0)) ** 2;
-      else lat = this.laneLat(i);
+      if (s < this.a) {
+        const rl = lineOff ? clamp(lineOff[path.posAt(((s % CL) + CL) % CL, 0).i] ?? 0, -(this.C.hw[i] - 1), this.C.hw[i] - 1) : this.C.hw[i] - 1.4;
+        lat = rl + (this.laneLat(i) - rl) * smooth((s - s0) / (this.a - 30 - s0));
+      } else if (s > this.b) {
+        // 合流：ピットロードの中心からコースの右端寄りへなめらかに戻す
+        const w0 = this.C.hw[i] + this.P.w[path.posAt(this.b, 0).i] / 2, w1 = this.C.hw[i] - 1.4;
+        lat = w0 + (w1 - w0) * smooth((s - this.b) / 60);
+      } else lat = this.laneLat(i);
       const p = path.posAt(s, lat);
       raw.push({ x: p.x, z: p.z, s });
     }
@@ -76,7 +87,8 @@ export class AIPit {
   rel(s) { const L = this.C.length; return s > L / 2 ? s - L : s; }
 
   // 給油を頼む（次にピットロードの入口を通るときに入る）
-  request(liters) { if (this.P && this.state === 'none') { this.want = liters; this.state = 'wait'; } }
+  // job（ライセンス試験のお手本）：{ compound：交換するタイヤ, change：ドライバー交代（チームメイトの周回数） }。作業が終わると onService(job)
+  request(liters, job = null) { if (this.P && this.state === 'none') { this.want = liters; this.job = job; this.state = 'wait'; } }
 
   // ピットロードの中心（コースの中心からの横位置。右が＋）。ピットロードの外はコースの右端寄り
   laneLat(i) {
@@ -116,7 +128,7 @@ export class AIPit {
     const rel = this.rel(q.s);
     const v = car.speed;
     if (this.state === 'wait') {
-      if (rel > this.a - 250 && rel < this.a - 20) this.state = 'approach'; // 入口の手前 250m から
+      if (rel > this.a - APPROACH - 80 && rel < this.a - 20) this.state = 'approach'; // 入口の手前 300m から
       else return false;
     }
     if (this.state === 'approach') {
@@ -126,7 +138,7 @@ export class AIPit {
         const vt = Math.sqrt(V_IN * V_IN + 2 * DECEL * Math.max(0, this.a - 5 - rel));
         this.e.ai.update(dt, others);
         const i = car.input;
-        const steer = rel > this.a - 150 ? this.steerLine(car, v) : i.steer;
+        const steer = rel > this.a - APPROACH ? this.steerLine(car, v) : i.steer;
         if (v > vt) car.input = { throttle: 0, brake: Math.max(i.brake, clamp((v - vt) * 0.3, 0, 1)), steer };
         else car.input = { throttle: i.throttle, brake: i.brake, steer };
         return true;
@@ -141,13 +153,15 @@ export class AIPit {
     let vt = V_LANE;
     if (this.state === 'lane') {
       vt = Math.min(V_LANE, Math.sqrt(Math.max(0, 2 * 3.0 * (this.uBox - this.u))));
-      if (this.u >= this.uBox - 0.05 && this.vr < 1) { this.u = this.uBox; this.vr = 0; this.state = 'service'; this.work = pitWorkTime(false, this.want); }
+      if (this.u >= this.uBox - 0.05 && this.vr < 1) { this.u = this.uBox; this.vr = 0; this.state = 'service'; this.work = pitWorkTime(!!this.job?.compound, this.want, !!this.job?.change); }
     } else if (this.state === 'service') {
       vt = 0; this.vr = 0;
       this.work -= dt;
       if (this.work <= 0) {
         if (car.fuel) car.fuel.liters = Math.min(car.fuel.tank, car.fuel.liters + this.want);
+        if (this.job?.compound) { car.rt = new RaceTires(this.job.compound); car.rt.T.fill(AMBIENT); }
         this.stops++; this.state = 'exit';
+        if (this.onService) this.onService({ compound: this.job?.compound || null, liters: this.want, change: this.job?.change || 0 });
       }
     } else if (this.state === 'exit' && this.u >= this.uExit) {
       // 制限速度の区間を出たら、アクセル・ブレーキは RaceAI（この先のコーナーに合わせる）、舵は走る線に沿って合流する
@@ -155,7 +169,7 @@ export class AIPit {
     }
     if (this.state === 'merge') {
       const k = this.lineProject(car.x, car.z);
-      if (k >= this.line.length - 3 || rel > this.b + 15 || rel < this.a - 50) { this.state = 'none'; this.want = 0; this.lk = -1; return false; } // 合流したら RaceAI に戻す
+      if (k >= this.line.length - 3 || rel > this.b + 62 || rel < this.a - 50) { this.state = 'none'; this.want = 0; this.lk = -1; return false; } // 合流したら RaceAI に戻す
       this.e.ai.update(dt, others);
       car.input = { throttle: car.input.throttle, brake: car.input.brake, steer: this.steerLine(car, v) };
       return true;

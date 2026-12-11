@@ -90,13 +90,15 @@ export class PitStop {
   // タイヤ：交換しない／レーシングタイヤ（ストーリーは持っている種類だけ。ARCADE はすべて）
   tireOptions() {
     const m = this.m, mine = m.mine, st = m.game.story, arcade = !!(m.wk.arcade || m.wk.license); // ライセンス試験も無料・全種類
-    const cur = PART_BY_ID[mine.equipped.tire];
-    const opts = [{ id: null, label: '交換しない', sub: cur.race ? `${cur.name}　残り ${tireLifeText(tireLife(mine, cur.id))}` : cur.name }];
+    const cur = PART_BY_ID[mine.equipped.tire], rt = m.P.car.rt;
+    const opts = [{ id: null, label: '交換しない', sub: rt && rt.compound === 'wet' ? `${COMPOUNDS.wet.name}　残り ${tireLifeText(rt.life)}` : cur.race ? `${cur.name}　残り ${tireLifeText(tireLife(mine, cur.id))}` : cur.name }];
     for (const p of RACE_TIRES) {
       const have = arcade || mine.equipped.tire === p.id || (st && freeCount(st, p.id) > 0);
       const cost = arcade ? 0 : p.setPrice;
       opts.push({ id: p.id, label: `${COMPOUNDS[p.race].name}（新品）に交換`, sub: have ? `${p.desc}　${cost ? fmtMoney(cost) : '無料'}` : '持っていません（パーツショップで購入）', disabled: !have, cost });
     }
+    // ライセンス試験の雨のレース：ウェットタイヤ（パーツではなくコンパウンドだけ）
+    if (m.pitWet) opts.push({ id: 'wet', compound: 'wet', label: `${COMPOUNDS.wet.name}（新品）に交換`, sub: '雨用。濡れた路面でグリップが高い。乾いた路面では遅く、減りが速い', cost: 0 });
     return opts;
   }
 
@@ -131,7 +133,7 @@ export class PitStop {
         label: l === 0 ? '給油しない' : l >= room - 0.05 ? `満タン（${l.toFixed(1)}L）` : `${l}L`,
         sub: `作業 約${t.toFixed(1)}秒${cost ? `　${fmtMoney(cost)}` : ''}${cost > money ? '　所持金が足りません' : ''}`,
         disabled: cost > money,
-        action: () => { close(); this.startService(tire && tire.id ? tire : null, l, cost); },
+        action: () => { close(); if (m.pitChangeOptions) this.changeMenu(tire && tire.id ? tire : null, l, cost); else this.startService(tire && tire.id ? tire : null, l, cost); },
       };
     });
     items.push({ label: 'タイヤを選び直す', action: () => { close(); this.openMenu(); } });
@@ -140,21 +142,37 @@ export class PitStop {
     g.ui.appendChild(dlg);
   }
 
-  startService(tire, liters, cost) {
+  // ドライバー交代（ライセンス試験の耐久・NLS。m.pitChangeOptions()：[{ laps, label, sub }]）
+  changeMenu(tire, liters, cost) {
+    const m = this.m, g = m.game;
+    const box = panel('ピットイン — ドライバー交代', el('div', { class: 'hint' }, `タイヤ：${tire ? tire.label : '交換しない'}　給油：${liters > 0 ? `${liters}L` : 'しない'}`));
+    const dlg = el('div', { class: 'screen dialog' }, box);
+    const close = () => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); };
+    const items = [{ label: '交代しない', sub: `作業 約${pitWorkTime(!!tire, liters).toFixed(1)}秒`, action: () => { close(); this.startService(tire, liters, cost, 0); } }];
+    for (const o of m.pitChangeOptions()) items.push({ label: o.label, sub: `${o.sub || ''}　作業 約${pitWorkTime(!!tire, liters, true).toFixed(1)}秒`, disabled: o.disabled, action: () => { close(); this.startService(tire, liters, cost, o.laps); } });
+    items.push({ label: '給油を選び直す', action: () => { close(); this.fuelMenu(tire); } });
+    const menu = new Menu(g, items);
+    box.appendChild(menu.root);
+    g.ui.appendChild(dlg);
+  }
+
+  startService(tire, liters, cost, change = 0) {
     const m = this.m;
     m.paused = false;
     if (cost && m.game.story && !m.wk.arcade && !m.wk.license) m.game.story.money -= cost;
-    this.job = { tire, liters };
-    this.work = pitWorkTime(!!tire, liters);
-    this.workText = [tire ? `${COMPOUNDS[PART_BY_ID[tire.id].race].name}に交換` : '', liters > 0 ? `給油 ${liters.toFixed(liters % 1 ? 1 : 0)}L` : ''].filter(Boolean).join('・') || '作業なし';
+    this.job = { tire, liters, change };
+    this.work = pitWorkTime(!!tire, liters, change > 0);
+    const cname = tire ? COMPOUNDS[tire.compound || PART_BY_ID[tire.id].race].name : '';
+    this.workText = [tire ? `${cname}に交換` : '', liters > 0 ? `給油 ${liters.toFixed(liters % 1 ? 1 : 0)}L` : '', change ? 'ドライバー交代' : ''].filter(Boolean).join('・') || '作業なし';
     this.state = 'service';
     m.game.audio.beep(700, 0.1, 0.12);
   }
 
   finishService() {
-    const m = this.m, s = m.session, e = m.P, car = e.car, { tire, liters } = this.job;
+    const m = this.m, s = m.session, e = m.P, car = e.car, { tire, liters, change } = this.job;
     if (liters > 0 && car.fuel) car.fuel.liters = Math.min(car.fuel.tank, car.fuel.liters + liters);
-    if (tire) {
+    if (tire && tire.compound) { car.rt = new RaceTires(tire.compound); car.rt.T.fill(AMBIENT); } // ウェット（コンパウンドだけ）
+    else if (tire) {
       const p = PART_BY_ID[tire.id];
       if (m.mine.equipped.tire !== p.id) {
         m.mine.equipped = { ...m.mine.equipped, tire: p.id }; // ARCADE の車のパーツ構成は書き換えない（コピー）
@@ -168,7 +186,8 @@ export class PitStop {
     }
     s.controlsEnabled = true; s.coastBrake = this.coast;
     this.state = 'exit';
-    m.hud.flash('GO!', 0.8, this.workText);
+    if (m.onPitService) m.onPitService({ compound: tire ? tire.compound || PART_BY_ID[tire.id].race : null, liters, change: change || 0 });
+    m.hud.flash(change ? 'DRIVER CHANGE' : 'GO!', 0.8, this.workText);
     m.game.audio.beep(1100, 0.2, 0.2);
   }
 

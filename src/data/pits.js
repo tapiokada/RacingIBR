@@ -8,9 +8,10 @@ export const PIT_WALL_MIN = 1.2;
 export const PIT_LIMIT_KMH = 60;
 // ピット作業時間：停止・発進[s]、タイヤ4本[s]、給油[L/s]
 export const PIT_TIME = { base: 4, tires: 9, fuelLps: 2.5 };
-export function pitWorkTime(tires, liters) {
-  if (!tires && !(liters > 0)) return 2; // 止まってすぐ出る
-  return PIT_TIME.base + (tires ? PIT_TIME.tires : 0) + (liters > 0 ? liters / PIT_TIME.fuelLps : 0);
+export const DRIVER_CHANGE_T = 20; // ドライバー交代（ライセンス試験の耐久・NLS）[s]。給油・タイヤ交換と同時には進まない（足す）
+export function pitWorkTime(tires, liters, change = false) {
+  if (!tires && !(liters > 0) && !change) return 2; // 止まってすぐ出る
+  return PIT_TIME.base + (tires ? PIT_TIME.tires : 0) + (liters > 0 ? liters / PIT_TIME.fuelLps : 0) + (change ? DRIVER_CHANGE_T : 0);
 } // ピットロードの制限速度
 export const PITS = {
   // 最終コーナーの立ち上がりの右から分かれ、ホームストレートの右側（ガレージは -160〜40m）。1コーナー手前で合流

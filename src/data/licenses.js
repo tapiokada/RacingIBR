@@ -31,8 +31,8 @@ export const STAGES = [
   { id: 'DPN', name: 'DMSB Permit Nordschleife', theme: 'ニュルでの競技走行・実績', ready: true, need: 'N', unlock: 'Permit A：NLS（SP3・SP4 クラス）への参戦資格', venue: 'ニュルブルクリンク 24時間耐久コース（GR86 レース仕様）',
     // 段階で昇格：DPN-01〜05 で Permit C、DPN-06〜09 で Permit B、DPN-10 で Permit A（＝この段階の取得）
     tiers: [{ id: 'C', n: 5, name: 'Permit C', unlock: '夜間・ウェット・部分的な降雨・車両トラブルの試験（DPN-06〜09）' }, { id: 'B', n: 9, name: 'Permit B', unlock: '最終試験 DPN-10 ニュルブルクリンク混走試験' }] },
-  { id: 'E', name: '国内耐久レース適性試験（TEAM OVERTAKE）', theme: '耐久の管理能力', ready: false, need: 'A' },
-  { id: 'NLS', name: 'NLS参戦', theme: '実戦での耐久レース能力証明', ready: false, need: 'DPN' },
+  { id: 'E', name: '国内耐久レース適性試験（TEAM OVERTAKE）', theme: '耐久の管理能力', ready: true, need: 'A', unlock: 'TEAM OVERTAKE のニュル遠征メンバーの選考基準', venue: 'つくば・富士（GR86 レース仕様）' },
+  { id: 'NLS', name: 'NLS参戦', theme: '実戦での耐久レース能力証明', ready: true, need: 'DPN', unlock: 'ニュル24h 出場資格（STEP8・準備中）', venue: 'ニュルブルクリンク 24時間耐久コース（GR86 レース仕様・SP3 クラス）' },
   { id: '24H', name: 'ニュル24h出場', theme: '最終目標', ready: false, need: 'NLS' },
 ];
 
@@ -51,6 +51,17 @@ const NT = (g) => T(g, +(g * 1.03).toFixed(1), +(g * 1.07).toFixed(1));
 // DMSB Permit の試験（ゴールド＝超級のお手本・シルバー＋4%・ブロンズ＋10%）
 const DT = (g) => T(g, +(g * 1.04).toFixed(1), +(g * 1.1).toFixed(1));
 const DPT = { 'DPN-02': DT(86.37), 'DPN-03': DT(57.69), 'DPN-04': DT(277.51), 'DPN-05': DT(58.92), 'DPN-06': NT(538.77), 'DPN-07': NT(568.57), 'DPN-08': DT(233.16), 'DPN-09': DT(160.07), 'DPN-10': DT(719.47) };
+// 耐久適性（つくば・GR86 レース仕様）：ゴールド＝お手本（超級）・シルバー＋2%・ブロンズ＋5%
+const EZ = (g) => T(g, +(g * 1.02).toFixed(2), +(g * 1.05).toFixed(2));
+const ET = { 'E-01': EZ(999), 'E-02': EZ(999), 'E-03': EZ(999), 'E-04': EZ(999), 'E-05': EZ(999), 'E-06': EZ(999), 'E-07': EZ(9999), 'E-08': EZ(9999), 'E-09': EZ(9999) };
+const EFUEL = 4.3; // E-04 の燃料 [L]（全開で8周に足りない量。tools/license_cal.mjs で確かめた値）
+// E-09 の無線の指示（周の初めに出る。time・liters はお手本の記録から）
+const ERADIO = [
+  { lap: 2, type: 'push', time: 999, text: 'プッシュ。この周は {time} 以内で' },
+  { lap: 3, type: 'save', liters: 9, text: '燃料セーブ。この周の消費を {liters}L 以下に' },
+  { lap: 4, type: 'box', text: 'ボックス、ボックス。この周の終わりにピットイン（作業はなしでいい）' },
+  { lap: 6, type: 'steady', tol: 0.5, text: 'ペースを一定に。前の周との差を {tol}秒以内に' },
+];
 const NSEC = { 'N-01': NT(45.09), 'N-02': NT(39.36), 'N-03': NT(28.13), 'N-04': NT(33.8), 'N-05': NT(24.08), 'N-06': NT(33.16), 'N-07': NT(24.58), 'N-08': NT(34.02), 'N-09': NT(29.09), 'N-10': NT(61.96), 'N-11': NT(586.82) };
 
 export const TESTS = [
@@ -224,6 +235,46 @@ export const TESTS = [
     blueMax: 8, blueHold: true, spreadMax: 15, faultContact: true, lapped: 'hold', ghost: 'none',
     medal: DPT['DPN-10'],
     brief: '24時間レースと同じ、速さの違う60台が同じコースを走る。GT3 には抜かせ、遅い車は安全に抜き、Code 60 と黄旗を守って3周。試されるのは速さではなく、共存する力だ。' },
+  // ---------------- 国内耐久レース適性試験（TEAM OVERTAKE 独自。つくば・GR86 レース仕様） ----------------
+  // kind 'endu'：コントロールラインから laps 周。燃料・タイヤの摩耗あり。pits：ピットイン（給油・タイヤ・ドライバー交代）ができる。
+  // メダル：score 'avg'＝ピット・チームメイトの周を除いた平均ラップ、'total'＝合計タイム
+  { id: 'E-01', stage: 'E', name: '連続10周走行', kind: 'endu', car: 'race', laps: 10, fuel: 50, sdMax: 0.5, pass: '10周（平均ラップ）。ラップのばらつき（標準偏差）0.5秒以内・コースアウト・接触なし',
+    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-01'], ghost: 'ai',
+    brief: '耐久では、一番速い1周より、同じ速さの10周に価値がある。毎周同じブレーキポイント、同じラインで。' },
+  { id: 'E-02', stage: 'E', name: '連続30周走行', kind: 'endu', car: 'race', laps: 30, fuel: 12, pits: true, tireMin: 0.3, pass: '30周（平均ラップ）。燃料は30周分は積んでいない。ゴールでタイヤの残り30%以上',
+    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-02'], ghost: 'ai', demoPit: [{ lap: 15, liters: 10 }],
+    brief: '燃料は足りない。いつ、何リットル入れるか。タイヤも最後まで持たせる。速さは、管理の上に乗せるものだ。' },
+  { id: 'E-03', stage: 'E', name: '連続50周走行', kind: 'endu', car: 'race', laps: 50, fuel: 25, pits: true, sdMax: 0.5, tireMin: 0.15, pass: '50周（平均ラップ）。ばらつき（標準偏差）0.5秒以内・ノーミス（コースアウト・接触なし）・タイヤの残り15%以上',
+    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-03'], ghost: 'ai', demoPit: [{ lap: 25, liters: 10, compound: 'medium' }],
+    brief: '1分07秒を一度出すことより、50周維持することが大事だ。ピットの周はばらつきに数えない。' },
+  { id: 'E-04', stage: 'E', name: '燃料残量僅少', kind: 'endu', car: 'race', laps: 8, fuel: EFUEL, noPit: true, pass: '給油せずに8周を走りきる（平均ラップ）',
+    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-04'], ghost: 'ai', demoVmax: 125,
+    brief: 'ピットから「給油はできない」と言われた。全開では足りない。どこで燃料を残すかを考えて、最後まで走れ。' },
+  { id: 'E-05', stage: 'E', name: '摩耗したタイヤでの走行', kind: 'endu', car: 'race', laps: 3, fuel: 30, noPit: true, tireLife0: 0.27, pass: '残り27%のタイヤのまま3周（平均ラップ）。コースアウトなし',
+    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-05'], ghost: 'ai', demoBoost: 0.93,
+    brief: 'タイヤはもう残っていない。グリップは急に無くなる。ピットまでの3周、コースに留まることが仕事だ。' },
+  { id: 'E-06', stage: 'E', name: '車両性能低下時の走行', kind: 'endu', car: 'race', laps: 5, fuel: 30, noPit: true, pass: '右前のサスペンションが傷んだ車で5周（平均ラップ）。損傷を 50% まで悪化させない',
+    damage: { grip: [1, 0.85, 1, 1], g: 1.25, gRate: 0.006, kerbRate: 0.006, start: 0.3, max: 0.5 },
+    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-06'], ghost: 'ai', demoBoost: 0.92,
+    brief: '右前を縁石にぶつけた。走れるが、横Gをかけすぎたり縁石に乗ったりすると壊れていく。車をゴールまで運べ。' },
+  { id: 'E-07', stage: 'E', name: '降雨時のピット判断', kind: 'endu', car: 'race', laps: 6, fuel: 40, pits: true, score: 'total', weather: [{ at: 1.4, wet: true }], wetBy: 1.6,
+    pass: '6周の合計タイム。途中で雨が降る。降り始めてから 1.6周以内にウェットタイヤへ交換する',
+    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-07'], ghost: 'ai', demoPit: [{ lap: 2, compound: 'wet' }],
+    brief: '雨雲が近い。スリックで濡れた路面は走れない。ピットに入るのが早すぎても遅すぎても負ける。判断するのはお前だ。' },
+  { id: 'E-08', stage: 'E', name: 'ドライバー交代', kind: 'endu', car: 'race', laps: 4, fuel: 20, pits: true, score: 'total', order: { lap: 2, liters: 10, compound: 'medium', change: 1 },
+    radio: [{ lap: 2, type: 'order', text: 'この周でピットイン。給油 10L・タイヤ交換（ミディアム）・ドライバー交代（チームメイトが1周）' }],
+    pass: '4周の合計タイム。2周目の終わりにピットインし、指示どおりの作業（給油 10L・ミディアムに交換・交代してチームメイトが1周）',
+    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-08'], ghost: 'ai', demoPit: [{ lap: 2, liters: 10, compound: 'medium', change: 1 }],
+    brief: '交代はチームの仕事だ。指示された作業を、ひとつも間違えずに。チームメイトの1周のあと、もう一度お前が乗る。' },
+  { id: 'E-09', stage: 'E', name: '無線指示への対応', kind: 'endu', car: 'race', laps: 7, fuel: 40, pits: true, score: 'total',
+    radio: ERADIO, demoPit: [{ lap: 4 }], demoSaveV: 140,
+    pass: '7周の合計タイム。無線の指示（プッシュ・燃料セーブ・ピットイン・ペース一定）をすべて守る',
+    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-09'], ghost: 'ai',
+    brief: 'ピットからの無線は、レース全体を見ている者の声だ。自分の考えより先に、まず指示を守れ。' },
+  { id: 'E-10', stage: 'E', name: '国内耐久レース（最終試験）', kind: 'race', layout: 'fuji_gp', car: 'race', endurance: 24, field: 12, grid: 8, minStops: 1, final: true,
+    pass: '24分耐久（12台・8番グリッド）でクラス3位以内。ピットストップ1回以上（必須）・ペナルティなし',
+    medal: { type: 'pos', gold: 1, silver: 2, bronze: 3 },
+    brief: '富士の24分耐久。全員がどこかで1回ピットに入る。コースの上だけでなく、ピットでも順位は動く。' },
 ];
 export const TEST_BY_ID = Object.fromEntries(TESTS.map((t) => [t.id, t]));
 export const stageTests = (stage) => TESTS.filter((t) => t.stage === stage);
