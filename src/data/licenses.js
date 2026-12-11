@@ -73,7 +73,7 @@ function NLS_RACE(id, name, o, pass, brief) {
     blueMax: 8, blueHold: true, faultContact: true, lapped: 'hold', ghost: 'none',
     demoZones: [{ from: 15800, to: 16200, k: 0.9 }], // お手本：16km 付近の右コーナー手前で姿勢を乱しやすいので少し抑える
     weather: o.weather, demoPit: o.demoPit || [{ lap: 2, liters: 16, change: 1, compound: 'medium' }],
-    medal: { type: 'pos', gold: 1, silver: 5, bronze: o.bronze },
+    medal: { type: 'pos', gold: 8, silver: o.silver, bronze: o.bronze }, // ゴールド：超級のお手本（クラス 10・12位）より上
   };
 }
 // E-09 の無線の指示（周の初めに出る。time・liters はお手本の記録から）
@@ -300,10 +300,10 @@ export const TESTS = [
   // kind 'nls'：ローリングスタートから4周（実際の4時間レースを短くしたもの）。60台（GT3 14・自分のクラス SP3 26・遅いクラス V3 20）。
   // ピットイン1回以上（給油）とドライバー交代（チームメイトの周は簡易計算で早送り）が必須。順位は自分のクラスの中で数える
   // 「順位が悪くても、走行実績と安全基準を満たせば 24h の資格」：NLS-01 は完走すれば合格（メダルはクラス順位）
-  NLS_RACE('NLS-01', 'NLS 第1戦（4時間レース・晴れ）', { bronze: 26 },
+  NLS_RACE('NLS-01', 'NLS 第1戦（4時間レース・晴れ）', { silver: 15, bronze: 26 },
     'ローリングスタートから4周（4時間レースを短縮）。完走・重大事故なし・重大違反なし・ピット作業とドライバー交代を正しく終える（順位は問わない）',
     '最初の NLS。勝つ必要はない。60台の中で4時間ぶんを走りきり、ピットで車をチームメイトに渡して、戻ってくること。それが実績になる。'),
-  NLS_RACE('NLS-02', 'NLS 第2戦（4時間レース・天候変動）', { bronze: 13, weather: [{ at: 0.55, wet: true }, { at: 1.75, wet: false }], demoPit: [{ lap: 1, compound: 'wet' }, { lap: 2, liters: 16, change: 1, compound: 'medium' }] },
+  NLS_RACE('NLS-02', 'NLS 第2戦（4時間レース・天候変動）', { silver: 11, bronze: 13, weather: [{ at: 0.55, wet: true }, { at: 1.75, wet: false }], demoPit: [{ lap: 1, compound: 'wet' }, { lap: 2, liters: 16, change: 1, compound: 'medium' }] },
     'ローリングスタートから4周。途中で雨が降ってやむ。クラス上位50%（13位以内）・重大事故なし・重大違反なし・ピット作業とドライバー交代を正しく終える',
     'アイフェルの天気は読めない。1周目の途中で雨が来る。タイヤを替えに入るか、スリックで耐えるか。決めるのは君だ。'),
 ];

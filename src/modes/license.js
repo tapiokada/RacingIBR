@@ -590,7 +590,7 @@ export class LicenseTestMode {
     if (run.zflag) { const z = run.zoneNow, inZ = z && run.sAbs >= z.a; info = (run.zflag === 'code60' ? `<div class="lic-hudflag f-code60">CODE 60</div>` : run.zflag === 'yellow' ? '<div class="lic-hudflag f-yellow">YELLOW</div>' : '<div class="lic-hudflag f-green">GREEN</div>') + (z ? `<div class="lbl">${inZ ? `上限 ${run.zLim?.toFixed(0)}km/h・追い越し禁止（残り ${Math.max(0, z.b - run.sAbs).toFixed(0)}m）` : `${(z.a - run.sAbs).toFixed(0)}m 先から 上限 ${run.zLim?.toFixed(0) ?? '--'}km/h`}</div>` : '') + info; }
     if (T.rainZones) info = `<div class="lbl">路面</div><div class="big ${run.wetNow ? 'neg' : ''}">${run.wetNow ? 'WET' : 'DRY'}</div>` + info;
     if (T.puncture && run.punctT != null) info = `<div class="lic-hudflag f-red">PUNCTURE</div><div class="lbl">${T.puncture.limit}km/h 以下でピットへ</div>` + info;
-    if (car.fuel && T.fuel != null) info += `<div class="lbl">燃料 ${car.fuel.liters.toFixed(1)}L</div>`;
+    if (car.fuel && T.fuel != null && T.kind !== 'endu' && T.kind !== 'nls') info += `<div class="lbl">燃料 ${car.fuel.liters.toFixed(1)}L</div>`;
     if (car.rt && T.tireMin != null) info += `<div class="lbl">タイヤの残り ${(Math.min(...car.rt.life) * 100).toFixed(0)}%（${(T.tireMin * 100).toFixed(0)}% 以上）</div>`;
     if (T.kind === 'laps' && (car.fuel || car.rt)) info += `<div class="laps">${run.laps.map((l, i) => `<div>L${i + 1} ${fmtTime(l)}</div>`).join('')}</div>`;
     hud.tr.innerHTML = info;
