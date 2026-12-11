@@ -426,7 +426,7 @@ export class LicenseRun {
       if (this.atFault(o, sAbs, lat, CL0(car))) {
         // 重大な接触：強く当てた（相対速度 16km/h 超）。渋滞・事故の現場で止まりかけ（自分が 20km/h 未満）の接触は警告だけ
         if (dv > 4.5 && car.speed > 5.5) { this.fail(`重大な接触（自分の責任・相対速度 ${(dv * KMH).toFixed(0)}km/h）`); return true; }
-        if (warn('軽い接触（自分の責任）')) return true;
+        if (car.speed > 5.5 && warn('軽い接触（自分の責任）')) return true;
       } else this.msgs.push('接触（相手の責任）');
     }
     if (ctx.wall) {
@@ -743,7 +743,7 @@ export class LicenseRun {
       const setK = (c, k) => { c.mu0 ??= c.spec.mu; c.spec.mu = c.mu0 * k; if (c.rt) c.rt.dry = !wet; };
       const km = weatherK(me.rt?.compound, wet); setK(me, km); this.meWK = Math.sqrt(km);
       if (meAi) { meAi.boost0 ??= meAi.boost; meAi.boost = meAi.boost0 * this.meWK; }
-      for (const o of others) { const k = wet ? 0.86 : 1; setK(o.car, k); if (o.ai) { o.ai.boostW ??= o.ai.boost; o.ai.boost = o.ai.boostW * Math.sqrt(k); } }
+      for (const o of others) { const k = wet ? 0.8 : 1; setK(o.car, k); if (o.ai) { o.ai.boostW ??= o.ai.boost; o.ai.boost = o.ai.boostW * Math.sqrt(k); } }
       this.wetNow = wet;
     }
     // 無線の燃料セーブ（お手本）：その周は直線の最高速度を抑える
