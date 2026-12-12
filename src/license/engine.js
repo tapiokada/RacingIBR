@@ -387,7 +387,7 @@ export class LicenseRun {
       if (ctx.contact) {
         // faultContact（ニュルの混走）：自分に責任のある接触だけ失格（前の車に追突・並走中に自分から寄った）。後ろから当てられたのは続行
         const o = ctx.contactO;
-        if (!T.faultContact || !o || this.atFault(o, sAbs, lat, CL0(car))) return this.fail('他車と接触');
+        if (!T.faultContact || !o || this.atFault(o, sAbs, lat, CL0(car), car.spec.car.width)) return this.fail('他車と接触');
         if (!this.hitMsgT || this.t - this.hitMsgT > 3) { this.hitMsgT = this.t; this.msgs.push('接触（相手の責任）'); }
       }
       if (ctx.wall) return this.fail('壁に接触');
@@ -417,12 +417,13 @@ export class LicenseRun {
   }
 
   // 接触の責任：相手が前（半車身以上）なら自分（追突）、後ろなら相手。並走中は、相手へ寄る横の速さが大きい方
-  atFault(o, sAbs, lat, CL) {
+  atFault(o, sAbs, lat, CL, W = 1.8) {
     const ds = o.sAbs - sAbs;
-    if (ds > CL * 0.5) return true;
+    const side = Math.abs((o.lat ?? 0) - lat) > W * 0.75; // 横にずれている（追突ではなく横どうし・角どうしの接触）
+    if (ds > CL * 0.5 && !side) return true;
     if (ds < -CL * 0.5) return false;
-    // 後ろから大きな速度差（15km/h 超）で並びかけてきた車との接触は、並びかけた側の責任
-    if (ds < 0 && this.vNow != null && o.car && Number.isFinite(o.car.speed) && o.car.speed - this.vNow > 4.2) return false; // NLS・24h（raceRules）とニュルの混走（faultContact）
+    // 後ろから大きな速度差（15km/h 超）で並びかけてきた車・追い越していく途中の車との接触は、追い越す側の責任
+    if (ds < (side ? CL : 0) && this.vNow != null && o.car && Number.isFinite(o.car.speed) && o.car.speed - this.vNow > 4.2) return false; // NLS・24h（raceRules）とニュルの混走（faultContact）
     const toward = Math.sign((o.lat ?? 0) - lat) || 1;
     return this.latV * toward > -(o.latV || 0) * toward + 0.3;
   }
@@ -438,7 +439,7 @@ export class LicenseRun {
     if (ctx.contact && ctx.contactO && this.hitCool === 0) {
       const o = ctx.contactO, [ax, az] = car.worldVel(), [bx, bz] = o.car.worldVel(), dv = Math.hypot(ax - bx, az - bz);
       this.hitCool = 2;
-      if (this.atFault(o, sAbs, lat, CL0(car))) {
+      if (this.atFault(o, sAbs, lat, CL0(car), car.spec.car.width)) {
         // 重大な接触：強く当てた（相対速度 16km/h 超）。渋滞・事故の現場で止まりかけ（自分が 20km/h 未満）の接触は警告だけ
         if (dv > 4.5 && vMe > 5.5) { this.fail(`重大な接触（自分の責任・相対速度 ${(dv * KMH).toFixed(0)}km/h）`); return true; }
         if (vMe > 5.5 && warn('軽い接触（自分の責任）')) return true;

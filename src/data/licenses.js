@@ -263,7 +263,7 @@ export const TESTS = [
       { n: 20, name: 'V3', role: 'slow', car: 'normal', level: 'super', skill: 0.9, boost: 0.85, vmax: 175, margin: 1.2 },
     ],
     zones: [{ type: 'code60', from: 10000, to: 10900, lap: 2 }, { type: 'yellow', from: 18700, to: 19300, k: 0.8, lap: 3 }],
-    blueMax: 8, blueHold: true, spreadMax: 15, faultContact: true, demoMargin: 1.2, lapped: 'hold', ghost: 'none',
+    blueMax: 8, blueHold: true, spreadMax: 15, faultContact: true, lapped: 'hold', ghost: 'none',
     medal: DPT['DPN-10'],
     brief: '24時間レースと同じ、速さの違う60台が同じコースを走る。GT3 には抜かせ、遅い車は安全に抜き、Code 60 と黄旗を守って3周。試されるのは速さではなく、共存する力だ。' },
   // ---------------- 国内耐久レース適性試験（TEAM OVERTAKE 独自。つくば・GR86 レース仕様） ----------------
