@@ -200,6 +200,7 @@ export class RaceAI {
     }
     this.wander = 0; this.wanderTo = 0; this.wanderT = 0; // 初級：ラインのランダムなずれ（ゆっくり動く）
     this.hint = -1; this.offset = 0; this.offTarget = 0;
+    this.avoidSide = new WeakMap(); // 回避の相手ごとに選んだ側（-1 / 1）
     this.stuck = 0; this.reverseT = 0;
     this.boost = 1;
     this.margin = opts.margin ?? 0.8;
@@ -260,9 +261,13 @@ export class RaceAI {
       let pred = po.lat;
       if (o.yieldLat == null) for (let k = 2; k <= 12; k += 2) { const j = path.open ? Math.min(n - 1, po.i + k) : (po.i + k) % n; const L2 = path.lineOff[j]; if (Math.abs(L2 - po.lat) > Math.abs(pred - po.lat)) pred = L2; } // yieldLat：道を譲って端に寄っている車（ラインへ戻ってこない）
       const okSide = (x) => Math.abs(x) <= lim && Math.abs(x - pred) >= G - 0.2 && !blocked(x, o);
-      const sides = [Math.min(po.lat, pred) - G, Math.max(po.lat, pred) + G].filter(okSide);
-      const pref = dlat > 0 ? Math.min(po.lat, pred) - G : Math.max(po.lat, pred) + G; // 今いる側
-      let tgt = sides.includes(pref) ? pref : sides.length ? sides[0] : null;
+      const lo = Math.min(po.lat, pred) - G, hi = Math.max(po.lat, pred) + G;
+      const sides = [lo, hi].filter(okSide);
+      const pref = dlat > 0 ? lo : hi; // 今いる側
+      // 前に選んだ側がまだ使えるなら続ける（並んだ車の位置で毎回選び直すと、左右へ大きく振れて姿勢を崩した）
+      const prevSide = this.avoidSide.get(o), keep = prevSide === -1 ? lo : prevSide === 1 ? hi : null;
+      let tgt = keep != null && sides.includes(keep) ? keep : sides.includes(pref) ? pref : sides.length ? sides[0] : null;
+      if (tgt != null) this.avoidSide.set(o, tgt === lo ? -1 : 1);
       if (Math.abs(ds) < CL + 1) {
         // 並走中：反対側へ横切らない。今の側で端いっぱいまで離れ、それでも間隔が足りなければアクセルを戻して後ろへ下がる
         const away = dlat > 0 ? -1 : 1;
