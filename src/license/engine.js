@@ -788,13 +788,14 @@ export class LicenseRun {
       }
     }
     // NLS（お手本）：同じ車線のずっと遅い車（事故から立て直している車など）には、追い抜きを始めていなければ間隔を取って後ろにつく
-    // ニュルの混走（faultContact）も同じ。すぐ前（8m 以内）の車には速さの差が小さくても詰めすぎない（渋滞の中で追突しないように）
+    // ニュルの混走（faultContact）も同じ。さらに真後ろについたすぐ前（6m 以内）の車には、速さの差が小さくても 2.5m より詰めない（渋滞の中で追突しないように）
     if (meAi && (T.kind === 'nls' || T.faultContact) && this.green && !meAi.plan) {
       for (const o of others) {
         if (o.active === false || !o.car || !Number.isFinite(o.car.speed) || !Number.isFinite(o.sAbs)) continue;
         const gap = o.sAbs - this.sAbs - me.spec.car.length;
-        if (gap < 0 || gap > 90 || Math.abs((o.lat ?? 0) - (this.lat ?? 0)) > 2.2 || (o.car.speed > me.speed - 6 && gap > 8)) continue;
-        meAi.vmax = Math.min(meAi.vmax, Math.max(0, o.car.speed + (gap - 10) * 0.4));
+        if (gap < 0 || gap > 90 || Math.abs((o.lat ?? 0) - (this.lat ?? 0)) > 2.2) continue;
+        if (o.car.speed <= me.speed - 6) meAi.vmax = Math.min(meAi.vmax, Math.max(0, o.car.speed + (gap - 10) * 0.4));
+        else if (T.faultContact && gap < 6 && o.car.speed < me.speed + 1 && Math.abs((o.lat ?? 0) - (this.lat ?? 0)) < 1.6) meAi.vmax = Math.min(meAi.vmax, Math.max(0, o.car.speed + (gap - 2.5) * 0.5));
       }
     }
     // スタンディングスタート：1秒ごとに赤ランプが点き（5個）、消えたらスタート
