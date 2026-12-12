@@ -1194,13 +1194,23 @@ export class DemoSim {
     for (let a = 0; a < others.length; a++) for (let b = a + 1; b < others.length; b++) { if (others[a].active === false || others[b].active === false) continue; const A = others[a].car, B = others[b].car; if (Math.abs(A.x - B.x) < 8 && Math.abs(A.z - B.z) < 8) collideCars(A, B); }
   }
   // 実時間で進める（終わったら止まったまま）
+  // ゴーストのお手本は自分の車とは別にもう一回り物理を計算するので、1フレームに使う時間を DEMO_BUDGET_MS までにする
+  // （大人数の試験で重いフレームが続くと、自分の車の操作が固まったように感じる）。間に合わない分は次のフレームへ（最大 DEMO_LAG 秒遅れ）。
+  // 走りの結果は変わらない（同じ順で同じ刻みを計算するだけ）
   advance(dt) {
-    this.acc += Math.min(dt, 0.05);
-    while (this.acc >= PHYS_DT) { this.acc -= PHYS_DT; if (!this.run.done) this.stepPhys(); else { this.car.input = { throttle: 0, brake: 1, steer: 0 }; this.car.step(PHYS_DT); } }
+    this.acc = Math.min(this.acc + Math.min(dt, 0.05), DEMO_LAG);
+    const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+    let n = 0;
+    while (this.acc >= PHYS_DT) {
+      this.acc -= PHYS_DT;
+      if (!this.run.done) this.stepPhys(); else { this.car.input = { throttle: 0, brake: 1, steer: 0 }; this.car.step(PHYS_DT); }
+      if ((++n & 7) === 0 && t0 && performance.now() - t0 > DEMO_BUDGET_MS) break;
+    }
   }
   runToEnd() { while (!this.run.done) this.stepPhys(); return this.run; }
 }
 export { carsOverlap };
+const DEMO_BUDGET_MS = 5, DEMO_LAG = 1.5;
 
 // ---------------- 中断セーブ（DPN-10 の混走） ----------------
 // 試験の進み（数・文字・数の配列だけ）と、自分・ほかの車の位置と速さ。遠い車（簡易計算中）は sAbs と速さだけ

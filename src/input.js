@@ -85,6 +85,8 @@ export class Input {
     });
     window.addEventListener('keyup', (e) => { this.down.delete(e.code); });
     window.addEventListener('blur', () => this.down.clear());
+    // 別のタブ・ウィンドウへ移ったときも押したままにしない（離したキーの keyup が届かないことがある）
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.down.clear(); });
   }
   onKey(fn) { this.listeners.push(fn); return () => { this.listeners = this.listeners.filter((x) => x !== fn); }; }
   key(action) { return this.settings.keys[action]; }

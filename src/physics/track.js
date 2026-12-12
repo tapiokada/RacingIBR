@@ -212,6 +212,7 @@ const WIDEN_TAPER = 14; // 元の幅へ戻す距離[m]
 const HAIRPIN_ANGLE = 2.0; // これ以上曲がり、かつ半径が小さいとヘアピン扱い[rad]
 const HAIRPIN_R = 4.8; // ヘアピンでの想定旋回半径[m]
 // layout: { course, reverse }
+const PGRID_CELL = 25; // CoursePath.nearestAll の格子の大きさ[m]
 export class CoursePath {
   constructor(layout) {
     const c = layout.course;
@@ -324,6 +325,40 @@ export class CoursePath {
   // 右方向の法線（進行方向に対して右）。f=(tx,tz) → right=(-tz, tx)
   normal(i) { return [-this.tz[i], this.tx[i]]; }
 
+  // 全体から最寄りの点（全部の点を順に調べたのと同じ結果：距離が同じなら番号の小さい点）。
+  // 点を格子（PGRID_CELL m）に分けておき、近い升から広げて調べる。AI がほかの車の位置を毎回コース全体から探していて重かった（全点の走査）
+  nearestAll(x, z) {
+    const C = PGRID_CELL;
+    if (this._pgX !== this.x || this._pgN !== this.n) {
+      const g = new Map();
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (let i = 0; i < this.n; i++) {
+        const gx = Math.floor(this.x[i] / C), gz = Math.floor(this.z[i] / C), k = gx * 100003 + gz;
+        let a = g.get(k); if (!a) g.set(k, (a = [])); a.push(i);
+        if (gx < x0) x0 = gx; if (gx > x1) x1 = gx; if (gz < z0) z0 = gz; if (gz > z1) z1 = gz;
+      }
+      this._pg = g; this._pgX = this.x; this._pgN = this.n; this._pgB = [x0, z0, x1, z1];
+    }
+    const g = this._pg, [bx0, bz0, bx1, bz1] = this._pgB, cx = Math.floor(x / C), cz = Math.floor(z / C);
+    // 格子の外（遠く）からでも、格子の範囲までの升の数から始める
+    const rMin = Math.max(0, bx0 - cx, cx - bx1, bz0 - cz, cz - bz1), rMax = Math.max(cx - bx0, bx1 - cx, cz - bz0, bz1 - cz);
+    let best = -1, bd = 1e18;
+    const cell = (gx, gz) => {
+      const a = g.get(gx * 100003 + gz); if (!a) return;
+      for (const i of a) { const dx = x - this.x[i], dz = z - this.z[i], d = dx * dx + dz * dz; if (d < bd || (d === bd && i < best)) { bd = d; best = i; } }
+    };
+    for (let r = rMin; r <= rMax; r++) {
+      if (r === 0) cell(cx, cz);
+      else {
+        for (let gx = cx - r; gx <= cx + r; gx++) { cell(gx, cz - r); cell(gx, cz + r); }
+        for (let gz = cz - r + 1; gz <= cz + r - 1; gz++) { cell(cx - r, gz); cell(cx + r, gz); }
+      }
+      // 次の輪（r+1）の升の点は r×C より遠い
+      if (best >= 0 && bd <= (r * C) * (r * C)) break;
+    }
+    return { i: best, d: bd };
+  }
+
   // 最近傍サンプル（hint付き局所探索）
   project(x, z, hint = -1) {
     let best = -1, bd = 1e18;
@@ -337,8 +372,8 @@ export class CoursePath {
     };
     if (hint >= 0) {
       scan(hint - 30, hint + 60);
-      if (Math.sqrt(bd) > this.hw[best] + 12) { bd = 1e18; scan(0, this.n - 1); }
-    } else scan(0, this.n - 1);
+      if (Math.sqrt(bd) > this.hw[best] + 12) { const r = this.nearestAll(x, z); best = r.i; bd = r.d; }
+    } else { const r = this.nearestAll(x, z); best = r.i; bd = r.d; }
     const i = best;
     const dx = x - this.x[i], dz = z - this.z[i];
     const along = dx * this.tx[i] + dz * this.tz[i];

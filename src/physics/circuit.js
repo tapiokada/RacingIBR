@@ -431,7 +431,7 @@ export class CircuitPath {
     this.x = Float32Array.from(C.x); this.z = Float32Array.from(C.z); this.y = Float32Array.from(C.y);
     this.hw = Float32Array.from(C.hw); this.s = Float32Array.from(C.s);
     this.tx = Float32Array.from(C.tx); this.tz = Float32Array.from(C.tz);
-    if (!CircuitPath.prototype.project) for (const k of ['normal', 'project', 'buildRacingLine']) CircuitPath.prototype[k] = CoursePath.prototype[k];
+    if (!CircuitPath.prototype.project) for (const k of ['normal', 'project', 'nearestAll', 'buildRacingLine']) CircuitPath.prototype[k] = CoursePath.prototype[k];
     this.extra = new Float32Array(N);
     this.length = C.length;
     this.corners = [];
