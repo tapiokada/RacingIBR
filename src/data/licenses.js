@@ -188,8 +188,8 @@ export const TESTS = [
   { id: 'IC-08', stage: 'IC', name: 'ウェットコンディション', kind: 'laps', layout: SZ, car: 'race', wet: 0.7, laps: 3, pass: '雨の鈴鹿を3周連続で走る（平均タイム）',
     start: { s: 5400, lat: 'line', v: 100 }, medal: T(175.4, 182, 191), ghost: 'ai',
     brief: 'タイヤのグリップは晴れの7割。ブレーキを早く、アクセルはゆっくり。3周続けて走りきること。' },
-  { id: 'IC-09', stage: 'IC', name: 'タイヤマネジメント', kind: 'laps', layout: SZ, car: 'race_s', laps: 5, tireMin: 0.74, pass: 'ソフトタイヤで5周（平均タイム）。タイヤの残りが指定以上',
-    start: { s: 5400, lat: 'line', v: 100 }, medal: T(155.6, 161.5, 169), ghost: 'ai',
+  { id: 'IC-09', stage: 'IC', name: 'タイヤマネジメント', kind: 'laps', layout: SZ, car: 'race_s', laps: 5, tireMin: 0.5, pass: 'ソフトタイヤで5周（平均 2:49 以内）。メダルはタイヤの残り（いちばん減った輪）：GOLD 74%・SILVER 62%・BRONZE 50% 以上',
+    start: { s: 5400, lat: 'line', v: 100 }, medal: { type: 'tire', gold: 0.74, silver: 0.62, bronze: 0.5, time: 169 }, ghost: 'ai', // 平均タイムは 169 秒（旧 BRONZE）以内で合格
     brief: 'ソフトタイヤは速いが減りが速い。滑らせない走りで、5周走ってもタイヤを残す。' },
   { id: 'IC-10', stage: 'IC', name: '燃費マネジメント', kind: 'laps', layout: SZ, car: 'race', laps: 5, fuel: 7.5, pass: '決められた燃料で5周を走りきる（平均タイム）',
     start: { s: 5400, lat: 'line', v: 100 }, medal: T(158.62, 164.5, 172), ghost: 'ai', demoVmax: 185,
@@ -344,11 +344,13 @@ export const MEDAL_NAME = { gold: 'GOLD', silver: 'SILVER', bronze: 'BRONZE' };
 export const MEDAL_COLOR = { gold: '#ffcf3a', silver: '#d6dbe4', bronze: '#d08b52' };
 const MEDAL_RANK = { gold: 3, silver: 2, bronze: 1 };
 
+// 値が大きいほど良い（点数・タイヤの残り）
+export const higherBetter = (test) => test.medal.type === 'score' || test.medal.type === 'tire';
 // 結果の値からメダル（null = 不合格）
 export function medalOf(test, value) {
   const m = test.medal;
   if (value == null || !Number.isFinite(value)) return null;
-  const better = m.type === 'score' ? (a, b) => a >= b : (a, b) => a <= b;
+  const better = higherBetter(test) ? (a, b) => a >= b : (a, b) => a <= b;
   for (const k of MEDALS) if (better(value, m[k])) return k;
   return null;
 }
@@ -357,6 +359,7 @@ export function fmtMedalValue(test, v) {
   const m = test.medal;
   if (m.type === 'err') return `${v.toFixed(2)}m`;
   if (m.type === 'pos') return `${v}位`;
+  if (m.type === 'tire') return `タイヤ残り ${(v * 100).toFixed(1)}%`;
   if (m.type === 'score') return test.kind === 'quiz' ? `${v}問正解` : `${v.toFixed(1)}点`;
   if (v >= 60) { const mm = Math.floor(v / 60); return `${mm}:${(v - mm * 60).toFixed(3).padStart(6, '0')}`; }
   return `${v.toFixed(3)}秒`;
@@ -401,7 +404,8 @@ export function recordResult(st, test, res) {
   let improved = false;
   if (medal) {
     r.passes++;
-    const better = r.best == null || (test.medal.type === 'score' ? res.value > r.best : res.value < r.best);
+    if (test.medal.type === 'tire' && r.best > 1) r.best = null; // IC-09 は以前タイムでメダルを決めていた（記録のタイムは比べられないので捨てる）
+    const better = r.best == null || (higherBetter(test) ? res.value > r.best : res.value < r.best);
     if (better) { r.best = res.value; r.detail = res.detail || null; r.date = new Date().toISOString(); improved = true; }
     if (!r.medal || MEDAL_RANK[medal] > MEDAL_RANK[r.medal]) { r.medal = medal; improved = true; }
     r.exempt = false;

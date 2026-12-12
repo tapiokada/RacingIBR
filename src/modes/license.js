@@ -19,7 +19,7 @@ import { RaceAI } from '../ai.js';
 import { buildSpec } from '../physics/spec.js';
 import {
   STAGES, STAGE_TEST_COUNT, TOTAL_TESTS, HIDDEN_TITLE, INSTRUCTOR, LICENSE_CAR, LICENSE_LAYOUT, TEST_BY_ID, stageTests, testLocked, grantInfo,
-  MEDALS, MEDAL_NAME, MEDAL_COLOR, medalOf, fmtMedalValue, licState, testRec, hasLicense, stageOpen, testPassed,
+  MEDALS, MEDAL_NAME, MEDAL_COLOR, medalOf, higherBetter, fmtMedalValue, licState, testRec, hasLicense, stageOpen, testPassed,
   recordResult, checkExempt, SKILLS, driverRatings, TEAM_RATINGS, makeQuiz, FLAGS, testCar, carDef, testLayoutKey, h24Grid,
 } from '../data/licenses.js';
 import { LicenseRun, DemoSim, carsOverlap, pitBoxPose, makeDemoDriver, prepLicenseCar, fuelOf, otherAI, LodTraffic, suspendState, restoreState } from '../license/engine.js';
@@ -203,7 +203,7 @@ export function openLicenseCenter(g, ctx) {
         label: `ゴースト：${GHOST_NAMES[ghostPick]}　◀▶`, sub: hasBest ? 'お手本（上級AIの走り）／自己ベストの走り／なし' : 'お手本（上級AIの走り）／なし（合格すると自己ベストのゴーストを選べます）',
         adjust: (d) => { const i = opts.indexOf(ghostPick); ghostPick = opts[(i + d + opts.length) % opts.length]; gItem.label = `ゴースト：${GHOST_NAMES[ghostPick]}　◀▶`; },
       };
-      items.push({ label: '試験を始める', sub: `${KIND_NAME[t.kind]}　お手本のタイム ${fmtMedalValue(t, t.medal.gold)}（ゴールド）${SUSPENDABLE[t.kind] ? '。ポーズメニューから中断セーブできます' : ''}`, action: () => launch(t, ghostPick) });
+      items.push({ label: '試験を始める', sub: `${KIND_NAME[t.kind]}　${t.medal.type === 'tire' ? `GOLD ${fmtMedalValue(t, t.medal.gold)} 以上（平均 ${fmtTime(t.medal.time)} 以内）` : `お手本のタイム ${fmtMedalValue(t, t.medal.gold)}（ゴールド）`}${SUSPENDABLE[t.kind] ? '。ポーズメニューから中断セーブできます' : ''}`, action: () => launch(t, ghostPick) });
       items.push(gItem);
       if (hasBest) items.push({ label: '自己ベストのリプレイを見る', action: () => watchBest(t) });
     }
@@ -539,6 +539,7 @@ export class LicenseTestMode {
       main = run.stint ? `チームメイト走行中　LAP ${run.lapN + 1}/${T.laps}` : run.lapStart != null ? `LAP ${run.lapN + 1}/${T.laps}　${fmtTime(run.t - run.lapStart)}` : T.formation && !run.green ? 'ローリングスタート（隊列 ' + T.formation.v + 'km/h）' : 'アウトラップ（コントロールラインから計測）';
       sub = T.medal.type === 'pos' ? `クラス ${T.medal.bronze}位以内（GOLD ${T.medal.gold}位）` : `${T.score === 'total' ? '合計' : '平均'} ${fmtTime(T.medal.bronze)} 以内（GOLD ${fmtTime(T.medal.gold)}）`;
     }
+    if (T.medal.type === 'tire') sub = `平均 ${fmtTime(T.medal.time)} 以内・タイヤ残り GOLD ${Math.round(T.medal.gold * 100)}% / SILVER ${Math.round(T.medal.silver * 100)}% / BRONZE ${Math.round(T.medal.bronze * 100)}%`;
     if (T.kind === 'mixed') { main = run.lapStart != null ? `LAP ${run.lapN + 1}/${T.laps}　${fmtTime(run.t - run.lapStart)}` : 'アウトラップ（コントロールラインから計測）'; sub = `平均 ${fmtTime(T.medal.bronze)} 以内（GOLD ${fmtTime(T.medal.gold)}）`; }
     hud.tc.innerHTML = `<div class="lap">${T.id} ${T.name}</div><div class="time">${main}</div><div class="sectors">${sub}</div>`;
     // 右上：試験ごとの情報
@@ -649,8 +650,8 @@ export class LicenseTestMode {
       row('記録', `${fmtMedalValue(T, res.value)}`);
       const nextM = MEDALS.slice().reverse().find((m) => !medalOf(T, res.value) || MEDALS.indexOf(m) < MEDALS.indexOf(medalOf(T, res.value)));
       if (medalOf(T, res.value) !== 'gold' && nextM) {
-        const tgt = T.medal[nextM], diff = T.medal.type === 'score' ? tgt - res.value : res.value - tgt;
-        row(`${MEDAL_NAME[nextM]} まで`, T.medal.type === 'score' ? `あと ${diff.toFixed(1)}点` : T.medal.type === 'err' ? `あと ${diff.toFixed(2)}m` : T.medal.type === 'pos' ? `あと ${diff}位` : `あと ${diff.toFixed(3)}秒`);
+        const tgt = T.medal[nextM], diff = higherBetter(T) ? tgt - res.value : res.value - tgt;
+        row(`${MEDAL_NAME[nextM]} まで`, T.medal.type === 'tire' ? `タイヤ残りあと ${(diff * 100).toFixed(1)}%` : T.medal.type === 'score' ? `あと ${diff.toFixed(1)}点` : T.medal.type === 'err' ? `あと ${diff.toFixed(2)}m` : T.medal.type === 'pos' ? `あと ${diff}位` : `あと ${diff.toFixed(3)}秒`);
       }
       if (prevBest != null) row('自己ベスト', `${fmtMedalValue(T, prevBest)}${isBest ? '　→ 更新！' : ''}`);
     } else {
@@ -660,6 +661,7 @@ export class LicenseTestMode {
     row('走行時間', fmtTime(d.t));
     row('最高速度', `${d.maxV}km/h`);
     if (d.laps?.length) row('ラップ', d.laps.map((l) => fmtTime(l)).join('　'));
+    if (s.avg != null) row('平均ラップ', `${fmtTime(s.avg)}（${fmtTime(T.medal.time)} 以内）`);
     if (s.sd != null) row('ばらつき（標準偏差）', `${s.sd.toFixed(3)}秒`);
     if (s.err != null) row('停止位置', `枠の中心から ${s.ds >= 0 ? '奥へ' : '手前に'} ${Math.abs(s.ds).toFixed(2)}m`);
     if (s.rms != null) row('ライン', `ずれ（RMS）${s.rms.toFixed(2)}m → ${s.lineScore}点　ペース ${s.pace}点（${fmtTime(s.lap)}）`);

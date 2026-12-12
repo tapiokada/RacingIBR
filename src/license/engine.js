@@ -738,6 +738,11 @@ export class LicenseRun {
         const stats = { sd: +sd.toFixed(3), best: Math.min(...this.laps) };
         if (car.rt) { stats.tire = +Math.min(...car.rt.life).toFixed(3); if (T.tireMin != null && stats.tire < T.tireMin) return this.fail(`タイヤの摩耗が限度を超えた（残り ${(stats.tire * 100).toFixed(0)}%・${(T.tireMin * 100).toFixed(0)}% 以上が必要）`, false); }
         if (car.fuel) stats.fuel = +car.fuel.liters.toFixed(2);
+        if (T.medal.type === 'tire') { // IC-09：タイヤの残りでメダル（平均タイムは medal.time 以内が合格の条件）
+          stats.avg = +avg.toFixed(3);
+          if (avg > T.medal.time) return this.fail(`平均ラップ ${fmtLap(avg)}（${fmtLap(T.medal.time)} 以内が必要）`, false);
+          return this.finish(stats.tire ?? 1, { stats });
+        }
         this.finish(avg, { stats });
       }
     }
