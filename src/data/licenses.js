@@ -80,7 +80,7 @@ function NLS_RACE(id, name, o, pass, brief) {
 }
 // ニュル24h（STEP8）：予選（Top-Qualifying 風の1周アタック）と決勝（24時間を10周に短縮）
 // 決勝のスタートは 15:30、1周 2.4時間（10周で 24時間）。夜は 21:30〜05:00 ごろ（3〜6周目）。夜中に雨（5周目の途中から7周目の初めまで）
-const H24Q = 645.66; // 予選のゴールド：超級のお手本の1周（tools/license_cal.mjs）
+const H24Q = 645.67; // 予選のゴールド：超級のお手本の1周（tools/license_cal.mjs）
 export const H24 = { classN: 16, start: 15.5, perLap: 2.4 };
 // 予選のタイム → 決勝のクラスのグリッド：ほかのクラスの車の予選タイムを「お手本（ゴールド）の 1.004 倍から 0.6% 刻み」とみなし、その中の順位
 export function h24Grid(qual, gold) {
