@@ -241,7 +241,8 @@ export class RaceAI {
       if (Math.abs(u) < 12 && Math.abs(ds) > 15) ds = u; // コースの射影が別の区間を拾ったとき
       r = { po, ds, u, w }; pc.set(o, r); return r;
     };
-    const far = (o) => NR_CULL(path) && (Math.abs(o.x - car.x) > 160 || Math.abs(o.z - car.z) > 160); // 遠い車は見ない（全体を探す射影が重い：ニュルの混走）
+    const nrCull = NR_CULL(path);
+    const far = (o) => nrCull && (Math.abs(o.x - car.x) > 160 || Math.abs(o.z - car.z) > 160); // 遠い車は見ない（全体を探す射影が重い：ニュルの混走）
     // 横の位置 x に、回避の相手（self）以外の車が並んでいる・すぐ前後にいる（そちらへ寄るとぶつかる）
     const blocked = (x, self) => others.some((o2) => {
       if (o2 === self || far(o2)) return false;
@@ -258,7 +259,7 @@ export class RaceAI {
       let ds = projOf(o).ds;
       const dlat = Math.abs(ds - u) < 6 ? po.lat - pr.lat : w;
       const closing = v - Math.max(0, o.vu);
-      const crawl = closing > 8 && o.vu < v * 0.5; // ずっと遅い車（止まりかけ・ピットへ入る車）
+      const crawl = nrCull && closing > 8 && o.vu < v * 0.5; // ずっと遅い車（止まりかけ・ピットへ入る車）。ニュルだけ（鈴鹿のセーフティカー明けで接触した）
       // 近づいて追い越しにかかる距離（並走中を含む）だけ回避する。離れていればレーシングラインを走る
       // ずっと遅い車（止まりかけ・ピットへ入る車）には止まれる距離（減速 7m/s²）から気づく
       const ahead = ds > -(CL + 1) && ds < CL + 3 + Math.max(0, closing) * 1.2 + v * 0.15 + (crawl ? closing * closing / 14 : 0);
