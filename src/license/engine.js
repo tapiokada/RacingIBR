@@ -382,6 +382,8 @@ export class LicenseRun {
     this.latV = this.latPrev != null ? (lat - this.latPrev) / Math.max(dt, 1e-3) : 0; this.latPrev = lat;
     if (T.raceRules) { if (this.raceRules(dt, car, ctx, { sAbs, lat, off })) return; }
     else {
+      // 後ろから速い車に当てられたかの判定用（atFault）。当たった後の速さではなく直前 0.2 秒の最小
+      if (T.faultContact) { this.vHist = (this.vHist || []).concat(car.speed).slice(-12); this.vNow = Math.min(...this.vHist); }
       if (ctx.contact) {
         // faultContact（ニュルの混走）：自分に責任のある接触だけ失格（前の車に追突・並走中に自分から寄った）。後ろから当てられたのは続行
         const o = ctx.contactO;
@@ -420,7 +422,7 @@ export class LicenseRun {
     if (ds > CL * 0.5) return true;
     if (ds < -CL * 0.5) return false;
     // 後ろから大きな速度差（15km/h 超）で並びかけてきた車との接触は、並びかけた側の責任
-    if (ds < 0 && this.vNow != null && o.car && Number.isFinite(o.car.speed) && o.car.speed - this.vNow > 4.2) return false; // NLS・24h（raceRules）だけ
+    if (ds < 0 && this.vNow != null && o.car && Number.isFinite(o.car.speed) && o.car.speed - this.vNow > 4.2) return false; // NLS・24h（raceRules）とニュルの混走（faultContact）
     const toward = Math.sign((o.lat ?? 0) - lat) || 1;
     return this.latV * toward > -(o.latV || 0) * toward + 0.3;
   }
