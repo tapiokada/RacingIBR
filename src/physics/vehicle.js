@@ -736,36 +736,57 @@ export class Vehicle {
   }
 }
 
-// 車同士の衝突（3円近似）
+// 車同士の衝突：車体を向きのついた長方形（OBB）として分離軸で判定する。
+// 以前の 3円近似は、少しずれた追突でも円の中心どうしを結ぶ向き（＝横向き）に押してしまい、横への押し出しとヨーが大きすぎた。
+// 長方形ならバンパーどうしの接触は前後方向に押し、接触点は重なった範囲の中央になる
 export function collideCars(A, B) {
-  const ca = circles(A), cb = circles(B);
-  let total = 0;
-  for (const a of ca) for (const b of cb) {
-    const dx = a[0] - b[0], dz = a[1] - b[1];
-    const d = Math.hypot(dx, dz);
-    const minD = a[2] + b[2];
-    if (d >= minD || d < 1e-4) continue;
-    const nx = dx / d, nz = dz / d;
-    const depth = minD - d;
-    const px = b[0] + nx * b[2], pz = b[1] + nz * b[2];
-    total += pairImpulse(A, B, px, pz, nx, nz, depth);
-  }
-  return total;
+  const c = carContact(A, B, 0);
+  if (!c) return 0;
+  return pairImpulse(A, B, c.px, c.pz, c.nx, c.nz, c.depth);
 }
 
 // 2台の車体が重なっているか（margin：余裕 m）。リセット直後のすり抜け（ghostT）を、重なりが解けるまで続けるのに使う
 export function carsOverlap(A, B, margin = 0.3) {
-  for (const a of circles(A)) for (const b of circles(B)) if (Math.hypot(a[0] - b[0], a[1] - b[1]) < a[2] + b[2] + margin) return true;
-  return false;
+  return carContact(A, B, margin / 2) != null;
 }
 
-function circles(c) {
+function box(c, pad) {
   const s = c.spec.car;
-  const r = s.width / 2;
-  const off = s.length / 2 - r;
   const f0 = Math.sin(c.h), f1 = Math.cos(c.h);
-  return [[c.x + f0 * off, c.z + f1 * off, r], [c.x, c.z, r], [c.x - f0 * off, c.z - f1 * off, r]];
+  return { x: c.x, z: c.z, f: [f0, f1], r: [-f1, f0], hl: s.length / 2 + pad, hw: s.width / 2 + pad };
 }
+function boxVerts(b) {
+  const out = [];
+  for (const [u, v] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) out.push([b.x + b.f[0] * b.hl * u + b.r[0] * b.hw * v, b.z + b.f[1] * b.hl * u + b.r[1] * b.hw * v]);
+  return out;
+}
+function inBox(b, p, m = 1e-6) {
+  const dx = p[0] - b.x, dz = p[1] - b.z;
+  return Math.abs(dx * b.f[0] + dz * b.f[1]) <= b.hl + m && Math.abs(dx * b.r[0] + dz * b.r[1]) <= b.hw + m;
+}
+
+// 接触：n は B から A へ向く単位ベクトル（A を n の向きに押し戻す）、depth は侵入量、p は接触点
+function carContact(A, B, pad) {
+  const a = box(A, pad), b = box(B, pad);
+  const dx = a.x - b.x, dz = a.z - b.z;
+  let best = Infinity, nx = 0, nz = 0;
+  for (const ax of [a.f, a.r, b.f, b.r]) {
+    const ra = a.hl * Math.abs(a.f[0] * ax[0] + a.f[1] * ax[1]) + a.hw * Math.abs(a.r[0] * ax[0] + a.r[1] * ax[1]);
+    const rb = b.hl * Math.abs(b.f[0] * ax[0] + b.f[1] * ax[1]) + b.hw * Math.abs(b.r[0] * ax[0] + b.r[1] * ax[1]);
+    const d = dx * ax[0] + dz * ax[1];
+    const ov = ra + rb - Math.abs(d);
+    if (ov <= 0) return null;
+    if (ov < best) { best = ov; const sg = d >= 0 ? 1 : -1; nx = ax[0] * sg; nz = ax[1] * sg; }
+  }
+  // 接触点：相手の箱に入りこんだ角の平均（＝重なった範囲のおおよその中央）
+  let px = 0, pz = 0, k = 0;
+  for (const p of boxVerts(a)) if (inBox(b, p)) { px += p[0]; pz += p[1]; k++; }
+  for (const p of boxVerts(b)) if (inBox(a, p)) { px += p[0]; pz += p[1]; k++; }
+  if (k) { px /= k; pz /= k; } else { px = (a.x + b.x) / 2; pz = (a.z + b.z) / 2; } // 角が入っていない十字の重なり
+  return { px, pz, nx, nz, depth: best };
+}
+
+const CAR_MU = 0.2; // 車体どうしの摩擦係数（塗装・樹脂バンパーどうし）
 
 function pairImpulse(A, B, px, pz, nx, nz, depth) {
   const ma = A.m, mb = B.m;
@@ -784,6 +805,15 @@ function pairImpulse(A, B, px, pz, nx, nz, depth) {
   const j = (-(1 + e) * vn) / (1 / ma + 1 / mb + (rna * rna) / A.Iz + (rnb * rnb) / B.Iz);
   ax += (j * nx) / ma; az += (j * nz) / ma; A.w += (j * rna) / A.Iz;
   bx -= (j * nx) / mb; bz -= (j * nz) / mb; B.w -= (j * rnb) / B.Iz;
+  // 車体どうしの摩擦（こすれ合う方向の速度差を、法線の力積×CAR_MU までで止める）
+  const tx = -nz, tz = nx;
+  const qa = [ax - A.w * raz, az + A.w * rax], qb = [bx - B.w * rbz, bz + B.w * rbx];
+  const vt = (qa[0] - qb[0]) * tx + (qa[1] - qb[1]) * tz;
+  const rta = rax * tz - raz * tx, rtb = rbx * tz - rbz * tx;
+  let jt = -vt / (1 / ma + 1 / mb + (rta * rta) / A.Iz + (rtb * rtb) / B.Iz);
+  jt = Math.max(-CAR_MU * j, Math.min(CAR_MU * j, jt));
+  ax += (jt * tx) / ma; az += (jt * tz) / ma; A.w += (jt * rta) / A.Iz;
+  bx -= (jt * tx) / mb; bz -= (jt * tz) / mb; B.w -= (jt * rtb) / B.Iz;
   A.setWorldVel(ax, az); B.setWorldVel(bx, bz);
   return j;
 }
