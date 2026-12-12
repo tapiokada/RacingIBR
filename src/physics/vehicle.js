@@ -768,7 +768,7 @@ function inBox(b, p, m = 1e-6) {
 // 接触：n は B から A へ向く単位ベクトル（A を n の向きに押し戻す）、depth は侵入量、p は接触点。
 // 車体は角を丸めた長方形（角の半径 CAR_RC）：内側の長方形どうしの最短距離で判定するので、正面・側面は平らに、角は丸く当たる
 // （角が尖った長方形だと、集団の中で角どうしが引っかかって強く回されることが多かった）
-const CAR_RC = 0.4;
+const CAR_RC = 0.65;
 function segPt(px, pz, ax, az, bx, bz) { // 線分 ab 上で p に最も近い点
   const ux = bx - ax, uz = bz - az, L2 = ux * ux + uz * uz;
   const t = L2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * ux + (pz - az) * uz) / L2)) : 0;
@@ -776,7 +776,7 @@ function segPt(px, pz, ax, az, bx, bz) { // 線分 ab 上で p に最も近い�
 }
 function carContact(A, B, pad) {
   const a = box(A, pad), b = box(B, pad);
-  const rc = Math.min(CAR_RC, a.hw * 0.5, b.hw * 0.5);
+  const rc = Math.min(CAR_RC, a.hw * 0.85, b.hw * 0.85);
   const ia = { ...a, hl: a.hl - rc, hw: a.hw - rc }, ib = { ...b, hl: b.hl - rc, hw: b.hw - rc };
   if (!satOverlap(ia, ib)) {
     // 内側の長方形が離れている：最短距離が 2·rc より短ければ接触（最短の組は必ず一方の角ともう一方の辺）
