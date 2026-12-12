@@ -430,8 +430,17 @@ export class RaceAI {
       if (this.reverseT <= 0) car.gear = 1;
       return;
     }
-    // 前の車を待って止まっているとき（vCap）はスタックではない（バックすると後ろに詰まった車に当たる）
-    if (v < 1.5 && this.started && vCap > 3 && !(path.open && pr.i > n - 40)) { this.stuck += dt; this.stuckLong = (this.stuckLong || 0) + dt; if (this.stuck > 2.2) { this.stuck = 0; this.reverseT = 1.4; } }
+    // 前の車を待って止まっているとき（vCap）は 6 秒待ってから（斜めに並んで止まった2台が互いに相手を待つときの抜け出し）。
+    // すぐ後ろ（車長＋3m 以内）に車がいればバックしない（後ろに詰まった車に当たる）
+    if (v < 1.5 && this.started && !(path.open && pr.i > n - 40)) {
+      this.stuck += dt; this.stuckLong = (this.stuckLong || 0) + dt;
+      if (this.stuck > (vCap > 3 ? 2.2 : 6)) {
+        this.stuck = 0;
+        const f0 = Math.sin(car.h), f1 = Math.cos(car.h);
+        const behind = others.some((o) => { const rx = o.x - car.x, rz = o.z - car.z, u = rx * f0 + rz * f1, w = -rx * f1 + rz * f0; return u < 0 && u > -(CL + 3) && Math.abs(w) < W + 0.3; });
+        if (!behind) this.reverseT = 1.4;
+      }
+    }
     else { this.stuck = 0; if (v > 4 && !(v < 6 && Math.abs(pr.lat) > path.hw[pr.i] - 0.5)) this.stuckLong = 0; else if (v >= 1.5) this.stuckLong = (this.stuckLong || 0) + dt; } // コースの外で壁に沿ってのろのろ動いている間も数える
     // グラベル・バリアで長く動けないとき（約8秒）はコースへ戻す（オフィシャルの救出に相当。その分のタイムは失う）
     if ((this.stuckLong || 0) > 8 && Math.abs(pr.lat) > path.hw[pr.i] - 0.5) {
