@@ -430,7 +430,8 @@ export class RaceAI {
       if (this.reverseT <= 0) car.gear = 1;
       return;
     }
-    if (v < 1.5 && this.started && !(path.open && pr.i > n - 40)) { this.stuck += dt; this.stuckLong = (this.stuckLong || 0) + dt; if (this.stuck > 2.2) { this.stuck = 0; this.reverseT = 1.4; } }
+    // 前の車を待って止まっているとき（vCap）はスタックではない（バックすると後ろに詰まった車に当たる）
+    if (v < 1.5 && this.started && vCap > 3 && !(path.open && pr.i > n - 40)) { this.stuck += dt; this.stuckLong = (this.stuckLong || 0) + dt; if (this.stuck > 2.2) { this.stuck = 0; this.reverseT = 1.4; } }
     else { this.stuck = 0; if (v > 4 && !(v < 6 && Math.abs(pr.lat) > path.hw[pr.i] - 0.5)) this.stuckLong = 0; else if (v >= 1.5) this.stuckLong = (this.stuckLong || 0) + dt; } // コースの外で壁に沿ってのろのろ動いている間も数える
     // グラベル・バリアで長く動けないとき（約8秒）はコースへ戻す（オフィシャルの救出に相当。その分のタイムは失う）
     if ((this.stuckLong || 0) > 8 && Math.abs(pr.lat) > path.hw[pr.i] - 0.5) {
