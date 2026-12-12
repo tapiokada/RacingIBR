@@ -202,6 +202,7 @@ export class RaceAI {
     this.hint = -1; this.offset = 0; this.offTarget = 0;
     this.avoidSide = new WeakMap(); // 回避の相手ごとに選んだ側（-1 / 1）
     this.stuck = 0; this.reverseT = 0;
+    this.holdLat = null; // 外から指定する横の位置（青旗で譲る）
     this.boost = 1;
     this.margin = opts.margin ?? 0.8;
     this.vmax = opts.vmax ?? Infinity; // 速度の上限[m/s]（首都高の巡航・バトル前の自動走行）
@@ -243,7 +244,11 @@ export class RaceAI {
     const blocked = (x, self) => others.some((o2) => {
       if (o2 === self || far(o2)) return false;
       const q = projOf(o2);
-      return q.ds > -(CL + 3) && q.ds < CL + 8 && Math.abs(q.po.lat - x) < G - 0.3;
+      if (Math.abs(q.po.lat - x) >= G - 0.3 || q.ds <= -(CL + 3) || q.ds >= CL + 8) return false;
+      // 少し前でも同じ速さ以上で離れていく車・少し後ろでも遅くて近づいてこない車はふさがない（追い越しに出られなかった）
+      if (q.ds > CL + 2 && o2.vu >= v - 1) return false;
+      if (q.ds < -(CL + 1) && o2.vu <= v + 1) return false;
+      return true;
     });
     for (const o of others) {
       if (far(o)) continue;
@@ -252,7 +257,8 @@ export class RaceAI {
       const dlat = Math.abs(ds - u) < 6 ? po.lat - pr.lat : w;
       const closing = v - Math.max(0, o.vu);
       // 近づいて追い越しにかかる距離（並走中を含む）だけ回避する。離れていればレーシングラインを走る
-      const ahead = ds > -(CL + 1) && ds < CL + 3 + Math.max(0, closing) * 1.2 + v * 0.15;
+      // ずっと遅い車（止まりかけ・ピットへ入る車）には止まれる距離（減速 7m/s²）から気づく
+      const ahead = ds > -(CL + 1) && ds < CL + 3 + Math.max(0, closing) * 1.2 + v * 0.15 + (closing > 3 ? closing * closing / 14 : 0);
       if (!ahead || Math.abs(dlat) >= G + 0.6) continue;
       conflict = true;
       // 追い抜く側：相手の横に G だけ離れた位置（コース内に収まる側。広い方を優先）
@@ -281,7 +287,8 @@ export class RaceAI {
       if (ds > 0 && (tgt == null || Math.abs(dlat) < G - 0.2)) {
         const vo = Math.max(0, o.vu);
         const gap = Math.min(ds, u > 0 ? u : ds) - (CL + 1.0 + this.margin + v * 0.12);
-        vCap = Math.min(vCap, vo + Math.max(-3, gap) * 0.9);
+        // 間隔が詰まっていれば比例で、離れていても止まれる速さ（減速 6m/s²）まで
+        vCap = Math.min(vCap, vo + Math.max(-3, gap) * 0.9, gap > 0 ? Math.sqrt(vo * vo + 12 * gap) : 1e9);
       }
     }
     // 最終安全策：実際の位置で前方近くに相手がいて横の間隔が足りなければ減速（追突防止）
@@ -328,6 +335,8 @@ export class RaceAI {
         }
       }
     }
+    // holdLat（青旗で譲る：コースの中心からの横の位置）：避ける車がいなければ、その位置へ寄って走る
+    if (this.holdLat != null && !conflict) want = clamp(this.holdLat, -(hwNow - W / 2 - 0.4), hwNow - W / 2 - 0.4) - path.lineOff[pr.i];
     {
       let d = (want - this.offTarget) * Math.min(1, dt * (conflict ? 3 : 1.2));
       // 特級・超級：横へ動く速さを速度に応じて制限する（高速の S 字で左右へ大きく振ると姿勢を崩す。170km/h で約 1.4m/s）
@@ -339,6 +348,24 @@ export class RaceAI {
     let ti = pr.i, acc = 0;
     const nxt = path.open ? (i) => Math.min(n - 1, i + 1) : (i) => (i + 1) % n;
     while (acc < Ld && (!path.open || ti < n - 1)) { acc += path.lseg[ti]; ti = nxt(ti); }
+    {
+      // 横へ動く前に、動く側の横・斜め後ろ（速く近づいてくる車は遠くから）を確かめる。いれば今の横の位置で待つ
+      // （ラインへ戻るときも同じ。後ろから並びかけてきた車へ寄って当てていた）
+      let tgt = path.lineOff[ti] + this.offTarget;
+      const mv = tgt - pr.lat;
+      if (Math.abs(mv) > 0.05) {
+        for (const o of others) {
+          if (far(o)) continue;
+          const q = projOf(o), dl = q.po.lat - pr.lat;
+          if (Math.sign(dl) !== Math.sign(mv)) continue;
+          if (q.ds < -(CL + 2 + Math.max(0, o.vu - v) * 2) || q.ds > CL + 1) continue;
+          const bound = q.po.lat - Math.sign(dl) * G;
+          if (mv > 0 && tgt > bound) tgt = Math.max(bound, Math.min(pr.lat, tgt));
+          else if (mv < 0 && tgt < bound) tgt = Math.min(bound, Math.max(pr.lat, tgt));
+        }
+        this.offTarget = tgt - path.lineOff[ti];
+      }
+    }
     const [rx, rz] = path.normal(ti);
     const lim = Math.max(0, path.hw[ti] - 1.4);
     let wob = 0;

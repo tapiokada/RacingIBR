@@ -418,7 +418,9 @@ export class LicenseRun {
 
   // 接触の責任：相手が前（半車身以上）なら自分（追突）、後ろなら相手。並走中は、相手へ寄る横の速さが大きい方
   atFault(o, sAbs, lat, CL, W = 1.8) {
-    const ds = o.sAbs - sAbs;
+    // sAbs は周回数ぶん積み上がった距離。周回差（周遅れ・周回の境目）があっても近い方の向きで比べる
+    let ds = o.sAbs - sAbs; const L = this.L;
+    if (L > 0) { ds -= L * Math.round(ds / L); }
     const side = Math.abs((o.lat ?? 0) - lat) > W * 0.75; // 横にずれている（追突ではなく横どうし・角どうしの接触）
     if (ds > CL * 0.5 && !side) return true;
     if (ds < -CL * 0.5) return false;
@@ -853,6 +855,15 @@ export class LicenseRun {
         meAi.boost0 ??= meAi.boost;
         meAi.boost = (near ? meAi.boost0 * 0.85 : meAi.boost0) * this.meWK; // 譲っている間はコーナーの目標速度も 85%
         if (near && gentle) meAi.vmax = Math.min(meAi.vmax, (this.blueV ??= Math.max(15, me.speed * 0.85))); else this.blueV = null;
+        // 5 秒たっても抜いていかない（ラインの後ろで待っている）ときは、相手と反対側の端へ寄って横を空ける。寄る側は抜くまで変えない
+        const fo = near ? others.find((o) => o.role === 'fast' && this.sAbs - o.sAbs > -2 && this.sAbs - o.sAbs < 40) : null;
+        this.blueNearT = fo ? (this.blueNearT || 0) + dt : 0;
+        if (this.blueNearT > 5) {
+          const myLat = this.lat ?? 0, dl = myLat - (fo.lat ?? 0);
+          this.holdSide ??= Math.abs(dl) > 0.3 ? Math.sign(dl) : Math.sign(myLat) || 1;
+          const edge = this.path.hw[Math.max(0, this.hint)] - me.spec.car.width / 2 - 0.6;
+          meAi.holdLat = this.holdSide * edge;
+        } else { meAi.holdLat = null; this.holdSide = null; }
       }
     }
     // 周回遅れの車（lapped）：青旗を受けて、後ろ 40m 以内に速い車が来たらラインを変えずに少しアクセルを戻す
