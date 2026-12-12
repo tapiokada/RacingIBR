@@ -1120,7 +1120,7 @@ export class DemoSim {
     this.run = new LicenseRun(test, path);
     const lay = this.run.layout();
     this.car = mkLicenseCar(ground, testCar(test), test, { fuel: test.fuel, me: true }); this.car.place(lay.x, lay.z, lay.h, lay.v);
-    this.drv = makeDemoDriver(test, path, this.car, skill);
+    this.drv = makeDemoDriver(test, path, this.car, test.demoSkill ?? skill); // demoSkill：大人数の試験は展開が少しの差で変わるので、お手本が合格する腕前を試験ごとに選んである（tools/license_cal.mjs の SKILL で探す）
     this.path = path;
     this.others = lay.others.map((o) => {
       const c = mkLicenseCar(ground, carDef(o.car), test); const p = path.posAt(o.s, o.lat);

@@ -18,7 +18,7 @@ export function runTest(test, { skill = 0.97 } = {}) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   for (const t of TESTS) {
     if (t.kind === 'quiz' || t.kind === 'race' || (only && !only.includes(t.id))) continue;
-    const r = runTest(t).result;
+    const r = runTest(process.env.SKILL ? { ...t, demoSkill: +process.env.SKILL } : t).result; // SKILL=0.965 などでお手本の腕前を試す（demoSkill を探す）
     console.log(t.id.padEnd(5), t.name.padEnd(14), r.pass ? 'PASS' : 'FAIL', fmtMedalValue(t, r.value), r.pass ? medalOf(t, r.value) || '-' : '', r.reasons.join(' / '), JSON.stringify(r.detail), r.stats ? JSON.stringify(r.stats) : '');
   }
 }
