@@ -57,6 +57,8 @@ const ET = { 'E-01': EZ(70.67), 'E-02': EZ(70.68), 'E-03': EZ(70.67), 'E-04': EZ
 const EFUEL = 4.3; // E-04 の燃料 [L]（全開で8周に足りない量。tools/license_cal.mjs で確かめた値）
 // NLS（24時間耐久コース）：start は控えの列（コントロールラインの手前 1.5km）。グリッド 26台（自分のクラス）＋混走 34台
 const NLS_L = 25251;
+// お手本：24h コースの 16km 付近の右コーナー手前で姿勢を乱しやすいので少し抑える（NLS・DPN-10。車同士の当たり判定を長方形にしてから 16.25km まで崩れたので範囲を広げた）
+const NR_DEMO_ZONES = [{ from: 15700, to: 16400, k: 0.88 }];
 const NLS_FUEL = 20; // スタート時の燃料 [L]（4周には足りない。1回は給油が要る）
 function NLS_RACE(id, name, o, pass, brief) {
   return {
@@ -71,7 +73,7 @@ function NLS_RACE(id, name, o, pass, brief) {
     ],
     fieldGap: { front: 900, back: 2500 },
     blueMax: 8, blueHold: true, faultContact: true, lapped: 'hold', ghost: 'none',
-    demoZones: [{ from: 15800, to: 16200, k: 0.9 }], // お手本：16km 付近の右コーナー手前で姿勢を乱しやすいので少し抑える
+    demoZones: NR_DEMO_ZONES,
     weather: o.weather, demoPit: o.demoPit || [{ lap: 2, liters: 16, change: 1, compound: 'medium' }],
     medal: { type: 'pos', gold: 8, silver: o.silver, bronze: o.bronze }, // ゴールド：超級のお手本（クラス 10・12位）より上
   };
@@ -263,7 +265,7 @@ export const TESTS = [
       { n: 20, name: 'V3', role: 'slow', car: 'normal', level: 'super', skill: 0.9, boost: 0.85, vmax: 175, margin: 1.2 },
     ],
     zones: [{ type: 'code60', from: 10000, to: 10900, lap: 2 }, { type: 'yellow', from: 18700, to: 19300, k: 0.8, lap: 3 }],
-    blueMax: 8, blueHold: true, spreadMax: 15, faultContact: true, lapped: 'hold', ghost: 'none',
+    blueMax: 8, blueHold: true, spreadMax: 15, faultContact: true, lapped: 'hold', ghost: 'none', demoZones: NR_DEMO_ZONES,
     medal: DPT['DPN-10'],
     brief: '24時間レースと同じ、速さの違う60台が同じコースを走る。GT3 には抜かせ、遅い車は安全に抜き、Code 60 と黄旗を守って3周。試されるのは速さではなく、共存する力だ。' },
   // ---------------- 国内耐久レース適性試験（TEAM OVERTAKE 独自。つくば・GR86 レース仕様） ----------------
