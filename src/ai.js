@@ -222,8 +222,11 @@ export class RaceAI {
     const G = W + this.margin; // 中心間で確保したい横の間隔
     const hwNow = path.hw[pr.i];
     let want = 0, conflict = false, vCap = 1e9;
-    for (const o of others) {
-      if (NR_CULL(path) && (Math.abs(o.x - car.x) > 160 || Math.abs(o.z - car.z) > 160)) continue; // 遠い車は見ない（全体を探す射影が重い：ニュルの混走）
+    // 他車のコース上の位置（この更新の間だけ覚えておく。回避する側を選ぶとき、ほかの車がそこにいないかも見る）
+    const pc = new Map();
+    const projOf = (o) => {
+      let r = pc.get(o);
+      if (r) return r;
       const po = path.project(o.x, o.z, NR_CULL(path) ? o.prHint ?? -1 : -1); o.prHint = po.i; // prHint：その車の前回の射影の点（コースの点の番号はライン違いの経路でも同じ）。長いコース（ニュル）だけ：全体を探す射影が重い
       let ds = po.s - pr.s;
       if (!path.open) { if (ds < -path.length / 2) ds += path.length; if (ds > path.length / 2) ds -= path.length; }
@@ -232,6 +235,19 @@ export class RaceAI {
       const rx0 = o.x - car.x, rz0 = o.z - car.z;
       const u = rx0 * f0 + rz0 * f1, w = rx0 * -f1 + rz0 * f0;
       if (Math.abs(u) < 12 && Math.abs(ds) > 15) ds = u; // コースの射影が別の区間を拾ったとき
+      r = { po, ds, u, w }; pc.set(o, r); return r;
+    };
+    const far = (o) => NR_CULL(path) && (Math.abs(o.x - car.x) > 160 || Math.abs(o.z - car.z) > 160); // 遠い車は見ない（全体を探す射影が重い：ニュルの混走）
+    // 横の位置 x に、回避の相手（self）以外の車が並んでいる・すぐ前後にいる（そちらへ寄るとぶつかる）
+    const blocked = (x, self) => others.some((o2) => {
+      if (o2 === self || far(o2)) return false;
+      const q = projOf(o2);
+      return q.ds > -(CL + 3) && q.ds < CL + 8 && Math.abs(q.po.lat - x) < G - 0.3;
+    });
+    for (const o of others) {
+      if (far(o)) continue;
+      const { po, u, w } = projOf(o);
+      let ds = projOf(o).ds;
       const dlat = Math.abs(ds - u) < 6 ? po.lat - pr.lat : w;
       const closing = v - Math.max(0, o.vu);
       // 近づいて追い越しにかかる距離（並走中を含む）だけ回避する。離れていればレーシングラインを走る
@@ -243,7 +259,7 @@ export class RaceAI {
       // 相手はこの先レーシングラインへ寄っていく（プレイヤーも大抵ライン取りをする）ので、その位置とも間隔を取れる側を選ぶ
       let pred = po.lat;
       if (o.yieldLat == null) for (let k = 2; k <= 12; k += 2) { const j = path.open ? Math.min(n - 1, po.i + k) : (po.i + k) % n; const L2 = path.lineOff[j]; if (Math.abs(L2 - po.lat) > Math.abs(pred - po.lat)) pred = L2; } // yieldLat：道を譲って端に寄っている車（ラインへ戻ってこない）
-      const okSide = (x) => Math.abs(x) <= lim && Math.abs(x - pred) >= G - 0.2;
+      const okSide = (x) => Math.abs(x) <= lim && Math.abs(x - pred) >= G - 0.2 && !blocked(x, o);
       const sides = [Math.min(po.lat, pred) - G, Math.max(po.lat, pred) + G].filter(okSide);
       const pref = dlat > 0 ? Math.min(po.lat, pred) - G : Math.max(po.lat, pred) + G; // 今いる側
       let tgt = sides.includes(pref) ? pref : sides.length ? sides[0] : null;
