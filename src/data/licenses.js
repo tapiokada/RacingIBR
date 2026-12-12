@@ -50,7 +50,7 @@ const NR = 'nring_24h'; // ニュルの試験の会場：24時間耐久コース
 const NT = (g) => T(g, +(g * 1.03).toFixed(1), +(g * 1.07).toFixed(1));
 // DMSB Permit の試験（ゴールド＝超級のお手本・シルバー＋4%・ブロンズ＋10%）
 const DT = (g) => T(g, +(g * 1.04).toFixed(1), +(g * 1.1).toFixed(1));
-const DPT = { 'DPN-02': DT(86.37), 'DPN-03': DT(57.69), 'DPN-04': DT(277.51), 'DPN-05': DT(58.92), 'DPN-06': NT(538.77), 'DPN-07': NT(568.57), 'DPN-08': DT(233.16), 'DPN-09': DT(160.07), 'DPN-10': DT(719.47) };
+const DPT = { 'DPN-02': DT(86.37), 'DPN-03': DT(57.69), 'DPN-04': DT(241.4), 'DPN-05': DT(74.37), 'DPN-06': NT(538.77), 'DPN-07': NT(568.57), 'DPN-08': DT(233.16), 'DPN-09': DT(160.07), 'DPN-10': DT(719.47) };
 // 耐久適性（つくば・GR86 レース仕様）：ゴールド＝お手本（超級）・シルバー＋2%・ブロンズ＋5%
 const EZ = (g) => T(g, +(g * 1.02).toFixed(2), +(g * 1.05).toFixed(2));
 const ET = { 'E-01': EZ(70.67), 'E-02': EZ(70.68), 'E-03': EZ(70.67), 'E-04': EZ(73.36), 'E-05': EZ(73.89), 'E-06': EZ(74.31), 'E-07': EZ(468.85), 'E-08': EZ(378.18), 'E-09': EZ(517.7) }; // 超級のお手本（tools/license_cal.mjs）
@@ -235,7 +235,7 @@ export const TESTS = [
     brief: 'ブリュンヒェンは見物客も多い名所で、事故も多い。黄旗の先には止まった車がいる。遅い車がいても、黄旗の中では抜かない。' },
   { id: 'DPN-04', stage: 'DPN', name: 'GT3 混走', kind: 'blue', layout: NR, car: 'race', pass: '上位クラス（GT3）10台に安全に抜かせる（直線ですぐ後ろに付かれたまま 6秒以上ふさがない。接触なし）',
     start: { s: 16500, lat: 'line', v: 120 }, cars: [150, 260, 380, 510, 650, 800, 960, 1130, 1310, 1500].map((d) => ({ s: 16500 - d, lat: 0, v: 110, level: 'super', skill: 0.97, vmax: 400, car: 'fast', role: 'fast', bold: true, margin: 1.5 })),
-    finishS: 24700, blueMax: 6, blueHold: true, blueYield: true, faultContact: true, demoOvt: false, demoMargin: 2, demoSkill: 0.975, medal: DPT['DPN-04'], ghost: 'ai',
+    finishS: 24700, blueMax: 6, blueHold: true, blueYield: true, faultContact: true, demoOvt: false, demoMargin: 2, medal: DPT['DPN-04'], ghost: 'ai',
     brief: 'GT3 は直線で 40km/h 以上速い。ミラーで早く見つけて、ラインを変えずに、抜ける場所を相手に分かるように走る。' },
   { id: 'DPN-05', stage: 'DPN', name: '下位クラス車両の追い越し', kind: 'overtake', layout: NR, car: 'race', pass: '接触せずに下位クラスの車5台を抜く（ガルゲンコップフ〜GP コースの1コーナー、4.7km 以内。タイムでメダル）',
     start: { s: 20990, lat: 'line', v: 100 }, cars: [21150, 21300, 21450, 21600, 21750].map((s, k) => ({ s, lat: 0, v: 100, level: 'super', skill: 0.9, boost: 0.8, vmax: 120, car: 'normal' })),
