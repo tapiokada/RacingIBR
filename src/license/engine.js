@@ -1039,8 +1039,10 @@ export class LicenseRun {
     this.flag = this.scPhase === 'sc' || this.scPhase === 'in' ? 'sc' : null;
     if (this.scPhase === 'sc' || this.scPhase === 'in' || (this.scPhase === 'green' && sAbs < C.green)) {
       if (this.pos < this.posSC) return this.fail('セーフティカー中（リスタート前）に追い越した');
-      if (this.t - this.scT > C.catchT && this.gapAhead(ctx, sAbs) > 60) return this.fail(`${C.catchT}秒以内に隊列に追いつかなかった`);
-    }
+      // 追いついた判定：SC が出てから catchT 秒たった後は、すぐ前の車との差（コースに沿った距離）が SC_GAP m 以内でなければならない（リスタートのコントロールラインまでずっと）
+      this.gapNow = this.gapAhead(ctx, sAbs); this.catchLeft = C.catchT - (this.t - this.scT);
+      if (this.catchLeft < 0 && this.gapNow > SC_GAP) return this.fail(`隊列に追いつかなかった（SC から ${C.catchT}秒後に前の車まで ${this.gapNow.toFixed(0)}m。${SC_GAP}m 以内が必要）`);
+    } else this.gapNow = null;
     if (this.scPhase === 'green' && sAbs >= T.finishS) this.finish(this.t - this.tGreen, { stats: { pos: this.pos } });
   }
 }
@@ -1210,6 +1212,7 @@ export class DemoSim {
   runToEnd() { while (!this.run.done) this.stepPhys(); return this.run; }
 }
 export { carsOverlap };
+export const SC_GAP = 60; // IC-11：隊列に追いついたとみなす前の車との差[m]
 const DEMO_BUDGET_MS = 5, DEMO_LAG = 1.5;
 
 // ---------------- 中断セーブ（DPN-10 の混走） ----------------

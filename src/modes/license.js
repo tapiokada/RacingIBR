@@ -22,7 +22,7 @@ import {
   MEDALS, MEDAL_NAME, MEDAL_COLOR, medalOf, higherBetter, fmtMedalValue, licState, testRec, hasLicense, stageOpen, testPassed,
   recordResult, checkExempt, SKILLS, driverRatings, TEAM_RATINGS, makeQuiz, FLAGS, testCar, carDef, testLayoutKey, h24Grid,
 } from '../data/licenses.js';
-import { LicenseRun, DemoSim, carsOverlap, pitBoxPose, makeDemoDriver, prepLicenseCar, fuelOf, otherAI, LodTraffic, suspendState, restoreState } from '../license/engine.js';
+import { LicenseRun, DemoSim, carsOverlap, pitBoxPose, makeDemoDriver, prepLicenseCar, fuelOf, otherAI, LodTraffic, suspendState, restoreState, SC_GAP } from '../license/engine.js';
 import { saveGame } from '../save.js';
 import { PitStop } from './pitstop.js';
 import { AIPit } from './aipit.js';
@@ -37,6 +37,13 @@ const KMH = 3.6;
 const layoutOf = (t = null) => LAYOUTS.find((l) => l.key === (t ? testLayoutKey(t) : LICENSE_LAYOUT));
 const GHOST_NAMES = { ai: 'お手本（AI）', best: '自己ベスト', none: 'なし' };
 // 無線の指示の文（{time}・{liters}・{tol} を値に）
+// IC-11：隊列に追いついたか（SC から catchT 秒後からは、前の車まで SC_GAP m 以内を保つ）
+const scGapTxt = (run, T) => {
+  if (run.gapNow == null) return '';
+  const g = run.gapNow, ok = g <= SC_GAP, gt = g > 5000 ? '--' : `${g.toFixed(0)}m`;
+  return `<div class="lbl">前の車まで <b class="${ok ? '' : 'neg'}">${gt}</b>（${SC_GAP}m 以内で追いついた）</div>`
+    + `<div class="lbl">${run.catchLeft > 0 ? `追いつくまで 残り <b>${run.catchLeft.toFixed(0)}秒</b>${ok ? '（追いついた）' : ''}` : ok ? '追いついた：このまま 60m 以内を保つ' : '<b class="neg">離れすぎ</b>'}</div>`;
+};
 const radioText = (R) => R.text.replace('{time}', fmtTime(R.time ?? 0)).replace('{liters}', String(R.liters)).replace('{tol}', String(R.tol));
 const SUSPENDABLE = { mixed: true, endu: true, nls: true };
 const KIND_NAME = { quiz: '筆記', stop: '制動・停止', slalom: 'スラローム', section: '区間タイム', gymkhana: 'ジムカーナ', line: 'ライン評価', pit: 'ピット', flags: 'フラッグ', overtake: '追い越し', laps: '周回', start: 'スタート', rolling: 'ローリングスタート', defend: 'ディフェンス', blue: '青旗', sc: 'セーフティカー', race: '模擬レース', mixed: '混走・連続周回', endu: '耐久', nls: 'NLS 決勝' };
@@ -603,7 +610,7 @@ export class LicenseTestMode {
         + (run.corr?.length > 1 ? `<div class="lbl">補正ラップの差 ${(Math.max(...run.corr) - Math.min(...run.corr)).toFixed(1)}秒（${T.spreadMax}秒以内）</div>` : '');
     } else if (T.kind === 'sc') {
       const ph = run.scPhase;
-      info = (ph === 'sc' || ph === 'in' ? `<div class="lic-hudflag f-sc">${ph === 'in' ? 'SC IN THIS LAP' : 'SAFETY CAR'}</div><div class="lbl">追い越し禁止・隊列に追いつく</div>` : ph === 'green' && run.sAbs < T.sc.green ? '<div class="lic-hudflag f-green">GREEN（コントロールラインから）</div>' : '') + posTxt;
+      info = (ph === 'sc' || ph === 'in' ? `<div class="lic-hudflag f-sc">${ph === 'in' ? 'SC IN THIS LAP' : 'SAFETY CAR'}</div><div class="lbl">追い越し禁止・隊列に追いつく</div>${scGapTxt(run, T)}` : ph === 'green' && run.sAbs < T.sc.green ? '<div class="lic-hudflag f-green">GREEN（コントロールラインから）</div>' : '') + posTxt;
     } else if ((T.kind === 'overtake' || T.kind === 'section') && T.cars && T.kind === 'section') info = posTxt;
     // ニュル：Code 60・黄旗の区間、部分的な雨、パンク
     if (run.zflag) { const z = run.zoneNow, inZ = z && run.sAbs >= z.a; info = (run.zflag === 'code60' ? `<div class="lic-hudflag f-code60">CODE 60</div>` : run.zflag === 'yellow' ? '<div class="lic-hudflag f-yellow">YELLOW</div>' : '<div class="lic-hudflag f-green">GREEN</div>') + (z ? `<div class="lbl">${inZ ? `上限 ${run.zLim?.toFixed(0)}km/h・追い越し禁止（残り ${Math.max(0, z.b - run.sAbs).toFixed(0)}m）` : `${(z.a - run.sAbs).toFixed(0)}m 先から 上限 ${run.zLim?.toFixed(0) ?? '--'}km/h`}</div>` : '') + info; }
