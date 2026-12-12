@@ -259,7 +259,7 @@ export class RaceAI {
       let ds = projOf(o).ds;
       const dlat = Math.abs(ds - u) < 6 ? po.lat - pr.lat : w;
       const closing = v - Math.max(0, o.vu);
-      const crawl = nrCull && closing > 8 && o.vu < v * 0.5; // ずっと遅い車（止まりかけ・ピットへ入る車）。ニュルだけ（鈴鹿のセーフティカー明けで接触した）
+      const crawl = nrCull && closing > 8; // ずっと遅い車（29km/h 以上遅い：遅いクラス・止まりかけ・ピットへ入る車）。ニュルだけ（鈴鹿のセーフティカー明けで接触した）
       // 近づいて追い越しにかかる距離（並走中を含む）だけ回避する。離れていればレーシングラインを走る
       // ずっと遅い車（止まりかけ・ピットへ入る車）には止まれる距離（減速 7m/s²）から気づく
       const ahead = ds > -(CL + 1) && ds < CL + 3 + Math.max(0, closing) * 1.2 + v * 0.15 + (crawl ? closing * closing / 14 : 0);
