@@ -910,6 +910,16 @@ export class LicenseRun {
     // 規制区間（Code 60・黄旗）：AI は手前から減速して区間の上限を守る
     if (this.zones.length) {
       if (meAi) meAi.vmax = Math.min(meAi.vmax, this.zoneCap(this.sAbs, Math.max(0, this.hint)));
+      // お手本：区間の中と手前 300m では追い越さない（前の車・横に並んだ車の後ろについて走る。止まっている車は除く）
+      if (meAi && this.zoneNow) {
+        meAi.ovtOn = false; meAi.plan = null;
+        const CLm = me.spec.car.length;
+        for (const o of others) {
+          if (o.active === false || o.parkedNow || o.role === 'sc' || o.o?.type === 'parked' || o.car.speed < 5) continue;
+          const gap = o.sAbs - this.sAbs - CLm;
+          if (gap > -CLm * 1.5 && gap < 40) meAi.vmax = Math.min(meAi.vmax, Math.max(0, o.car.speed + clamp((gap - 6) * 0.5, -4, 3)));
+        }
+      }
       for (const o of others) if (o.ai && o.role !== 'sc') o.ai.vmax = Math.min(o.ai.vmax, this.zoneCap(o.sAbs, Math.max(0, o.hint ?? 0)));
     }
     // 部分的な雨：車ごとに、いる場所の路面のグリップ（濡れた区間は k 倍）
