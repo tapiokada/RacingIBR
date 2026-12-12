@@ -24,6 +24,7 @@ const SETTINGS_KEY = 'ibr.settings.v1';
 export const DEFAULT_SETTINGS = {
   keys: Object.fromEntries(ACTIONS.map((a) => [a.id, a.def])),
   bgm: 0.6, se: 0.7, transmission: 'AT', absLevel: 10, tcsLevel: 10, spinAssist: false, lineAssist: false, mirror: true,
+  keySteer: 'smooth', // キーのハンドル（smooth なめらか：押している間に少しずつ切れる / quick すばやい：押すとすぐ上限まで）
   defaultsRev: 2,
   keysRev: 1,
   brightness: 1.0,

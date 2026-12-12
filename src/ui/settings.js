@@ -61,6 +61,8 @@ export function openSettings(game, onClose) {
     list.appendChild(el('div', { class: 'hint' }, 'ON：アクセル＋ハンドル操作中、タイヤの限界を超えない最適なアクセル開度に自動で調整し、スピンせずに曲がりながら加速します。※ABS・トラクションコントロール・パーシャルアクセル/ブレーキの開度は、ポーズメニューの「セッティング」で車ごとに設定します。'));
     opt('走行ラインのアシスト', () => (s.lineAssist ? 'ON' : 'OFF'), () => { s.lineAssist = !s.lineAssist; });
     list.appendChild(el('div', { class: 'hint' }, 'ON：コース上に理想の走行ラインを表示します（サーキットは上級 AI と同じ最小曲率ライン）。色はペダルの目安：青＝加速・黄＝アクセルを戻す／一定・赤＝ブレーキ。いまの速さで曲がりきれないときは早めに赤くなります。サーキット・峠・ニュル・レース・ライセンス試験で表示（街・首都高のフリー走行は表示しません）。'));
+    opt('キーのハンドル', () => ((s.keySteer ?? 'smooth') === 'smooth' ? 'なめらか' : 'すばやい'), () => { s.keySteer = (s.keySteer ?? 'smooth') === 'smooth' ? 'quick' : 'smooth'; });
+    list.appendChild(el('div', { class: 'hint' }, 'なめらか（標準）：キーを押している間に少しずつ切れていき（0.2秒で上限）、離すと戻ります。短く押す・押す長さで切れ角を調整でき、前輪が滑りにくくタイヤが長持ちします。すばやい：押すとすぐ上限まで切れます（切る・戻すをくり返すと前輪が滑ってタイヤが減りやすい）。'));
     list.appendChild(el('div', { class: 'key-sep' }, 'AI（ライバル）'));
     opt('AIレベル', () => AI_LEVEL_NAME[s.aiLevel || 'mid'], () => { s.aiLevel = AI_LEVELS[(AI_LEVELS.indexOf(s.aiLevel || 'mid') + 1) % AI_LEVELS.length]; setAiLevel(s.aiLevel); });
     list.appendChild(el('div', { class: 'hint' }, '初級：アクセル・ブレーキを控えめに踏み、走行ラインも揺らぐ。中級：標準。上級：サーキットで道幅をいっぱいに使うアウト・イン・アウトのライン（最小曲率ライン）で、コーナーを速く抜ける（首都高・街・峠・ニュル北コースは中級と同じ）。※次のレース・走行の開始から反映。'));

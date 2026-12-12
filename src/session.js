@@ -9,6 +9,7 @@ import { tireLife } from './save.js';
 import { LineAssist } from './render/lineassist.js';
 
 const PHYS_DT = 1 / 500;
+export const KEY_STEER_UP = 5; // キーのハンドル（なめらか）：切っていく速さ[1/s]（0.2 秒で上限）。戻すのはこの2倍
 // リセット直後の車：GHOST_T 秒は点滅して、ほかの車とぶつからない（すり抜ける）。その時点でまだ重なっていれば、離れるまで続ける
 export const GHOST_T = 3;
 
@@ -87,8 +88,16 @@ export class DriveSession {
     const pT = (p.setup?.partialThrottle ?? 50) / 100, pB = (p.setup?.partialBrake ?? 40) / 100;
     const tT = inp.held('throttle') ? 1 : inp.held('partialThrottle') ? pT : 0;
     const tB = inp.held('brake') ? 1 : inp.held('partialBrake') ? pB : 0;
-    const steer = (inp.held('right') ? 1 : 0) - (inp.held('left') ? 1 : 0);
     const ramp = (a, b, r) => a + Math.max(-r * dt, Math.min(r * dt, b - a));
+    // ハンドル：キーはオン・オフなので、そのままだと押すたびに上限まで切れて離すと戻る（切る・戻すをくり返すと前輪が強く滑り、
+    // タイヤが早く減る）。なめらか（標準）：押している間に 0.2 秒で上限まで切れていき（KEY_STEER_UP）、離すと 0.1 秒で戻る。
+    // 軽く短く押せば小さく切れ、押す長さで切れ角を調整できる
+    const kSteer = (inp.held('right') ? 1 : 0) - (inp.held('left') ? 1 : 0);
+    let steer = kSteer;
+    if ((this.game?.settings?.keySteer ?? 'smooth') === 'smooth') {
+      const ps = prev.steer || 0, up = kSteer !== 0 && Math.abs(kSteer) >= Math.abs(ps) && Math.sign(kSteer) !== -Math.sign(ps);
+      steer = ramp(ps, kSteer, up ? KEY_STEER_UP : KEY_STEER_UP * 2);
+    }
     car.input = { throttle: ramp(prev.throttle, tT, tT > prev.throttle ? 7 : 12), brake: ramp(prev.brake, tB, 10), steer, handbrake: ramp(prev.handbrake || 0, inp.held('handbrake') ? 1 : 0, 12), reverse: ramp(prev.reverse || 0, inp.held('reverse') ? 1 : 0, 7) };
     if (this.inputFilter) this.inputFilter(car); // ピットロードの速度制限など
     if (inp.hit('reset')) {
