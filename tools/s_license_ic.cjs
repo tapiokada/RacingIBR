@@ -18,6 +18,7 @@ module.exports = async (pg, OUT) => {
     await clickLabel('^ライセンスセンター');
     await clickLabel(process.env.STAGE || '^国際C-Cライセンス');
   };
+  if (process.env.LINE) await pg.evaluate(() => { window.__dbg.game.settings.lineAssist = true; }); // 走行ラインのアシストを ON
   await pg.evaluate((P) => { window.__pre = P; }, process.env.PRE ? process.env.PRE.split(',') : []);
   await pg.evaluate((G) => { const { game } = window.__dbg; const { TownMode, newGameState } = window.__dbgModes; game.story = newGameState(); game.story.licenses = { tests: {}, granted: Object.fromEntries(G.map((k) => [k, '2026-01-01'])), raceFinishes: 5, stats: { attempts: 0, incidents: 0 } }; for (const p of (window.__pre || [])) { const [id, v] = p.split(':'); game.story.licenses.tests[id] = { tries: 1, passes: 1, medal: 'silver', best: +v }; } game.setMode(new TownMode(game)); }, (process.env.GRANT || 'B,A,R').split(','));
   await pg.waitForTimeout(1500);

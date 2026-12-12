@@ -23,7 +23,7 @@ const SETTINGS_KEY = 'ibr.settings.v1';
 
 export const DEFAULT_SETTINGS = {
   keys: Object.fromEntries(ACTIONS.map((a) => [a.id, a.def])),
-  bgm: 0.6, se: 0.7, transmission: 'AT', absLevel: 10, tcsLevel: 10, spinAssist: false, mirror: true,
+  bgm: 0.6, se: 0.7, transmission: 'AT', absLevel: 10, tcsLevel: 10, spinAssist: false, lineAssist: false, mirror: true,
   defaultsRev: 2,
   keysRev: 1,
   brightness: 1.0,

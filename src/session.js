@@ -6,6 +6,7 @@ import { buildSpec } from './physics/spec.js';
 import { buildCarModel, syncCarModel, addHeadlights } from './render/carModel.js';
 import { CARS } from './data/cars.js';
 import { tireLife } from './save.js';
+import { LineAssist } from './render/lineassist.js';
 
 const PHYS_DT = 1 / 500;
 // リセット直後の車：GHOST_T 秒は点滅して、ほかの車とぶつからない（すり抜ける）。その時点でまだ重なっていれば、離れるまで続ける
@@ -180,6 +181,15 @@ export class DriveSession {
       const inside = e === this.player && (this.game.rig?.mode === 'cockpit' || this.game.rig?.mode === 'hood');
       e.model.visible = !(e.car.ghostT > 0) || inside || Math.sin(e.car.ghostT * 44) > -0.3;
     }
+    this.updateLineAssist();
+  }
+
+  // 走行ラインのアシスト（共通設定 lineAssist）：コースのある走行（path）だけ。設定を切り替えたらその場で出し入れ
+  updateLineAssist() {
+    const on = !!this.game.settings.lineAssist && !!this.path && !!this.player && !this.player.sleep && !this.noLineAssist;
+    if (!on) { if (this.lineAssist) { this.lineAssist.dispose(); this.lineAssist = null; } return; }
+    if (!this.lineAssist) this.lineAssist = new LineAssist(this.game.world.scene, this.path);
+    this.lineAssist.update(this.player.car, this.game.world.ground || null);
   }
 
   // すり抜けの残り時間：0 になる時点でほかの車と重なっていれば、重なりが解けるまで延ばす
@@ -232,6 +242,7 @@ export class DriveSession {
 
   dispose() {
     for (const e of [...this.entries]) this.removeCar(e);
+    if (this.lineAssist) { this.lineAssist.dispose(); this.lineAssist = null; }
   }
 }
 
