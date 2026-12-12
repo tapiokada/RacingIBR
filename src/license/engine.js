@@ -842,6 +842,7 @@ export class LicenseRun {
         if (near) o.ai.vmax = Math.min(o.ai.vmax, (o.yieldV2 ??= Math.max(15, o.car.speed * 0.9))); else o.yieldV2 = null;
       }
     }
+    if (meAi) meAi.sideCheck = T.kind === 'blue';
     if ((T.kind === 'blue' || T.kind === 'mixed' || T.kind === 'nls') && meAi) {
       // ラインは変えずに（後ろの車が抜く側を読めるように）、直線でだけ少しアクセルを戻す。コーナーやブレーキングで急に遅くならない
       const straight = curvAt(this.path, this.hint) < 0.004;

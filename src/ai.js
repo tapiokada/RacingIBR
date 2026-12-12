@@ -203,6 +203,7 @@ export class RaceAI {
     this.avoidSide = new WeakMap(); // 回避の相手ごとに選んだ側（-1 / 1）
     this.stuck = 0; this.reverseT = 0;
     this.sideHeld = false;
+    this.sideCheck = false; // 横の確認（上の説明）を、ニュル以外でもする（青旗の試験のお手本）
     this.holdLat = null; // 外から指定する横の位置（青旗で譲る）
     this.boost = 1;
     this.margin = opts.margin ?? 0.8;
@@ -356,11 +357,14 @@ export class RaceAI {
       let tgt = path.lineOff[ti] + this.offTarget;
       const mv = tgt - pr.lat;
       this.sideHeld = false;
-      if (Math.abs(mv) > 0.05 && this.ultra && NR_CULL(path)) { // ニュル（混走）の特級・超級だけ（鈴鹿の短い試験では、前の車の後ろへ入れずに並んだままになった）
+      // ニュル（混走）の特級・超級と、sideCheck（青旗の試験のお手本）だけ。鈴鹿の短い試験で全員にかけると、前の車の後ろへ入れずに並んだままになった
+      const nr = NR_CULL(path);
+      if (Math.abs(mv) > 0.05 && this.ultra && (nr || this.sideCheck)) {
         for (const o of others) {
           if (far(o)) continue;
           const q = projOf(o), dl = q.po.lat - pr.lat;
           if (Math.sign(dl) !== Math.sign(mv)) continue;
+          if (!nr && o.vu < v + 1) continue; // ニュル以外は、速く近づいてくる・抜いていく車（上位クラス）だけ
           if (q.ds < -(CL + 2 + Math.max(0, o.vu - v) * 2) || q.ds > CL + 1) continue;
           const bound = q.po.lat - Math.sign(dl) * G;
           // 相手から G 離れた位置まで（すでに近すぎれば離れる方へ）
