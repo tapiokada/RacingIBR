@@ -941,18 +941,15 @@ export class LicenseRun {
     const T = this.test;
     if (this.pos != null && this.pos > 1) return this.fail('抜かれた（順位を守れなかった）', false);
     const close = (ctx.others || []).some((o) => o.role === 'race' && sAbs - o.sAbs > 0 && sAbs - o.sAbs < 25);
-    const straight = curvAt(this.path, i) < 0.004;
-    // 横の動きはレーシングラインからのずれで見る（ラインに沿って左右へ寄るのは進路変更ではない）
-    if (!this.lineP) this.lineP = proPath(this.path);
-    lat -= this.lineP.lineOff[i];
-    // 進路変更：ラインからのずれが、前に向きを変えた位置（anchor）から 1.2m 以上同じ向きへ動いたら 1回
-    if (!straight || this.anchor == null) { this.anchor = lat; if (!straight) { this.moves = 0; this.moveDir = 0; } }
-    else {
-      const d = lat - this.anchor, dir = d > 1.2 ? 1 : d < -1.2 ? -1 : 0;
-      if (dir) {
-        if (close && dir !== this.moveDir) { this.moves++; if (this.moves >= 2) return this.fail('同じ直線で2回以上進路を変えた（ブロック）'); }
-        this.moveDir = dir; this.anchor = lat;
-      } else if ((lat - this.anchor) * (this.moveDir || 0) > 0) this.anchor = lat; // 同じ向きに動き続けている間は anchor も一緒に
+    // 直線：半径 830m 以上（0.004 だと 200R 手前のゆるい曲がりも直線になり、レーシングライン自体が左右を 2回移っていた）
+    const straight = curvAt(this.path, i) < 0.0012;
+    // 進路変更：コースを中央で左右に分け、すぐ後ろに車がいる間に同じ直線で左右を移ったら 1回（2回目で失格）。
+    // 中央 ±0.75m はどちらでもない（中央をまたいでふらついただけでは数えない）。コーナーに入ったら数え直し
+    const side = lat > 0.75 ? 1 : lat < -0.75 ? -1 : 0;
+    if (!straight) { this.moves = 0; if (side) this.side = side; }
+    else if (side && side !== this.side) {
+      if (this.side && close) { this.moves++; this.msgs.push(`進路変更 ${this.moves}/1`); if (this.moves >= 2) return this.fail('同じ直線で2回以上進路を変えた（ブロック）'); }
+      this.side = side;
     }
     if (sAbs >= T.finishS) this.finish(this.t, { stats: { pos: this.pos } });
   }
