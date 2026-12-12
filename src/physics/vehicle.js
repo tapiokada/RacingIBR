@@ -765,9 +765,45 @@ function inBox(b, p, m = 1e-6) {
   return Math.abs(dx * b.f[0] + dz * b.f[1]) <= b.hl + m && Math.abs(dx * b.r[0] + dz * b.r[1]) <= b.hw + m;
 }
 
-// 接触：n は B から A へ向く単位ベクトル（A を n の向きに押し戻す）、depth は侵入量、p は接触点
+// 接触：n は B から A へ向く単位ベクトル（A を n の向きに押し戻す）、depth は侵入量、p は接触点。
+// 車体は角を丸めた長方形（角の半径 CAR_RC）：内側の長方形どうしの最短距離で判定するので、正面・側面は平らに、角は丸く当たる
+// （角が尖った長方形だと、集団の中で角どうしが引っかかって強く回されることが多かった）
+const CAR_RC = 0.4;
+function segPt(px, pz, ax, az, bx, bz) { // 線分 ab 上で p に最も近い点
+  const ux = bx - ax, uz = bz - az, L2 = ux * ux + uz * uz;
+  const t = L2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * ux + (pz - az) * uz) / L2)) : 0;
+  return [ax + ux * t, az + uz * t];
+}
 function carContact(A, B, pad) {
   const a = box(A, pad), b = box(B, pad);
+  const rc = Math.min(CAR_RC, a.hw * 0.5, b.hw * 0.5);
+  const ia = { ...a, hl: a.hl - rc, hw: a.hw - rc }, ib = { ...b, hl: b.hl - rc, hw: b.hw - rc };
+  if (!satOverlap(ia, ib)) {
+    // 内側の長方形が離れている：最短距離が 2·rc より短ければ接触（最短の組は必ず一方の角ともう一方の辺）
+    const va = boxVerts(ia), vb = boxVerts(ib), E = [[0, 1], [1, 3], [3, 2], [2, 0]];
+    const pairs = [];
+    for (const p of va) for (const [i, j] of E) { const q = segPt(p[0], p[1], vb[i][0], vb[i][1], vb[j][0], vb[j][1]); pairs.push([Math.hypot(p[0] - q[0], p[1] - q[1]), p, q]); }
+    for (const p of vb) for (const [i, j] of E) { const q = segPt(p[0], p[1], va[i][0], va[i][1], va[j][0], va[j][1]); pairs.push([Math.hypot(p[0] - q[0], p[1] - q[1]), q, p]); }
+    let best = Infinity, pa = null, pb = null;
+    for (const [d, x, y] of pairs) if (d < best) { best = d; pa = x; pb = y; }
+    if (best >= 2 * rc || best < 1e-6) return null;
+    const nx = (pa[0] - pb[0]) / best, nz = (pa[1] - pb[1]) / best;
+    // 面どうしが平行に近いときは最短の組が複数ある（バンパーどうしの真後ろからの追突など）：その範囲の中央を接触点に
+    let px = 0, pz = 0, k = 0;
+    for (const [d, x, y] of pairs) if (d < best + 0.02) { px += x[0] + y[0]; pz += x[1] + y[1]; k += 2; }
+    return { px: px / k, pz: pz / k, nx, nz, depth: 2 * rc - best };
+  }
+  // 深く重なっている（内側の長方形まで重なった）：外形の長方形を分離軸で
+  const c = satOverlap(a, b);
+  if (!c) return null;
+  let px = 0, pz = 0, k = 0;
+  for (const p of boxVerts(a)) if (inBox(b, p)) { px += p[0]; pz += p[1]; k++; }
+  for (const p of boxVerts(b)) if (inBox(a, p)) { px += p[0]; pz += p[1]; k++; }
+  if (k) { px /= k; pz /= k; } else { px = (a.x + b.x) / 2; pz = (a.z + b.z) / 2; } // 角が入っていない十字の重なり
+  return { px, pz, nx: c.nx, nz: c.nz, depth: c.depth };
+}
+// 分離軸：重なっていれば一番浅い軸（B→A の向き）と重なり量
+function satOverlap(a, b) {
   const dx = a.x - b.x, dz = a.z - b.z;
   let best = Infinity, nx = 0, nz = 0;
   for (const ax of [a.f, a.r, b.f, b.r]) {
@@ -778,12 +814,7 @@ function carContact(A, B, pad) {
     if (ov <= 0) return null;
     if (ov < best) { best = ov; const sg = d >= 0 ? 1 : -1; nx = ax[0] * sg; nz = ax[1] * sg; }
   }
-  // 接触点：相手の箱に入りこんだ角の平均（＝重なった範囲のおおよその中央）
-  let px = 0, pz = 0, k = 0;
-  for (const p of boxVerts(a)) if (inBox(b, p)) { px += p[0]; pz += p[1]; k++; }
-  for (const p of boxVerts(b)) if (inBox(a, p)) { px += p[0]; pz += p[1]; k++; }
-  if (k) { px /= k; pz /= k; } else { px = (a.x + b.x) / 2; pz = (a.z + b.z) / 2; } // 角が入っていない十字の重なり
-  return { px, pz, nx, nz, depth: best };
+  return { nx, nz, depth: best };
 }
 
 const CAR_MU = 0.2; // 車体どうしの摩擦係数（塗装・樹脂バンパーどうし）
@@ -791,6 +822,7 @@ const CAR_MU = 0.2; // 車体どうしの摩擦係数（塗装・樹脂バンパ
 function pairImpulse(A, B, px, pz, nx, nz, depth) {
   const ma = A.m, mb = B.m;
   const tot = ma + mb;
+  depth = Math.min(depth, 0.02); // 1ステップで押し戻すのは 2cm まで（深く重なったとき車が瞬間移動して壁や地形に飛びこまないように。残りは速度の力積と次のステップで）
   A.x += nx * depth * (mb / tot); A.z += nz * depth * (mb / tot);
   B.x -= nx * depth * (ma / tot); B.z -= nz * depth * (ma / tot);
   let [ax, az] = A.worldVel();
