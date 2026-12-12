@@ -360,17 +360,27 @@ export class RaceAI {
       // ニュル（混走）の特級・超級と、sideCheck（青旗の試験のお手本）だけ。鈴鹿の短い試験で全員にかけると、前の車の後ろへ入れずに並んだままになった
       const nr = NR_CULL(path);
       if (Math.abs(mv) > 0.05 && this.ultra && (nr || this.sideCheck)) {
+        // 横・斜め後ろの車から G 離れていられる範囲 [loB, hiB]（左右の両方に車がいれば両方から）
+        let loB = -Infinity, hiB = Infinity;
         for (const o of others) {
           if (far(o)) continue;
           const q = projOf(o), dl = q.po.lat - pr.lat;
-          if (Math.sign(dl) !== Math.sign(mv)) continue;
           if (!nr && o.vu < v + 1) continue; // ニュル以外は、速く近づいてくる・抜いていく車（上位クラス）だけ
           if (q.ds < -(CL + 2 + Math.max(0, o.vu - v) * 2) || q.ds > CL + 1) continue;
-          const bound = q.po.lat - Math.sign(dl) * G;
-          // 相手から G 離れた位置まで（すでに近すぎれば離れる方へ）
-          if ((mv > 0 && tgt > bound) || (mv < 0 && tgt < bound)) { tgt = bound; this.sideHeld = true; }
+          if (dl > 0) hiB = Math.min(hiB, q.po.lat - G); else loB = Math.max(loB, q.po.lat + G);
         }
-        this.offTarget = tgt - path.lineOff[ti];
+        // 動く側の範囲を越えるときだけ止める（すでに近すぎれば離れる方へ）。挟まれて範囲が無ければ真ん中
+        let lim2 = null;
+        if (loB > hiB) lim2 = (loB + hiB) / 2;
+        else if (mv > 0 && tgt > hiB) lim2 = hiB;
+        else if (mv < 0 && tgt < loB) lim2 = loB;
+        if (lim2 != null) {
+          // 目標を急に動かさない（1コマで数 m 跳ぶと、ハンドルがいっぱいまで振れて姿勢を崩した）
+          const r = 4 * dt;
+          tgt = clamp(lim2, path.lineOff[ti] + this.offTarget - r, path.lineOff[ti] + this.offTarget + r);
+          this.sideHeld = true;
+          this.offTarget = tgt - path.lineOff[ti];
+        }
       }
     }
     const [rx, rz] = path.normal(ti);
