@@ -202,6 +202,7 @@ export class RaceAI {
     this.hint = -1; this.offset = 0; this.offTarget = 0;
     this.avoidSide = new WeakMap(); // 回避の相手ごとに選んだ側（-1 / 1）
     this.stuck = 0; this.reverseT = 0;
+    this.sideHeld = false;
     this.holdLat = null; // 外から指定する横の位置（青旗で譲る）
     this.boost = 1;
     this.margin = opts.margin ?? 0.8;
@@ -354,21 +355,23 @@ export class RaceAI {
       // （ラインへ戻るときも同じ。後ろから並びかけてきた車へ寄って当てていた）
       let tgt = path.lineOff[ti] + this.offTarget;
       const mv = tgt - pr.lat;
-      if (Math.abs(mv) > 0.05 && this.ultra) { // 特級・超級（お手本・ニュルの混走の相手）だけ
+      this.sideHeld = false;
+      if (Math.abs(mv) > 0.05 && this.ultra && NR_CULL(path)) { // ニュル（混走）の特級・超級だけ（鈴鹿の短い試験では、前の車の後ろへ入れずに並んだままになった）
         for (const o of others) {
           if (far(o)) continue;
           const q = projOf(o), dl = q.po.lat - pr.lat;
           if (Math.sign(dl) !== Math.sign(mv)) continue;
           if (q.ds < -(CL + 2 + Math.max(0, o.vu - v) * 2) || q.ds > CL + 1) continue;
           const bound = q.po.lat - Math.sign(dl) * G;
-          if (mv > 0 && tgt > bound) tgt = Math.max(bound, Math.min(pr.lat, tgt));
-          else if (mv < 0 && tgt < bound) tgt = Math.min(bound, Math.max(pr.lat, tgt));
+          // 相手から G 離れた位置まで（すでに近すぎれば離れる方へ）
+          if ((mv > 0 && tgt > bound) || (mv < 0 && tgt < bound)) { tgt = bound; this.sideHeld = true; }
         }
         this.offTarget = tgt - path.lineOff[ti];
       }
     }
     const [rx, rz] = path.normal(ti);
-    const lim = Math.max(0, path.hw[ti] - 1.4);
+    // 横の車から離れているとき（sideHeld）は、端の近く（白線まで 0.1m）まで寄ってよい（端から 1.4m の制限で相手の方へ戻されて当たった）
+    const lim = Math.max(0, path.hw[ti] - 1.4, this.sideHeld ? Math.min(path.hw[ti] - W / 2 - 0.1, Math.abs(path.lineOff[ti] + this.offTarget)) : 0);
     let wob = 0;
     if (this.level === 'easy') {
       // 2〜5 秒ごとに次のずれの目標を決め、そこへゆっくり寄せる（道の余裕の AI_EASY.wander 倍まで）
