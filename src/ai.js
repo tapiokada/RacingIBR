@@ -169,6 +169,38 @@ export function proPath(path) {
   return p;
 }
 
+// 車線の中央の横の位置（+ が右）：幅員 2hw を 3.25m 前後の車線に分け、左から k 番目（車線が少なければ一番右の車線）
+export function laneLat(hw, k) {
+  const n = Math.max(1, Math.round((2 * hw) / 3.25)), w = (2 * hw) / n;
+  return -hw + w * (Math.min(k, n - 1) + 0.5);
+}
+
+// 車線の中央を「決まった線」にした経路（proPath と同じ作り方。ハンドルは ultraSteer でこの線をたどる。目標速度もこの線で求める）
+const lanePaths = new WeakMap();
+export function lanePath(path, k) {
+  let m = lanePaths.get(path); if (!m) lanePaths.set(path, (m = new Map()));
+  let p = m.get(k);
+  if (!p) {
+    // 線・線上の距離・曲率を直接作る（buildRacingLine は経路の種類で作り方が違い、新環状などの LanePath は forceOff を見ない）
+    p = Object.create(path);
+    const n = path.n, wrap = (i) => (path.open ? Math.max(0, Math.min(n - 1, i)) : ((i % n) + n) % n);
+    const off = (p.lineOff = Float32Array.from(path.hw, (hw) => laneLat(hw, k)));
+    p.lx = new Float32Array(n); p.lz = new Float32Array(n); p.lseg = new Float32Array(n); p.curv = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const [rx, rz] = path.normal(i); p.lx[i] = path.x[i] + rx * off[i]; p.lz[i] = path.z[i] + rz * off[i]; }
+    for (let i = 0; i < n; i++) { const j = wrap(i + 1); p.lseg[i] = Math.hypot(p.lx[j] - p.lx[i], p.lz[j] - p.lz[i]); }
+    for (let i = 0; i < n; i++) {
+      let a = i, b = i, da = 0, db = 0;
+      while (da < 7 && wrap(a - 1) !== a && wrap(a - 1) !== wrap(i + 1)) { a = wrap(a - 1); da += p.lseg[a]; }
+      while (db < 7 && wrap(b + 1) !== b && wrap(b + 1) !== wrap(i - 1)) { db += p.lseg[b]; b = wrap(b + 1); }
+      const ax = p.lx[i] - p.lx[a], az = p.lz[i] - p.lz[a], bx = p.lx[b] - p.lx[i], bz = p.lz[b] - p.lz[i];
+      const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+      p.curv[i] = la && lb ? Math.atan2(ax * bz - az * bx, ax * bx + az * bz) / ((la + lb) / 2) : 0; // 右旋回が正（buildRacingLine と同じ）
+    }
+    m.set(k, p);
+  }
+  return p;
+}
+
 // レースAI
 // opts.level：'easy'|'mid'|'pro'（省略時は CommonSetting の AI レベル）
 // opts.margin：他車との横の間隔の余裕[m]（性格：攻撃的0.35〜慎重1.4、標準0.8）
@@ -205,6 +237,7 @@ export class RaceAI {
     this.sideHeld = false;
     this.sideCheck = false; // 横の確認（上の説明）を、ニュル以外でもする（青旗の試験のお手本）
     this.holdLat = null; // 外から指定する横の位置（青旗で譲る）
+    this.laneK = null; // 走る車線（左から 0, 1, …。首都高を流しているライバル。null：ライン取りどおり）
     this.boost = 1;
     this.margin = opts.margin ?? 0.8;
     this.vmax = opts.vmax ?? Infinity; // 速度の上限[m/s]（首都高の巡航・バトル前の自動走行）
@@ -340,7 +373,9 @@ export class RaceAI {
       }
     }
     // holdLat（青旗で譲る：コースの中心からの横の位置）：避ける車がいなければ、その位置へ寄って走る
-    if (this.holdLat != null && !conflict) want = clamp(this.holdLat, -(hwNow - W / 2 - 0.4), hwNow - W / 2 - 0.4) - path.lineOff[pr.i];
+    // laneK（首都高を流す）：車線の中央（幅員を 3.25m 前後の車線に分け、左から laneK 番目。横の位置は + が右）
+    const hold = this.laneK != null ? laneLat(hwNow, this.laneK) : this.holdLat;
+    if (hold != null && !conflict) want = clamp(hold, -(hwNow - W / 2 - 0.4), hwNow - W / 2 - 0.4) - path.lineOff[pr.i];
     {
       let d = (want - this.offTarget) * Math.min(1, dt * (conflict ? 3 : 1.2));
       // 特級・超級：横へ動く速さを速度に応じて制限する（高速の S 字で左右へ大きく振ると姿勢を崩す。170km/h で約 1.4m/s）
@@ -352,10 +387,13 @@ export class RaceAI {
     let ti = pr.i, acc = 0;
     const nxt = path.open ? (i) => Math.min(n - 1, i + 1) : (i) => (i + 1) % n;
     while (acc < Ld && (!path.open || ti < n - 1)) { acc += path.lseg[ti]; ti = nxt(ti); }
+    let lsh = 0;
     {
       // 横へ動く前に、動く側の横・斜め後ろ（速く近づいてくる車は遠くから）を確かめる。いれば今の横の位置で待つ
       // （ラインへ戻るときも同じ。後ろから並びかけてきた車へ寄って当てていた）
-      let tgt = path.lineOff[ti] + this.offTarget;
+      // laneK：offTarget は今の点のライン基準。先読みの点でも車線の中央になるように、ラインの横の位置の違い（lsh）を足す
+      lsh = this.laneK != null ? (laneLat(path.hw[ti], this.laneK) - path.lineOff[ti]) - (laneLat(hwNow, this.laneK) - path.lineOff[pr.i]) : 0;
+      let tgt = path.lineOff[ti] + this.offTarget + lsh;
       const mv = tgt - pr.lat;
       this.sideHeld = false;
       // ニュル（混走）の特級・超級と、sideCheck（青旗の試験のお手本）だけ。鈴鹿の短い試験で全員にかけると、前の車の後ろへ入れずに並んだままになった
@@ -378,9 +416,9 @@ export class RaceAI {
         if (lim2 != null) {
           // 目標を急に動かさない（1コマで数 m 跳ぶと、ハンドルがいっぱいまで振れて姿勢を崩した）
           const r = 4 * dt;
-          tgt = clamp(lim2, path.lineOff[ti] + this.offTarget - r, path.lineOff[ti] + this.offTarget + r);
+          tgt = clamp(lim2, path.lineOff[ti] + this.offTarget + lsh - r, path.lineOff[ti] + this.offTarget + lsh + r);
           this.sideHeld = true;
-          this.offTarget = tgt - path.lineOff[ti];
+          this.offTarget = tgt - path.lineOff[ti] - lsh;
         }
       }
     }
@@ -394,9 +432,11 @@ export class RaceAI {
       this.wander += (this.wanderTo - this.wander) * Math.min(1, dt * 0.6);
       wob = this.wander * Math.max(0, lim - Math.abs(path.lineOff[ti]));
     }
-    const extra = clamp(this.offTarget + wob, -lim - path.lineOff[ti], lim - path.lineOff[ti]);
+    const extra = clamp(this.offTarget + lsh + wob, -lim - path.lineOff[ti], lim - path.lineOff[ti]);
     const tx = path.lx[ti] + rx * extra, tz = path.lz[ti] + rz * extra;
-    let steer = this.ultra ? (line ? this.ultraSteer(pr, extra - (line.lineOff[pr.i] - path.lineOff[pr.i]), dt, line) : this.ultraSteer(pr, extra, dt)) : steerToward(car, tx, tz);
+    // laneK：車線の中央の線（LP）をたどる。先読みの点へ向けて切るだけだと、C1 の S 字で 2m 前後ずれて壁に当たった
+    const LP = this.laneK != null && !line ? lanePath(path, this.laneK) : null;
+    let steer = LP ? this.ultraSteer(pr, clamp(path.lineOff[pr.i] + this.offTarget, -(hwNow - W / 2 - 0.3), hwNow - W / 2 - 0.3) - LP.lineOff[pr.i], dt, LP) : this.ultra ? (line ? this.ultraSteer(pr, extra - (line.lineOff[pr.i] - path.lineOff[pr.i]), dt, line) : this.ultraSteer(pr, extra, dt)) : steerToward(car, tx, tz);
     // 小さなコーナーでイン側の縁に寄りすぎたら切り増しを抑える（先読み点への直線がインを削るため）
     {
       const k = path.curv[pr.i];
@@ -409,7 +449,8 @@ export class RaceAI {
 
     // 速度
     let vt = 1e9;
-    const prof = this.plan ? (line ? this.cProf[this.plan.c] : null) : this.profile; // 候補へ移る途中は両方の遅い方
+    let prof = this.plan ? (line ? this.cProf[this.plan.c] : null) : this.profile;
+    if (LP) { this.laneProf ??= new Map(); if (!this.laneProf.has(this.laneK)) this.laneProf.set(this.laneK, LP.speedProfile(car.spec, this.skill)); prof = this.laneProf.get(this.laneK); } // 候補へ移る途中は両方の遅い方
     for (let k = 1, d = 0; d < 8; k++) { const j = path.open ? Math.min(n - 1, pr.i + k) : (pr.i + k) % n; vt = Math.min(vt, prof ? prof[j] : Math.min(this.profile[j], this.cProf[this.plan.c][j])); d += path.lseg[j]; if (path.open && j === n - 1) break; }
     // タイヤの摩耗（レーシングタイヤ）：グリップが落ちた分だけ曲がれる速さを下げる（√グリップ）。減りはじめの 1% は無視（短い走りは変わらない）
     if (car.rt && this.wearSlow !== false) { const g = Math.min(1, 0.01 + Math.min(...car.rt.life.map((l) => car.rt.wearGrip(l)))); if (g < 1) vt *= Math.sqrt(g); }

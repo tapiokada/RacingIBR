@@ -205,6 +205,7 @@ export class ShutoFreeMode {
 
   // ===== ライバル（ストーリー・C1・新環状）=====
   // C1：その車線（外回り／内回り）のコース。新環状：今走っている本線（CW／CCW）
+  get laneCruise() { return true; } // ライバルは車線の中央を流す（rivalbattle.js）
   rivalTrack() {
     if (this.area === 'c1') return this.path;
     if (this.area !== 'shinkan' || !this.cur || !SK_MAIN[this.cur.lane]) return null;
