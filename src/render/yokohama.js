@@ -247,6 +247,28 @@ export function yokoNearestRoad(x, z) {
   return { d: best.d, x: R.p[i][0], z: R.p[i][1], y: R.p[i][4], hw: R.p[i][2], h: Math.atan2(b[0] - a[0], b[1] - a[1]) };
 }
 
+// 出発地点：一番近い道路の上。中央分離帯（植え込み）の上や間に出ると出られないので、分離帯から 2.5m 以上離れた所（左側通行：進む向きの左の車線を優先）へずらす
+export function yokoSpawn(x, z, flip = false) {
+  const p = yokoNearestRoad(x, z), h = p.h + (flip ? Math.PI : 0), lx = Math.cos(h), lz = -Math.sin(h);
+  const clear = (qx, qz) => {
+    let m = 1e9;
+    for (const P of YK.medians) for (let i = 0; i < P.length - 1; i++) {
+      const a = P[i], b = P[i + 1]; if (Math.abs(a[0] - qx) > 60 || Math.abs(a[1] - qz) > 60) continue;
+      const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((qx - a[0]) * dx + (qz - a[1]) * dz) / l2));
+      m = Math.min(m, Math.hypot(qx - a[0] - dx * t, qz - a[1] - dz * t));
+    }
+    return m;
+  };
+  if (clear(p.x, p.z) >= 2.5) return { ...p, h };
+  let best = null;
+  for (const f of [0.5, 0.3, 0.7, 0.9, -0.5, -0.3, -0.7, -0.9]) {
+    const o = f * p.hw, qx = p.x + lx * o, qz = p.z + lz * o, c = clear(qx, qz);
+    if (c >= 2.5) return { ...p, x: qx, z: qz, h };
+    if (!best || c > best.c) best = { c, x: qx, z: qz };
+  }
+  return { ...p, x: best.x, z: best.z, h };
+}
+
 // 地面に沿う帯・縦の面・円（頂点ごとに高さ yAt(i, x, z)）
 class DMerge extends Merge {
   dribbon(P, halfW, yAt, { off = 0, uvScale = 0.12, skip = null } = {}) {

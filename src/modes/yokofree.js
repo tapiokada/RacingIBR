@@ -6,7 +6,7 @@ import { VIEW_NAMES } from '../render/cameras.js';
 import { pauseMenu, subMenuItem } from './common.js';
 import { openSetup } from '../ui/setup.js';
 import { savePracticeSetup, activeCar, fuelState, fmtTime } from '../save.js';
-import { yokohamaMapLines, yokoNearestRoad, YOKO_PLACES, YOKO_ENTRY } from '../render/yokohama.js';
+import { yokohamaMapLines, yokoNearestRoad, yokoSpawn, YOKO_PLACES, YOKO_ENTRY } from '../render/yokohama.js';
 import { SHINKAN, lanePose } from '../physics/circuit.js';
 import { TitleMode } from './title.js';
 import { ShutoFreeMode, paPose, c1StartPose } from './shutofree.js';
@@ -58,8 +58,8 @@ export class YokoFreeMode {
     if (o.pose) this.P.car.place(o.pose.x, o.pose.z, o.pose.h, o.speed || 0, o.pose.y ?? null);
     else {
       const sp = YOKO_SPOTS[o.spot || 0];
-      const p = yokoNearestRoad(sp.x, sp.z);
-      this.P.car.place(p.x, p.z, p.h + (sp.flip ? Math.PI : 0), 0, p.y);
+      const p = yokoSpawn(sp.x, sp.z, sp.flip);
+      this.P.car.place(p.x, p.z, p.h, 0, p.y);
     }
     g.mirrorModel = this.P.model;
     if (g.rig.mode === 'gallery') g.rig.mode = 'chase';
