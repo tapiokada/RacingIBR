@@ -148,7 +148,7 @@ export class RaceWeekendMode {
     const T = licenseTest(this.wk), def = this.mine;
     this.wk.entrants.forEach((id, k) => {
       const f = FIELD_BY_ID[id], tank = CARS[def.carId].tank || 50;
-      const e = this.session.addCar({ carId: def.carId, equipped: { ...def.equipped, tire: 'tire_race_m' }, setup: null, color: f.color, name: f.name, fuel: { liters: tank, tank } });
+      const e = this.session.addCar({ carId: def.carId, equipped: { ...def.equipped, tire: 'tire_race_m' }, setup: null, color: f.color, name: f.name, fuel: { liters: T.raceFuel ?? tank, tank } });
       prepLicenseCar(e.car, T);
       e.id = id;
       const p = placeFn(k);
@@ -341,15 +341,17 @@ export class RaceWeekendMode {
     this.addRivals((k) => { const s = slot(rivalSlot[k]); return path.posAt(S0 + s.s, s.lat); });
     this.trk = new Map();
     for (const e of this.cars) { const k = grid.indexOf(e.id); this.trk.set(e, { tr: new LapTracker(path, slot(k).s), laps: [], finish: null }); }
-    // 耐久：ライバルのピットイン（給油）。ボックスはガレージの列に割り振る
-    if (this.endu && path.C.pit) {
+    // 耐久・ライセンス試験の模擬レース（aiPit）：ライバルのピットイン（給油・タイヤ）。ボックスはガレージの列に割り振る
+    const LTp = wk.license ? licenseTest(wk) : null;
+    if ((this.endu || LTp?.aiPit) && path.C.pit) {
       const P = path.C.pit;
       this.cars.forEach((e) => {
         if (e === this.P) return;
         const k = wk.entrants.indexOf(e.id);
         const pit = new AIPit(path, e, P.boxes[0] + (P.boxes[1] - P.boxes[0]) * AI_BOX[k % AI_BOX.length]);
         e.pit = pit;
-        e.aiOverride = (dt, others) => pit.update(dt, others);
+        const hold = e.aiOverride; // シグナル消灯までブレーキ（ライセンス試験）
+        e.aiOverride = (dt, others) => (hold ? hold(dt, others) : false) || pit.update(dt, others);
       });
     }
     this.session.frozen = true; this.session.controlsEnabled = false;
@@ -388,6 +390,7 @@ export class RaceWeekendMode {
       }
     }
     if (this.state === 'race' || this.state === 'finish') this.raceT += dt;
+    if (wk.license) { const k = licenseTest(wk).wearGripK; if (k) for (const e of this.cars) if (e.car.rt && e.car.rt.gk !== k) { e.car.rt.gk = k; e.car.rt.update(); } }
     if (this.pen && this.state !== 'finish' && this.state !== 'result' && this.dqT == null) this.pen.update(dt, this.state === 'grid');
     // ライセンス試験：ペナルティが1つでもあれば不合格なので、その時点で失格にして結果へ（最後まで走らせない）
     if (this.pen && this.wk.license && this.pen.list.length && this.dqT == null && this.state !== 'result') {
@@ -407,6 +410,7 @@ export class RaceWeekendMode {
         o.laps.push(ev.time);
         if (e === this.P && o.finish == null && !wk.arcade) recordCircuitLap(this.game.story, this.wk.layout.key, ev.time, this.mine, 'race', this.P.car.spec.pwr);
         if (this.endu && o.finish == null) this.enduLap(e, o, ev.time);
+        else if (o.finish == null && e.pit) this.licPitLap(e, o);
         if (o.finish == null && (this.endu ? this.flag : o.tr.lap >= this.laps)) {
           o.finish = this.raceT;
           o.finLaps = o.tr.lap;
@@ -443,7 +447,7 @@ export class RaceWeekendMode {
     this.hud.tr.innerHTML = `<div class="pos ${pi === 0 ? 'p1' : 'p2'}">P${pi + 1}<small>/${this.cars.length}</small></div><div class="laps standings">${rank.map((x, i) => `<div class="${x.e === this.P ? 'best' : ''}">${i + 1}. ${this.nameOf(x.e.id)}${x.e.pit?.active ? ' <span class="behind">PIT</span>' : ''}${x.e === this.P ? '' : ((g) => ` <span class="${g[0] === '+' ? 'behind' : 'ahead'}">${g}</span>`)(gapOf(x))}${x.o.finish != null ? ' 🏁' : ''}</div>`).join('')}</div>`;
     if (wk.license) {
       const T = licenseTest(wk), rt = this.P.car.rt;
-      this.hud.tl.innerHTML = `<div class="who">${T.id} ${T.name}　<span>${wk.license.name}</span></div><div>${T.pass}</div><div class="hint">燃料 ${this.P.car.fuel ? this.P.car.fuel.liters.toFixed(1) : '--'}L　タイヤ ${rt ? `${(Math.min(...rt.life) * 100).toFixed(0)}%` : '--'}　走路外 警告 ${Math.min(3, this.pen.warn)}/3　ペナルティ ${this.pen.list.length}${T.minStops ? `　ピット ${this.myStops || 0}/${T.minStops}` : ''}${this.endu ? `　残り ${fmtMS(Math.max(0, this.dur - this.raceT))}` : ''}</div><div class="hint">Esc：ポーズ（中断セーブ／リタイア）</div>`;
+      this.hud.tl.innerHTML = `<div class="who">${T.id} ${T.name}　<span>${wk.license.name}</span></div><div>${T.short || T.pass}</div><div class="hint">燃料 ${this.P.car.fuel ? this.P.car.fuel.liters.toFixed(1) : '--'}L　タイヤ ${rt ? `${(Math.min(...rt.life) * 100).toFixed(0)}%` : '--'}　走路外 警告 ${Math.min(3, this.pen.warn)}/3　ペナルティ ${this.pen.list.length}${T.minStops ? `　ピット ${this.myStops || 0}/${T.minStops}` : ''}${this.endu ? `　残り ${fmtMS(Math.max(0, this.dur - this.raceT))}` : ''}</div><div class="hint">Esc：ポーズ（中断セーブ／リタイア）</div>`;
     } else this.hud.tl.innerHTML = `<div class="who">${this.wk.layout.name}　${this.endu ? enduName(wk) : '決勝'}</div><div class="hint">Esc：ポーズ／リタイア${this.endu ? `　燃料 ${this.P.car.fuel ? this.P.car.fuel.liters.toFixed(1) : '--'}L` : ''}</div>`;
   }
 
@@ -460,6 +464,18 @@ export class RaceWeekendMode {
       if (a.o.finish != null || b.o.finish != null) return (a.o.finish ?? 1e9) - (b.o.finish ?? 1e9) || b.o.tr.dist - a.o.tr.dist;
       return b.o.tr.dist - a.o.tr.dist;
     });
+  }
+
+  // ライセンス試験の模擬レース（test.aiPit）：ライバルは 1 回ピットへ。入る周は車ごとにばらす（from〜from+span-1 周目を走り終えたら、次の周の終わりに入る）。
+  // 給油はゴールまでの分（ここまでの 1 周あたりの量 ×1.08 ＋1L）。4台に1台はタイヤを替えない（給油だけ）
+  licPitLap(e, o) {
+    const T = licenseTest(this.wk), A = T?.aiPit, pit = e.pit, f = e.car.fuel;
+    if (!A || !f || pit.stops > 0 || pit.state !== 'none') return;
+    const k = Math.max(0, this.wk.entrants.indexOf(e.id));
+    if (o.tr.lap < A.from + ((k * 2) % A.span)) return;
+    const used = (T.raceFuel ?? f.tank) - f.liters, perLap = used / Math.max(1, o.tr.lap);
+    const liters = Math.min(f.tank - f.liters, Math.max(2, (this.laps - o.tr.lap) * perLap * 1.08 + 1 - f.liters));
+    pit.request(liters, k % 4 === 3 ? null : { compound: 'medium' });
   }
 
   // 耐久：コントロールラインの通過ごと。チェッカー（時間後にトップが通過）と、ライバルの給油の判断

@@ -44,10 +44,12 @@ export class RaceTires {
     return 1;
   }
 
-  // 摩耗によるグリップ倍率：残り30%までは少しずつ、それより下は急に落ちる
+  // 摩耗によるグリップ倍率：残り30%までは少しずつ、それより下は急に落ちる。
+  // gk：残り30%までの落ち方の倍率（標準 1＝残り30%で 0.94。ライセンス試験 IC-12 はタイヤ交換に意味があるよう大きく：test.wearGripK）
   wearGrip(l) {
-    if (l > 0.3) return 1 - 0.06 * (1 - l) / 0.7;
-    return 0.4 + 0.54 * smooth(l / 0.3);
+    const top = 1 - 0.06 * (this.gk ?? 1);
+    if (l > 0.3) return 1 - (1 - top) * (1 - l) / 0.7;
+    return 0.4 + (top - 0.4) * smooth(l / 0.3);
   }
 
   update() { for (let i = 0; i < 4; i++) this.grip[i] = this.tempGrip(this.T[i]) * this.wearGrip(this.life[i]); }

@@ -39,7 +39,7 @@ export function makeLicenseWk(test, { returnPos, townMode }) {
   const endurance = test.endurance ? ENDURANCE.find((x) => x.min === test.endurance) : null;
   return {
     layout, cls: 'license', entrants: ids, grid, laps: endurance ? null : test.laps, endurance, money: null, returnPos, townMode, done: { practice: true, qualify: true },
-    license: { testId: test.id, mine: { carId: def.carId, equipped: { ...def.equipped }, setup: null, color: 0xff3030, fuel: 50, tireLife: {} }, name: def.name },
+    license: { testId: test.id, mine: { carId: def.carId, equipped: { ...def.equipped }, setup: null, color: 0xff3030, fuel: test.raceFuel ?? 50, tireLife: {} }, name: def.name },
   };
 }
 
