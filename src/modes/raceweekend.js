@@ -382,13 +382,20 @@ export class RaceWeekendMode {
       if (n !== this.lights) { this.lights = n; g.world.setSignal?.(n); if (n > 0) { g.audio.beep(520, 0.15, 0.2); this.hud.flash('●'.repeat(n) + '○'.repeat(5 - n), 1.1); } }
       if (this.lightT >= this.goAt) {
         this.state = 'race'; g.world.setSignal?.(0);
-        s.frozen = false; s.controlsEnabled = true;
+        s.frozen = false; s.controlsEnabled = this.dqT == null; // フライングで失格が決まっていれば操作させない
         for (const [, o] of this.trk) o.tr.start(0);
         this.hud.flash('GO!', 1.0); g.audio.beep(1200, 0.4, 0.3);
       }
     }
     if (this.state === 'race' || this.state === 'finish') this.raceT += dt;
-    if (this.pen && this.state !== 'finish' && this.state !== 'result') this.pen.update(dt, this.state === 'grid');
+    if (this.pen && this.state !== 'finish' && this.state !== 'result' && this.dqT == null) this.pen.update(dt, this.state === 'grid');
+    // ライセンス試験：ペナルティが1つでもあれば不合格なので、その時点で失格にして結果へ（最後まで走らせない）
+    if (this.pen && this.wk.license && this.pen.list.length && this.dqT == null && this.state !== 'result') {
+      this.dqT = 2.5;
+      this.hud.flash('DISQUALIFIED', 2.5, `失格：${this.pen.list[0]}`);
+      s.controlsEnabled = false; s.frozen = false;
+    }
+    if (this.dqT != null && this.state !== 'result') { this.dqT -= dt; if (this.dqT <= 0) { this.showRaceResult(true); return; } }
     for (const [e, o] of this.trk) {
       const ev = o.tr.update(e.car, this.raceT);
       // 通過記録（走行距離 → 時刻）。実際のタイム差を出すため、4m ごとに記録
@@ -499,7 +506,7 @@ export class RaceWeekendMode {
     const rank = this.raceOrder(), pos = retired ? null : rank.findIndex((x) => x.e === this.P) + 1;
     const po = this.trk.get(this.P);
     const reasons = [];
-    if (retired) reasons.push('リタイア');
+    if (retired) reasons.push(this.dqT != null ? '失格（ペナルティ）' : 'リタイア');
     else if (pos > T.medal.bronze) reasons.push(`${pos}位（${T.medal.bronze}位以内が必要）`);
     const stopsNg = !retired && T.minStops && (this.myStops || 0) < T.minStops;
     if (stopsNg) reasons.push(`ピットストップ ${this.myStops || 0}回（${T.minStops}回以上が必要）`);
@@ -519,7 +526,7 @@ export class RaceWeekendMode {
     for (const sid of out.granted || []) { const S = grantInfo(sid); grants.push(el('div', { class: 'lic-grant' }, `${S.name} 取得！`, S.unlock ? el('div', { class: 'hint' }, `解放：${S.unlock}`) : null)); }
     if (out.title) grants.push(el('div', { class: 'lic-grant' }, `隠し称号「${HIDDEN_TITLE}」を獲得！`));
     const table = el('table', { class: 'rec-table' }, el('tr', {}, el('th', {}, '#'), el('th', {}, 'ドライバー'), el('th', {}, 'タイム'), el('th', {}, 'ベストラップ')),
-      ...rank.map((x, i) => el('tr', { class: x.e === this.P ? 'me' : '' }, el('td', {}, String(i + 1)), el('td', {}, this.nameOf(x.e.id)), el('td', {}, x.o.finish != null && !(retired && x.e === this.P) ? `${fmtTime(x.o.finish)}${x.o.estimated ? '*' : ''}` : 'DNF'), el('td', {}, x.o.laps.length ? fmtTime(Math.min(...x.o.laps)) : '--'))));
+      ...rank.map((x, i) => el('tr', { class: x.e === this.P ? 'me' : '' }, el('td', {}, String(i + 1)), el('td', {}, this.nameOf(x.e.id)), el('td', {}, this.dqT != null ? (x.e === this.P ? 'DSQ' : '--') : x.o.finish != null && !(retired && x.e === this.P) ? `${fmtTime(x.o.finish)}${x.o.estimated ? '*' : ''}` : 'DNF'), el('td', {}, x.o.laps.length ? fmtTime(Math.min(...x.o.laps)) : '--'))));
     const box = panel(`${T.id}　${T.name}`, el('div', { class: 'lic-result ' + (pass ? 'ok' : 'ng') }, pass ? '合格' : '不合格'), el('table', { class: 'lic-table' }, ...rows), ...grants, table);
     const dlg = el('div', { class: 'screen dialog result license' }, box);
     const close = () => { menu.destroy(); dlg.remove(); };
@@ -601,7 +608,7 @@ export class RaceWeekendMode {
   update(dt) {
     const g = this.game;
     if (this.paused) return;
-    if (g.input.hitCode('Escape') && (this.state === 'run' || this.state === 'checker' || this.state === 'race' || this.state === 'grid')) { this.pause(); return; }
+    if (g.input.hitCode('Escape') && this.dqT == null && (this.state === 'run' || this.state === 'checker' || this.state === 'race' || this.state === 'grid')) { this.pause(); return; }
     this.t += dt;
     if (this.phase !== 'hub' && g.story) g.story.playtime = (g.story.playtime || 0) + dt;
     this.session.update(dt);
