@@ -412,7 +412,7 @@ export class RaceAI {
     const prof = this.plan ? (line ? this.cProf[this.plan.c] : null) : this.profile; // 候補へ移る途中は両方の遅い方
     for (let k = 1, d = 0; d < 8; k++) { const j = path.open ? Math.min(n - 1, pr.i + k) : (pr.i + k) % n; vt = Math.min(vt, prof ? prof[j] : Math.min(this.profile[j], this.cProf[this.plan.c][j])); d += path.lseg[j]; if (path.open && j === n - 1) break; }
     // タイヤの摩耗（レーシングタイヤ）：グリップが落ちた分だけ曲がれる速さを下げる（√グリップ）。減りはじめの 1% は無視（短い走りは変わらない）
-    if (car.rt) { const g = Math.min(1, 0.01 + Math.min(...car.rt.life.map((l) => car.rt.wearGrip(l)))); if (g < 1) vt *= Math.sqrt(g); }
+    if (car.rt && this.wearSlow !== false) { const g = Math.min(1, 0.01 + Math.min(...car.rt.life.map((l) => car.rt.wearGrip(l)))); if (g < 1) vt *= Math.sqrt(g); }
     vt = Math.min(vt * this.boost, this.vmax);
     // 上級：ラインよりコーナーの外側へはらんだら（限界を超えている）アクセルを戻す（ブレーキは踏まない：曲がりながらのブレーキでスライドする）
     let lift = 0;

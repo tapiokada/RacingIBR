@@ -164,7 +164,8 @@ export function makeDemoDriver(test, path, car, skill = 0.97) {
     const E = globalThis.process?.env || {}, D = test.demo || {};
     return new RouteDriver(car, r.pts, { stop: r.stop, holdAt: r.holdAt >= 0 ? r.holdAt : null, hold: r.hold || 0, aStop: +(E.RD_STOP || D.aStop || 6.5), aLat: +(E.RD_LAT || D.aLat || 7.2), aDec: +(E.RD_DEC || D.aDec || 6.5) });
   }
-  const ai = new RaceAI(car, path, skill, { level: 'super', ultraAny: true, mistakes: false }); // ゴールドの基準：ニュル24h の超級と同じ運転（ライン・目標速度を抑えない・追い抜き）
+  const ai = new RaceAI(car, path, skill, { level: 'super', ultraAny: true, mistakes: false });
+  ai.wearSlow = false; // お手本はタイヤの減りで遅くしない（メダルの基準タイムはこの走りで決めてある） // ゴールドの基準：ニュル24h の超級と同じ運転（ライン・目標速度を抑えない・追い抜き）
   if (test.demoBoost) ai.boost = test.demoBoost; // 燃費の試験：お手本も目標速度を少し抑えて燃料を残す
   if (test.demoVmax) ai.vmax = test.demoVmax / KMH; // 燃費の試験：直線の最高速度を抑える（早めにアクセルを戻す）
   if (test.demoOvt === false) ai.ovtOn = false; // セーフティカー：お手本は追い抜きにいかない
