@@ -78,6 +78,8 @@ export class Vehicle {
     // レーシングタイヤ：温度と摩耗（opts.tireLife：各輪の残りの配列。ストーリーではガレージの車に保存）
     this.rt = spec.tire && spec.tire.race ? new RaceTires(spec.tire.race, opts.tireLife || null) : null;
     this.tireP = [0, 0, 0, 0];
+    this.tireE = [0, 0, 0, 0]; // タイヤマネジメント Easy の摩耗の仕事率（力から決める。すべりすぎは数えない）
+    this.tireMode = 'hard'; // タイヤの減り方（プレイヤーの車は共通設定 tireMgmt）
     this.limiterHit = 0;
     this.wheelLoads = [0, 0, 0, 0];
     this.wheelSlip = [0, 0, 0, 0];
@@ -537,7 +539,12 @@ export class Vehicle {
         }
       }
       this.wheelSlip[i] = sm;
-      if (this.rt) this.tireP[i] = Math.abs(fx * (om * R - vl)) + Math.abs(fy * vt); // すべりの仕事率（タイヤの発熱・摩耗）
+      if (this.rt) {
+        this.tireP[i] = Math.abs(fx * (om * R - vl)) + Math.abs(fy * vt); // すべりの仕事率（タイヤの発熱・摩耗）
+        // Easy：実際に出ている力から「グリップの範囲で滑ったとき」のすべりの仕事率を見積もる（力の使用率 u ×ピーク角ぶん滑ったとみなす）。
+        // 切りすぎ・空転・ロックで余計に滑っても力は増えないので、減りは増えない
+        if (this.tireMode === 'easy') { const F = Math.hypot(fx, fy), u = Fz > 0 ? Math.min(1, F / (mu * Fz)) : 0; this.tireE[i] = F * u * ap * Math.abs(vl); }
+      }
       if (Fz > 0 && sm > slipMax) slipMax = sm;
       if (Fz > fz0 * 0.25 && Math.abs(kappa) > slipLong) slipLong = Math.abs(kappa);
       const fu = fx * cdl - fy * sdl, fv = fx * sdl + fy * cdl;
@@ -547,7 +554,7 @@ export class Vehicle {
       Tz += wh.pu * fv - wh.pv * fu;
     }
     fyAx[0] = fyF; fyAx[1] = fyR;
-    if (this.rt) this.rt.step(dt, this.tireP, loads, this.vu, this.fz0);
+    if (this.rt) this.rt.step(dt, this.tireP, loads, this.vu, this.fz0, this.tireMode, this.tireE);
     FuT = Fu; FvT = Fv;
     this.slip = slipMax;
     this.slipLong = slipLong;

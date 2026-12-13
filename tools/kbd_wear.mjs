@@ -10,6 +10,7 @@ const test = TESTS.find((t) => t.id === id);
 const { path, g } = venue(testLayoutKey(test));
 const sim = new DemoSim(test, path, g, { skill: test.demoSkill ?? 0.97 });
 const car = sim.car, drv = sim.drv, upd = drv.update.bind(drv);
+if (process.env.TMODE) car.tireMode = process.env.TMODE; // タイヤマネジメント easy/normal/hard
 if (process.env.BOOST) drv.boost = +process.env.BOOST; // 目標速度の倍率（人が走る速さに近づける）
 const RAMP = +(process.env.RAMP || 0); // キーの舵を RAMP[1/s] でゆっくり増やす・戻す（0 でそのまま）
 const FALL = +(process.env.FALL || 1), VS = +(process.env.VS || 0); // FALL：戻す速さ＝切る速さ×FALL

@@ -16,6 +16,13 @@ export const COMPOUNDS = {
 const HEAT_CAP = 3200; // トレッドの熱容量 [J/°C]（1輪）
 const HEAT_K = 0.72; // すべりの仕事のうちトレッドの温度になる割合
 const WEAR_K = 0.35e-7; // 摩耗：すべりの仕事 1J あたりの減り（ミディアム基準。ソフト・ハードは wear 倍）
+// タイヤマネジメントの難易度（プレイヤーの車だけ。共通設定 tireMgmt）：
+//  hard＝すべりの仕事で減る（リアル）。normal＝hard の前輪の減りを 15% 減らす（キー操作の切りすぎの分）。
+//  easy＝実際に出ている力から見積もった仕事で減る（切りすぎ・空転・ロックに影響されない。熱すぎによる減りの増加もなし）
+export const TIRE_MODES = ['easy', 'normal', 'hard'];
+export const TIRE_MODE_NAME = { easy: 'Easy（簡易）', normal: 'Normal', hard: 'Hard（リアル）' };
+const NORMAL_FRONT = 0.85;
+const EASY_K = 0.55; // Easy の見積もりの倍率（お手本の AI の走りで hard と同じくらい減るように）
 const COLD_GRIP = 0.62; // 外気温のときのグリップ倍率
 // 車の重さによるタイヤの大きさ：1輪の静的荷重がこの値 [N]（86-GR 程度）のタイヤを基準に、
 // 重い車ほどタイヤが大きく（熱容量・放熱が荷重に比例）、温度は車種によらず同じくらいになる。
@@ -44,18 +51,17 @@ export class RaceTires {
     return 1;
   }
 
-  // 摩耗によるグリップ倍率：残り30%までは少しずつ、それより下は急に落ちる。
-  // gk：残り30%までの落ち方の倍率（標準 1＝残り30%で 0.94。ライセンス試験 IC-12 はタイヤ交換に意味があるよう大きく：test.wearGripK）
+  // 摩耗によるグリップ倍率：残り30%までは少しずつ、それより下は急に落ちる
   wearGrip(l) {
-    const top = 1 - 0.06 * (this.gk ?? 1);
-    if (l > 0.3) return 1 - (1 - top) * (1 - l) / 0.7;
-    return 0.4 + (top - 0.4) * smooth(l / 0.3);
+    if (l > 0.3) return 1 - 0.06 * (1 - l) / 0.7;
+    return 0.4 + 0.54 * smooth(l / 0.3);
   }
 
   update() { for (let i = 0; i < 4; i++) this.grip[i] = this.tempGrip(this.T[i]) * this.wearGrip(this.life[i]); }
 
   // P：各輪のすべりの仕事率 [W]、Fz：荷重 [N]、v：車速 [m/s]、fz0：各輪の静的荷重 [N]（タイヤの大きさの基準）
-  step(dt, P, Fz, v, fz0 = null) {
+  step(dt, P, Fz, v, fz0 = null, mode = 'hard', E = null) {
+    const easy = mode === 'easy' && E;
     const c = this.c;
     const h0 = 6 + 1.0 * Math.abs(v); // 冷却 [W/°C]（基準の大きさのタイヤ）
     for (let i = 0; i < 4; i++) {
@@ -68,8 +74,9 @@ export class RaceTires {
       const q = (P[i] * HEAT_K * c.heat) / (1 + over / 30) + 0.004 * Math.max(0, Fz[i]) * Math.abs(v); // すべり＋転がりのヒステリシス
       this.T[i] = T + ((q - h * (T - AMBIENT)) / cap) * dt;
       // 摩耗：温まっているほど（60°C〜適温の下限で増え、上限を超えるとさらに増える）
-      const hot = smooth((T - 60) / (c.lo - 60)) * (T > c.hi ? 1 + 0.02 * (T - c.hi) : 1);
-      if (hot > 0 && P[i] > 0) this.life[i] = Math.max(0, this.life[i] - P[i] * WEAR_K * c.wear * (c.wearDry && this.dry ? c.wearDry : 1) * hot * Math.pow(k, WEAR_LOAD - 1) * dt);
+      const hot = smooth((T - 60) / (c.lo - 60)) * (T > c.hi && !easy ? 1 + 0.02 * (T - c.hi) : 1);
+      const W = easy ? E[i] * EASY_K : P[i] * (mode === 'normal' && i < 2 ? NORMAL_FRONT : 1);
+      if (hot > 0 && W > 0) this.life[i] = Math.max(0, this.life[i] - W * WEAR_K * c.wear * (c.wearDry && this.dry ? c.wearDry : 1) * hot * Math.pow(k, WEAR_LOAD - 1) * dt);
     }
     this.update();
   }

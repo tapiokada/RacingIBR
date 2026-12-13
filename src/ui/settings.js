@@ -1,4 +1,5 @@
 // CommonSetting（キー配置変更ほか）
+import { TIRE_MODES, TIRE_MODE_NAME } from '../physics/racetire.js';
 import { el, panel } from './ui.js';
 import { ACTIONS, DEFAULT_SETTINGS, keyLabel, saveSettings } from '../input.js';
 import { AI_LEVELS, AI_LEVEL_NAME, setAiLevel } from '../ai.js';
@@ -61,6 +62,8 @@ export function openSettings(game, onClose) {
     list.appendChild(el('div', { class: 'hint' }, 'ON：アクセル＋ハンドル操作中、タイヤの限界を超えない最適なアクセル開度に自動で調整し、スピンせずに曲がりながら加速します。※ABS・トラクションコントロール・パーシャルアクセル/ブレーキの開度は、ポーズメニューの「セッティング」で車ごとに設定します。'));
     opt('走行ラインのアシスト', () => (s.lineAssist ? 'ON' : 'OFF'), () => { s.lineAssist = !s.lineAssist; });
     list.appendChild(el('div', { class: 'hint' }, 'ON：コース上に理想の走行ラインを表示します（サーキットは上級 AI と同じ最小曲率ライン）。色はペダルの目安：青＝加速・黄＝アクセルを戻す／一定・赤＝ブレーキ。いまの速さで曲がりきれないときは早めに赤くなります。サーキット・峠・ニュル・レース・ライセンス試験で表示（街・首都高のフリー走行は表示しません）。'));
+    opt('タイヤマネジメント', () => TIRE_MODE_NAME[s.tireMgmt || 'normal'], () => { s.tireMgmt = TIRE_MODES[(TIRE_MODES.indexOf(s.tireMgmt || 'normal') + 1) % TIRE_MODES.length]; game.mode?.session?.applySettings?.(); });
+    list.appendChild(el('div', { class: 'hint' }, 'レーシングタイヤの減り方（自分の車だけ。ライバルの AI は常に Hard）。Hard（リアル）：タイヤが滑った分だけ減る（ハンドルの切りすぎ・ホイールスピン・ロックで大きく減る）。Normal（標準）：Hard の前輪の減りを 15% 減らす（キー操作ではハンドルを切りすぎやすいため）。Easy（簡易）：曲がる・加速する・止まる力の大きさだけで減り、切りすぎ・空転・ロックでは余計に減らない。ライセンス試験の判定にもこの設定が使われます。'));
     opt('キーのハンドル', () => ((s.keySteer ?? 'smooth') === 'smooth' ? 'なめらか' : 'すばやい'), () => { s.keySteer = (s.keySteer ?? 'smooth') === 'smooth' ? 'quick' : 'smooth'; });
     list.appendChild(el('div', { class: 'hint' }, 'なめらか（標準）：キーを押している間に少しずつ切れていき（0.2秒で上限）、離すと戻ります。短く押す・押す長さで切れ角を調整でき、前輪が滑りにくくタイヤが長持ちします。すばやい：押すとすぐ上限まで切れます（切る・戻すをくり返すと前輪が滑ってタイヤが減りやすい）。'));
     list.appendChild(el('div', { class: 'key-sep' }, 'AI（ライバル）'));

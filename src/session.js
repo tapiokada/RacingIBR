@@ -33,6 +33,7 @@ export class DriveSession {
     if (!P) return;
     P.auto = s.transmission === 'AT';
     P.spinAssist = !!s.spinAssist;
+    P.tireMode = s.tireMgmt || 'normal';
   }
 
   addCar({ carId, equipped, setup = null, color, isPlayer = false, name = '', ai = null, fuel = null }) {
@@ -43,7 +44,7 @@ export class DriveSession {
     const car = new Vehicle(spec, { auto: isPlayer ? s.transmission === 'AT' : true, abs: isPlayer ? lv('absLevel') : 10, tcs: isPlayer ? lv('tcsLevel') : 0, spinAssist: isPlayer && !!s.spinAssist, fuel, ground: this.game.world.ground || null, tireLife: fuel && fuel.rec && spec.tire.race ? tireLife(fuel.rec, spec.tire.id) : null });
     const model = buildCarModel(CARS[carId], color, { aero: equipped.aero, tirewidth: equipped.tirewidth, wheel: equipped.wheel, wing: equipped.aero === 'aero_wing' || equipped.aero === 'aero_full' ? 'gt' : undefined });
     this.game.world.scene.add(model);
-    if (isPlayer) addHeadlights(model);
+    if (isPlayer) { addHeadlights(model); car.tireMode = s.tireMgmt || 'normal'; } // タイヤの減り方（AI は hard）
     const engine = this.game.audio.createEngine(spec);
     const e = { car, model, engine, isPlayer, name, ai, color, carId, equipped, setup, flash: 0 };
     this.entries.push(e);

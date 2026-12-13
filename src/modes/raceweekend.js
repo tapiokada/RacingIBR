@@ -390,7 +390,6 @@ export class RaceWeekendMode {
       }
     }
     if (this.state === 'race' || this.state === 'finish') this.raceT += dt;
-    if (wk.license) { const k = licenseTest(wk).wearGripK; if (k) for (const e of this.cars) if (e.car.rt && e.car.rt.gk !== k) { e.car.rt.gk = k; e.car.rt.update(); } }
     if (this.pen && this.state !== 'finish' && this.state !== 'result' && this.dqT == null) this.pen.update(dt, this.state === 'grid');
     // ライセンス試験：ペナルティが1つでもあれば不合格なので、その時点で失格にして結果へ（最後まで走らせない）
     if (this.pen && this.wk.license && this.pen.list.length && this.dqT == null && this.state !== 'result') {
