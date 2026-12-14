@@ -82,7 +82,39 @@ function smoothLine(P, sigma = SMOOTH_S, maxShift = MAX_SHIFT, fixed = () => fal
   }
   for (let i = 1; i < n - 1; i++) { P[i][0] = out[i - 1][0]; P[i][1] = out[i - 1][1]; }
 }
-if (!YK.smoothed) { YK.smoothed = true; for (const R of YK.roads) smoothLine(R.p, SMOOTH_S, MAX_SHIFT, (q) => q[6] > 0.05); for (const P of YK.medians) smoothLine(P); for (const P of YK.rails) smoothLine(P); }
+// 陸橋（跨線橋）の路面の高さ：データの路面は途中で勾配が急に変わり（例：本牧十二天の近くの陸橋は 5%→15% で上ってから、てっぺんの
+// 道路の継ぎ目で −11% へ折れる）、60〜80km/h でも車が飛んでいた。橋の区間を道路の継ぎ目をまたいで 1 本の線につなぎ、
+// 道に沿った距離のガウス重み（σ = BRIDGE_S m）で路面の高さを均す。橋の両端（地面との取り付け）は動かさず、変えるのは BRIDGE_DH m まで。
+// 地面からの持ち上げ（q[6]）も同じだけ変える（橋の区間のまま：0.06m 以上）
+const BRIDGE_S = 14, BRIDGE_DH = 0.8;
+function smoothBridges() {
+  const br = (q) => q[6] > 0.05, key = (q) => Math.round(q[0] * 2) + ',' + Math.round(q[1] * 2), ends = new Map();
+  YK.roads.forEach((R, k) => { for (const e of [0, 1]) { const q = e ? R.p.at(-1) : R.p[0]; if (!br(q)) continue; const kk = key(q); (ends.get(kk) || ends.set(kk, []).get(kk)).push([k, e]); } });
+  const used = new Set();
+  const nextOf = (k, e) => { const R = YK.roads[k], q = e ? R.p.at(-1) : R.p[0], o = (ends.get(key(q)) || []).filter(([k2]) => k2 !== k); return o.length === 1 ? o[0] : null; };
+  YK.roads.forEach((R, k0) => {
+    if (used.has(k0) || !R.p.some(br)) return;
+    // つながった橋の道路をさかのぼって先頭を見つけ、そこから順に並べる（道路の向きはそろえる）
+    let k = k0, e = 0, guard = 0;
+    for (let nx = nextOf(k, 0); nx && !used.has(nx[0]) && nx[0] !== k0 && guard++ < 50; nx = nextOf(k, e)) { k = nx[0]; e = 1 - nx[1]; }
+    const chain = []; let cur = [k, 1 - e]; guard = 0;
+    while (cur && !used.has(cur[0]) && guard++ < 50) { used.add(cur[0]); const P = YK.roads[cur[0]].p, fw = cur[1] === 1; chain.push(fw ? P : [...P].reverse()); const nx = nextOf(cur[0], fw ? 1 : 0); cur = nx ? [nx[0], 1 - nx[1]] : null; }
+    const Q = [], dup = []; chain.forEach((P, c) => P.forEach((q, i) => { if (c && !i) { dup.push([q, Q[Q.length - 1]]); return; } Q.push(q); })); // dup：継ぎ目の点（隣の道路の端と同じ所。最後に同じ高さにそろえる）
+    if (Q.length < 5) return;
+    const n = Q.length, sd = [0]; for (let i = 1; i < n; i++) sd.push(sd[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1]));
+    const D = anchorDist(Q, sd, (q) => !br(q)), Y = Q.map((q) => q[4]);
+    for (let i = 0; i < n; i++) {
+      if (!br(Q[i])) continue;
+      let sw = 0, sy = 0;
+      for (let j = 0; j < n; j++) { const d = Math.abs(sd[j] - sd[i]); if (d > 3 * BRIDGE_S) continue; const w = Math.exp(-((d / BRIDGE_S) ** 2) / 2); sw += w; sy += w * Y[j]; }
+      const f = Math.min(1, D[i] / BRIDGE_S), f2 = f * f * (3 - 2 * f);
+      const g = Q[i][4] - Q[i][6], ny = Math.max(g + 0.06, Y[i] + Math.max(-BRIDGE_DH, Math.min(BRIDGE_DH, (sy / sw - Y[i]) * f2)));
+      Q[i][4] = ny; Q[i][6] = ny - g;
+    }
+    for (const [q, r] of dup) { q[4] = r[4]; q[6] = r[6]; }
+  });
+}
+if (!YK.smoothed) { YK.smoothed = true; for (const R of YK.roads) smoothLine(R.p, SMOOTH_S, MAX_SHIFT, (q) => q[6] > 0.05); for (const P of YK.medians) smoothLine(P); for (const P of YK.rails) smoothLine(P); smoothBridges(); }
 const T = YK.terrain;
 const G = new Float32Array(T.nx * T.nz), WET = new Uint8Array(T.nx * T.nz);
 {
