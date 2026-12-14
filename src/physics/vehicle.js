@@ -9,6 +9,8 @@ export const FUEL_RATE = 2; // 燃料の減り方（実燃費の何倍で減る�
 // 実車はペダルを踏み切ればタイヤの限界を超える（ABS が効く）だけの容量があり、乾燥路の 100→0km/h は約 35〜38m（平均 1.05〜1.1G）。
 // 1.0 ではブレーキの方が先に頭打ちになり 39〜40m（1.0G）と実車より止まらなかった。AI の目標速度（speedProfile）は従来の brakeTorque のまま
 export const BRAKE_SYSTEM = 1.35;
+export const ESC_B0 = 0.035, ESC_B1 = 0.05, ESC_T = 0.3; // スピン防止アシスト（ブレーキ中・アクセルを戻したとき）：効き始めの車体スリップ角[rad]・全開までの幅・外側前輪のブレーキ（ブレーキ容量に対する比）
+export const ABS_COMB = 1.05; // ABS：曲がりながらのとき、縦横の合成のすべり（ピークに対する比）がこれを越えないように緩める
 
 // トラクションコントロールの段階配分：許容スリップ＝ピークスリップ比×1.1×10^((10-L)/9)
 // （L10≒ピーク付近、L1≒ピークの約11倍＝かなり空転を許す）
@@ -72,6 +74,7 @@ export class Vehicle {
     this.absLevel = levelOf(opts.abs, 10);
     this.tcsLevel = levelOf(opts.tcs, 0);
     this.spinAssist = !!opts.spinAssist; // スピン防止アシスト
+    this.absCorner = !!opts.absCorner; // ABS のコーナリング制御（プレイヤーの車。AI・お手本は従来の縦だけの ABS：速度の計画がそれに合わせてある）
     // 燃料（ストーリーのプレイヤー車のみ。null＝燃料を計算しない）{ liters, tank }
     this.fuel = opts.fuel || null;
     this.fuelLph = 0; // 瞬間燃費[L/h]（実燃費相当）
@@ -82,7 +85,7 @@ export class Vehicle {
     this.tireMode = 'hard'; // タイヤの減り方（プレイヤーの車は共通設定 tireMgmt）
     this.limiterHit = 0;
     this.wheelLoads = [0, 0, 0, 0];
-    this.wheelSlip = [0, 0, 0, 0];
+    this.wheelSlip = [0, 0, 0, 0]; this.wheelSy = [0, 0, 0, 0];
     this.reverseHold = 0;
     this.offRoad = 0;
     this.surfMu = [1, 1, 1, 1]; this.surfRr = [0, 0, 0, 0]; // 各輪の路面（摩擦倍率・転がり抵抗）
@@ -491,6 +494,18 @@ export class Vehicle {
       const lim = nF > 1 ? tF * (nR / nF) * 1.05 : tR;
       if (tR > lim) { const k = lim / tR; bk[2] *= k; bk[3] *= k; }
     }
+    // スピン防止アシスト（ブレーキ中・アクセルを戻したとき。横滑り防止装置 ESC 相当）：車体がオーバーステアに入ったら（車体スリップ角 2°〜）、
+    // 後輪のブレーキを緩め、外側の前輪にブレーキをかけて戻す向きのヨーモーメントを作る。アクセル中はアクセル開度の調整（上）
+    this.escK = 0;
+    if (this.spinAssist && speed > 5 && throttle <= 0.05) {
+      const b = Math.atan2(this.vv, Math.max(Math.abs(this.vu), 3)), os = -b * Math.sign(this.w || 1);
+      const e = Math.max(0, Math.min(1, (os - ESC_B0) / ESC_B1));
+      if (e > 0) {
+        this.escK = e;
+        bk[2] *= 1 - 0.8 * e; bk[3] *= 1 - 0.8 * e;
+        bk[this.w > 0 ? 0 : 1] += e * ESC_T * s.brakeTorque * BRAKE_SYSTEM; // 右へ回っている（w > 0）ときの外側は左前
+      }
+    }
 
     // ---- タイヤ力 ----
     let Fu = 0, Fv = 0, Tz = 0;
@@ -538,7 +553,7 @@ export class Vehicle {
           slope = (mu * Fz * TIRE_B * TIRE_C) / kp * wh.longMul;
         }
       }
-      this.wheelSlip[i] = sm;
+      this.wheelSlip[i] = sm; this.wheelSy[i] = sy;
       if (this.rt) {
         this.tireP[i] = Math.abs(fx * (om * R - vl)) + Math.abs(fy * vt); // すべりの仕事率（タイヤの発熱・摩耗）
         // Easy：実際に出ている力から「グリップの範囲で滑ったとき」のすべりの仕事率を見積もる（力の使用率 u ×ピーク角ぶん滑ったとみなす）。
@@ -563,7 +578,10 @@ export class Vehicle {
     if (this.absLevel > 0 && brake > 0) {
       const keep = 1 - 0.065 * this.absLevel;
       for (let i = 0; i < 4; i++) {
-        const lim = -kp * (2.0 - 0.09 * this.absLevel) * Math.max(Math.abs(this.vl[i]), 4);
+        // 曲がりながら（横のすべり sy）のときは、縦に使える分（合成のすべりがピークを越えない分）までで緩める：縦だけで見ると、荷重の抜けた内側の後輪が
+        // 横のグリップを失うまで滑らせてスピンした（コーナリング中のブレーキ制御）
+        const sy = this.absCorner ? this.wheelSy[i] : 0, room = this.absCorner ? Math.sqrt(Math.max(0.09, ABS_COMB * ABS_COMB - sy * sy)) : 9;
+        const lim = -kp * Math.min(2.0 - 0.09 * this.absLevel, room) * Math.max(Math.abs(this.vl[i]), 4);
         if (this.om[i] * R - this.vl[i] < lim) bk[i] *= keep;
       }
     }

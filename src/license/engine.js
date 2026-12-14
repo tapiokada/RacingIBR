@@ -6,7 +6,7 @@ import { BRAKE_SYSTEM, Vehicle, collideCars, carsOverlap } from '../physics/vehi
 import { resolveWalls } from '../physics/track.js';
 import { buildSpec } from '../physics/spec.js';
 import { CARS } from '../data/cars.js';
-import { testCar, carDef } from '../data/licenses.js';
+import { testCar, carDef, licenseChassis } from '../data/licenses.js';
 import { AIPit } from '../modes/aipit.js';
 import { DRIVER_CHANGE_T, PIT_LIMIT_KMH } from '../data/pits.js';
 import { RaceTires } from '../physics/racetire.js';
@@ -1123,7 +1123,7 @@ export const PHYS_DT = 1 / 500;
 const CTRL_N = 8; // 運転・判定は 1/60 秒ごと（物理 8 ステップ）
 // 試験の車（def：carDef の値）。wet：雨（タイヤのグリップの倍率）、fuel：積む燃料 [L]（燃費の試験。実燃費どおりに減る）
 export function licenseSpec(def, test) {
-  const spec = buildSpec(def.carId, def.equipped, null);
+  const spec = licenseChassis(buildSpec(def.carId, def.equipped, null), def.chassis);
   if (test.wet) spec.mu *= test.wet;
   return spec;
 }

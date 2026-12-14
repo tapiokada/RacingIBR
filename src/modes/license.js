@@ -20,7 +20,7 @@ import { buildSpec } from '../physics/spec.js';
 import {
   STAGES, STAGE_TEST_COUNT, TOTAL_TESTS, HIDDEN_TITLE, INSTRUCTOR, LICENSE_CAR, LICENSE_LAYOUT, TEST_BY_ID, stageTests, testLocked, grantInfo,
   MEDALS, MEDAL_NAME, MEDAL_COLOR, medalOf, higherBetter, fmtMedalValue, licState, testRec, hasLicense, stageOpen, testPassed,
-  recordResult, checkExempt, SKILLS, driverRatings, TEAM_RATINGS, makeQuiz, FLAGS, testCar, carDef, testLayoutKey, h24Grid,
+  recordResult, checkExempt, SKILLS, driverRatings, TEAM_RATINGS, makeQuiz, FLAGS, testCar, carDef, licenseChassis, testLayoutKey, h24Grid,
 } from '../data/licenses.js';
 import { LicenseRun, DemoSim, carsOverlap, pitBoxPose, makeDemoDriver, prepLicenseCar, fuelOf, otherAI, LodTraffic, suspendState, restoreState, SC_GAP } from '../license/engine.js';
 import { saveGame } from '../save.js';
@@ -62,7 +62,7 @@ function clockText(hour) {
 }
 // 試験の車両・会場の説明
 function carText(t) {
-  const d = testCar(t), parts = t.car && t.car !== 'normal' ? `${d.name}（レーシングタイヤ・サーキット車高調・ビッグキャリパー）` : `ノーマル ${CARS[LICENSE_CAR].name}（セッティング・チューニングなし）`;
+  const d = testCar(t), parts = d.chassis ? `${d.name}（${d.chassisDesc}）` : t.car && t.car !== 'normal' ? `${d.name}（レーシングタイヤ・サーキット車高調・ビッグキャリパー）` : `ノーマル ${CARS[LICENSE_CAR].name}（セッティング・チューニングなし）`;
   const fuel = t.fuel != null ? `燃料 ${t.fuel}L` : t.kind === 'race' ? '燃料・タイヤは自分で管理' : '満タン';
   return `${parts}・${fuel}／${layoutOf(t).name}${t.wet ? '（雨・ウェット）' : ''}`;
 }
@@ -323,7 +323,7 @@ export class LicenseTestMode {
     g.rig.setGallerySpots(path);
     this.session = new DriveSession(g, { corridor: path.corridor, path });
     const def = (this.def = testCar(T));
-    const P = (this.P = this.session.addCar({ carId: def.carId, equipped: def.equipped, setup: null, color: PLAYER.color, isPlayer: true, name: PLAYER.name, fuel: fuelOf(def, T) }));
+    const P = (this.P = this.session.addCar({ carId: def.carId, equipped: def.equipped, setup: null, color: PLAYER.color, isPlayer: true, name: PLAYER.name, fuel: fuelOf(def, T), specFn: (sp) => licenseChassis(sp, def.chassis) }));
     prepLicenseCar(P.car, T, { me: true });
     P.aiOverride = () => { if (!this.holdMe) return false; P.car.input = { throttle: 0, brake: 1, steer: 0 }; return true; }; // お手本で自動運転（確認用）のときのスタート待ち
     this.run = new LicenseRun(T, path);
@@ -333,7 +333,7 @@ export class LicenseTestMode {
     // ほかの車（追い越し・黄旗の遅い車・止まっている事故車・グリッドの車・上位クラス・セーフティカー）
     this.others = this.lay.others.map((o, k) => {
       const od = carDef(o.car);
-      const e = this.session.addCar({ carId: od.carId, equipped: od.equipped, color: ROLE_COLOR[o.role] ?? [0x2a6fd6, 0x1f9e5a, 0xd65a2a, 0x8a3fd0, 0x20a0a8, 0xc8304a][k % 6], name: o.role || 'car' });
+      const e = this.session.addCar({ carId: od.carId, equipped: od.equipped, specFn: (sp) => licenseChassis(sp, od.chassis), color: ROLE_COLOR[o.role] ?? [0x2a6fd6, 0x1f9e5a, 0xd65a2a, 0x8a3fd0, 0x20a0a8, 0xc8304a][k % 6], name: o.role || 'car' });
       prepLicenseCar(e.car, T);
       const p = path.posAt(o.s, o.lat);
       e.car.place(p.x, p.z, o.h != null ? p.h + o.h : p.h, 0);

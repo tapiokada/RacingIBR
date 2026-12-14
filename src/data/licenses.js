@@ -17,8 +17,21 @@ export const CAR_DEFS = {
   race: { carId: LICENSE_CAR, parts: { tire: 'tire_race_m', suspension: 'sus_circuit', brake: 'brk_big' }, name: 'GR86 レース仕様' },
   race_s: { carId: LICENSE_CAR, parts: { tire: 'tire_race_s', suspension: 'sus_circuit', brake: 'brk_big' }, name: 'GR86 レース仕様（ソフトタイヤ）' },
   fast: { carId: 'GT3-997', parts: { tire: 'tire_race_m', suspension: 'sus_circuit', brake: 'brk_big' }, name: '上位クラス（997 GT3）' },
+  // ニュル走行適性試験（N-01〜11）：ノーマル GR86 に、北コース向けの安定寄りのセッティング（chassis）。曲がりながらのブレーキで後ろが出て走りにくかった
+  // （tools/handling_probe.mjs：100〜200km/h・横 0.6〜0.8G でブレーキを踏んだときの車体スリップ角が 約2〜3割小さい）
+  nring: { carId: LICENSE_CAR, parts: {}, name: 'ノーマル GR86（ニュル用セッティング）', chassis: { brakeBias: 0.72, toeR: 0.3, liftR: 0.04, lsdDecR: 30 },
+    chassisDesc: 'ブレーキバランス前寄り・後輪トーイン・後輪の揚力を減らす・LSD の減速側を強める' },
 };
-export function carDef(key = 'normal') { const d = CAR_DEFS[key] || CAR_DEFS.normal; return { carId: d.carId, equipped: { ...CARS[d.carId].stock, ...d.parts }, name: d.name }; }
+export function carDef(key = 'normal') { const d = CAR_DEFS[key] || CAR_DEFS.normal; return { carId: d.carId, equipped: { ...CARS[d.carId].stock, ...d.parts }, name: d.name, chassis: d.chassis || null, chassisDesc: d.chassisDesc || '' }; }
+// 試験車両のセッティング（純正の足回りではセッティング画面で変えられない項目を、試験用に直接変える）。spec を書き換えて返す
+export function licenseChassis(spec, ch) {
+  if (!ch) return spec;
+  if (ch.brakeBias != null) spec.brakeBias = ch.brakeBias;
+  if (ch.toeR != null) spec.susp.toeR = ch.toeR;
+  if (ch.liftR != null) spec.clR += ch.liftR; // 後輪の揚力を減らす（＝後ろのダウンフォースを足す）
+  if (ch.lsdDecR != null && spec.diffR) spec.diffR = { ...spec.diffR, dec: ch.lsdDecR / 75 };
+  return spec;
+}
 export const testCar = (t) => carDef(t.car);
 export const testLayoutKey = (t) => t.layout || LICENSE_LAYOUT;
 
@@ -95,7 +108,7 @@ const ERADIO = [
   { lap: 4, type: 'box', text: 'ボックス、ボックス。この周の終わりにピットイン（作業はなしでいい）' },
   { lap: 7, type: 'steady', tol: 0.5, text: 'ペースを一定に。前の周との差を {tol}秒以内に' },
 ];
-const NSEC = { 'N-01': NT(45.09), 'N-02': NT(39.36), 'N-03': NT(28.13), 'N-04': NT(33.8), 'N-05': NT(24.08), 'N-06': NT(33.16), 'N-07': NT(24.58), 'N-08': NT(34.02), 'N-09': NT(29.09), 'N-10': NT(61.96), 'N-11': NT(586.82) };
+const NSEC = { 'N-01': NT(45.12), 'N-02': NT(39.3), 'N-03': NT(28.18), 'N-04': NT(33.78), 'N-05': NT(24.05), 'N-06': NT(33.16), 'N-07': NT(24.58), 'N-08': NT(34), 'N-09': NT(29.08), 'N-10': NT(61.97), 'N-11': NT(586.58) };
 
 export const TESTS = [
   // ---------------- 国内B ----------------
@@ -218,9 +231,9 @@ export const TESTS = [
     ['N-08', 'ブリュンヒェン', 18150, 100, 18200, 19200, '起伏のあるコーナー。トラクションの管理', '下りながら曲がり、上りながら踏む。荷重が抜けた後輪にアクセルを乗せすぎない。'],
     ['N-09', 'プランツガルテン', 19250, 100, 19300, 20450, 'ジャンプと急な荷重変化', '跳ぶ前にまっすぐ、着地してから曲がる。荷重が戻る瞬間を待てるかどうか。'],
     ['N-10', 'デッティンガー・ヘーエ〜ティーアガルテン', 21650, 120, 21700, 24760, '長い直線から高速コーナー。最終区間へのブレーキング判断', '2km の全開のあと、アントニウスブーヘの高速の左、そしてティーアガルテン。最高速からどこで踏むか。'],
-  ].map(([id, name, s, v, from, to, pass, brief]) => ({ id, stage: 'N', name, kind: 'section', layout: NR, pass: `${pass}（コースアウト・壁への接触なし。タイムでメダル）`,
+  ].map(([id, name, s, v, from, to, pass, brief]) => ({ id, stage: 'N', name, kind: 'section', layout: NR, car: 'nring', pass: `${pass}（コースアウト・壁への接触なし。タイムでメダル）`,
     start: { s, lat: 'line', v }, from, to, noOff: true, medal: NSEC[id], ghost: 'ai', brief })),
-  { id: 'N-11', stage: 'N', name: '北コース1周（最終試験）', kind: 'section', layout: NR, afterAll: true, pass: 'ノーマル GR86・単独で北コース1周（約20.8km）。コースアウト・壁への接触なし',
+  { id: 'N-11', stage: 'N', name: '北コース1周（最終試験）', kind: 'section', layout: NR, car: 'nring', afterAll: true, pass: 'ノーマル GR86・単独で北コース1周（約20.8km）。コースアウト・壁への接触なし',
     start: { s: 4000, lat: 'line', v: 80 }, from: 4066, to: 24763, noOff: true, medal: NSEC['N-11'], ghost: 'ai', final: true,
     brief: '区間の全部をつなげる。20.8km、170以上のコーナー。一度でも壁に触れたら、その周回は終わりだ。' },
   // ---------------- DMSB Permit Nordschleife（ニュル24時間耐久コース・GR86 レース仕様。Permit C → B → A） ----------------

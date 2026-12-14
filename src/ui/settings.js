@@ -58,7 +58,7 @@ export function openSettings(game, onClose) {
       list.appendChild(row);
       show();
     };
-    opt('スピン防止アシスト（初心者用）', () => (s.spinAssist ? 'ON' : 'OFF'), () => { s.spinAssist = !s.spinAssist; });
+    opt('スピン防止アシスト（初心者用・アクセル／ブレーキ時の横滑りを抑える）', () => (s.spinAssist ? 'ON' : 'OFF'), () => { s.spinAssist = !s.spinAssist; });
     list.appendChild(el('div', { class: 'hint' }, 'ON：アクセル＋ハンドル操作中、タイヤの限界を超えない最適なアクセル開度に自動で調整し、スピンせずに曲がりながら加速します。※ABS・トラクションコントロール・パーシャルアクセル/ブレーキの開度は、ポーズメニューの「セッティング」で車ごとに設定します。'));
     opt('走行ラインのアシスト', () => (s.lineAssist ? 'ON' : 'OFF'), () => { s.lineAssist = !s.lineAssist; });
     list.appendChild(el('div', { class: 'hint' }, 'ON：コース上に理想の走行ラインを表示します（サーキットは上級 AI と同じ最小曲率ライン）。色はペダルの目安：青＝加速・黄＝アクセルを戻す／一定・赤＝ブレーキ。いまの速さで曲がりきれないときは早めに赤くなります。サーキット・峠・ニュル・レース・ライセンス試験で表示（街・首都高のフリー走行は表示しません）。'));

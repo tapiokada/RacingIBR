@@ -36,12 +36,12 @@ export class DriveSession {
     P.tireMode = s.tireMgmt || 'normal';
   }
 
-  addCar({ carId, equipped, setup = null, color, isPlayer = false, name = '', ai = null, fuel = null }) {
-    const spec = buildSpec(carId, equipped, setup);
+  addCar({ carId, equipped, setup = null, color, isPlayer = false, name = '', ai = null, fuel = null, specFn = null }) {
+    const spec = specFn ? specFn(buildSpec(carId, equipped, setup)) : buildSpec(carId, equipped, setup); // specFn：作った諸元を書き換える（ライセンス試験の車のセッティング）
     const s = this.game.settings;
     // ABS・TCSはセッティング（車ごと）。未設定なら共通設定の値
     const lv = (k) => (setup && setup[k] != null ? setup[k] : s[k]);
-    const car = new Vehicle(spec, { auto: isPlayer ? s.transmission === 'AT' : true, abs: isPlayer ? lv('absLevel') : 10, tcs: isPlayer ? lv('tcsLevel') : 0, spinAssist: isPlayer && !!s.spinAssist, fuel, ground: this.game.world.ground || null, tireLife: fuel && fuel.rec && spec.tire.race ? tireLife(fuel.rec, spec.tire.id) : null });
+    const car = new Vehicle(spec, { auto: isPlayer ? s.transmission === 'AT' : true, abs: isPlayer ? lv('absLevel') : 10, tcs: isPlayer ? lv('tcsLevel') : 0, spinAssist: isPlayer && !!s.spinAssist, absCorner: isPlayer, fuel, ground: this.game.world.ground || null, tireLife: fuel && fuel.rec && spec.tire.race ? tireLife(fuel.rec, spec.tire.id) : null });
     const model = buildCarModel(CARS[carId], color, { aero: equipped.aero, tirewidth: equipped.tirewidth, wheel: equipped.wheel, wing: equipped.aero === 'aero_wing' || equipped.aero === 'aero_full' ? 'gt' : undefined });
     this.game.world.scene.add(model);
     if (isPlayer) { addHeadlights(model); car.tireMode = s.tireMgmt || 'normal'; } // タイヤの減り方（AI は hard）
