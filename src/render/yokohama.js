@@ -54,6 +54,35 @@ const WHEEL = { x: -10662, z: 23967, r: 50, rot: 2.36 }; // 脚・車輪の真�
 const ROPEWAY = { a: [-11195, 24488], b: [-10570, 24165], h: 38 };
 
 // ---- 地面の高さ（10m 格子の Catmull-Rom 補間。路面の点の高さも同じ）----
+// 道路の線をなめらかに：国土地理院の中心線（約 3m 間隔）は左右に小刻みに振れていて（ジグザグ）、ハンドルが取られる・壁（縁）がでこぼこになる。
+// 道に沿った距離のガウス重み（σ = SMOOTH_S m）で途中の点を均す。両端（交差点・ほかの道路とのつながり）は動かさず、動かすのは MAX_SHIFT m まで
+// （本当の曲がり角を削りすぎない）。中央分離帯・ガードレールの線も同じように均す（道路と一緒に動くので、ずれは小さい）
+const SMOOTH_S = 4.5, MAX_SHIFT = 0.8;
+// 動かさない点からの道に沿った距離（両端と、fixed の点：道路の橋の区間。橋は路面・桁・欄干・新環状の連絡路と合わせてあるので動かさない）
+function anchorDist(P, s, fixed) {
+  const n = P.length, D = new Float64Array(n).fill(Infinity);
+  let last = -Infinity; for (let i = 0; i < n; i++) { if (i === 0 || i === n - 1 || fixed(P[i])) last = s[i]; D[i] = s[i] - last; }
+  last = Infinity; for (let i = n - 1; i >= 0; i--) { if (i === 0 || i === n - 1 || fixed(P[i])) last = s[i]; D[i] = Math.min(D[i], last - s[i]); }
+  return D;
+}
+function smoothLine(P, sigma = SMOOTH_S, maxShift = MAX_SHIFT, fixed = () => false) {
+  const n = P.length; if (n < 4) return;
+  const s = [0]; for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const D = anchorDist(P, s, fixed);
+  const out = [];
+  for (let i = 1; i < n - 1; i++) {
+    let sw = 0, sx = 0, sz = 0;
+    for (let j = i; j >= 0 && s[i] - s[j] < 3 * sigma; j--) { const w = Math.exp(-(((s[i] - s[j]) / sigma) ** 2) / 2); sw += w; sx += w * P[j][0]; sz += w * P[j][1]; }
+    for (let j = i + 1; j < n && s[j] - s[i] < 3 * sigma; j++) { const w = Math.exp(-(((s[j] - s[i]) / sigma) ** 2) / 2); sw += w; sx += w * P[j][0]; sz += w * P[j][1]; }
+    // 端の近くは動きを小さく（端の向きを保つ：交差点で隣の道路とつながる所に折れを作らない）
+    const e = Math.min(1, D[i] / (2 * sigma));
+    let dx = (sx / sw - P[i][0]) * e, dz = (sz / sw - P[i][1]) * e; const d = Math.hypot(dx, dz);
+    if (d > maxShift) { dx *= maxShift / d; dz *= maxShift / d; }
+    out.push([P[i][0] + dx, P[i][1] + dz]);
+  }
+  for (let i = 1; i < n - 1; i++) { P[i][0] = out[i - 1][0]; P[i][1] = out[i - 1][1]; }
+}
+if (!YK.smoothed) { YK.smoothed = true; for (const R of YK.roads) smoothLine(R.p, SMOOTH_S, MAX_SHIFT, (q) => q[6] > 0.05); for (const P of YK.medians) smoothLine(P); for (const P of YK.rails) smoothLine(P); }
 const T = YK.terrain;
 const G = new Float32Array(T.nx * T.nz), WET = new Uint8Array(T.nx * T.nz);
 {
@@ -84,13 +113,29 @@ const isBridge = (q) => q[6] > 0.05;
 // 横へ ±XS×距離 の範囲に収める（歩道の外まで）。その外 RAMP m で元の地形へなめらかに戻す（切土・盛土）。
 // 地面の高さ（yokoH）そのものに入れるので、車の路面・道路と歩道の見た目・地形の面・街灯や建物の足元がそろう。橋の区間は除く
 const XS = 0.03, RAMP = 15, RG = 20, rgrid = new Map(), rsegs = [];
+// 道路の中心線の高さ：地形の格子（10m）をそのまま使うと、道に沿って細かく上下して（60km/h で上下に 2m/s² 以上揺れる所が約350か所）跳ねる。
+// 道に沿った距離のガウス重み（σ = SMOOTH_H m）で均す。両端（交差点）と橋のたもとは元の高さのまま（つながる道路・橋と段差を作らない）、動かすのは MAX_DH m まで
+const SMOOTH_H = 9, MAX_DH = 0.6;
+function roadHeights(P) {
+  const n = P.length, H = P.map((q) => baseH(q[0], q[1]));
+  if (n < 4) return H;
+  const s = [0]; for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const D = anchorDist(P, s, isBridge), out = H.slice();
+  for (let i = 1; i < n - 1; i++) {
+    let sw = 0, sh = 0;
+    for (let j = 0; j < n; j++) { const d = Math.abs(s[j] - s[i]); if (d > 3 * SMOOTH_H) continue; const w = Math.exp(-((d / SMOOTH_H) ** 2) / 2); sw += w; sh += w * H[j]; }
+    const e = Math.min(1, D[i] / (1.5 * SMOOTH_H)), e2 = e * e * (3 - 2 * e);
+    out[i] = H[i] + Math.max(-MAX_DH, Math.min(MAX_DH, (sh / sw - H[i]) * e2));
+  }
+  return out;
+}
 for (const R of YK.roads) {
-  const P = R.p;
+  const P = R.p, RH = roadHeights(P);
   for (let i = 0; i < P.length - 1; i++) {
     const a = P[i], b = P[i + 1];
     if (isBridge(a) || isBridge(b)) continue;
     const flat = Math.max(a[2], b[2]) + 0.3 + (a[5] || b[5] ? Math.min(5, Math.max(1.2, Math.max(a[3], b[3]))) : 0.6);
-    const sg = { ax: a[0], az: a[1], bx: b[0], bz: b[1], ha: baseH(a[0], a[1]), hb: baseH(b[0], b[1]), flat, reach: flat + RAMP };
+    const sg = { ax: a[0], az: a[1], bx: b[0], bz: b[1], ha: RH[i], hb: RH[i + 1], flat, reach: flat + RAMP };
     const k = rsegs.push(sg) - 1;
     for (let gx = Math.floor((Math.min(sg.ax, sg.bx) - sg.reach) / RG); gx <= Math.floor((Math.max(sg.ax, sg.bx) + sg.reach) / RG); gx++)
       for (let gz = Math.floor((Math.min(sg.az, sg.bz) - sg.reach) / RG); gz <= Math.floor((Math.max(sg.az, sg.bz) + sg.reach) / RG); gz++) {
