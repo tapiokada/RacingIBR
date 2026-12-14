@@ -87,11 +87,36 @@ function smoothLine(P, sigma = SMOOTH_S, maxShift = MAX_SHIFT, fixed = () => fal
 // 道に沿った距離のガウス重み（σ = BRIDGE_S m）で路面の高さを均す。橋の両端（地面との取り付け）は動かさず、変えるのは BRIDGE_DH m まで。
 // 地面からの持ち上げ（q[6]）も同じだけ変える（橋の区間のまま：0.06m 以上）
 const BRIDGE_S = 14, BRIDGE_DH = 0.8;
+// 橋げたの高さを一定にする橋（データの路面が川の上で山なり・谷になっている所）。[x, z]：橋の上の点
+// 本牧橋：データでは西のたもとで川べりの斜面に沿って 4.3m→2.3m へ下り、橋の上で 5.9m（東のたもと）まで上って、また 2.8m へ下りていた。
+// 東から渡ると西のたもとで −4% から +11% へ急に折れて車が跳ね上げられた
+const FLAT_BRIDGES = [[-7955, 26158]];
+const DECK_G = 0.035, DECK_CLR = 0.3;
+// 橋げたを水平に：両端（つながる道路の高さ）から勾配 DECK_G までの坂で上り、橋の上は一定の高さ（いちばん高い地面＋DECK_CLR）。
+// 坂と水平の折れ目は少しだけ丸める。地面より低くならない所は橋の区間（q[6] > 0.05）、両端の地面に着く所は地面のまま
+function flatDeck(Q, sd) {
+  const n = Q.length, S = sd[n - 1], G = Q.map((q) => q[4] - q[6]), yA = Q[0][4], yB = Q[n - 1][4];
+  let L = Math.max(yA, yB); for (let i = 1; i < n - 1; i++) if (Q[i][6] > 0.05) L = Math.max(L, G[i] + DECK_CLR);
+  const raw = sd.map((s) => Math.min(L, yA + DECK_G * s, yB + DECK_G * (S - s)));
+  const Y = raw.map((y, i) => {
+    if (i === 0 || i === n - 1) return y;
+    let sw = 0, sy = 0; for (let j = 0; j < n; j++) { const d = Math.abs(sd[j] - sd[i]); if (d > 15) continue; const w = Math.exp(-((d / 5) ** 2) / 2); sw += w; sy += w * raw[j]; }
+    return Math.min(sy / sw, raw[i]); // 丸めても両端の坂より高くしない（端の地面との取り付けに段差を作らない）
+  });
+  for (let i = 1; i < n - 1; i++) { const lift = Y[i] - G[i]; if (lift > 0.05) { Q[i][4] = Y[i]; Q[i][6] = lift; } else { Q[i][4] = G[i]; Q[i][6] = 0; } }
+}
 function smoothBridges() {
-  const br = (q) => q[6] > 0.05, key = (q) => Math.round(q[0] * 2) + ',' + Math.round(q[1] * 2), ends = new Map();
-  YK.roads.forEach((R, k) => { for (const e of [0, 1]) { const q = e ? R.p.at(-1) : R.p[0]; if (!br(q)) continue; const kk = key(q); (ends.get(kk) || ends.set(kk, []).get(kk)).push([k, e]); } });
+  // 道路の端どうし（0.6m 以内。データでは継ぎ目の点が 0.3m ほどずれている所がある）を、橋の区間の端だけ見てつなぐ
+  const br = (q) => q[6] > 0.05, ends = new Map(), cell = (x, z) => Math.floor(x / 4) * 7919 + Math.floor(z / 4);
+  YK.roads.forEach((R, k) => { for (const e of [0, 1]) { const q = e ? R.p.at(-1) : R.p[0]; if (!br(q)) continue; const kk = cell(q[0], q[1]); (ends.get(kk) || ends.set(kk, []).get(kk)).push([k, e]); } });
   const used = new Set();
-  const nextOf = (k, e) => { const R = YK.roads[k], q = e ? R.p.at(-1) : R.p[0], o = (ends.get(key(q)) || []).filter(([k2]) => k2 !== k); return o.length === 1 ? o[0] : null; };
+  const nextOf = (k, e) => {
+    const R = YK.roads[k], q = e ? R.p.at(-1) : R.p[0], o = [], gx = Math.floor(q[0] / 4), gz = Math.floor(q[1] / 4);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [k2, e2] of ends.get((gx + a) * 7919 + gz + b) || []) {
+      if (k2 === k) continue; const r = e2 ? YK.roads[k2].p.at(-1) : YK.roads[k2].p[0]; if (Math.hypot(r[0] - q[0], r[1] - q[1]) < 0.6) o.push([k2, e2]);
+    }
+    return o.length === 1 ? o[0] : null;
+  };
   YK.roads.forEach((R, k0) => {
     if (used.has(k0) || !R.p.some(br)) return;
     // つながった橋の道路をさかのぼって先頭を見つけ、そこから順に並べる（道路の向きはそろえる）
@@ -102,6 +127,7 @@ function smoothBridges() {
     const Q = [], dup = []; chain.forEach((P, c) => P.forEach((q, i) => { if (c && !i) { dup.push([q, Q[Q.length - 1]]); return; } Q.push(q); })); // dup：継ぎ目の点（隣の道路の端と同じ所。最後に同じ高さにそろえる）
     if (Q.length < 5) return;
     const n = Q.length, sd = [0]; for (let i = 1; i < n; i++) sd.push(sd[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1]));
+    if (FLAT_BRIDGES.some(([x, z]) => Q.some((q) => Math.hypot(q[0] - x, q[1] - z) < 20))) { flatDeck(Q, sd); for (const [q, r] of dup) { q[4] = r[4]; q[6] = r[6]; } return; }
     const D = anchorDist(Q, sd, (q) => !br(q)), Y = Q.map((q) => q[4]);
     for (let i = 0; i < n; i++) {
       if (!br(Q[i])) continue;
@@ -271,7 +297,7 @@ export class YokoGround {
     };
     for (const R of YK.roads) for (let i = 0; i < R.p.length - 1; i++) {
       const a = R.p[i], b = R.p[i + 1];
-      if (isBridge(a) || isBridge(b)) add(a[0], a[1], b[0], b[1], a[4], b[4], Math.max(a[2], b[2]) + 1.0);
+      if (isBridge(a) || isBridge(b)) add(a[0], a[1], b[0], b[1], isBridge(a) ? a[4] : yokoH(a[0], a[1]), isBridge(b) ? b[4] : yokoH(b[0], b[1]), Math.max(a[2], b[2]) + 1.0); // 地面側の端は地面の高さ（橋のたもとで段差を作らない）
     }
     for (const R of RAMPS) { const C = R.C; for (let k = 0; k < R.idx.length - 1; k++) { const i = R.idx[k], j = R.idx[k + 1]; add(C.x[i], C.z[i], C.x[j], C.z[j], C.y[i], C.y[j], Math.max(C.hw[i], C.hw[j]) + 0.4); } }
   }
