@@ -64,7 +64,7 @@ const NR = 'nring_24h'; // ニュルの試験の会場：24時間耐久コース
 const NT = (g) => T(g, +(g * 1.03).toFixed(1), +(g * 1.07).toFixed(1));
 // DMSB Permit の試験（ゴールド＝超級のお手本・シルバー＋4%・ブロンズ＋10%）
 const DT = (g) => T(g, +(g * 1.04).toFixed(1), +(g * 1.1).toFixed(1));
-const DPT = { 'DPN-02': DT(85.97), 'DPN-03': DT(56.87), 'DPN-04': DT(230.44), 'DPN-05': DT(65.08), 'DPN-06': NT(537.6), 'DPN-07': NT(552.07), 'DPN-08': DT(226.71), 'DPN-09': DT(160.21), 'DPN-10': DT(719.47) };
+const DPT = { 'DPN-02': DT(85.97), 'DPN-03': DT(56.87), 'DPN-04': DT(230.44), 'DPN-05': DT(65.08), 'DPN-06': NT(537.61), 'DPN-07': NT(552.07), 'DPN-08': DT(226.71), 'DPN-09': DT(160.21), 'DPN-10': DT(719.47) };
 // 耐久適性（つくば・GR86 レース仕様）：ゴールド＝お手本（超級）・シルバー＋2%・ブロンズ＋5%
 const EZ = (g) => T(g, +(g * 1.02).toFixed(2), +(g * 1.05).toFixed(2));
 const ET = { 'E-01': EZ(68.82), 'E-02': EZ(68.9), 'E-03': EZ(68.88), 'E-04': EZ(72.04), 'E-05': EZ(71.92), 'E-06': EZ(72.57), 'E-07': EZ(458.55), 'E-08': EZ(368.58), 'E-09': EZ(507.19) }; // 超級のお手本（tools/license_cal.mjs）
@@ -87,7 +87,7 @@ function NLS_RACE(id, name, o, pass, brief) {
     ],
     fieldGap: { front: 900, back: 2500 },
     blueMax: 8, blueHold: true, faultContact: true, lapped: 'hold', ghost: 'none',
-    demoZones: NR_DEMO_ZONES,
+    demoZones: NR_DEMO_ZONES, demoClose: true, // demoClose：レース用パーツ4点でブレーキが遅くなり、1.6km 付近で前の GT3 に追突した（遠くから減速する）
     weather: o.weather, demoPit: o.demoPit || [{ lap: 2, liters: 16, change: 1, compound: 'medium' }],
     medal: { type: 'pos', gold: 8, silver: o.silver, bronze: o.bronze }, // ゴールド：超級のお手本（クラス 10・12位）より上
   };
@@ -193,7 +193,7 @@ export const TESTS = [
     brief: '守るのは「位置」であって「進路をふさぐこと」ではない。ラインを変えるのは一度だけだ。' },
   { id: 'IC-06', stage: 'IC', name: '周回遅れの処理', kind: 'overtake', layout: SZ, car: 'race', pass: '接触せずに周回遅れ4台を抜く（2周以内。タイムでメダル）',
     start: { s: 5600, lat: 'line', v: 150 }, cars: [{ s: 5760 }, { s: 6080 }, { s: 6450 }, { s: 6800 }].map((c) => ({ ...c, lat: 0, v: 100, level: 'pro', skill: 0.9, boost: 0.72, margin: 1.2, vmax: 125, car: 'race' })), laps: 2, lapped: true, demoOvt: false,
-    medal: T(178.07, 185.9, 195), ghost: 'ai',
+    medal: T(180.9, 188.9, 198.1), ghost: 'ai',
     brief: '周回遅れの車はこちらを待ってはくれない。どこで抜くかを先に決めて、時間を失わずに抜く。' },
   { id: 'IC-07', stage: 'IC', name: '上位クラス車両への対応', kind: 'blue', layout: SZ, car: 'race', pass: '青旗が出たら進路を譲り（直線ですぐ後ろに付かれたまま 6秒以上ふさがない）、上位クラス5台を先に行かせる',
     start: { s: 3950, lat: 'line', v: 140 }, cars: [60, 140, 230, 330, 430].map((d) => ({ s: 3950 - d, lat: 0, v: 150, level: 'pro', skill: 0.95, vmax: 400, car: 'fast', role: 'fast' })), finishS: 3950 + 5782, blueMax: 6, demoOvt: false, demoSkill: 0.95,
@@ -273,7 +273,7 @@ export const TESTS = [
     medal: DPT['DPN-09'], ghost: 'route', demo: { aLat: 7.5, aDec: 7.5, aStop: 8.5 },
     brief: 'デッティンガー・ヘーエの全開の途中で右リアがパンク。速度を落とし、後ろから来る車の邪魔をせずにピットへ帰ってくる。' },
   { id: 'DPN-10', stage: 'DPN', name: 'ニュルブルクリンク混走試験（最終試験）', kind: 'mixed', layout: NR, car: 'race', tier: 'B', laps: 3, final: true,
-    demoSkill: 0.975, // ライバルがタイヤの減りで遅くなるようにしたあと、0.97 ではコースアウト（0.965〜0.98 で合格）
+    demoSkill: 0.98, demoClose: true, // レース用パーツ4点を付けたあと：遅い車へ速く近づいたら遠くから減速（demoClose）。0.965 はコースアウト、0.975 は接触、0.98 で合格
     short: '60台と3周：平均ラップ・自分に責任のある接触なし・違反なし・補正ラップの差 15秒以内',
     pass: '60台の混走で24時間耐久コースを3周。平均ラップ・自分に責任のある接触なし・規則違反なし（Code 60・黄旗・青旗）・補正ラップ（1kmごとの区間で、規制・青旗・詰まりが2秒以上あった区間をいちばん速い周のタイムに置き換えたラップ）の差 15秒以内',
     start: { s: 25251 - 600, lat: 'line', v: 150 },
@@ -330,10 +330,9 @@ export const TESTS = [
   // kind 'nls'：ローリングスタートから4周（実際の4時間レースを短くしたもの）。60台（GT3 14・自分のクラス SP3 26・遅いクラス V3 20）。
   // ピットイン1回以上（給油）とドライバー交代（セカンドドライバーのゼロの周は簡易計算で早送り）が必須。順位は自分のクラスの中で数える
   // 「順位が悪くても、走行実績と安全基準を満たせば 24h の資格」：NLS-01 は完走すれば合格（メダルはクラス順位）
-  { ...NLS_RACE('NLS-01', 'NLS 第1戦（4時間レース・晴れ）', { silver: 15, bronze: 26 },
+  NLS_RACE('NLS-01', 'NLS 第1戦（4時間レース・晴れ）', { silver: 15, bronze: 26 },
     'ローリングスタートから4周（4時間レースを短縮）。完走・重大事故なし・重大違反なし・ピット作業とドライバー交代を正しく終える（順位は問わない）',
     '最初の NLS。勝つ必要はない。60台の中で4時間ぶんを走りきり、ピットで車をセカンドドライバーのゼロに渡して、戻ってくること。それが実績になる。'),
-    demoSkill: 0.965 }, // レース用パーツ4点を付けたあと、0.97 では 1.6km 付近のブレーキングで GT3 に追突した
   NLS_RACE('NLS-02', 'NLS 第2戦（4時間レース・天候変動）', { silver: 11, bronze: 13, weather: [{ at: 0.55, wet: true }, { at: 1.75, wet: false }], demoPit: [{ lap: 1, compound: 'wet' }, { lap: 2, liters: 16, change: 1, compound: 'medium' }] },
     'ローリングスタートから4周。途中で雨が降ってやむ。クラス上位50%（13位以内）・重大事故なし・重大違反なし・ピット作業とドライバー交代を正しく終える',
     'アイフェルの天気は読めない。1周目の途中で雨が来る。タイヤを替えに入るか、スリックで耐えるか。決めるのは君だ。'),
