@@ -1,5 +1,6 @@
 // チーム運営の画面と知らせ（スポンサー・クラウドファンディング・チーム評価・参戦資金）。仕組みは src/data/team.js
 import { el, Menu, panel } from '../ui/ui.js';
+import { attachSpeaker } from '../ui/portrait.js';
 import { fmtMoney } from '../save.js';
 import { hasLicense } from '../data/licenses.js';
 import { storyPart } from '../data/storyparts.js';
@@ -42,13 +43,28 @@ export function teamNotices(g, town) {
     ...notes.map((n) => el('div', { class: 'team-note' }, el('b', {}, n.title), ...n.lines.map((l) => el('div', { class: 'hint' + (l.startsWith('⚠') ? ' warn' : '') }, l)))),
     el('div', { class: 'reward' }, `${gained ? `参戦資金 +${fmtMoney(gained)}　` : ''}参戦資金 ${fmtMoney(T.fund)} / ${fmtMoney(FUND_GOAL)}`),
     T.offers.length ? el('div', { class: 'hint' }, `スポンサーのオファー ${T.offers.length} 件：ポーズメニュー「チーム運営」で契約できます`) : null);
-  const dlg = el('div', { class: 'screen dialog result' }, box);
+  const kl = karmaLine(notes, gained, T);
+  box.appendChild(el('div', { class: 'noa-line karma-line', 'data-speaker': 'karma', 'data-face': kl.face || '' }, `カルマ「${kl.text}」`));
+  const dlg = attachSpeaker(el('div', { class: 'screen dialog result' }, box));
   g.ui.appendChild(dlg);
   const close = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); town.dialog = null; s.controlsEnabled = true; s.frozen = false; town.poiCool = 0.5; };
   const menu = new Menu(g, [{ label: 'OK', action: close }], { onBack: close });
   box.appendChild(menu.root);
   town.dialog = dlg;
   return true;
+}
+
+// 知らせを読み上げるカルマのひとこと（チームのお金はカルマの担当）。face：'a' 笑顔 / 'b' 真剣
+function karmaLine(notes, gained, T) {
+  const lines = notes.flatMap((n) => n.lines);
+  const left = Math.max(0, FUND_GOAL - T.fund);
+  if (lines.some((l) => l.startsWith('⚠'))) return { face: 'b', text: 'スポンサーさんとの契約、ひとつ終わってしまいました……。次の走りで取り返しましょう' };
+  const cf = lines.find((l) => l.startsWith('クラウドファンディング ') && l.includes('終了'));
+  if (cf) return { face: 'a', text: cf.includes('目標達成') ? 'クラウドファンディング、目標達成です！ 支援してくださった皆さんに、走りでお返ししないとですね' : 'クラウドファンディング、締めました。目標には届かなかったけど、集まった分は全部参戦資金に入れておきます' };
+  if (lines.some((l) => l.startsWith('★'))) return { face: 'a', text: '新しいスポンサーさんからお話が来てます！ 条件、一緒に確認しましょう' };
+  if (left === 0) return { face: 'a', text: '参戦資金、目標に届きました！ これでニュルに行けます' };
+  if (gained) return { face: 'a', text: `支援金、入りました。目標まであと ${fmtMoney(left)} です` };
+  return { face: null, text: '今回の戦績、記録しておきました。再生数もちゃんと見てますからね' };
 }
 
 // ポーズメニューの項目

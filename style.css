@@ -355,3 +355,4 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .team-note .warn { color: #ffb15a; }
 /* ライセンス試験のあとのノアのひとこと（立ち絵つき） */
 .noa-line { margin: 10px 0 4px; padding: 7px 12px; font-size: 15px; color: #ffe3ef; background: rgba(246,179,207,.1); border-left: 3px solid #f6b3cf; }
+.karma-line { color: #e6f0ff; background: rgba(120,170,255,.1); border-left-color: #7aa8ff; }
