@@ -13,11 +13,13 @@ export const CHARS = {
   karma: { name: '天城カルマ', female: true, pos: '39%', faces: { smile: 'a', excited: 'a', serious: 'b' } },
   noa: { name: '白鷺ノア', female: true, pos: '37%', faces: { excited: 'a', serious: 'a', smile: 'b' } },
   kanata: { name: '天城カナタ', female: false, pos: '42%', faces: { serious: 'a', excited: 'a', smile: 'b' } },
+  // ドイツの協力者（父が「あのBMW」を走らせていた）。表情のカットインは1枚（a）
+  lucas: { name: 'ルーカス', female: false, pos: '80%', faces: { serious: 'a', excited: 'a', smile: 'a' } },
 };
 export const portraitSrc = (id, face) => `assets/portraits/${id}${face ? `_${face}` : ''}.webp`;
 
 // 名前の書き方 → id（「天城」だけはカルマ・カナタのどちらか分からないので使わない）
-const NAMES = [['カケル', 'kakeru'], ['黒崎', 'kakeru'], ['ゼロ', 'zero'], ['不知火', 'zero'], ['カルマ', 'karma'], ['ノア', 'noa'], ['白鷺', 'noa'], ['カナタ', 'kanata']];
+const NAMES = [['カケル', 'kakeru'], ['黒崎', 'kakeru'], ['ゼロ', 'zero'], ['不知火', 'zero'], ['カルマ', 'karma'], ['ノア', 'noa'], ['白鷺', 'noa'], ['カナタ', 'kanata'], ['ルーカス', 'lucas']];
 const SAY = /(言っ|言う|聞い|聞く|答え|訊|尋ね|続け|呟|つぶや|笑っ|笑う|口を開|声を|叫|返し|返す|告げ|促|振り向|頷|うなず|首を)/;
 const MALE = /俺|オレ|お前|だろ|のか[。」？]|そうだな|だぜ|ぞ[。」！]|じゃねえ|ねえよ|なんだよ|何だよ/;
 const FEMALE = /あなた|のよ|わよ|わね|かしら|のね|わ[。」！]|あたし|ましょう|でしょ[。」？]|よね[。」？]|[^いうたっ]よ[。」]/;
@@ -61,6 +63,13 @@ export function speakersOf(eq) {
   let last = null, prevLine = false;
   for (let i = 0; i < paras.length; i++) {
     const p = paras[i];
+    // スマホのメッセージ〈……〉：手で指定した送り主（data/speakers.js）がいれば、その人の立ち絵（地の文の流れは変えない）
+    const msg = /^〈/.test(p) && (SPEAKERS[eq.id] || []).find(([k]) => p.includes(k));
+    if (msg && msg[1]) {
+      const [mid, mface] = msg[1].split(':');
+      out.push({ id: mid, face: mface && mface !== '-' ? mface : null, line: true, manual: true });
+      continue;
+    }
     if (!isLine(p)) {
       const ms = mentions(p, recent);
       for (const id of ms) touch(id);
