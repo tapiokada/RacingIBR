@@ -454,7 +454,7 @@ export class LicenseTestMode {
     if (T.change || T.order || T.kind === 'nls') {
       this.pitChangeOptions = () => {
         const left = T.laps - run.lapN - (run.lapStart != null ? 1 : 0), u = run.use && run.use.d > 500 ? run.use.f / run.use.d : 0.00025, out = [];
-        for (let n = 1; n <= left; n++) out.push({ laps: n, label: `交代：チームメイトが ${n}周${n === left ? '（ゴールまで）' : ''}`, sub: `燃料 約${(u * this.path.length * (n + 0.3)).toFixed(1)}L 使う` });
+        for (let n = 1; n <= left; n++) out.push({ laps: n, label: `交代：セカンドドライバーのゼロが ${n}周${n === left ? '（ゴールまで）' : ''}`, sub: `燃料 約${(u * this.path.length * (n + 0.3)).toFixed(1)}L 使う` });
         return out;
       };
     }
@@ -820,6 +820,7 @@ const ENDING = [
   ['gap'],
   ['h', 'TEAM OVERTAKE'],
   ['', `ドライバー　${'{me}'}`],
+  ['', 'セカンドドライバー　不知火ゼロ'],
   ['', `チーフインストラクター　${INSTRUCTOR}`],
   ['', 'チームメイト・メカニック・ピットクルーのみんな'],
   ['gap'],
@@ -843,7 +844,7 @@ export function showEnding(g, res, onDone) {
   const roll = el('div', { class: 'roll' }, el('div', { class: 'pos' }, both ? '2クラス優勝！' : `クラス ${me}位${evo ? `　／　エボ ${evo.pos ? `${evo.pos}位` : 'リタイア'}` : ''}`), ...lines);
   // 左右にカルマとノアの立ち絵（少し遅れて現れる）と、ひとこと
   const evoWon = evo?.pos === 1, evoPod = evo?.pos && evo.pos <= 3;
-  const karmaSay = both ? '2台とも、ちゃんと帰ってきました。……それも、いちばん上に' : me === 1 ? 'おかえりなさい。86、壊さずに表彰台の真ん中まで運んでくれましたね' : 'おかえりなさい。86、最後までちゃんと走りましたね';
+  const karmaSay = both ? '2台とも、ちゃんと帰ってきました。……それも、いちばん上に' : me === 1 ? 'おかえりなさい、カケルさん、ゼロさん。86、壊さずに表彰台の真ん中まで運んでくれましたね' : 'おかえりなさい、カケルさん、ゼロさん。86、最後までちゃんと走りましたね';
   const noaSay = !evo ? '次は、わたしのエボも出すからね' : evoWon ? (both ? '2クラス、だね。……わたしの方が、ちょっとだけ速かったけど' : 'わたしは勝ったよ。次はそっちの番') : evoPod ? '表彰台。次は真ん中に立つから' : evo.pos ? `${evo.pos}位。……来年は、わたしが前` : 'リタイア。……悔しい。来年、絶対にもう一回';
   const side = (id, face, cls, name, say) => { const st0 = portraitStage(id, face); st0.classList.add('end-side', ...cls.split(' ')); st0.appendChild(el('div', { class: 'end-say' }, `${name}「${say}」`)); return st0; };
   const scr = el('div', { class: 'screen lic-ending with-cast' }, roll,
