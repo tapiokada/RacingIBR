@@ -182,7 +182,7 @@ export function ratingOf(s) {
   const power = s.maxPowerPS / (s.mass / 1000); // PS/t
   const grip = s.mu * (1 + (s.clF + s.clR) * 0.15);
   const brake = Math.min(1.3, s.brakeTorque / (s.mass * 3.4));
-  return Math.round(power * 2.2 + grip * 220 + brake * 60 + (s.trans.close < 1 || s.trans.id === 'tm_full' ? 15 : 0) + (s.sus.id === 'sus_full' ? 6 : 0));
+  return Math.round(power * 2.2 + grip * 220 + brake * 60 + (s.trans.close < 1 || s.trans.id === 'tm_full' ? 15 : 0) + (s.sus.custom ? 6 : 0));
 }
 
 export function stockEquip(carId) {

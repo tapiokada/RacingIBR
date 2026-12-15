@@ -26,7 +26,7 @@ import { eqDriveDone, eqFailDialog } from './story.js';
 import { CLASSES, classOfPwr, pwrOf, pickEntrants, raceMoney, RACE_FORMAT, SESSION_LEN, refLap, simSession, ENDURANCE, hasPitLane, enduranceMoney } from '../data/races.js';
 import { AIPit } from './aipit.js';
 import { logTeamEvent } from './teamui.js';
-import { raceCar, raceLivery, RACE_CAR_NAME } from '../data/racecar.js';
+import { raceCar, raceLivery, RACE_CAR_NAME, RIVAL_RACE_KIT, RIVAL_RACE_K } from '../data/racecar.js';
 import { recordRaceFinish, grantInfo, recordResult, testRec, MEDAL_NAME, HIDDEN_TITLE } from '../data/licenses.js';
 import { prepLicenseCar } from '../license/engine.js';
 import { FIELD_BY_ID, fieldColor, RacePenalty, suspendRace, restoreRace, clearSuspend, licenseTest } from '../license/race.js';
@@ -142,6 +142,10 @@ export class RaceWeekendMode {
     g.rig.reset();
   }
 
+  // 第五部のレース（レース仕様の 86 で出る）：ライバルもレース用の4点とレーシングタイヤ。省略したセッションの見積もりも速く
+  rivalParts(r) { return this.wk.raceCar ? { ...r.parts, ...RIVAL_RACE_KIT } : r.parts; }
+  rivalRef(id) { const t = refLap(this.wk.layout.key, id); return t != null && this.wk.raceCar ? t * RIVAL_RACE_K : t; }
+
   nameOf(id) { return id === 'player' ? PLAYER.name : FIELD_BY_ID[id] ? FIELD_BY_ID[id].name : RIVAL_BY_ID[id].name; }
   carOf(id) { return this.wk.license ? this.wk.license.name : id === 'player' ? (this.wk.raceCar ? RACE_CAR_NAME : CARS[this.mine.carId].name) : CARS[RIVAL_BY_ID[id].car].name; }
 
@@ -152,7 +156,7 @@ export class RaceWeekendMode {
       // 耐久レースの決勝：ライバルも燃料が減る（満タンでスタート）
       const endu = this.phase === 'race' && this.wk.endurance;
       const tank = CARS[r.car].tank || 50;
-      const e = this.session.addCar({ carId: r.car, equipped: r.parts, setup: r.setup || null, color: r.color, name: r.name, fuel: endu ? { liters: tank, tank } : null });
+      const e = this.session.addCar({ carId: r.car, equipped: this.rivalParts(r), setup: r.setup || null, color: r.color, name: r.name, fuel: endu ? { liters: tank, tank } : null });
       if (endu) e.car.fuelRate = 1;
       e.id = id;
       const p = placeFn(k);
@@ -239,7 +243,7 @@ export class RaceWeekendMode {
   simulateWhole(kind) {
     const res = { player: null };
     for (const id of this.wk.entrants) {
-      const ref = refLap(this.wk.layout.key, id) || this.path.length / 40;
+      const ref = this.rivalRef(id) || this.path.length / 40;
       const laps = simSession(id, ref, SESSION_LEN[kind]);
       res[id] = laps.length ? Math.min(...laps) : null;
     }
@@ -314,7 +318,7 @@ export class RaceWeekendMode {
     if (early && this.remain > 0) {
       for (const [e, o] of this.trk) {
         if (e === this.P) continue;
-        const ref = refLap(wk.layout.key, e.id) || (o.laps.length ? Math.min(...o.laps) : this.path.length / 40);
+        const ref = this.rivalRef(e.id) || (o.laps.length ? Math.min(...o.laps) : this.path.length / 40);
         const laps = simSession(e.id, ref, this.remain);
         if (laps.length) { const b = Math.min(...laps); if (times[e.id] == null || b < times[e.id]) { times[e.id] = b; improved.push(e.id); } }
       }

@@ -16,7 +16,7 @@ export function openSetup(game, opts) {
   const keyName = (a) => keyLabel(game.settings.keys[a]);
   const { carId, equipped } = opts;
   const car = CARS[carId];
-  const def = defaultSetup(carId);
+  const def = defaultSetup(carId, equipped);
   let S = { ...def, ...(opts.setup || {}) };
   if (!Array.isArray(S.gears) || S.gears.length !== car.gears.length) S.gears = [...car.gears];
   S.gears = [...S.gears];
@@ -25,8 +25,8 @@ export function openSetup(game, opts) {
   let rows = [];
   let fine = false; // Shiftで細かく
 
-  const sus = equipped.suspension === 'sus_full';
-  const brk = equipped.brake === 'brk_full';
+  const sus = !!PART_BY_ID[equipped.suspension]?.custom;
+  const brk = !!PART_BY_ID[equipped.brake]?.custom;
   const tm = equipped.transmission === 'tm_full';
   const ecuFull = equipped.ecu === 'ecu_full';
   const aero = equipped.aero ? PART_BY_ID[equipped.aero] : null;

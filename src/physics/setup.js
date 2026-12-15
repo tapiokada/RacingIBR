@@ -67,18 +67,20 @@ export const SETUP_FIELDS = [
 ];
 
 // フルカスタマイズ車高調の初期値（サーキット車高調相当）
-export function defaultSetup(carId) {
+// equipped：レース用サスペンション（def）なら、その初期値（低く・硬く）
+export function defaultSetup(carId, equipped = null) {
   const car = CARS[carId];
-  const ride = rideOf(car) - 35;
+  const sd = (equipped && PART_BY_ID[equipped.suspension]?.def) || {};
+  const ride = rideOf(car) - (sd.drop || 35);
   const lsd = stockLsd(carId);
   const lv = (x, d) => (x && x.acc > 0 ? Math.max(5, x.init) : d);
   const tm = car.gears;
   return {
     rideF: ride, rideR: ride + 3,
-    freqF: 2.6, freqR: 2.8,
+    freqF: sd.freqF || 2.6, freqR: sd.freqR || 2.8,
     ...defaultArb(car),
-    dampCF: 35, dampCR: 35, dampEF: 50, dampER: 50,
-    camberF: 2.5, camberR: 2.0,
+    dampCF: sd.dampCF || 35, dampCR: sd.dampCR || 35, dampEF: sd.dampEF || 50, dampER: sd.dampER || 50,
+    camberF: sd.camberF || 2.5, camberR: sd.camberR || 2.0,
     toeF: 0, toeR: 0.2,
     brakeBal: 0, brakeStr: 100,
     lsdInitF: lv(lsd.front, 10), lsdAccF: Math.max(5, lsd.front?.acc || 15), lsdDecF: Math.max(5, lsd.front?.dec || 5),
@@ -161,11 +163,11 @@ const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
 // spec（buildSpecの途中結果）にサスペンション・ブレーキ・駆動系・空力を設定
 export function applyChassis(spec, setup) {
   const car = spec.car;
-  const S = { ...defaultSetup(spec.carId), ...(setup || {}) };
+  const S = { ...defaultSetup(spec.carId, { suspension: spec.sus.id }), ...(setup || {}) };
   const m = spec.mass;
   const mF = m * spec.frontWeight / 2, mR = m * (1 - spec.frontWeight) / 2; // 1輪あたりのばね上質量
   const stockRide = rideOf(car);
-  const full = spec.sus.id === 'sus_full';
+  const full = !!spec.sus.custom; // フルカスタマイズ・レース用
   const susp = {};
   if (full) {
     const [rmin, rmax] = rideRange(spec.carId);
@@ -223,7 +225,7 @@ export function applyChassis(spec, setup) {
   spec.rollGrad = (m * 9.81 * spec.cgHeight / (KsF + KaF + KsR + KaR - m * 9.81 * spec.cgHeight)) * 180 / Math.PI;
 
   // ---- ブレーキ ----
-  if (spec.brakePart.id === 'brk_full') {
+  if (spec.brakePart.custom) {
     const bal = clamp(Math.round(num(S.brakeBal, 0)), -5, 5);
     const str = clamp(num(S.brakeStr, 100), 70, 130);
     spec.brakeBias = clamp(car.brakeBias - bal * 0.025, 0.4, 0.85);
@@ -273,8 +275,8 @@ export function applyChassis(spec, setup) {
 // 装着パーツから「調整可能な項目グループ」を返す
 export function adjustableGroups(equipped) {
   const out = [];
-  if (equipped.suspension === 'sus_full') out.push('サスペンション');
-  if (equipped.brake === 'brk_full') out.push('ブレーキ');
+  if (PART_BY_ID[equipped.suspension]?.custom) out.push('サスペンション');
+  if (PART_BY_ID[equipped.brake]?.custom) out.push('ブレーキ');
   if (equipped.transmission === 'tm_full') out.push('LSD', 'トランスミッション');
   if (equipped.ecu === 'ecu_full') out.push('ECU');
   if (equipped.aero && PART_BY_ID[equipped.aero]?.adjustable) out.push('エアロ');

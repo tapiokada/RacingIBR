@@ -1,4 +1,5 @@
 // リプレイ再生（運転席 / 後方 / ボンネット / ギャラリー）
+import { aeroWing } from '../data/parts.js';
 import { buildCarModel, syncCarModel, addHeadlights } from '../render/carModel.js';
 import { CARS } from '../data/cars.js';
 import { buildSpec } from '../physics/spec.js';
@@ -23,7 +24,7 @@ export class ReplayMode {
     g.rig.setGallerySpots(this.path);
     g.audio.playBgm(null);
     const spec = buildSpec(replay.carId, replay.equipped, replay.setup || null);
-    this.model = buildCarModel(CARS[replay.carId], replay.color, { aero: replay.equipped.aero, tirewidth: replay.equipped.tirewidth, wheel: replay.equipped.wheel, wing: replay.equipped.aero === 'aero_wing' || replay.equipped.aero === 'aero_full' ? 'gt' : undefined });
+    this.model = buildCarModel(CARS[replay.carId], replay.color, { aero: replay.equipped.aero, tirewidth: replay.equipped.tirewidth, wheel: replay.equipped.wheel, wing: aeroWing(replay.equipped.aero) });
     g.world.scene.add(this.model);
     addHeadlights(this.model);
     const L = spec.wheelbase;

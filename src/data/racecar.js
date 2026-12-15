@@ -4,6 +4,8 @@
 // - ガレージでは別枠：セッティングとタイヤのコンパウンドだけ変えられる（パーツはカルマが決める）
 // - サーキット走行会は公道仕様（乗っている車）とレース仕様を選べる
 import { CARS } from './cars.js';
+import { RACE_KIT } from './racekit.js';
+export { RACE_KIT };
 import { storyPart } from './storyparts.js';
 import { teamState, SPONSOR_BY_ID } from './team.js';
 
@@ -12,9 +14,12 @@ export const RACE_CAR_ID = '86-GR';
 export const RACE_CAR_NAME = 'GR86 レーシング（カルマ仕上げ）';
 export const RACE_TIRES = ['tire_race_s', 'tire_race_m', 'tire_race_h'];
 const PARTS = {
-  tire: 'tire_race_m', suspension: 'sus_full', brake: 'brk_full', transmission: 'tm_full', aero: 'aero_full',
-  lightweight: 'lw_3', wheel: 'wh_forged', tirewidth: 'tw_20', muffler: 'muf_sport', engtune: 'et_1',
+  tire: 'tire_race_m', transmission: 'tm_full', lightweight: 'lw_3', wheel: 'wh_forged', tirewidth: 'tw_20', engtune: 'et_1', ...RACE_KIT,
 };
+// 第五部のレース（レース仕様の 86 で出る）のライバル：同じくレース用の4点とレーシングタイヤ
+export const RIVAL_RACE_KIT = { ...RACE_KIT, tire: 'tire_race_m' };
+// そのときのライバルの基準ラップの倍率（tools/racekit_k.mjs で測った、レース用の4点＋レーシングタイヤを付けたときのタイムの比）
+export const RIVAL_RACE_K = 0.9;
 export const RACE_COLOR = 0xf4f4f6; // ベースは白。カラーリング（赤のストライプ・黒のライン）を貼る
 
 export const raceCarOpen = (st) => !!st && storyPart(st) >= RACE_CAR_PART;
@@ -23,6 +28,7 @@ export const raceCarOpen = (st) => !!st && storyPart(st) >= RACE_CAR_PART;
 export function raceCar(st) {
   if (!raceCarOpen(st)) return null;
   if (!st.raceCar) st.raceCar = { carId: RACE_CAR_ID, equipped: { ...CARS[RACE_CAR_ID].stock, ...PARTS }, setup: null, color: RACE_COLOR, colorName: 'TEAM OVERTAKE カラー', year: 2022, km: 0, race: true };
+  Object.assign(st.raceCar.equipped, RACE_KIT); // 前のセーブ（フルカスタマイズ車高調・フルエアロなど）もレース用に
   return st.raceCar;
 }
 

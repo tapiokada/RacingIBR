@@ -218,6 +218,8 @@ export const PARTS = [
   P({ id: 'muf_stock', cat: 'muffler', name: '純正マフラー', rank: 1, price: 10000, weight: 0, desc: '静かで低速トルク重視', low: 1.0, high: 1.0, loud: 0.0 }),
   P({ id: 'muf_sport', cat: 'muffler', name: 'スポーツマフラー', rank: 2, price: 80000, weight: -4, desc: '高回転トルク+4%', low: 1.01, high: 1.04, loud: 0.3 }),
   P({ id: 'muf_straight', cat: 'muffler', name: 'ストレートマフラー', rank: 3, price: null, weight: -7, desc: '低速-2% 高回転+7%。音量大', low: 0.98, high: 1.07, loud: 0.7 }),
+  // レース用（レース仕様の 86 だけ。売っていない）
+  P({ id: 'muf_race', cat: 'muffler', name: 'レース用エキゾースト', rank: 5, price: null, race: true, weight: -9, desc: '等長エキマニ＋ストレート。低速-3% 高回転+8%。音量最大', low: 0.97, high: 1.08, loud: 1.4 }),
 
   // ---------------- インタークーラー（過給機装着時のみ有効） ----------------
   P({ id: 'ic_stock', cat: 'intercooler', name: '純正インタークーラー', rank: 1, price: 30000, weight: 0, desc: '過給効率85%（未装着時70%）', eff: 0.85 }),
@@ -248,12 +250,16 @@ export const PARTS = [
   P({ id: 'sus_stock', cat: 'suspension', name: '純正サスペンション', rank: 1, price: 30000, weight: 0, desc: '乗り心地重視', grip: 1.0, cgDrop: 0, tau: 0.12, rollFront: 0 }),
   P({ id: 'sus_street', cat: 'suspension', name: 'ストリート車高調', rank: 2, price: 150000, weight: -2, desc: '車高-20mm。グリップ+3%、応答向上', grip: 1.015, cgDrop: 0.02, tau: 0.085, rollFront: 0 }),
   P({ id: 'sus_circuit', cat: 'suspension', name: 'サーキット車高調', rank: 4, price: null, weight: -3, desc: '車高-35mm。グリップ+6%、鋭い応答', grip: 1.03, cgDrop: 0.035, tau: 0.06, rollFront: 0 }),
+  // レース用：フルカスタマイズ車高調と同じく調整でき、初期値が低く硬い（def）。グリップ+8%（ばね下が軽く、接地が安定）
+  P({ id: 'sus_race', cat: 'suspension', name: 'レース用サスペンション', rank: 5, price: null, race: true, weight: -5, desc: '車高-50mm・高いばねレート・レース用ダンパー。グリップ+8%、ロールが小さく応答が鋭い。調整可', grip: 1.08, cgDrop: 0.05, tau: 0.045, rollFront: -0.04, custom: true,
+    def: { drop: 50, freqF: 3.3, freqR: 3.5, dampCF: 40, dampCR: 40, dampEF: 55, dampER: 55, camberF: 3.2, camberR: 2.4 } }),
   P({ id: 'sus_full', cat: 'suspension', name: 'フルカスタマイズ車高調', rank: 5, price: 680000, weight: -3, desc: '車高・固有振動数・スタビ・減衰・キャンバー・トーを自由に調整（ポーズメニューのセッティング）', grip: 1.03, cgDrop: 0.035, tau: 0.06, rollFront: -0.04, custom: true }),
 
   // ---------------- ブレーキ ----------------
   P({ id: 'brk_stock', cat: 'brake', name: '純正ブレーキ', rank: 1, price: 20000, weight: 0, desc: '制動力100%', torque: 1.0 }),
   P({ id: 'brk_pad', cat: 'brake', name: 'スポーツパッド', rank: 1, price: 50000, weight: 0, desc: '制動力112%', torque: 1.12 }),
   P({ id: 'brk_big', cat: 'brake', name: 'ビッグキャリパーキット', rank: 4, price: null, weight: 3, desc: '制動力128%', torque: 1.28 }),
+  P({ id: 'brk_race', cat: 'brake', name: 'レース用ブレーキ', rank: 5, price: null, race: true, weight: 2, desc: 'モノブロックキャリパー・大径ローター・レース用パッド。制動力145%基準。バランスと力を調整可', torque: 1.45, custom: true }),
   P({ id: 'brk_full', cat: 'brake', name: 'フルカスタマイズブレーキキット', rank: 5, price: 520000, weight: 3, desc: '制動力132%基準。ブレーキバランスとブレーキ力を調整可能', torque: 1.32, custom: true }),
 
   // ---------------- トランスミッション ----------------
@@ -265,9 +271,11 @@ export const PARTS = [
   P({ id: 'tm_full', cat: 'transmission', name: 'フルカスタマイズミッション', rank: 5, price: 750000, weight: 2, desc: '全ギア比・ファイナル・LSD（イニシャル/加速/減速）を調整可能。シフトも最速', close: 1.0, final: 1.0, shift: 0.09, custom: true }),
 
   // ---------------- エアロ ----------------
-  P({ id: 'aero_lip', cat: 'aero', name: 'フロントリップスポイラー', rank: 1, price: 60000, weight: 2, desc: 'フロントダウンフォース小', clF: 0.10, clR: 0.0, cd: 0.005 }),
-  P({ id: 'aero_wing', cat: 'aero', name: 'GTウイング', rank: 3, price: null, weight: 5, desc: 'リアダウンフォース大。空気抵抗増。ダウンフォース調整可', clF: 0.0, clR: 0.38, cd: 0.03, adjustable: true }),
-  P({ id: 'aero_full', cat: 'aero', name: 'フルエアロキット', rank: 4, price: null, weight: 8, desc: '前後バランスの取れたダウンフォース。前後とも調整可', clF: 0.2, clR: 0.34, cd: 0.02, adjustable: true }),
+  P({ id: 'aero_lip', cat: 'aero', name: 'フロントリップスポイラー', rank: 1, price: 60000, weight: 2, desc: 'フロントダウンフォース小', clF: 0.10, clR: 0.0, cd: 0.005, lip: true }),
+  P({ id: 'aero_wing', cat: 'aero', name: 'GTウイング', rank: 3, price: null, weight: 5, desc: 'リアダウンフォース大。空気抵抗増。ダウンフォース調整可', clF: 0.0, clR: 0.38, cd: 0.03, adjustable: true, wing: 'gt' }),
+  P({ id: 'aero_full', cat: 'aero', name: 'フルエアロキット', rank: 4, price: null, weight: 8, desc: '前後バランスの取れたダウンフォース。前後とも調整可', clF: 0.2, clR: 0.34, cd: 0.02, adjustable: true, wing: 'gt', lip: true, skirt: true }),
+  // レース用：フロントスプリッター・カナード・フラットボトム・ディフューザー・大型スワンネックウイング。フルエアロの約2倍
+  P({ id: 'aero_race', cat: 'aero', name: 'レース用エアロ', rank: 5, price: null, race: true, weight: 12, desc: 'スプリッター・ディフューザー・大型ウイング。強力なダウンフォース（200km/hで約400kgf）。空気抵抗も増える。前後とも調整可', clF: 0.42, clR: 0.67, cd: 0.055, adjustable: true, wing: 'race', lip: true, skirt: true }),
 
   // ---------------- 軽量化（見た目は変わらない。車体の重さ＝車種の車重の massCut 分を減らす） ----------------
   // 内装・遮音材の撤去 → 樹脂・カーボン部品への置き換え → ドンガラ化。パーツの重さ（エンジン載せ替え・エアロ等）には掛からない
@@ -323,6 +331,11 @@ export const PARTS = [
 for (const p of PARTS) if (p.price) p.price *= 2;
 
 export const PART_BY_ID = Object.fromEntries(PARTS.map((p) => [p.id, p]));
+
+// エアロの見た目（ウイングの形・リップ・サイドスカート）
+export const aeroWing = (id) => PART_BY_ID[id]?.wing || undefined;
+// 調整できるサスペンション・ブレーキ（フルカスタマイズ・レース用）
+export const isCustomPart = (id) => !!PART_BY_ID[id]?.custom;
 
 export function partsInCategory(cat) {
   return PARTS.filter((p) => p.cat === cat);

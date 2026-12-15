@@ -334,6 +334,12 @@ export class RaceAI {
       const rx0 = o.x - car.x, rz0 = o.z - car.z;
       const u = rx0 * f0 + rz0 * f1, w = rx0 * -f1 + rz0 * f0;
       if (u > 0 && u < CL + 4 + v * 0.3 && Math.abs(w) < W + 0.35) vCap = Math.min(vCap, Math.max(0, o.vu * Math.cos(o.h - car.h)) + Math.max(-3, u - CL - 1.2) * 0.8);
+      // closeBrake（ライセンス試験のお手本・ニュルの混走）：ずっと遅い車へ速く近づいているときは、遠くから止まれる速さ（減速 6.5m/s²）に抑える。
+      // 横の間隔は広めに見る（コーナーの手前で相手がラインへ寄ってくる）。追い抜きの計画中は除く
+      if (this.closeBrake && !this.plan && u > 0 && u < 70 && Math.abs(w) < W + 1.2) {
+        const vo = Math.max(0, o.vu * Math.cos(o.h - car.h));
+        if (v - vo > 3) vCap = Math.min(vCap, Math.sqrt(vo * vo + 13 * Math.max(0, u - CL - 3)));
+      }
     }
     let line = null; // 追い抜き中に沿う候補の線
     if (this.ovtOn) {

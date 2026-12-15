@@ -169,6 +169,7 @@ export function makeDemoDriver(test, path, car, skill = 0.97) {
   if (test.demoBoost) ai.boost = test.demoBoost; // 燃費の試験：お手本も目標速度を少し抑えて燃料を残す
   if (test.demoVmax) ai.vmax = test.demoVmax / KMH; // 燃費の試験：直線の最高速度を抑える（早めにアクセルを戻す）
   if (test.demoOvt === false) ai.ovtOn = false; // セーフティカー：お手本は追い抜きにいかない
+  if (test.demoClose) ai.closeBrake = true; // ニュルの混走：ずっと遅い車へ速く近づいたら遠くから減速する（レース用パーツでブレーキが遅くなり、前の車に追突した）
   if (test.demoBold) ai.bold = true; // 相手が並ばれたら譲る試験：並びにいく途中で追い抜きをやめない
   if (test.demoMargin) ai.margin = test.demoMargin; // 並走の試験：横の間隔を広めに取る
   if (test.rainZones) applyGripZones(ai, test.rainZones); // 部分的な雨：濡れた区間は目標速度を下げ、手前から減速する

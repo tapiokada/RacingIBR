@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { el, Menu, panel } from '../ui/ui.js';
 import { CARS } from '../data/cars.js';
-import { PART_BY_ID, CATEGORIES } from '../data/parts.js';
+import { PART_BY_ID, CATEGORIES, aeroWing } from '../data/parts.js';
 import { buildSpec } from '../physics/spec.js';
 import { buildCarModel, syncCarModel } from '../render/carModel.js';
 import { activeCar } from '../save.js';
@@ -86,7 +86,7 @@ export class GarageMode {
     const def = CARS[car.carId];
     this.spec = buildSpec(car.carId, car.equipped, car.setup || null);
     const sp = this.spec;
-    const m = buildCarModel(def, car.color, { aero: car.equipped.aero, tirewidth: car.equipped.tirewidth, wheel: car.equipped.wheel, wing: car.equipped.aero === 'aero_wing' || car.equipped.aero === 'aero_full' ? 'gt' : undefined, livery: this.isRace() ? raceLivery(st) : null });
+    const m = buildCarModel(def, car.color, { aero: car.equipped.aero, tirewidth: car.equipped.tirewidth, wheel: car.equipped.wheel, wing: aeroWing(car.equipped.aero), livery: this.isRace() ? raceLivery(st) : null });
     const L = sp.wheelbase, b = L * sp.frontWeight, a = L - b;
     this.stub = { x: 0, z: 0, h: 0, a, b, gy: 0, gp: 0, gr: 0, heave: 0, pitch: 0, roll: 0, steer: 0, spinF: 0, spinR: 0, gear: 1, input: { brake: 0, throttle: 0, steer: 0 } };
     syncCarModel(m, this.stub);

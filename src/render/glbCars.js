@@ -25,6 +25,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { addBrakeGlow, rearLampPoints } from './brakeGlow.js';
+import { PART_BY_ID } from '../data/parts.js';
 import GR86 from '../../assets/models/gr86.glb';
 import Z32 from '../../assets/models/z32.glb';
 import WRX from '../../assets/models/wrx.glb';
@@ -209,19 +210,22 @@ export function buildGlbCarModel(carDef, color, opts = {}) {
   // エアロパーツ（装着時のみ）
   const belt = cfg.wingY, hl = L / 2;
   const wingType = opts.wing;
-  if (wingType === 'gt') {
+  if (wingType === 'gt' || wingType === 'race') {
+    const big = wingType === 'race' ? 1 : 0, hy = 0.36 + big * 0.1; // レース用エアロ：高く大きいウイング
     const wing = new THREE.Group();
-    const plane = new THREE.Mesh(new THREE.BoxGeometry(W * 0.92, 0.04, 0.3), blackMat);
-    plane.position.y = belt + 0.36; wing.add(plane);
-    for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.36, 0.12), blackMat); st.position.set(sx * W * 0.3, belt + 0.18, 0); wing.add(st); }
+    const plane = new THREE.Mesh(new THREE.BoxGeometry(W * (0.92 + big * 0.06), 0.04, 0.3 + big * 0.08), blackMat);
+    plane.position.y = belt + hy; wing.add(plane);
+    if (big) for (const sx of [-1, 1]) { const ep = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.16, 0.42), blackMat); ep.position.set(sx * W * 0.49, belt + hy - 0.04, 0); wing.add(ep); }
+    for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.05, hy, 0.12), blackMat); st.position.set(sx * W * 0.3, belt + hy / 2, 0); wing.add(st); }
     wing.position.z = -hl + 0.3;
     body.add(wing);
   }
-  if (opts.aero === 'aero_lip' || opts.aero === 'aero_full') {
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(W * 0.9, 0.035, 0.16), blackMat);
+  const AP = opts.aero ? PART_BY_ID[opts.aero] : null;
+  if (AP?.lip) {
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(W * (AP.race ? 0.98 : 0.9), 0.035, AP.race ? 0.28 : 0.16), blackMat);
     lip.position.set(0, 0.13, hl - 0.08); body.add(lip);
   }
-  if (opts.aero === 'aero_full') {
+  if (AP?.skirt) {
     for (const sx of [-1, 1]) { const sk = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, L * 0.45), blackMat); sk.position.set(sx * (W / 2 - 0.06), 0.14, 0); body.add(sk); }
   }
   // 影

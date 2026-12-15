@@ -140,6 +140,7 @@ function buildProcCarModel(carDef, color, opts = {}) {
     body.add(wing);
   };
   if (wingType === 'gt') addWing(belt + 0.32, 0.3, W * 0.92, blackMat);
+  else if (wingType === 'race') addWing(belt + 0.42, 0.38, W * 0.98, blackMat); // レース用エアロ：高く大きいウイング
   else if (wingType === 'high') addWing(belt + 0.22, 0.22, W * 0.8, paint);
   else if (wingType === 'loop') addWing(belt + 0.14, 0.2, W * 0.86, paint);
   else if (wingType === 'duck') {
@@ -151,12 +152,13 @@ function buildProcCarModel(carDef, color, opts = {}) {
     sp.position.set(0, H + 0.02, -hl + 0.25);
     body.add(sp);
   }
-  if (opts.aero === 'aero_lip' || opts.aero === 'aero_full') {
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(W * 0.95, 0.04, 0.18), blackMat);
+  const AP = opts.aero ? PART_BY_ID[opts.aero] : null;
+  if (AP?.lip) {
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(W * (AP.race ? 1.0 : 0.95), 0.04, AP.race ? 0.3 : 0.18), blackMat); // レース用はスプリッター
     lip.position.set(0, 0.2, hl - 0.05);
     body.add(lip);
   }
-  if (opts.aero === 'aero_full') {
+  if (AP?.skirt) {
     for (const sx of [-1, 1]) {
       const sk = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, L * 0.5), blackMat);
       sk.position.set(sx * (W / 2 - 0.02), 0.22, 0);
