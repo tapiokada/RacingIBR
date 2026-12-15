@@ -7,12 +7,13 @@
 //   回想（読み返し）は完了・報酬の処理をしない
 import { el, Menu, panel } from '../ui/ui.js';
 import { EVENT_QUESTS } from '../data/eventquests.js';
+import { EXTRA_QUESTS } from '../data/story_extra.js';
 import { EQ_SETUP, EQ_SPOTS } from '../data/eventquest_setup.js';
 import { AREAS, LAYOUTS, TOUGE_LAYOUTS, laneSpot } from '../data/map.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { RIVAL_BY_ID } from '../data/rivals.js';
 import { activeCar, fmtMoney, fmtTime, saveGame } from '../save.js';
-import { EQ_ORDER, EQ_PART, EQ_NEED, LIC_NAME, PARTS, CLUES, CLUE_NEED, prog, storyPart, partLabel, partOf, partGates, eqDone, syncClues, clueCount, zeroDefeated } from '../data/storyparts.js';
+import { EQ_ORDER, EQ_PART, EQ_NEED, EQ_VISITS, LIC_NAME, PARTS, CLUES, CLUE_NEED, prog, storyPart, partLabel, partOf, partGates, eqDone, syncClues, clueCount, zeroDefeated } from '../data/storyparts.js';
 import { hasLicense } from '../data/licenses.js';
 import { teamNotices } from './teamui.js';
 import { teamState, acceptOffer, SPONSOR_BY_ID } from '../data/team.js';
@@ -21,13 +22,13 @@ import { pickEntrants, classOfPwr, pwrOf, refLap } from '../data/races.js';
 export const EQ_COLOR = '#ff9f1a';
 export const EQ_START_R = 9;
 
-export const EQS = EVENT_QUESTS.map((e) => {
+export const EQS = [...EVENT_QUESTS, ...EXTRA_QUESTS].map((e) => {
   const S = EQ_SETUP[e.id] || { at: 'garage' };
   const pre = S.preUntil ? e.paras.findIndex((p) => p.includes(S.preUntil)) + 1 : 0;
   return { ...e, ...S, spot: EQ_SPOTS[S.at], pre };
 });
 export const EQ_BY_ID = Object.fromEntries(EQS.map((e) => [e.id, e]));
-for (const e of EQS) { e.part = EQ_PART[e.id]; e.need = EQ_NEED[e.id] || null; }
+for (const e of EQS) { e.part = EQ_PART[e.id]; e.need = EQ_NEED[e.id] || null; e.visits = EQ_VISITS[e.id] || 0; }
 export const EQ_SEQ = EQ_ORDER.map((id) => EQ_BY_ID[id]);
 
 // st.eq = { log: {id: 日時}, objId：走行の目的を達成済みの話 }（以前の通し番号 n は prog() が log に移す）
@@ -43,6 +44,7 @@ export function nextEQ(st) {
   const part = storyPart(st);
   if (eq.part > part) return { eq, block: `${partLabel(part)}の目標を達成すると始まります` };
   if (eq.need && !hasLicense(st, eq.need)) return { eq, block: `${LIC_NAME[eq.need]}を取得すると始まります（ライセンスセンター）` };
+  if (eq.visits && (prog(st).noaVisits || 0) < eq.visits) return { eq, block: 'ライセンスセンターで試験を受けると始まります（サーキットに通うと……）' };
   return { eq, block: null };
 }
 export function currentEQ(st) { const x = nextEQ(st); return x && !x.block ? x.eq : null; }
@@ -100,8 +102,10 @@ function driveInfo(eq) {
   if (d.kind === 'battle') { const r = eqRival(d.rival); out.push(`相手：${r.name}（${CARS[r.car].name}）`); }
   if (d.kind === 'ta') out.push(`車：${CARS[d.car].name}（ガレージに無ければチームの車を借ります）　${d.targetName}：${fmtTime(d.target)}`);
   if (d.mode === 'lead') out.push('勝敗は問いません。最後まで走りきれば成功（リタイアは再挑戦）');
+  if (d.mode === 'tour') out.push(`${eqRival(d.rival).name}の後ろを ${(d.dist / 1000).toFixed(0)}km。150m 以上離される・ペナルティ（壁に強く接触・追突）${d.penMax}回で失敗。抜いても失敗にはしませんが、先導に従って`);
+  if (d.beat) out.push(`${eqRival(d.beat).name}（${CARS[eqRival(d.beat).car].name}）も出走。${eqRival(d.beat).name}より前でゴールすれば成功`);
   if (d.mode === 'final') out.push(`${d.gap}m 後ろからスタート。ゴールで前に出れば優勝`);
-  if (d.kind === 'race') out.push('8台で決勝。完走すれば成功（順位は問いません）');
+  if (d.kind === 'race' && !d.beat) out.push('8台で決勝。完走すれば成功（順位は問いません）');
   out.push(`報酬：${fmtMoney(eq.reward || 0)}`);
   return out;
 }
@@ -150,6 +154,7 @@ export async function launchDrive(g, eq, ret) {
     const mine = activeCar(st);
     const cls = classOfPwr(pwrOf(mine.carId, mine.equipped, mine.setup)).id;
     const entrants = pickEntrants(cls, st.wins || 0, 24);
+    if (d.with && !entrants.includes(d.with)) entrants[entrants.length - 1] = d.with; // 話の相手を必ず出走させる
     // 予選は省略：ライバルの参考タイム順に並べ、自分は真ん中のグリッド
     const qualify = Object.fromEntries(entrants.map((id) => [id, refLap(L.key, id) || 99]));
     const sorted = Object.values(qualify).sort((a, b) => a - b);

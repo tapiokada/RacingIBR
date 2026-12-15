@@ -4,16 +4,17 @@
 //
 //   第一部 池袋の走り屋編   ：手がかりを5つ集めると不知火ゼロが西池袋に現れる → ゼロに勝つ
 //   第二部 オーバーテイク編 ：本編 EQ001〜018（ノアの回を除く）→ カナタ加入・TEAM OVERTAKE 結成
-//   第三部 国内ライセンス編 ：国内B（首都高が解放）→ 国内A、ノアの回（EQ010・015・026）→ ノア加入
+//   第三部 国内ライセンス編 ：国内B（首都高が解放）→ 国内A。ノア：EQ010 → 試験に通うと S301 → EQ015 → レースで対戦 EQ026 → 首都高ツーリング S302 → 加入 S303
 //   第四部 マシン製作編     ：本編 EQ019〜034（ノアの再対決を除く）と、参戦資金 3000万円（スポンサー・クラウドファンディング。src/data/team.js）
 //   第五部〜第八部          ：国際C-C → ニュル走行適性 → NLS → ニュル24h（ライセンスセンターの段階）
 import { hasLicense } from './licenses.js';
 import { teamState, FUND_GOAL } from './team.js';
+import { NOA_REMARKS } from './story_extra.js';
 
 export const PARTS = [
   { n: 1, title: '池袋の走り屋編', goal: '走り屋とバトルしながら情報を集め、池袋の頂点に君臨する亡霊・不知火ゼロに勝つ', gate: '不知火ゼロに勝つ' },
   { n: 2, title: 'オーバーテイク編', goal: 'プロジェクトニュル始動。TEAM OVERTAKE を結成し、榛名山の主・天城カナタを仲間にする', gate: 'カナタ加入・TEAM OVERTAKE 結成' },
-  { n: 3, title: '国内ライセンス編', goal: '国内B・Aライセンスで腕を磨き、首都高へ。白鷺ノアをチームに迎える', gate: '国内Aライセンス取得・ノア加入' },
+  { n: 3, title: '国内ライセンス編', goal: '国内B・Aライセンスで腕を磨き、首都高へ。サーキットについてくる白鷲ノアとレースで戦い、首都高を走って、チームに迎える', gate: '国内Aライセンス取得・ノア加入' },
   { n: 4, title: 'マシン製作編', goal: 'スポンサーを獲得し、レースで実績を作る。スポンサーとクラウドファンディングでニュル参戦の資金を集める', gate: '参戦資金 3000万円・本編 EQ034 まで' },
   { n: 5, title: '国際ライセンス編', goal: '国際C-Cライセンスを取得する', gate: '国際C-Cライセンス取得' },
   { n: 6, title: '渡航準備編', goal: 'ニュルを初めて走り、走行適性試験に合格する', gate: 'ニュル走行適性 合格' },
@@ -24,13 +25,15 @@ export const PARTS = [
 // 本編の各話がどの部か（この順に進む）
 export const PART_EQ = {
   2: ['EQ001', 'EQ002', 'EQ003', 'EQ004', 'EQ005', 'EQ006', 'EQ007', 'EQ008', 'EQ009', 'EQ011', 'EQ012', 'EQ013', 'EQ014', 'EQ016', 'EQ017', 'EQ018'],
-  3: ['EQ010', 'EQ015', 'EQ026'],
+  3: ['EQ010', 'S301', 'EQ015', 'EQ026', 'S302', 'S303'], // S30x はゲーム用の追加の話（src/data/story_extra.js）
   4: ['EQ019', 'EQ020', 'EQ021', 'EQ022', 'EQ023', 'EQ024', 'EQ025', 'EQ027', 'EQ028', 'EQ029', 'EQ030', 'EQ031', 'EQ032', 'EQ033', 'EQ034'],
 };
 export const EQ_ORDER = [2, 3, 4].flatMap((p) => PART_EQ[p]);
 export const EQ_PART = Object.fromEntries(Object.entries(PART_EQ).flatMap(([p, ids]) => ids.map((id) => [id, +p])));
 // その話を始めるのに要るライセンス（第三部：ライセンスを取りながらノアの話が進む）
-export const EQ_NEED = { EQ015: 'B', EQ026: 'A' };
+export const EQ_NEED = { EQ015: 'B', EQ026: 'A', S302: 'A' };
+// その話を始めるのに要る、第三部でのライセンス試験の回数（サーキットに通うとノアがついてくる）
+export const EQ_VISITS = { S301: 1 };
 export const LIC_NAME = { B: '国内Bライセンス', A: '国内Aライセンス' };
 
 // ---------------- 第一部：手がかり ----------------
@@ -52,7 +55,7 @@ export const CLUE_BY_ID = Object.fromEntries(CLUES.map((c) => [c.id, c]));
 // legacy：勝利数で解放していた頃のセーブで、すでに開いていたエリア（関門で閉じない）
 export function prog(st) {
   if (!st.prog) {
-    st.prog = { v: 1, clues: {}, legacy: { haruna: (st.wins || 0) >= 10, shuto: (st.wins || 0) >= 12 }, seenPart: 0 };
+    st.prog = { v: Number.isFinite(st.eq?.n) ? 1 : 2, clues: {}, legacy: { haruna: (st.wins || 0) >= 10, shuto: (st.wins || 0) >= 12 }, seenPart: 0 };
     // 以前の本編の進み（EQS の通し番号 n）→ 各話の完了記録と、目的達成済みの話
     const S = st.eq;
     if (S && Number.isFinite(S.n)) {
@@ -62,6 +65,12 @@ export function prog(st) {
     }
   }
   st.prog.clues ||= {};
+  // v2：第三部にノアの追加の話（S301〜303）。以前の決まりで第三部を越えていたセーブは、追加の話を読んだことにする
+  if ((st.prog.v || 1) < 2) {
+    st.prog.v = 2;
+    const L = st.eq?.log;
+    if (L?.EQ026 && hasLicense(st, 'A')) for (const id of ['S301', 'S302', 'S303']) L[id] ||= 'migrated';
+  }
   return st.prog;
 }
 export const eqDone = (st, id) => !!st.eq?.log?.[id];
@@ -122,4 +131,14 @@ export function rivalWins(st, area) {
   if (area === 'haruna' && harunaOpen(st)) return Math.max(w, 10);
   if (['c1', 'shinkan', 'yokohama'].includes(area) && shutoOpen(st)) return Math.max(w, 12);
   return w;
+}
+
+// 第三部：ライセンス試験（国内B・A）のあと、ノアのひとこと（ノア加入まで）。試験の回数も数える。戻り値：表示する一文 or null
+export function noaRemark(st, pass) {
+  if (storyPart(st) !== 3 || eqDone(st, 'S303') || !eqDone(st, 'EQ010')) return null;
+  const P = prog(st);
+  P.noaVisits = (P.noaVisits || 0) + 1;
+  if (!eqDone(st, 'S301')) return `${NOA_REMARKS.first}（本編 S301 が始められます）`;
+  const L = pass ? NOA_REMARKS.pass : NOA_REMARKS.fail;
+  return L[P.noaVisits % L.length];
 }

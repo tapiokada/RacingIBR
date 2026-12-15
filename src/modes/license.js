@@ -3,6 +3,7 @@
 // ・LicenseTestMode：実技試験（つくば山麓サーキット TC2000・ノーマル GR86 固定）。ゴースト（お手本 AI／自己ベスト）、リプレイ、
 //   判定（src/license/engine.js の LicenseRun）と結果の分析（不合格の理由）
 // 記録は story.licenses（セーブは各エリアの GS。ほかの記録と同じ）
+import { noaRemark } from '../data/storyparts.js';
 import * as THREE from 'three';
 import { DriveSession, Recorder } from '../session.js';
 import { Hud } from '../ui/hud.js';
@@ -270,7 +271,7 @@ export function openLicenseCenter(g, ctx) {
         el('div', {}, `正解 ${correct} / ${qs.length}　解答時間 ${sec.toFixed(1)}秒`),
         !pass ? el('div', { class: 'lic-reason' }, t.needAll ? '全問正解が必要です' : `${t.medal.bronze}問以上の正解が必要です`) : null,
         wrong.length ? el('div', { class: 'lic-wrong' }, el('div', { class: 'hint' }, '間違えた問題'), ...wrong.map((q) => el('div', {}, `・${q.flag ? `${q.flagName}：` : `${q.q}　→ `}${q.choices[q.answer]}`))) : null,
-        ...grantEls(out),
+        ...grantEls(out, st, pass),
       ];
       show(`${t.id}　結果`, body, [
         { label: 'もう一度', action: () => quiz(t) },
@@ -300,8 +301,10 @@ export function openLicenseCenter(g, ctx) {
 }
 
 // 合格で取得したライセンス・称号の表示
-function grantEls(out) {
+function grantEls(out, st = null, pass = false) {
   const res = [];
+  const noa = st ? noaRemark(st, pass) : null; // 第三部：サーキットについてくるノア
+  if (noa) res.push(el('div', { class: 'hint noa-line' }, noa));
   for (const sid of out.granted || []) { const S = grantInfo(sid); res.push(el('div', { class: 'lic-grant' }, `${S.name} 取得！`, S.unlock ? el('div', { class: 'hint' }, `解放：${S.unlock}`) : null)); }
   if (out.title) res.push(el('div', { class: 'lic-grant' }, `隠し称号「${HIDDEN_TITLE}」を獲得！`));
   return res;
@@ -679,7 +682,7 @@ export class LicenseTestMode {
     const box = panel(`${T.id}　${T.name}`,
       el('div', { class: 'lic-result ' + (res.pass ? 'ok' : 'ng') }, res.pass ? '合格' : '不合格', out.medal ? medalBadge(out.medal) : null),
       el('table', { class: 'lic-table' }, ...rows),
-      ...grantEls(out));
+      ...grantEls(out, st, res.pass));
     const dlg = el('div', { class: 'screen dialog result license' }, box);
     const close = () => { menu.destroy(); dlg.remove(); };
     const menu = new Menu(g, [

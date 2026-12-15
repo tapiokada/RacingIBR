@@ -51,7 +51,7 @@ export class BattleMode {
     this.tp = new LapTracker(path, -9 - gap0);
     this.tr = new LapTracker(path, -9);
     this.laps = SD?.laps || layout.course.laps;
-    this.total = this.laps * (path.open ? path.raceLen : path.length);
+    this.total = SD?.dist || this.laps * (path.open ? path.raceLen : path.length); // dist：ツーリングの距離
     this.session.frozen = true;
     this.session.controlsEnabled = false;
     g.mirrorModel = P.model;
@@ -101,7 +101,8 @@ export class BattleMode {
 
     if (this.state === 'race') {
       let res = null;
-      if (this.tp.dist >= this.total) {
+      if (this.sd?.mode === 'tour') res = this.tourCheck(gap);
+      else if (this.tp.dist >= this.total) {
         res = { win: true, how: 'finish' };
         // 完走タイムを記録（GSのタイムランキング用）
         const st = g.story, k = this.opts.layout.key, mine = activeCar(st);
@@ -119,7 +120,8 @@ export class BattleMode {
         this.session.controlsEnabled = false;
         // ゴール後はAIに任せて減速
         this.session.coastBrake = this.path.open ? 0.75 : 0.3;
-        if (this.sd?.mode === 'lead') this.hud.flash('FINISH', 2.5, res.win ? '' : '最後まで前には出られなかった');
+        if (this.sd?.mode === 'tour') this.hud.flash(res.win ? 'FINISH' : 'FAILED', 2.5, res.win ? 'ツーリング完走' : res.how === 'tour_pen' ? 'ぶつけすぎた…' : 'ノアを見失った…');
+        else if (this.sd?.mode === 'lead') this.hud.flash('FINISH', 2.5, res.win ? '' : '最後まで前には出られなかった');
         else this.hud.flash(res.win ? 'YOU WIN!' : 'YOU LOSE…', 2.5, res.how === 'snap' ? (res.win ? 'ライバルを引き離した！' : '引き離された…') : 'FINISH');
         g.audio.beep(res.win ? 1320 : 330, 0.5, 0.3);
       }
@@ -159,9 +161,21 @@ export class BattleMode {
     ], () => { this.paused = false; });
   }
 
+  // ツーリング（本編 S302）：相手の先導で dist を走る。離されすぎ・ペナルティの数で失敗
+  tourCheck(gap) {
+    const d = this.sd;
+    if (this.penN >= (d.penMax || 3)) return { win: false, how: 'tour_pen' };
+    if (gap < -150) return { win: false, how: 'tour_lost' };
+    if (this.tr.dist >= this.total || this.tp.dist >= this.total) return { win: true, how: 'finish' };
+    if (gap < -110 && !this.tourWarn) { this.tourWarn = true; this.hud.flash('', 1.6, 'ノアが離れていく！ 150m 以上離されると失敗'); }
+    if (gap > -90) this.tourWarn = false;
+    return null;
+  }
+
   // 相手の速さの調整（gap = 自車 − 相手 [m]）
   rubber(gap) {
     const m = this.sd?.mode;
+    if (m === 'tour') return gap < -80 ? 0.72 : gap < -40 ? 0.8 : gap > 5 ? 0.95 : 0.86; // 先導：ついてこられる速さ
     if (m === 'lead') return gap > -15 ? 1.1 : gap < -170 ? 0.96 : 1.02; // 原作どおりカナタが前を走り続ける
     if (m === 'final') return gap < -70 ? 0.9 : gap < -25 ? 0.96 : gap > 15 ? 1.03 : 0.985; // 最後まで競り合う
     return gap > 80 ? 1.03 : gap < -100 ? 0.985 : 1.0;
@@ -197,9 +211,10 @@ export class BattleMode {
     this.session.frozen = true;
     const res = this.result;
     const ok = res.how !== 'retire' && (this.sd.mode === 'lead' || res.win);
+    const tourMsg = res.how === 'tour_pen' ? `ペナルティ（壁に強く接触・追突）が ${this.penN} 回。ぶつけないのが条件です。` : res.how === 'tour_lost' ? `${this.opts.rival.name}から 150m 以上離された。` : null;
     story.ret = this.endPos();
-    if (ok) { eqDriveDone(g, story, this.sd.mode === 'lead' ? '最後まで走りきった' : `${this.opts.rival.name}に先着した！`); return; }
-    eqFailDialog(g, story, res.how === 'retire' ? 'リタイアしました。' : `${this.opts.rival.name}に先着できなかった…（タイム ${fmtTime(this.raceT)}）`, () => g.transition(() => g.setMode(new BattleMode(g, this.opts))));
+    if (ok) { eqDriveDone(g, story, this.sd.mode === 'tour' ? `${this.opts.rival.name}について首都高を走りきった` : this.sd.mode === 'lead' ? '最後まで走りきった' : `${this.opts.rival.name}に先着した！`); return; }
+    eqFailDialog(g, story, res.how === 'retire' ? 'リタイアしました。' : tourMsg || `${this.opts.rival.name}に先着できなかった…（タイム ${fmtTime(this.raceT)}）`, () => g.transition(() => g.setMode(new BattleMode(g, this.opts))));
   }
 
   showResult() {

@@ -605,8 +605,12 @@ export class RaceWeekendMode {
         el('td', { class: 'hl' }, timeCell(x, i)),
         el('td', {}, x.o.laps.length ? fmtTime(Math.min(...x.o.laps)) : '--'),
         el('td', {}, x.o.finish == null || !wk.money ? '' : fmtMoney(wk.money.prize[i])))));
+    // 本編：beat（話の相手）より前でゴールすれば成功。無ければ完走で成功
+    const beat = wk.story?.eq.drive.beat || null;
+    const beatPos = beat ? (() => { const i = rows.findIndex((x) => x.e.id === beat); return i >= 0 && rows[i].o.finish != null ? i + 1 : null; })() : null;
+    const storyOk = !!pos && (!beat || !beatPos || pos < beatPos);
     const box = panel(wk.story ? `本編 ${wk.story.eq.id} — 決勝 結果` : this.endu ? `${enduName(wk)} — 決勝 結果` : '決勝 結果',
-      el('div', { class: 'reward' }, pos ? `${pos}位${pos === 1 ? '　優勝！' : ''}${wk.story ? '　完走！' : wk.arcade ? '' : `　賞金 ${fmtMoney(prize)}`}` : 'リタイア'),
+      el('div', { class: 'reward' }, pos ? `${pos}位${pos === 1 ? '　優勝！' : ''}${wk.story ? (beat ? (storyOk ? `　${this.nameOf(beat)}に先着！` : `　${this.nameOf(beat)}に届かず`) : '　完走！') : wk.arcade ? '' : `　賞金 ${fmtMoney(prize)}`}` : 'リタイア'),
       table, ...licGranted.map((id) => el('div', { class: 'reward' }, `${grantInfo(id).name} 達成！（ライセンスセンター）`)), el('div', { class: 'hint' }, this.endu ? '* はチェッカーを受ける前の車のペースから見積もった周回数・タイム' : '* はゴール前の車のペースから見積もったタイム'));
     const dlg = el('div', { class: 'screen dialog result' }, box);
     const menu = new Menu(g, wk.arcade
@@ -615,7 +619,7 @@ export class RaceWeekendMode {
         { label: 'レース設定に戻る', sub: 'コース・周回数・ライバルを変える', action: () => { menu.destroy(); dlg.remove(); this.leave(); } },
       ]
       : wk.story
-      ? [{ label: pos ? '次へ' : '結果を閉じる', action: () => { menu.destroy(); dlg.remove(); if (pos) eqDriveDone(g, wk.story, `初参戦　${pos}位で完走`); else eqFailDialog(g, wk.story, 'リタイアしました。完走が条件です。', () => g.transition(() => g.setMode(new RaceWeekendMode(g, { wk, phase: 'race' })))); } }]
+      ? [{ label: storyOk ? '次へ' : '結果を閉じる', action: () => { menu.destroy(); dlg.remove(); if (storyOk) eqDriveDone(g, wk.story, beat ? `${pos}位　${this.nameOf(beat)}（${beatPos ? `${beatPos}位` : 'リタイア'}）に先着！` : `初参戦　${pos}位で完走`); else eqFailDialog(g, wk.story, !pos ? `リタイアしました。${beat ? `${this.nameOf(beat)}より前でゴールする` : '完走'}が条件です。` : `${pos}位。${this.nameOf(beat)}（${beatPos}位）に先着できなかった…`, () => g.transition(() => g.setMode(new RaceWeekendMode(g, { wk, phase: 'race' })))); } }]
       : [{ label: '街へ戻る', action: () => { menu.destroy(); dlg.remove(); this.leave(pos ? `決勝 ${pos}位　賞金 ${fmtMoney(prize)}` : 'リタイア…'); } }]);
     box.appendChild(menu.root);
     setTimeout(() => { if (g.mode === this) g.ui.appendChild(dlg); }, retired ? 0 : 1200);
