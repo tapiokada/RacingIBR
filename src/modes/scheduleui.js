@@ -9,9 +9,9 @@ import { teamState, FUND_GOAL } from '../data/team.js';
 import {
   startSchedule, seasonOn, whereNow, deadlineWarn, weekLabel, weeksLeft, fixedAt, tripAt, weekActions, chooseAction, finishDrive, advanceWeek, checkRefund,
   ACTION_BY_ID, FIXED, TRIPS, PAY_WEEK, NLS2_WEEK, H24_WEEK, EVO_WEEKS, EVO_TUNE_MAX, NOA_MAX, PARTNER, twoClassNeed, evoRace,
-  weekYear, SUZUKA_WEEK, SUZUKA_RACE, SUZUKA_BONUS,
+  weekYear, SUZUKA_WEEK, SUZUKA_RACE, SUZUKA_BONUS, NOA_CF, noaJoined,
 } from '../data/schedule.js';
-import { SUZUKA_PRE, suzukaAfter } from '../data/season_scenes.js';
+import { SUZUKA_PRE, suzukaAfter, NOA_ENTRY } from '../data/season_scenes.js';
 // 街・北コースのモードは nringfree.js が登録する（import すると循環して、読み込みの順が崩れる）
 let M = null;
 export function registerScheduleModes(modes) { M = modes; }
@@ -59,7 +59,7 @@ export function scheduleNotices(g, host, next = () => {}) {
       el('div', { class: 'hint' }, '1週ごとに行動を1つ選ぶ（ポーズメニューの「スケジュール」）：公式レース・ライセンス試験・スポンサー営業・クラウドファンディング・エボの製作・ノアの練習'),
       el('div', { class: 'hint' }, `${weekLabel(SUZUKA_WEEK)}：${FIXED[SUZUKA_WEEK].name}（国内の最後の大きな試金石）`),
       el('div', { class: 'hint' }, `ドイツ行き：${TRIPS.map((t) => `${weekLabel(t.from)}${t.to > t.from ? `〜${weekLabel(t.to)}` : ''}（${t.what}）`).join('／')}`),
-      el('div', { class: 'hint' }, `ノアのランエボも出す2クラス出場：${weekLabel(PAY_WEEK)}の出発までに参戦資金 ${fmtMoney(twoClassNeed())}、NLS 第2戦（${weekLabel(NLS2_WEEK)}）までにエボの製作（${EVO_WEEKS}週）`),
+      el('div', { class: 'hint' }, `ノアのランエボも出す2クラス出場（鈴鹿のあとに話が出る）：${weekLabel(PAY_WEEK)}の出発までに参戦資金 ${fmtMoney(twoClassNeed())}、NLS 第2戦（${weekLabel(NLS2_WEEK)}）までにエボの製作（${EVO_WEEKS}週）`),
     ], ['karma', 'b'], next);
   }
   const S = st.sched;
@@ -75,6 +75,8 @@ export function scheduleNotices(g, host, next = () => {}) {
   if (!seasonOn(st)) return false;
   if (hasLicense(st, '24H') && S.week >= H24_WEEK) { S.state = 'done'; saveGame(st); return false; }
   if (S.cur?.done) return endWeek(g, host, next);
+  // ノアの参戦（鈴鹿の週の結果のあとに出す。そこで閉じたときの保険）
+  if (S.noaCF && !S.noaCF.seen) { noaEntryScene(g, host, () => { if (!scheduleNotices(g, host, next)) next(); }); return true; }
   if (moveIfNeeded(g, host)) return true;
   const F = fixedAt(S.week);
   // 12月第2週：鈴鹿の1時間耐久（本文を一度だけ自動で。あとにしても、スケジュールから始められる）
@@ -124,8 +126,10 @@ function endWeek(g, host, next = () => {}) {
   else box.push(el('div', { class: 'hint' }, `次は ${dateText(S)}${tripAt(S.week) ? `（${tripAt(S.week).name}）` : ''}　本戦まで あと ${weeksLeft(st)} 週${fixedAt(S.week) ? `　— ${fixedAt(S.week).name}` : ''}`));
   const warn = lines.some((l) => l.startsWith('⚠')) || r.lines.some((l) => l.startsWith('⚠'));
   const sp = weekSpeaker(st, id, r, warn, lines);
+  const cont = () => { if (!moveIfNeeded(g, host, r.to === 'de' ? `${tripAt(S.week)?.name || 'ドイツ'}` : '帰国しました')) { if (!scheduleNotices(g, host, next)) next(); } };
   return notice(g, host, '週の結果', [...box, sp.pre ? line(...sp.pre) : null, line(sp.name, sp.text)], [sp.id, sp.face], () => {
-    if (!moveIfNeeded(g, host, r.to === 'de' ? `${tripAt(S.week)?.name || 'ドイツ'}` : '帰国しました')) { if (!scheduleNotices(g, host, next)) next(); }
+    if (S.noaCF && !S.noaCF.seen) noaEntryScene(g, host, cont); // 鈴鹿の週を終えたとき：ノアの参戦（ドイツへ発つ前に）
+    else cont();
   });
 }
 // 週の結果で話す人：その週の行動をした人（レース・試験・営業はカケル、練習はノア、製作・広報はカルマ）
@@ -145,6 +149,7 @@ function weekSpeaker(st, id, r, warn, lines) {
     else if (id === 'sales') who = { id: 'kakeru', face: 'b', text: '営業回り、終わった。頭下げるのも、走るのと同じくらい大事な仕事だな' };
     else if (id === 'practice' || id === 'noa') who = { id: 'noa', face: 'b', text: id === 'practice' ? '北コース、だいぶ覚えた。次はもっと奥まで突っ込める' : S.noa >= NOA_MAX ? 'もう十分。……あとは本番で見せるだけ' : '今日のタイム、見た？ 自己ベスト。まだ伸びるよ' };
     else if (id === 'evo') who = { id: 'karma', face: 'a', text: S.evo.build >= EVO_WEEKS && S.evo.tune === 0 ? 'エボ、完成です！ ノアさん、きっと喜びますよ' : S.evo.build < EVO_WEEKS ? `エボ、${S.evo.build}/${EVO_WEEKS}まで来ました。あと少しです` : '熟成、進めました。これで24時間、もっと安心して走れます' };
+    else if (id === 'cf' && S.noaCF && !S.noaCF.closed && S.week <= PAY_WEEK) who = { id: 'noa', face: 'b', text: '手伝ってくれて、ありがと。……コメント、全部読んでる。一人ずつ、ちゃんと' };
     else if (id === 'cf') who = { id: 'karma', face: 'a', text: '支援してくれる人、また増えました。コメントも全部読んでます' };
   }
   const W = who || karma;
@@ -195,7 +200,8 @@ export function openWeek(g, host) {
     el('div', { class: 'reward' }, `${dateText(S)}　${whereNow(st) === 'de' ? 'ドイツ・ニュルブルク' : '日本'}　本戦まで あと ${weeksLeft(st)} 週`),
     el('div', { class: 'team-note' },
       el('div', { class: 'hint' }, `参戦資金 ${fmtMoney(T.fund)}　${two}`),
-      el('div', { class: 'hint' }, `エボの製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}　ノアの練習 ${S.noa}/${NOA_MAX}`),
+      el('div', { class: 'hint' }, noaJoined(S) ? `エボの製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}　ノアの練習 ${S.noa}/${NOA_MAX}` : 'エボ・ノアの練習：鈴鹿のあとから'),
+      S.noaCF ? el('div', { class: 'hint' }, `ノアの${NOA_CF.title}：${S.noaCF.backers}人 ${fmtMoney(S.noaCF.raised)} / ${fmtMoney(NOA_CF.target)}${S.noaCF.closed ? '（終了）' : `（${weekLabel(PAY_WEEK)}の出発前に締める。広報の週は手伝える）`}`) : null,
       el('div', { class: 'hint' }, `ライセンス：${lic('IC', '国際C-C')}　${lic('N', '走行適性')}　${lic('DPN', 'DMSB Permit')}　${lic('NLS', 'NLS')}`),
       upcoming.length ? el('div', { class: 'hint' }, `予定：${upcoming.join('／')}`) : null),
     deadlineWarn(st) ? el('div', { class: 'hint warn' }, `⚠ ${deadlineWarn(st)}`) : null,
@@ -254,6 +260,7 @@ function weekAdvice(st) {
   if (warn) return { face: 'b', text: 'この週で決まります。……落とせません' };
   if (whereNow(st) === 'jp' && !hasLicense(st, 'IC') && S.week < PAY_WEEK) return { face: 'b', text: 'まずは国際C-Cです。これがないと、ドイツで何も受けられません' };
   if (whereNow(st) === 'de' && !hasLicense(st, 'DPN')) return { face: 'b', text: 'ドイツにいるうちに、走行適性と Permit を。帰るまでに取れないと、NLS に出られません' };
+  if (S.noaCF && !S.noaCF.closed && S.twoClass == null && T.fund < twoClassNeed()) return { face: 'a', text: `ノアさんのクラウドファンディング、${fmtMoney(S.noaCF.raised)}まで来ました。「広報」の週は、私たちも手伝えます` };
   if (S.twoClass == null && T.fund < twoClassNeed()) return { face: 'a', text: `2台で出るなら、${weekLabel(PAY_WEEK)}の出発までに あと ${fmtMoney(twoClassNeed() - T.fund)}。稼ぐ週を作りましょう` };
   if (S.twoClass && S.evo.build < EVO_WEEKS) return { face: 'a', text: `エボはあと ${EVO_WEEKS - S.evo.build} 週。NLS 第2戦（${weekLabel(NLS2_WEEK)}）までに仕上げます` };
   if (S.twoClass && S.noa < NOA_MAX) return { face: 'a', text: 'ノアさん、もっと走りたいって言ってますよ' };
@@ -330,4 +337,18 @@ async function suzukaAfterScene(g, host, next) {
     items: [{ label: '週の結果へ', action: () => { release(); endWeek(g, host, next); } }],
   });
   return true;
+}
+
+// ---------------- 鈴鹿の週を終えたとき：ノアの参戦（第二次クラウドファンディング） ----------------
+async function noaEntryScene(g, host, next) {
+  const st = g.story, S = st.sched;
+  S.noaCF.seen = true; saveGame(st);
+  const { seasonScene } = await import('./story.js');
+  const release = holdHost(g, host);
+  host.dialog = seasonScene(g, NOA_ENTRY, {
+    info: [`${dateText(S, SUZUKA_WEEK)}の終わり`, `${NOA_CF.title}　目標 ${fmtMoney(NOA_CF.target)}`,
+      `ノアが自分でスポンサーを探し、毎週支援を集める（参戦資金へ。${weekLabel(PAY_WEEK)}の出発前に締める）`, '「クラウドファンディングの広報」を選んだ週は、カケルたちも手伝って多めに集まる', 'エボの製作・ノアの練習が選べるようになった'],
+    items: [{ label: '次へ', action: () => { release(); next(); } }],
+    onBack: () => { release(); next(); },
+  });
 }

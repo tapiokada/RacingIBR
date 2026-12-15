@@ -10,6 +10,10 @@
 //     ・NLS 第2戦の週までに、エボの製作（EVO_WEEKS 週）が終わっていること（第2戦で走れないとエントリーを取り下げる）
 //   失敗（試験・レースの週に資格が取れなかった）→ 翌年に持ち越し：参戦資金を FUND_GOAL まで集め直すと、また12月第1週から
 //   エボのレース結果は自動計算（エボの製作・熟成とノアの練習の量）。86 はプレイヤーが走る（ライセンスの NLS・24H の試験）
+//   ノアの参戦（鈴鹿の週を終えたとき。話は data/season_scenes.js の S503）：ノアが第二次クラウドファンディング「もう一台のニュル挑戦」
+//     （目標 2,000万円＝エボのエントリー・遠征費＋製作費）を始め、自分でスポンサーを探す。12月第3週〜2月第1週の毎週、支援が参戦資金に入る
+//     （その週に「クラウドファンディングの広報」を選ぶと、カケルたちも手伝って多め）。2月第2週の出発の前に締める（目標達成なら +10%）。
+//     エボの製作・ノアの練習は、この話のあとから選べる
 import { teamState, FUND_GOAL, SPONSOR_BY_ID, refreshOffers, startCF, finishCF, CF_ROUNDS } from './team.js';
 import { licState, hasLicense, testPassed } from './licenses.js';
 
@@ -34,6 +38,13 @@ export const EVO_TUNE_MAX = 3, EVO_TUNE_COST = 500000; // 製作の後の熟成�
 export const NOA_MAX = 5;
 export const PARTNER = 'アイフェル・レーシングサービス'; // 架空の現地パートナー（ニュルブルクのガレージ）
 export const EVO_NAME = 'ノアのランエボ（SP3T）';
+// ノアの第二次クラウドファンディング。first：最初の支援者（ダイチ）
+export const NOA_CF = { target: 20000000, title: '第二次クラウドファンディング「もう一台のニュル挑戦」', first: 100000 };
+// ノアが自分で見つけてくるスポンサー（架空）。week：その週を終えたときに決まる
+export const NOA_SPONSORS = [
+  { week: 4, name: 'ローズベリー化粧品', biz: '化粧品', amount: 3000000, note: 'エボのリアウイングにロゴ' },
+  { week: 7, name: '三ツ森オートパーツ', biz: '四駆用パーツの専門店', amount: 2000000, note: '駆動系の部品を現物でも' },
+];
 
 // 固定の週（行動は選べない）
 export const SUZUKA_WEEK = 1;
@@ -74,6 +85,31 @@ export function startSchedule(st) {
 export const fixedAt = (w) => FIXED[w] || null;
 export const weeksLeft = (st) => H24_WEEK - st.sched.week;
 export const twoClassNeed = () => ENTRY_86 + ENTRY_EVO;
+// ノアの参戦の話が出たか（第二次クラウドファンディングを始めた。この仕組みの前のセーブは鈴鹿の週を過ぎていれば出たことにする）
+export const noaJoined = (S) => !!S.noaCF || S.year > 1 || S.week > SUZUKA_WEEK;
+export function startNoaCF(S) { S.noaCF = { raised: NOA_CF.first, backers: 1, weeks: 0, seen: false, closed: false, found: [] }; }
+// その週のノアの活動（週を終えたとき）。helped：カケルたちもクラウドファンディングの広報をした週
+export function noaCFWeek(st, w, rand = Math.random, helped = false) {
+  const S = st.sched, T = teamState(st), C = S.noaCF, out = [];
+  const nb = Math.floor((90 + T.popularity / 3) * (0.8 + rand() * 0.4) * (helped ? 1.6 : 1));
+  const add = pledges(nb, rand);
+  C.backers += nb; C.raised += add; C.weeks++; T.fund += add;
+  out.push(`ノアの${NOA_CF.title}：+${nb}人 ¥${add.toLocaleString()}${helped ? '（広報を手伝った）' : ''}　累計 ${C.backers}人 ¥${C.raised.toLocaleString()} / ¥${NOA_CF.target.toLocaleString()}`);
+  for (const SP of NOA_SPONSORS) {
+    if (SP.week !== w || C.found.includes(SP.name)) continue;
+    C.found.push(SP.name); C.raised += SP.amount; T.fund += SP.amount;
+    out.push(`★ ノアが自分でスポンサーを見つけてきた：${SP.name}（${SP.biz}）¥${SP.amount.toLocaleString()}（${SP.note}）`);
+  }
+  return out;
+}
+// 締め（2月第2週の出発の前）。目標達成なら +10%
+export function closeNoaCF(st) {
+  const C = st.sched.noaCF, T = teamState(st);
+  C.closed = true;
+  const ok = C.raised >= NOA_CF.target, bonus = ok ? Math.round(C.raised * 0.1 / 1000) * 1000 : 0;
+  T.fund += bonus;
+  return `ノアの${NOA_CF.title} 終了：${C.backers}人・スポンサー${C.found.length}社から ¥${C.raised.toLocaleString()}${ok ? `　目標達成！（追加の応援 +¥${bonus.toLocaleString()}）` : '（目標には届かず）'}`;
+}
 
 // その週に選べる行動（{a, ok, why}）
 export function weekActions(st) {
@@ -88,6 +124,7 @@ export function weekActions(st) {
       else if (T.fund - reserve < cost) why = `参戦資金が足りない（${cost / 10000}万円${reserve ? '。86 のエントリー費は残しておく' : ''}）`;
     }
     if (a.id === 'noa' && S.noa >= NOA_MAX) why = 'ノアの練習は十分';
+    if ((a.id === 'evo' || a.id === 'noa') && !noaJoined(S)) why = `ノアの2台目の話は、まだ出ていない（${weekLabel(SUZUKA_WEEK)}の鈴鹿のあと）`;
     if (a.id === 'sales' && !T.sponsors.length) { /* 契約がなくてもオファーは取りに行ける */ }
     return { a, ok: !why, why };
   });
@@ -203,11 +240,14 @@ export function advanceWeek(st, rand = Math.random) {
     else { const r = evoRace(S, rand); S.results.nls2Evo = r; lines.push(`${EVO_NAME}・NLS 第2戦：${r.pos ? `クラス ${r.classN}台中 ${r.pos}位` : 'リタイア'}（ドライバー 白鷺ノア／天城カナタ）`); }
   }
   if (w === H24_WEEK && !hasLicense(st, '24H')) fail = 'ニュル24時間の決勝を走りきれなかった';
+  if (w === SUZUKA_WEEK && !S.noaCF) { startNoaCF(S); lines.push(`ノアが動画を公開した：${NOA_CF.title}（目標 ¥${NOA_CF.target.toLocaleString()}）。最初の支援者は霧島ダイチ`); }
+  else if (S.noaCF && !S.noaCF.closed && w > SUZUKA_WEEK && w < PAY_WEEK) lines.push(...noaCFWeek(st, w, rand, S.cur?.action === 'cf'));
   S.log.push({ year: S.year, week: w, action: S.cur?.action || null });
   S.cur = null;
   if (fail) { failSeason(st, fail); return { lines, fail, done: false, from, to: 'jp' }; }
   if (w >= H24_WEEK) { S.state = 'done'; return { lines, fail: null, done: true, from, to: from }; }
   S.week = w + 1;
+  if (S.week === PAY_WEEK && S.noaCF && !S.noaCF.closed) lines.push(closeNoaCF(st));
   if (S.week === PAY_WEEK && !S.paid) {
     S.paid = true;
     S.twoClass = T.fund >= twoClassNeed();
