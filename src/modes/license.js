@@ -6,7 +6,7 @@
 import { scheduleTestLock } from '../data/schedule.js';
 import { h24EvoResult } from './scheduleui.js';
 import { noaRemark } from '../data/storyparts.js';
-import { attachSpeaker, portraitStage } from '../ui/portrait.js';
+import { attachSpeaker, portraitStage, zeroCheer, zeroCheerText } from '../ui/portrait.js';
 import * as THREE from 'three';
 import { DriveSession, Recorder } from '../session.js';
 import { Hud } from '../ui/hud.js';
@@ -688,7 +688,8 @@ export class LicenseTestMode {
     const box = panel(`${T.id}　${T.name}`,
       el('div', { class: 'lic-result ' + (res.pass ? 'ok' : 'ng') }, res.pass ? '合格' : '不合格', out.medal ? medalBadge(out.medal) : null),
       el('table', { class: 'lic-table' }, ...rows),
-      ...grantEls(out, st, res.pass));
+      ...grantEls(out, st, res.pass),
+      T.kind === 'nls' && res.pass && res.value === 1 ? zeroCheer(st, T.id === '24H-02' ? 'h24' : 'nls') : null);
     const dlg = attachSpeaker(el('div', { class: 'screen dialog result license' }, box));
     const close = () => { menu.destroy(); dlg.remove(); };
     const menu = new Menu(g, [
@@ -844,9 +845,10 @@ export function showEnding(g, res, onDone) {
   const evoWon = evo?.pos === 1, evoPod = evo?.pos && evo.pos <= 3;
   const karmaSay = both ? '2台とも、ちゃんと帰ってきました。……それも、いちばん上に' : me === 1 ? 'おかえりなさい。86、壊さずに表彰台の真ん中まで運んでくれましたね' : 'おかえりなさい。86、最後までちゃんと走りましたね';
   const noaSay = !evo ? '次は、わたしのエボも出すからね' : evoWon ? (both ? '2クラス、だね。……わたしの方が、ちょっとだけ速かったけど' : 'わたしは勝ったよ。次はそっちの番') : evoPod ? '表彰台。次は真ん中に立つから' : evo.pos ? `${evo.pos}位。……来年は、わたしが前` : 'リタイア。……悔しい。来年、絶対にもう一回';
-  const side = (id, face, cls, name, say) => { const st0 = portraitStage(id, face); st0.classList.add('end-side', cls); st0.appendChild(el('div', { class: 'end-say' }, `${name}「${say}」`)); return st0; };
+  const side = (id, face, cls, name, say) => { const st0 = portraitStage(id, face); st0.classList.add('end-side', ...cls.split(' ')); st0.appendChild(el('div', { class: 'end-say' }, `${name}「${say}」`)); return st0; };
   const scr = el('div', { class: 'screen lic-ending with-cast' }, roll,
-    side('karma', 'a', 'left', 'カルマ', karmaSay),
+    side('karma', 'a', me === 1 && zeroCheer(g.story) ? 'left swap-out' : 'left', 'カルマ', karmaSay),
+    me === 1 && zeroCheer(g.story) ? side('zero', 'b', 'left swap-in', 'ゼロ', zeroCheerText('h24')) : null,
     side('noa', evoWon || both ? 'b' : 'a', 'right', 'ノア', noaSay),
     el('div', { class: 'hint skip' }, 'クリック／キーで次へ'));
   g.ui.appendChild(scr);

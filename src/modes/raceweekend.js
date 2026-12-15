@@ -4,6 +4,7 @@
 // 耐久レース（wk.endurance = { min }）：決勝が時間制。時間になってトップがコントロールラインを通過したらチェッカー（周回数の多い順）。
 //   ピットロードのあるサーキットだけ。ライバルも燃料が減り、足りなくなる前にピットインして給油する（src/modes/aipit.js）
 // 途中で終えたとき・省略したときは、残り時間にライバルが走る分を見積もってタイムに反映する（ライバルがタイムを上げて順位が入れ替わることがある）
+import { attachSpeaker, zeroCheer } from '../ui/portrait.js';
 import { DriveSession } from '../session.js';
 import { Hud, MAP_COLORS, rivalMapColor } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
@@ -617,7 +618,10 @@ export class RaceWeekendMode {
     const box = panel(wk.story ? `本編 ${wk.story.eq.id} — 決勝 結果` : this.endu ? `${enduName(wk)} — 決勝 結果` : '決勝 結果',
       el('div', { class: 'reward' }, pos ? `${pos}位${pos === 1 ? '　優勝！' : ''}${wk.story ? (beat ? (storyOk ? `　${this.nameOf(beat)}に先着！` : `　${this.nameOf(beat)}に届かず`) : '　完走！') : wk.arcade ? '' : `　賞金 ${fmtMoney(prize)}`}` : 'リタイア'),
       table, ...licGranted.map((id) => el('div', { class: 'reward' }, `${grantInfo(id).name} 達成！（ライセンスセンター）`)), el('div', { class: 'hint' }, this.endu ? '* はチェッカーを受ける前の車のペースから見積もった周回数・タイム' : '* はゴール前の車のペースから見積もったタイム'));
-    const dlg = el('div', { class: 'screen dialog result' }, box);
+    // 優勝したら相棒のゼロが一緒に喜ぶ（本編のレース・ARCADE は除く）
+    const cheer = pos === 1 && !wk.story && !wk.arcade ? zeroCheer(st, this.endu ? 'endu' : 'race') : null;
+    if (cheer) box.insertBefore(cheer, box.children[2] || null);
+    const dlg = attachSpeaker(el('div', { class: 'screen dialog result' }, box));
     const menu = new Menu(g, wk.arcade
       ? [
         { label: 'もう一度（同じ条件で）', action: () => { menu.destroy(); dlg.remove(); g.transition(() => g.setMode(new RaceWeekendMode(g, { wk: { ...wk, done: {} }, phase: 'race' }))); } },
