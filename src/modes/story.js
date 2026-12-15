@@ -12,6 +12,7 @@ import { EQ_SETUP, EQ_SPOTS } from '../data/eventquest_setup.js';
 import { AREAS, LAYOUTS, TOUGE_LAYOUTS, laneSpot } from '../data/map.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { RIVAL_BY_ID } from '../data/rivals.js';
+import { speakersOf, portraitSrc, CHARS } from '../data/portraits.js';
 import { raceCarOpen, raceCar, RACE_CAR_NAME } from '../data/racecar.js';
 import { activeCar, fmtMoney, fmtTime, saveGame } from '../save.js';
 import { EQ_ORDER, EQ_PART, EQ_NEED, EQ_VISITS, LIC_NAME, PARTS, CLUES, CLUE_NEED, prog, storyPart, partLabel, partOf, partGates, eqDone, syncClues, clueCount, zeroDefeated } from '../data/storyparts.js';
@@ -59,17 +60,34 @@ export function eqRival(id) { return id === 'eq_final' ? FINAL_RIVAL() : RIVAL_B
 
 // ---------------- 本文の画面 ----------------
 // paras を一段落ずつ表示（Enter / クリックで次へ、Esc で最後まで＝既読）。読み終えたら end（{info, items}）のメニュー
-function sceneDialog(g, eq, paras, end, { replay = false, part = '' } = {}) {
+function sceneDialog(g, eq, paras, end, { replay = false, part = '', offset = 0 } = {}) {
   const log = el('div', { class: 'eq-log' });
   const hint = el('div', { class: 'hint q-next' }, '▼ Enter / クリックで次へ　Esc：スキップ');
   const box = panel(null,
     el('div', { class: 'q-head' }, el('span', { class: 'q-type', style: { background: EQ_COLOR } }, `本編 ${eq.id}`), el('span', { class: 'q-title' }, eq.title)),
     el('div', { class: 'eq-meta' }, `${eq.place}　／　${eq.type}${part ? `　／　${part}` : ''}${replay ? '　／　回想' : ''}`),
     log, hint);
-  const dlg = el('div', { class: 'screen dialog quest-talk eq-scene' }, box);
+  // 立ち絵：話している人（本文から推定。data/portraits.js）。地の文では直前の話者を暗く残す
+  const spk = speakersOf(eq);
+  const full = el('img', { class: 'full', alt: '' }), face = el('img', { class: 'face', alt: '' }), who = el('div', { class: 'who' });
+  const stage = el('div', { class: 'eq-stage off' }, full, face, who);
+  const cast = new Set(spk.map((x) => x.id).filter(Boolean));
+  for (const id of cast) for (const f of ['', 'a', 'b']) new Image().src = portraitSrc(id, f); // 先読み
+  let curId = null;
+  const setStage = (k) => {
+    const x = spk[offset + k];
+    if (!x || !x.id) { if (x?.line) stage.classList.add('off'); return; } // 名前の無い人の台詞：立ち絵を消す
+    const C = CHARS[x.id];
+    if (x.id !== curId) { curId = x.id; full.src = portraitSrc(x.id); full.style.objectPosition = `${C.pos} 50%`; who.textContent = C.name; stage.classList.remove('enter'); void stage.offsetWidth; stage.classList.add('enter'); }
+    stage.classList.remove('off');
+    stage.classList.toggle('dim', !x.line);
+    if (x.line && x.face) { face.src = portraitSrc(x.id, x.face); face.classList.add('on'); } else face.classList.remove('on');
+  };
+  const dlg = el('div', { class: 'screen dialog quest-talk eq-scene' }, stage, box);
   g.ui.appendChild(dlg);
   let i = 0, menu = null, off = null, finishing = false;
-  const show = (p) => {
+  const show = (p, k = i - 1) => {
+    setStage(k);
     const say = /^[「『〈]/.test(p);
     log.appendChild(el('p', { class: 'eq-p' + (say ? ' say' : '') }, p));
     log.scrollTop = log.scrollHeight;
@@ -83,10 +101,10 @@ function sceneDialog(g, eq, paras, end, { replay = false, part = '' } = {}) {
   };
   const next = () => {
     if (menu || finishing) return;
-    if (i < paras.length) { show(paras[i++]); g.audio.beep(640, 0.02, 0.04); }
+    if (i < paras.length) { i++; show(paras[i - 1]); g.audio.beep(640, 0.02, 0.04); }
     else { finishing = true; finish(); } // finish で先にキー入力の登録を外す（入れ替わった配列にメニューが入るので、同じキー入力ではメニューは決定されない）
   };
-  const skip = () => { if (menu || finishing) return; while (i < paras.length) show(paras[i++]); finishing = true; finish(); };
+  const skip = () => { if (menu || finishing) return; while (i < paras.length) { i++; show(paras[i - 1]); } finishing = true; finish(); };
   off = g.input.onKey((e) => {
     if (e.code === 'Enter' || e.code === 'Space' || e.code === g.settings.keys.interact) next();
     else if (e.code === 'Escape' || e.code === 'Backspace') skip();
@@ -128,7 +146,7 @@ export function openEQ(g, town) {
     town.dialog = sceneDialog(g, eq, paras, {
       info: [eq.drive ? '目的達成' : `目的：${eq.objective}`],
       items: [{ label: '閉じる', sub: '本編を進める', action: () => { const msg = completeEQ(g); release(); town.buildQuestMarkers(); town.hud.flash('本編', 3, msg); } }],
-    }, { part: eq.drive ? '走行のあと' : '' });
+    }, { part: eq.drive ? '走行のあと' : '', offset: eq.drive ? eq.pre : 0 });
     return;
   }
   const go = () => { release(); town.leaving = true; s.controlsEnabled = false; launchDrive(g, eq, ret); };
