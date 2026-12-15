@@ -24,6 +24,7 @@ import { eqDriveDone, eqFailDialog } from './story.js';
 import { CLASSES, classOfPwr, pwrOf, pickEntrants, raceMoney, RACE_FORMAT, SESSION_LEN, refLap, simSession, ENDURANCE, hasPitLane, enduranceMoney } from '../data/races.js';
 import { AIPit } from './aipit.js';
 import { logTeamEvent } from './teamui.js';
+import { raceCar, raceLivery, RACE_CAR_NAME } from '../data/racecar.js';
 import { recordRaceFinish, grantInfo, recordResult, testRec, MEDAL_NAME, HIDDEN_TITLE } from '../data/licenses.js';
 import { prepLicenseCar } from '../license/engine.js';
 import { FIELD_BY_ID, fieldColor, RacePenalty, suspendRace, restoreRace, clearSuspend, licenseTest } from '../license/race.js';
@@ -37,7 +38,7 @@ const enduName = (wk) => ENDURANCE.find((x) => x.min === wk.endurance?.min)?.nam
 // ---------------- エントリー（街のポーズメニューから） ----------------
 export function raceEntryItems(game, { returnPos, townMode, close, onCancel }) {
   const st = game.story;
-  const mine = activeCar(st);
+  const mine = raceCar(st) || activeCar(st); // 第五部からはレーシング仕様の GR86 で出る
   const pwr = pwrOf(mine.carId, mine.equipped, mine.setup);
   const cls = classOfPwr(pwr);
   const item = (L, E) => {
@@ -59,13 +60,15 @@ export function raceEntryItems(game, { returnPos, townMode, close, onCancel }) {
 
 function openEntry(game, L, cls, pwr, money, { returnPos, townMode, onCancel, endurance = null }) {
   const st = game.story;
-  const mine = activeCar(st);
+  const rc = raceCar(st);
+  const mine = rc || activeCar(st);
   const seed = (st.raceCount || 0) + 1;
   const entrants = pickEntrants(cls.id, st.wins || 0, seed + L.key.length * 31);
   const rows = entrants.map((id) => { const r = RIVAL_BY_ID[id]; const p = pwrOf(r.car, r.parts, r.setup || null); return el('tr', {}, el('td', {}, r.name), el('td', {}, r.team), el('td', {}, CARS[r.car].name), el('td', {}, `${p.toFixed(2)}kg/PS`), el('td', {}, classOfPwr(p).id)); });
   const E = endurance && ENDURANCE.find((x) => x.min === endurance.min);
   const box = panel(`${L.course.name}${E ? `　${E.name}` : ''} — エントリー`,
-    el('div', { class: 'hint' }, `${cls.name}（${cls.desc}）　あなたの車：${CARS[mine.carId].name} ${pwr.toFixed(2)}kg/PS`),
+    el('div', { class: 'hint' }, `${cls.name}（${cls.desc}）　あなたの車：${rc ? RACE_CAR_NAME : CARS[mine.carId].name} ${pwr.toFixed(2)}kg/PS`),
+    rc ? el('div', { class: 'hint' }, 'カルマがこのレースに合わせて仕上げた、レーシング仕様の 86 で出ます（セッティングはガレージの「レーシングマシン」で）') : '',
     el('div', { class: 'hint' }, `プラクティス${SESSION_LEN.practice / 60}分・予選${SESSION_LEN.qualify / 60}分（どちらも省略可）→ ${E ? `決勝${E.min}分（時間になってトップがコントロールラインを通過したらチェッカー。周回数の多い順。給油はピットイン）` : `決勝${RACE_FORMAT[L.course.circuit].laps}周`}（スタンディングスタート）`),
     el('table', { class: 'rec-table' }, el('tr', {}, el('th', {}, '出走者'), el('th', {}, 'チーム'), el('th', {}, '車'), el('th', {}, 'PWR'), el('th', {}, 'クラス')), ...rows),
     el('div', { class: 'hint' }, `賞金：${money.prize.map((v, i) => `${i + 1}位 ${fmtMoney(v)}`).join('　')}`));
@@ -79,7 +82,8 @@ function openEntry(game, L, cls, pwr, money, { returnPos, townMode, onCancel, en
         st.money -= money.fee;
         st.raceCount = seed;
         mine.fuel = CARS[mine.carId].tank || 50;
-        const wk = { layout: L, cls: cls.id, entrants, money, returnPos, townMode, practice: null, qualify: null, done: {}, endurance };
+        if (rc) delete rc.tireLife; // レースごとに新品のタイヤ
+        const wk = { layout: L, cls: cls.id, entrants, money, returnPos, townMode, practice: null, qualify: null, done: {}, endurance, raceCar: !!rc };
         game.transition(() => game.setMode(new RaceWeekendMode(game, { wk, phase: 'hub' })), 450);
       },
     },
@@ -104,8 +108,9 @@ export class RaceWeekendMode {
     this.session = new DriveSession(g, { corridor: path.corridor, path });
     // ARCADE（wk.arcade）：タイトルで選んだ車（ストーリーのセーブは使わない・燃料は減らない）
     // ライセンス試験（wk.license）：試験の車（GR86 レース仕様。ストーリーのガレージの車は使わない）
-    const mine = (this.mine = wk.license ? wk.license.mine : wk.arcade ? { ...wk.arcade.car, fuel: CARS[wk.arcade.car.carId].tank || 50 } : activeCar(g.story));
-    const P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine) });
+    const mine = (this.mine = wk.license ? wk.license.mine : wk.arcade ? { ...wk.arcade.car, fuel: CARS[wk.arcade.car.carId].tank || 50 } : wk.raceCar && raceCar(g.story) || activeCar(g.story));
+    // 正式なレース（第五部から）：レーシング仕様の GR86（カラーリング付き）
+    const P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine), livery: wk.raceCar ? raceLivery(g.story) : null });
     P.car.fuelRate = wk.arcade ? 0 : 1; // サーキットでは燃料は実燃費どおりに減る
     if (wk.license) prepLicenseCar(P.car, licenseTest(wk));
     P.id = 'player';
@@ -125,7 +130,7 @@ export class RaceWeekendMode {
   }
 
   nameOf(id) { return id === 'player' ? PLAYER.name : FIELD_BY_ID[id] ? FIELD_BY_ID[id].name : RIVAL_BY_ID[id].name; }
-  carOf(id) { return this.wk.license ? this.wk.license.name : id === 'player' ? CARS[this.mine.carId].name : CARS[RIVAL_BY_ID[id].car].name; }
+  carOf(id) { return this.wk.license ? this.wk.license.name : id === 'player' ? (this.wk.raceCar ? RACE_CAR_NAME : CARS[this.mine.carId].name) : CARS[RIVAL_BY_ID[id].car].name; }
 
   addRivals(placeFn) {
     if (this.wk.license) { this.addLicenseField(placeFn); return; }

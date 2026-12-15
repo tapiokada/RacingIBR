@@ -31,6 +31,7 @@ import { SHUTO5 } from '../physics/circuit.js';
 import { QUEST_RIVALS } from '../data/quests.js';
 import { EQ_COLOR, EQ_START_R, currentEQ, eqSpot, eqObj, openEQ, eqMenuItems, storyNotices } from './story.js';
 import { teamMenuItem } from './teamui.js';
+import { raceCarOpen, RACE_CAR_NAME } from '../data/racecar.js';
 import { areaOpen, areaLockText, shutoOpen, rivalWins, zeroAppears, storyPart, partLabel, clueCount, CLUE_NEED } from '../data/storyparts.js';
 import { QUEST_TYPES, QUEST_START_R, STAR_COLOR, questTick, postedQuests, townRoute, questLimit, questStartSpot, questGoalSpot, questMarker, disposeMarker, pulseMarker, questTalk, QuestRunner, showQuestResult, questListItems } from './quest.js';
 
@@ -562,12 +563,22 @@ export class TownMode {
           label: raceShortName(L), disabled: poor,
           sub: `参加費 ${fmtMoney(fee)}／1枠${SESSION_TIME / 60}分。今のマシン（チューニング・燃料そのまま）で周回タイムを計測${best ? `　自己ベスト ${fmtTime(best)}` : ''}${poor ? '　（所持金が足りません）' : ''}`,
           action: () => {
-            this.paused = false;
-            st.money -= fee;
-            const P = this.session.player.car;
-            const pos = { x: P.x, z: P.z, h: P.h, area: this.area };
-            this.leaving = true; this.session.controlsEnabled = false;
-            g.transition(() => g.setMode(new TrackDayMode(g, { layout: L, returnPos: pos, townMode: TownMode })), 450);
+            const go = (race) => {
+              this.paused = false;
+              st.money -= fee;
+              const P = this.session.player.car;
+              const pos = { x: P.x, z: P.z, h: P.h, area: this.area };
+              this.leaving = true; this.session.controlsEnabled = false;
+              g.transition(() => g.setMode(new TrackDayMode(g, { layout: L, returnPos: pos, townMode: TownMode, raceCar: race })), 450);
+            };
+            // 第五部から：公道仕様（今乗っている車）とレーシング仕様の GR86 を選ぶ
+            if (!raceCarOpen(st)) { go(false); return; }
+            const back = () => reopen('サーキット走行会　▶');
+            pauseMenu(g, `${raceShortName(L)}　走る車`, [
+              { label: `公道仕様：${CARS[activeCar(st).carId].name}`, sub: '今乗っている車（チューニング・燃料そのまま）', action: () => go(false) },
+              { label: `レース仕様：${RACE_CAR_NAME}`, sub: 'カルマが仕上げたレーシングマシン（セッティングはガレージの「レーシングマシン」で）', action: () => go(true) },
+              { label: '戻る', action: back },
+            ], back);
           },
         };
       }),

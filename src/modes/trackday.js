@@ -5,6 +5,7 @@ import { DriveSession } from '../session.js';
 import { Hud } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
 import { CARS, PLAYER } from '../data/cars.js';
+import { raceCar, raceLivery, RACE_CAR_NAME } from '../data/racecar.js';
 import { activeCar, fuelState, fmtMoney, fmtTime, recordCircuitLap } from '../save.js';
 import { openSetup } from '../ui/setup.js';
 import { VIEW_NAMES } from '../render/cameras.js';
@@ -29,9 +30,12 @@ export class TrackDayMode {
     g.world.setCourse(path);
     g.rig.setGallerySpots(path);
     this.session = new DriveSession(g, { corridor: path.corridor, path });
-    const mine = activeCar(g.story);
+    // opts.raceCar：レーシング仕様の GR86（第五部から。街のメニューで公道仕様と選ぶ）
+    const rc = this.opts.raceCar ? raceCar(g.story) : null;
+    const mine = rc || activeCar(g.story);
     this.mine = mine;
-    const P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine) });
+    this.carName = rc ? RACE_CAR_NAME : CARS[mine.carId].name;
+    const P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine), livery: rc ? raceLivery(g.story) : null });
     // ホームストレートのグリッド後方からスタート（1周目はアウトラップ）
     const sp = path.posAt(-110, -2.5);
     P.car.place(sp.x, sp.z, sp.h, 0);
@@ -81,7 +85,7 @@ export class TrackDayMode {
     this.hud.tc.innerHTML = `<div class="lap">${tr.started ? `LAP <b>${tr.lap + 1}</b>` : 'OUT LAP'}</div><div class="time">${tr.started ? fmtTime(cur) : '--:--.---'}</div><div class="sectors">${this.sectorFlash}</div>`;
     const rows = tr.laps.map((l, i) => `<div class="${l === tr.best ? 'best' : ''}">L${i + 1} ${fmtTime(l)}</div>`).slice(-5).join('');
     this.hud.tr.innerHTML = `<div class="lbl">BEST</div><div class="big">${fmtTime(tr.best)}</div><div class="lbl">自己ベスト ${fmtTime(this.prevBest)}</div><div class="laps">${rows}</div>`;
-    this.hud.tl.innerHTML = `<div class="who">サーキット走行会　<span>${CARS[this.mine.carId].name}</span></div><div>残り時間 <b>${this.state === 'run' ? `${mm}:${String(ss).padStart(2, '0')}` : 'CHECKER'}</b></div><div class="hint">Escでメニュー（セッティング・走行終了）</div>`;
+    this.hud.tl.innerHTML = `<div class="who">サーキット走行会　<span>${this.carName}</span></div><div>残り時間 <b>${this.state === 'run' ? `${mm}:${String(ss).padStart(2, '0')}` : 'CHECKER'}</b></div><div class="hint">Escでメニュー（セッティング・走行終了）</div>`;
     this.hud.drawMap([{ x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }]);
   }
 
@@ -117,7 +121,7 @@ export class TrackDayMode {
       if (g.mode !== this) return;
       const box = panel('走行会 — 結果',
         el('div', { class: 'reward' }, `ベストラップ ${fmtTime(tr.best)}　（${tr.laps.length}周）`),
-        el('div', { class: 'hint' }, `自己ベスト ${fmtTime(this.prevBest)}　／　${CARS[this.mine.carId].name}`));
+        el('div', { class: 'hint' }, `自己ベスト ${fmtTime(this.prevBest)}　／　${this.carName}`));
       const dlg = el('div', { class: 'screen dialog result' }, box);
       const menu = new Menu(g, [{ label: '街へ戻る', action: () => { menu.destroy(); dlg.remove(); this.leave(); } }]);
       box.appendChild(menu.root);

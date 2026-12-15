@@ -93,7 +93,8 @@ export class PitStop {
     const cur = PART_BY_ID[mine.equipped.tire], rt = m.P.car.rt;
     const opts = [{ id: null, label: '交換しない', sub: rt && rt.compound === 'wet' ? `${COMPOUNDS.wet.name}　残り ${tireLifeText(rt.life)}` : cur.race ? `${cur.name}　残り ${tireLifeText(tireLife(mine, cur.id))}` : cur.name }];
     for (const p of RACE_TIRES) {
-      const have = arcade || mine.equipped.tire === p.id || (st && freeCount(st, p.id) > 0);
+      // レーシング仕様の 86（wk.raceCar）：どのコンパウンドもカルマのチームが用意している
+      const have = arcade || m.wk.raceCar || mine.equipped.tire === p.id || (st && freeCount(st, p.id) > 0);
       const cost = arcade ? 0 : p.setPrice;
       opts.push({ id: p.id, label: `${COMPOUNDS[p.race].name}（新品）に交換`, sub: have ? `${p.desc}　${cost ? fmtMoney(cost) : '無料'}` : '持っていません（パーツショップで購入）', disabled: !have, cost });
     }

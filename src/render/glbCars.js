@@ -179,7 +179,7 @@ export function buildGlbCarModel(carDef, color, opts = {}) {
     if (!matCache.has(m)) {
       const c = m.clone();
       const n = m.name || '';
-      if (cfg.paint.test(n)) { c.color.copy(paint); if (cfg.finish) Object.assign(c, cfg.finish); } // ボディ塗装（finish：金属感・つやの上書き）
+      if (cfg.paint.test(n)) { c.color.copy(paint); c.userData.paint = true; if (cfg.finish) Object.assign(c, cfg.finish); } // ボディ塗装（finish：金属感・つやの上書き）
       if (cfg.glass && cfg.glass.test(n)) { c.color.set(0x0c1016); c.transparent = true; c.opacity = 0.35; c.depthWrite = false; c.metalness = 0.2; c.roughness = 0.05; } // 不透明で作られた窓ガラス
       if (cfg.head.test(n)) { c.emissive = new THREE.Color(0xfff2cc); c.emissiveIntensity = 1.4; c.emissiveMap = c.map; lightsFront.push({ material: c }); }
       // テールランプ（レンズ）：ブレーキで明るく

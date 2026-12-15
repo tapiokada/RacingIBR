@@ -12,6 +12,7 @@ import { EQ_SETUP, EQ_SPOTS } from '../data/eventquest_setup.js';
 import { AREAS, LAYOUTS, TOUGE_LAYOUTS, laneSpot } from '../data/map.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { RIVAL_BY_ID } from '../data/rivals.js';
+import { raceCarOpen, raceCar, RACE_CAR_NAME } from '../data/racecar.js';
 import { activeCar, fmtMoney, fmtTime, saveGame } from '../save.js';
 import { EQ_ORDER, EQ_PART, EQ_NEED, EQ_VISITS, LIC_NAME, PARTS, CLUES, CLUE_NEED, prog, storyPart, partLabel, partOf, partGates, eqDone, syncClues, clueCount, zeroDefeated } from '../data/storyparts.js';
 import { hasLicense } from '../data/licenses.js';
@@ -319,6 +320,27 @@ export function storyNotices(g, town) {
     if (n > 8) town.hud.flash('全八部 完', 4, 'TEAM OVERTAKE の物語はここまで');
     else town.hud.flash(partLabel(n), 4, `${first ? '' : '新しい部が始まった　— '}${partOf(n).goal}`);
     saveGame(st);
+  }
+  // 第五部から：レーシング仕様の GR86（カルマ仕上げ）
+  if (raceCarOpen(st) && !st.raceCar) {
+    raceCar(st);
+    const s = town.session;
+    s.controlsEnabled = false; s.frozen = true;
+    const box = panel('レーシングマシン',
+      el('div', { class: 'q-client' }, el('b', {}, 'カルマ')),
+      el('div', { class: 'enc-line' }, '「公道の足はそのまま残す。レースの週だけ、オレが組み替える。ロールケージ、フルバケ、車高調、ブレーキ、羽。終わったら全部外して元に戻す」'),
+      el('div', { class: 'enc-line' }, 'ガレージのシャッターが上がると、白い 86 が赤いストライプをまとって待っていた。ドアには丸いゼッケン、86。'),
+      el('div', { class: 'reward' }, `${RACE_CAR_NAME} が使えるようになった`),
+      el('div', { class: 'hint' }, '正式なレース（サーキットレース・耐久レース）はこの車で出る。ガレージの別枠でセッティングとタイヤのコンパウンドを変えられる。サーキット走行会では公道仕様と選べる。'));
+    const dlg = el('div', { class: 'screen dialog result' }, box);
+    g.ui.appendChild(dlg);
+    const close = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); town.dialog = null; s.controlsEnabled = true; s.frozen = false; town.poiCool = 0.5; storyNotices(g, town); };
+    const menu = new Menu(g, [{ label: 'OK', action: close }], { onBack: close });
+    box.appendChild(menu.root);
+    town.dialog = dlg;
+    g.audio.beep(880, 0.15, 0.12);
+    saveGame(st);
+    return true;
   }
   return teamNotices(g, town); // スポンサーの支援金・クラウドファンディング・オファー（第四部から）
 }

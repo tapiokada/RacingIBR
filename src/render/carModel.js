@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { buildGlbCarModel, hasGlbModel } from './glbCars.js';
 import { addBrakeGlow } from './brakeGlow.js';
 import { PART_BY_ID } from '../data/parts.js';
+import { applyLivery } from './livery.js';
 
 // タイヤ幅パーツによる見た目の幅の倍率
 export function tireWidthScale(carDef, opts) {
@@ -36,9 +37,11 @@ function extrudeSide(pts, width, mat, bevel = 0.06) {
 }
 
 // carDef: data/cars.js のエントリ, color: 0xRRGGBB, opts: { aero, wing }
+// opts.livery：レーシングカーのカラーリング（render/livery.js）
 export function buildCarModel(carDef, color, opts = {}) {
-  if (hasGlbModel(carDef.id)) return applyTireWidth(buildGlbCarModel(carDef, color, opts), carDef, opts);
-  return applyTireWidth(buildProcCarModel(carDef, color, opts), carDef, opts);
+  const root = hasGlbModel(carDef.id) ? buildGlbCarModel(carDef, color, opts) : buildProcCarModel(carDef, color, opts);
+  if (opts.livery) applyLivery(root, carDef, opts.livery);
+  return applyTireWidth(root, carDef, opts);
 }
 
 // タイヤ幅アップ：車輪を左右方向へ広げ、外側にはみ出す分だけ外へずらす（トレッドは変えない）
@@ -59,6 +62,7 @@ function buildProcCarModel(carDef, color, opts = {}) {
   const L = carDef.length, W = carDef.width, H = carDef.height;
   const b = carDef.body;
   const paint = new THREE.MeshStandardMaterial({ color, metalness: 0.25, roughness: 0.38, envMapIntensity: 0.8 });
+  paint.userData.paint = true; // カラーリングを貼る面
   const exterior = [];
   const hl = L / 2;
   const belt = H * 0.56;

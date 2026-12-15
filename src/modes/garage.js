@@ -1,4 +1,5 @@
 // ガレージ（ポーズメニューから）：①車を全方位から確認 ②乗り換え ③セッティング
+// 第五部からは別枠にレーシング仕様の GR86（カルマ仕上げ）：セッティングとタイヤのコンパウンドだけ変えられる
 import * as THREE from 'three';
 import { el, Menu, panel } from '../ui/ui.js';
 import { CARS } from '../data/cars.js';
@@ -6,6 +7,7 @@ import { PART_BY_ID, CATEGORIES } from '../data/parts.js';
 import { buildSpec } from '../physics/spec.js';
 import { buildCarModel, syncCarModel } from '../render/carModel.js';
 import { activeCar } from '../save.js';
+import { raceCar, raceLivery, RACE_CAR_NAME, RACE_TIRES } from '../data/racecar.js';
 import { openCircuitRanking } from '../ui/ranking.js';
 import { openSetup } from '../ui/setup.js';
 import { openLicenseCenter } from './license.js';
@@ -68,17 +70,23 @@ export class GarageMode {
     room.position.y = 6.99; S.add(room);
   }
 
+  // 公道の車（st.garage）＋別枠のレーシングマシン（最後の番号）
+  count() { return this.game.story.garage.length + (raceCar(this.game.story) ? 1 : 0); }
+  isRace(i = this.idx) { return i === this.game.story.garage.length; }
+  carAt(i = this.idx) { const st = this.game.story; return this.isRace(i) ? raceCar(st) : st.garage[i]; }
+  nameAt(i = this.idx) { return this.isRace(i) ? RACE_CAR_NAME : CARS[this.carAt(i).carId].name; }
+
   // 選択中の車を表示（シャシー表示：重心・軸・駆動輪・空力）
   showCar() {
     const g = this.game;
     const st = g.story;
-    const car = st.garage[this.idx];
+    const car = this.carAt();
     if (this.model) this.scene.remove(this.model);
     if (this.helpers) this.scene.remove(this.helpers);
     const def = CARS[car.carId];
     this.spec = buildSpec(car.carId, car.equipped, car.setup || null);
     const sp = this.spec;
-    const m = buildCarModel(def, car.color, { aero: car.equipped.aero, tirewidth: car.equipped.tirewidth, wheel: car.equipped.wheel, wing: car.equipped.aero === 'aero_wing' || car.equipped.aero === 'aero_full' ? 'gt' : undefined });
+    const m = buildCarModel(def, car.color, { aero: car.equipped.aero, tirewidth: car.equipped.tirewidth, wheel: car.equipped.wheel, wing: car.equipped.aero === 'aero_wing' || car.equipped.aero === 'aero_full' ? 'gt' : undefined, livery: this.isRace() ? raceLivery(st) : null });
     const L = sp.wheelbase, b = L * sp.frontWeight, a = L - b;
     this.stub = { x: 0, z: 0, h: 0, a, b, gy: 0, gp: 0, gr: 0, heave: 0, pitch: 0, roll: 0, steer: 0, spinF: 0, spinR: 0, gear: 1, input: { brake: 0, throttle: 0, steer: 0 } };
     syncCarModel(m, this.stub);
@@ -125,7 +133,7 @@ export class GarageMode {
   buildPanel() {
     const g = this.game;
     const st = g.story;
-    const car = st.garage[this.idx];
+    const car = this.carAt();
     const def = CARS[car.carId];
     const sp = this.spec;
     this.root.innerHTML = '';
@@ -138,6 +146,16 @@ export class GarageMode {
         el('small', {}, `${c.year ? c.year + '年式　' : ''}${c.colorName ? c.colorName + '　' : ''}走行 ${Math.round(c.km || 0).toLocaleString('ja-JP')}km　燃料 ${(typeof c.fuel === 'number' ? c.fuel : CARS[c.carId].tank).toFixed(0)}/${CARS[c.carId].tank}L`));
       list.appendChild(row);
     });
+    // 別枠：レーシングマシン（正式なレース用）
+    const rc = raceCar(st);
+    if (rc) {
+      const i = st.garage.length, s2 = i === this.idx ? sp : buildSpec(rc.carId, rc.equipped, rc.setup || null);
+      list.appendChild(el('div', { class: 'key-sep' }, 'レーシングマシン（正式なレース用）'));
+      list.appendChild(el('div', { class: 'garage-row race' + (i === this.idx ? ' sel' : ''), onclick: () => { this.idx = i; this.showCar(); } },
+        el('b', {}, RACE_CAR_NAME), el('span', { class: 'tag race' }, 'RACE'),
+        el('small', {}, `FR　${s2.maxPowerPS.toFixed(0)}PS　${s2.mass.toFixed(0)}kg　戦闘力 ${s2.rating}　タイヤ ${PART_BY_ID[rc.equipped.tire].name.replace('レーシングタイヤ ', '')}`),
+        el('small', {}, 'カケルの 86 を、カルマがレースごとにレース仕様へ仕上げる')));
+    }
     const q = 0.5 * 1.2 * (200 / 3.6) ** 2 * sp.area / 9.81;
     const fw = sp.frontWeight;
     const rows = [
@@ -155,10 +173,10 @@ export class GarageMode {
     ];
     const info = el('div', { class: 'stats garage-spec' }, ...rows.map(([k, v]) => (v === '' ? el('div', { class: 'key-sep' }, k) : el('div', { class: 'stat' }, el('span', {}, k), el('b', {}, v)))));
     const parts = el('div', { class: 'garage-parts' }, ...CATEGORIES.map((c) => { const p = car.equipped[c.id] ? PART_BY_ID[car.equipped[c.id]] : null; return p ? el('span', {}, `${c.name}：${p.name}`) : ''; }));
-    const left = panel(`GARAGE（${st.garage.length}台）`, list,
+    const left = panel(`GARAGE（${st.garage.length}台${rc ? '＋レーシングマシン' : ''}）`, list,
       el('div', { class: 'hint' }, '↑↓：車を選ぶ　Enter：乗り換え／セッティング／タイムランキング　T：サーキットのタイムランキング　Esc：街へ戻る'),
       el('div', { class: 'hint' }, '←→：回転　Z/X：上下　C/V：寄る/離れる　1〜6：前/後/左/右/真上/真下　G：シャシー表示　ドラッグ・ホイールでも操作'));
-    const right = panel(`${def.name}`, el('div', { class: 'hint' }, def.ref), info,
+    const right = panel(this.nameAt(), el('div', { class: 'hint' }, this.isRace() ? 'サーキットレース・耐久レースはこの車で出る。サーキット走行会では公道仕様と選べる。パーツはカルマが決める（セッティングとタイヤのコンパウンドは変えられる）' : def.ref), info,
       el('div', { class: 'key-sep' }, 'パワー・トルク曲線（点線：純正）'), powerGraph(sp, buildSpec(car.carId, def.stock), { w: 300, h: 140 }), parts,
       el('div', { class: 'hint legend' }, '黄：重心　水色：車軸　緑：駆動輪　矢印：空力（青＝ダウンフォース、赤＝揚力）'));
     left.classList.add('garage-left'); right.classList.add('garage-right');
@@ -183,18 +201,22 @@ export class GarageMode {
   openActions() {
     const g = this.game;
     const st = g.story;
-    const car = st.garage[this.idx];
+    const car = this.carAt();
     this.busy = true;
-    const box = panel(CARS[car.carId].name);
+    const box = panel(this.nameAt());
     const dlg = el('div', { class: 'screen dialog' }, box);
     const close = () => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.busy = false; };
+    const race = this.isRace();
     const menu = new Menu(g, [
-      {
+      ...(race ? [{
+        label: `タイヤ：${PART_BY_ID[car.equipped.tire].name}`, sub: 'カルマに頼むコンパウンド（ソフト → ミディアム → ハード の順に切り替え）。レースごとに新品',
+        action: () => { close(); const i = RACE_TIRES.indexOf(car.equipped.tire); car.equipped = { ...car.equipped, tire: RACE_TIRES[(i + 1) % RACE_TIRES.length] }; delete car.tireLife; g.audio.beep(1000, 0.08, 0.12); this.showCar(); this.openActions(); },
+      }] : [{
         label: 'この車に乗り換える', disabled: this.idx === st.active, sub: this.idx === st.active ? '現在乗っている車です' : '街へ戻るとこの車で走ります',
         action: () => { close(); st.active = this.idx; g.audio.beep(1000, 0.08, 0.12); this.buildPanel(); this.flash = `${CARS[car.carId].name} に乗り換えました`; this.flashT = 2; },
-      },
+      }]),
       {
-        label: 'セッティング', sub: '★5フルカスタマイズパーツ／調整式エアロの調整（パーツの交換はチューニングショップで）',
+        label: 'セッティング', sub: race ? '車高・減衰・スタビ・LSD・ギア比・ブレーキ・エアロ（カルマ仕上げのフルカスタマイズパーツ）' : '★5フルカスタマイズパーツ／調整式エアロの調整（パーツの交換はチューニングショップで）',
         action: () => {
           close();
           this.busy = true;
@@ -236,8 +258,8 @@ export class GarageMode {
     const st = g.story;
     if (!this.busy) {
       if (inp.hitCode('Escape')) { this.leave(); return; }
-      if (inp.hitCode('ArrowDown')) { this.idx = (this.idx + 1) % st.garage.length; this.showCar(); }
-      if (inp.hitCode('ArrowUp')) { this.idx = (this.idx - 1 + st.garage.length) % st.garage.length; this.showCar(); }
+      if (inp.hitCode('ArrowDown')) { this.idx = (this.idx + 1) % this.count(); this.showCar(); }
+      if (inp.hitCode('ArrowUp')) { this.idx = (this.idx - 1 + this.count()) % this.count(); this.showCar(); }
       if (inp.hitCode('Enter')) this.openActions();
       if (inp.hitCode('KeyT')) this.openRanking();
       if (inp.hitCode('KeyG')) { this.chassisView = !this.chassisView; this.helpers.visible = this.chassisView; }
