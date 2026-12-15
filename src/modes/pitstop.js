@@ -53,7 +53,7 @@ export class PitStop {
   get active() { return this.state !== 'none'; }
 
   update(dt) {
-    if (!this.pit) return;
+    if (!this.pit || this.off) return; // off：ゼロ（AI）が走っている間（ピットは AIPit が受け持つ）
     const m = this.m, s = m.session, car = m.P.car, C = this.C, P = this.pit;
     const q = m.path.project(car.x, car.z, this.hint); this.hint = q.i;
     const rel = q.s > this.L / 2 ? q.s - this.L : q.s;
@@ -150,7 +150,7 @@ export class PitStop {
     const dlg = el('div', { class: 'screen dialog' }, box);
     const close = () => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); };
     const items = [{ label: '交代しない', sub: `作業 約${pitWorkTime(!!tire, liters).toFixed(1)}秒`, action: () => { close(); this.startService(tire, liters, cost, 0); } }];
-    for (const o of m.pitChangeOptions()) items.push({ label: o.label, sub: `${o.sub || ''}　作業 約${pitWorkTime(!!tire, liters, true).toFixed(1)}秒`, disabled: o.disabled, action: () => { close(); this.startService(tire, liters, cost, o.laps); } });
+    for (const o of m.pitChangeOptions()) items.push({ label: o.label, sub: `${o.sub || ''}　作業 約${pitWorkTime(!!tire, liters, true).toFixed(1)}秒`, disabled: o.disabled, action: () => { close(); m.stintWho = o.who || null; this.startService(tire, liters, cost, o.laps); } });
     items.push({ label: '給油を選び直す', action: () => { close(); this.fuelMenu(tire); } });
     const menu = new Menu(g, items);
     box.appendChild(menu.root);

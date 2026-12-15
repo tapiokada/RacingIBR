@@ -5,6 +5,7 @@
 //   ピットロードのあるサーキットだけ。ライバルも燃料が減り、足りなくなる前にピットインして給油する（src/modes/aipit.js）
 // 途中で終えたとき・省略したときは、残り時間にライバルが走る分を見積もってタイムに反映する（ライバルがタイムを上げて順位が入れ替わることがある）
 import { attachSpeaker, zeroCheer } from '../ui/portrait.js';
+import { zeroDefeated } from '../data/storyparts.js';
 import { DriveSession } from '../session.js';
 import { Hud, MAP_COLORS, rivalMapColor } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
@@ -361,6 +362,8 @@ export class RaceWeekendMode {
         e.aiOverride = (dt, others) => (hold ? hold(dt, others) : false) || pit.update(dt, others);
       });
     }
+    // 国内の耐久レース：ピットでセカンドドライバーのゼロと交代できる（第一部でゼロに勝ってから。ARCADE・ライセンス試験は除く）
+    if (this.endu && !wk.license && !wk.arcade && g.story && zeroDefeated(g.story) && path.C.pit) this.setupZeroChange();
     this.session.frozen = true; this.session.controlsEnabled = false;
     if (wk.license) {
       this.session.frozen = false; this.session.controlsEnabled = true; this.pen = new RacePenalty(this);
@@ -415,7 +418,7 @@ export class RaceWeekendMode {
       if (ev && ev.type === 'lap' && this.state !== 'grid') {
         o.laps.push(ev.time);
         if (e === this.P && o.finish == null && !wk.arcade) recordCircuitLap(this.game.story, this.wk.layout.key, ev.time, this.mine, 'race', this.P.car.spec.pwr);
-        if (this.endu && o.finish == null) this.enduLap(e, o, ev.time);
+        if (this.endu && o.finish == null) { this.enduLap(e, o, ev.time); if (e === this.P) this.zeroStintLap(o); }
         else if (o.finish == null && e.pit) this.licPitLap(e, o);
         if (o.finish == null && (this.endu ? this.flag : o.tr.lap >= this.laps)) {
           o.finish = this.raceT;
@@ -454,7 +457,7 @@ export class RaceWeekendMode {
     if (wk.license) {
       const T = licenseTest(wk), rt = this.P.car.rt;
       this.hud.tl.innerHTML = `<div class="who">${T.id} ${T.name}　<span>${wk.license.name}</span></div><div>${T.short || T.pass}</div><div class="hint">燃料 ${this.P.car.fuel ? this.P.car.fuel.liters.toFixed(1) : '--'}L　タイヤ ${rt ? `${(Math.min(...rt.life) * 100).toFixed(0)}%` : '--'}　走路外 警告 ${Math.min(3, this.pen.warn)}/3　ペナルティ ${this.pen.list.length}${T.minStops ? `　ピット ${this.myStops || 0}/${T.minStops}` : ''}${this.endu ? `　残り ${fmtMS(Math.max(0, this.dur - this.raceT))}` : ''}</div><div class="hint">Esc：ポーズ（中断セーブ／リタイア）</div>`;
-    } else this.hud.tl.innerHTML = `<div class="who">${this.wk.layout.name}　${this.endu ? enduName(wk) : '決勝'}</div><div class="hint">Esc：ポーズ／リタイア${this.endu ? `　燃料 ${this.P.car.fuel ? this.P.car.fuel.liters.toFixed(1) : '--'}L` : ''}</div>`;
+    } else this.hud.tl.innerHTML = `<div class="who">${this.wk.layout.name}　${this.endu ? enduName(wk) : '決勝'}</div>${this.stint ? `<div class="lic-hudflag f-blue">ゼロ走行中${['none', 'wait'].includes(this.P.pit?.state) ? '（早送り）' : '（ピット）'}</div>` : ''}<div class="hint">Esc：ポーズ／リタイア${this.endu ? `　燃料 ${this.P.car.fuel ? this.P.car.fuel.liters.toFixed(1) : '--'}L` : ''}</div>`;
   }
 
   // 順位：ゴールした車はゴール順、走行中は走行距離順
@@ -508,8 +511,53 @@ export class RaceWeekendMode {
     if (f.liters < need && f.liters < o.perLap * 1.6 + 1) pit.request(Math.min(f.tank - f.liters, need - f.liters + o.perLap * 0.5));
   }
 
+  // ---------- ゼロとの交代（国内の耐久レース） ----------
+  // ピットのメニューで「交代：ゼロが n周」→ ゼロ（AI）が走り、その周回は早送り。n周走ると自分のピットボックスに戻ってカケルに交代。
+  // 「ゴールまで」ならチェッカーはゼロが受ける（結果のセリフが変わる）
+  setupZeroChange() {
+    this.pitChangeOptions = () => {
+      const o = this.trk.get(this.P), lt = o.laps.length ? o.laps.reduce((a, b) => a + b, 0) / o.laps.length : 120;
+      const left = Math.max(1, Math.ceil(Math.max(0, this.dur - this.raceT) / Math.max(20, lt)));
+      const out = [];
+      for (let n = 1; n < left && n <= 30; n++) out.push({ laps: n, label: `交代：ゼロが ${n}周`, sub: 'ゼロの周回は早送り。走り終えるとピットに戻ってカケルに交代' });
+      out.push({ laps: 9999, label: '交代：ゼロがゴールまで', sub: `残り 約${left}周。チェッカーはゼロが受ける` });
+      return out;
+    };
+    this.onPitService = (job) => { if (job.change) this.startZeroStint(job.change); };
+  }
+  startZeroStint(laps) {
+    const P = this.P, o = this.trk.get(P), s = this.session;
+    const pit = new AIPit(this.path, P, this.pitStop.boxS);
+    // ピットボックスから出るところから AIPit が運転する（出口まで制限速度 → 合流したら RaceAI）
+    pit.state = 'exit'; pit.u = pit.uBox; pit.u0 = pit.uBox; pit.off0 = 0; pit.vr = 0; pit.lk = -1;
+    pit.onService = () => { if (this.stint?.due) this.endZeroStint(); };
+    P.ai = new RaceAI(P.car, this.path, 0.97, { level: 'pro', margin: 0.9 });
+    P.pit = pit; P.aiOverride = (dt, others) => pit.update(dt, others);
+    this.stint = { target: o.tr.lap + laps, toEnd: laps >= 9999, due: false };
+    this.pitStop.off = true; this.pitStop.state = 'none'; this.hud.prompt.textContent = '';
+    s.controlsEnabled = false;
+    this.hud.flash('ゼロ', 1.6, laps >= 9999 ? 'ゴールまでゼロが走る（早送り）' : `ゼロが ${laps}周（早送り）`);
+  }
+  // ゼロの周回の終わり：ピットに戻ってカケルに交代
+  endZeroStint() {
+    const P = this.P;
+    this.stint = null;
+    P.ai = null; P.pit = null; P.aiOverride = null;
+    this.pitStop.off = false; this.pitStop.state = 'exit';
+    this.session.controlsEnabled = true;
+    this.hud.flash('DRIVER CHANGE', 1.6, 'カケルの番（ピットアウト）');
+    this.game.audio.beep(1100, 0.2, 0.2);
+  }
+  zeroStintLap(o) {
+    const S = this.stint;
+    if (!S || S.toEnd || S.due || o.tr.lap < S.target) return;
+    S.due = true;
+    if (this.P.pit.state === 'none') this.P.pit.request(0, { change: 1 });
+  }
+
   playerFinished() {
     const g = this.game;
+    if (this.stint) { this.zeroFinished = true; this.stint = null; this.P.aiOverride = null; this.P.pit = null; this.pitStop.off = false; } // チェッカーはゼロ
     this.state = 'finish';
     this.finishWait = 30;
     const pos = this.raceOrder().findIndex((x) => x.e === this.P) + 1;
@@ -619,7 +667,7 @@ export class RaceWeekendMode {
       el('div', { class: 'reward' }, pos ? `${pos}位${pos === 1 ? '　優勝！' : ''}${wk.story ? (beat ? (storyOk ? `　${this.nameOf(beat)}に先着！` : `　${this.nameOf(beat)}に届かず`) : '　完走！') : wk.arcade ? '' : `　賞金 ${fmtMoney(prize)}`}` : 'リタイア'),
       table, ...licGranted.map((id) => el('div', { class: 'reward' }, `${grantInfo(id).name} 達成！（ライセンスセンター）`)), el('div', { class: 'hint' }, this.endu ? '* はチェッカーを受ける前の車のペースから見積もった周回数・タイム' : '* はゴール前の車のペースから見積もったタイム'));
     // 優勝したら相棒のゼロが一緒に喜ぶ（本編のレース・ARCADE は除く）
-    const cheer = pos === 1 && !wk.story && !wk.arcade ? zeroCheer(st, this.endu ? 'endu' : 'race') : null;
+    const cheer = pos === 1 && !wk.story && !wk.arcade ? zeroCheer(st, this.endu ? (this.zeroFinished ? 'endu_zero' : 'endu') : 'race') : null;
     if (cheer) box.insertBefore(cheer, box.children[2] || null);
     const dlg = attachSpeaker(el('div', { class: 'screen dialog result' }, box));
     const menu = new Menu(g, wk.arcade
@@ -645,6 +693,8 @@ export class RaceWeekendMode {
     if (this.pitStop && this.state !== 'grid') this.pitStop.update(dt);
     if (this.phase === 'race') this.updateRace(dt);
     else if (this.phase !== 'hub') this.updateTimed(dt);
+    // ゼロが走っている間は早送り（ピットロードを出てから、ピットに戻ってくるまで。全部の車を同じだけ進める）
+    for (let k = 0; k < 5 && this.stint && ['none', 'wait'].includes(this.P.pit?.state) && this.state === 'race'; k++) { this.session.update(dt); this.updateRace(dt); }
     if (g.input.hit('view')) this.hud.setView(VIEW_NAMES[g.rig.cycle(['chase', 'near', 'cockpit', 'hood'])]);
     if (g.input.hit('mirror')) g.mirrorOn = !g.mirrorOn;
     this.hud.mirrorFrame.style.display = g.mirrorOn ? 'block' : 'none';

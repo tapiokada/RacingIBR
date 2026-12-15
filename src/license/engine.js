@@ -500,7 +500,7 @@ export class LicenseRun {
   startStint(laps, car) {
     if (!this.tmProf) { const mu = car.mu0 ?? car.spec.mu; this.tmProf = this.path.speedProfile({ ...car.spec, mu }, 0.95); }
     this.stint = { laps, target: this.sAbs + laps * this.L, v: 0, wait: null, lapN0: this.lapN };
-    this.msgs.push(`ドライバー交代：チームメイトが ${laps}周`);
+    this.msgs.push(`ドライバー交代：${this.stintWho || 'ゼロ'}が ${laps}周`);
   }
   // 1/60 秒ごと（step の代わり）。others：LodTraffic が進める（全部簡易計算）
   stintAdvance(dt, car, ctx = {}) {

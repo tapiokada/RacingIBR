@@ -454,11 +454,17 @@ export class LicenseTestMode {
     if (T.change || T.order || T.kind === 'nls') {
       this.pitChangeOptions = () => {
         const left = T.laps - run.lapN - (run.lapStart != null ? 1 : 0), u = run.use && run.use.d > 500 ? run.use.f / run.use.d : 0.00025, out = [];
-        for (let n = 1; n <= left; n++) out.push({ laps: n, label: `交代：セカンドドライバーのゼロが ${n}周${n === left ? '（ゴールまで）' : ''}`, sub: `燃料 約${(u * this.path.length * (n + 0.3)).toFixed(1)}L 使う` });
+        const sub = (n) => `燃料 約${(u * this.path.length * (n + 0.3)).toFixed(1)}L 使う`;
+        for (let n = 1; n <= left; n++) out.push({ laps: n, who: 'ゼロ', label: `交代：セカンドドライバーのゼロが ${n}周${n === left ? '（ゴールまで）' : ''}`, sub: sub(n) });
+        // ニュル24h：3人目のドライバー（1台参戦はノア、2台参戦は辻本アキラ）
+        if (T.stage === '24H') {
+          const who = this.game.story?.sched?.twoClass ? '辻本アキラ' : '白鷺ノア';
+          for (let n = 1; n <= left; n++) out.push({ laps: n, who, label: `交代：サードドライバーの${who}が ${n}周${n === left ? '（ゴールまで）' : ''}`, sub: sub(n) });
+        }
         return out;
       };
     }
-    this.onPitService = (job) => run.service(job, this.P.car);
+    this.onPitService = (job) => { if (job.change) { run.stintWho = this.stintWho || 'ゼロ'; run.lastWho = run.stintWho; } run.service(job, this.P.car); };
     this.pitStop = new PitStop(this);
     this.pitStop.m.pitPrompt = true;
   }
@@ -552,7 +558,7 @@ export class LicenseTestMode {
     if ((T.kind === 'start' || T.kind === 'rolling' || T.kind === 'sc') && run.tGreen == null) main = T.kind === 'sc' ? fmtTime(run.t) : 'スタート前';
     if ((T.kind === 'start' || T.kind === 'rolling' || T.kind === 'sc') && run.tGreen != null) main = `${T.kind === 'sc' ? 'リスタートから' : 'スタートから'} ${fmtTime(run.t - run.tGreen)}`;
     if (T.kind === 'endu' || T.kind === 'nls') {
-      main = run.stint ? `ゼロ走行中　LAP ${run.lapN + 1}/${T.laps}` : run.lapStart != null ? `LAP ${run.lapN + 1}/${T.laps}　${fmtTime(run.t - run.lapStart)}` : T.formation && !run.green ? 'ローリングスタート（隊列 ' + T.formation.v + 'km/h）' : 'アウトラップ（コントロールラインから計測）';
+      main = run.stint ? `${this.stintWho || 'ゼロ'}走行中　LAP ${run.lapN + 1}/${T.laps}` : run.lapStart != null ? `LAP ${run.lapN + 1}/${T.laps}　${fmtTime(run.t - run.lapStart)}` : T.formation && !run.green ? 'ローリングスタート（隊列 ' + T.formation.v + 'km/h）' : 'アウトラップ（コントロールラインから計測）';
       sub = T.medal.type === 'pos' ? `クラス ${T.medal.bronze}位以内（GOLD ${T.medal.gold}位）` : `${T.score === 'total' ? '合計' : '平均'} ${fmtTime(T.medal.bronze)} 以内（GOLD ${fmtTime(T.medal.gold)}）`;
     }
     if (T.medal.type === 'tire') sub = `平均 ${fmtTime(T.medal.time)} 以内・タイヤ残り GOLD ${Math.round(T.medal.gold * 100)}% / SILVER ${Math.round(T.medal.silver * 100)}% / BRONZE ${Math.round(T.medal.bronze * 100)}%`;
@@ -611,7 +617,7 @@ export class LicenseTestMode {
         + (T.damage ? `<div class="lbl">損傷 <b class="${run.dmgNow ? 'neg' : ''}">${Math.round(run.dmg * 100)}%</b>（${Math.round(T.damage.max * 100)}% 未満）</div>` : '')
         + (T.raceRules ? `<div class="lbl">警告 ${run.warnN}/${T.warnMax ?? 4}</div>` : '')
         + `<div class="laps">${run.laps.slice(-6).map((l, i, a) => { const k = run.laps.length - a.length + i, f = run.lapInfo[k] || {}; return `<div>L${k + 1} ${fmtTime(l)}${f.tm ? '（交代）' : f.pit ? '（PIT）' : ''}</div>`; }).join('')}</div>`;
-      if (run.stint) info = `<div class="lic-hudflag f-blue">ゼロ走行中</div><div class="lbl">早送り中。交代まで ${run.stint.wait != null ? `${Math.max(0, run.stint.wait).toFixed(0)}秒` : `${Math.max(0, (run.stint.target - run.sAbs) / 1000).toFixed(1)}km`}</div>` + info;
+      if (run.stint) info = `<div class="lic-hudflag f-blue">${this.stintWho || 'ゼロ'}走行中</div><div class="lbl">早送り中。交代まで ${run.stint.wait != null ? `${Math.max(0, run.stint.wait).toFixed(0)}秒` : `${Math.max(0, (run.stint.target - run.sAbs) / 1000).toFixed(1)}km`}</div>` + info;
     } else if (T.kind === 'mixed') {
       info = (run.flag === 'blue' ? `<div class="lic-hudflag f-blue">BLUE ${run.blueT.toFixed(1)}s</div>` : '')
         + `<div class="lbl">ラップ（補正）</div><div class="laps">${run.laps.map((l, i) => `<div>L${i + 1} ${fmtTime(l)}（${fmtTime(run.corr[i])}）</div>`).join('') || '<div>--</div>'}</div>`
@@ -685,11 +691,13 @@ export class LicenseTestMode {
     if (this.run.vBoard != null) row('看板通過', `${this.run.vBoard.toFixed(0)}km/h`);
     if (T.id === '24H-01' && res.pass) row('決勝のグリッド', `クラス ${h24Grid(res.value, T.medal.gold)}番手（予選の自己ベストで決まります）`);
     if (T.kind === 'nls' && s.classN) row('クラス', `${s.classN}台中 ${res.pass ? res.value : '--'}位　ピット ${s.stops}回`);
+    res.finisher = this.run.stint ? (this.run.stintWho || 'ゼロ') : null; // チェッカーを受けたのが交代したドライバー
+    if (res.finisher && T.kind === 'nls') row('チェッカー', `${res.finisher}（ドライバー交代の周回中にゴール）`);
     const box = panel(`${T.id}　${T.name}`,
       el('div', { class: 'lic-result ' + (res.pass ? 'ok' : 'ng') }, res.pass ? '合格' : '不合格', out.medal ? medalBadge(out.medal) : null),
       el('table', { class: 'lic-table' }, ...rows),
       ...grantEls(out, st, res.pass),
-      T.kind === 'nls' && res.pass && res.value === 1 ? zeroCheer(st, T.id === '24H-02' ? 'h24' : 'nls') : null);
+      T.kind === 'nls' && res.pass && res.value === 1 ? zeroCheer(st, finishKind(T, res.finisher)) : null);
     const dlg = attachSpeaker(el('div', { class: 'screen dialog result license' }, box));
     const close = () => { menu.destroy(); dlg.remove(); };
     const menu = new Menu(g, [
@@ -751,7 +759,7 @@ export class LicenseTestMode {
     pauseMenu(g, `${this.test.id} ${this.test.name}`, [
       { label: '再開', action: () => { this.paused = false; } },
       { label: 'やり直す', sub: '最初から（記録には残りません）', action: () => this.retry() },
-      ...(SUSPENDABLE[this.test.kind] ? [{ label: '中断セーブして街へ戻る', sub: this.run.stint || this.pitStop?.active ? 'ピット・ゼロの周回の間は中断できません' : '試験の状態を保存します。ライセンスセンターから続きを走れます', disabled: this.state !== 'run' || !!this.run.stint || !!this.pitStop?.active, action: () => this.suspend() }] : []),
+      ...(SUSPENDABLE[this.test.kind] ? [{ label: '中断セーブして街へ戻る', sub: this.run.stint || this.pitStop?.active ? `ピット・${this.stintWho || 'ゼロ'}の周回の間は中断できません` : '試験の状態を保存します。ライセンスセンターから続きを走れます', disabled: this.state !== 'run' || !!this.run.stint || !!this.pitStop?.active, action: () => this.suspend() }] : []),
       { label: 'ライセンスセンターへ戻る', sub: '試験をやめます（記録には残りません）', action: () => this.leave({ test: this.test.id }) },
       { label: '試験をやめて街へ戻る', action: () => this.leave(null) },
     ], () => { this.paused = false; });
@@ -821,6 +829,7 @@ const ENDING = [
   ['h', 'TEAM OVERTAKE'],
   ['', `ドライバー　${'{me}'}`],
   ['', 'セカンドドライバー　不知火ゼロ'],
+  ['', '{third}'],
   ['', `チーフインストラクター　${INSTRUCTOR}`],
   ['', 'チームメイト・メカニック・ピットクルーのみんな'],
   ['gap'],
@@ -830,12 +839,19 @@ const ENDING = [
   ['h', 'THE END'],
   ['', '― ライセンスの記録はこれからも更新できます ―'],
 ];
+// ゴールしたドライバーで、ゼロのひとことを変える（finisher：交代したドライバーの名前。null はカケル）
+function finishKind(T, fin) {
+  if (T.id !== '24H-02') return fin ? 'nls_zero' : 'nls';
+  return fin === '白鷺ノア' ? 'h24_noa' : fin === '辻本アキラ' ? 'h24_tsuji' : fin ? 'h24_zero' : 'h24';
+}
 // 2クラス出場（第五部のスケジュールでエントリーした）なら、ノアのランエボ（SP3T・自動計算）の結果も
 export function showEnding(g, res, onDone) {
   const evo = g.story ? h24EvoResult(g.story) : null, me = res.value;
   const cls = (p) => (p === 1 ? '優勝' : p && p <= 3 ? '表彰台' : p ? `${p}位` : 'リタイア');
-  const both = me === 1 && evo?.pos === 1;
+  const both = me === 1 && evo?.pos === 1, fin = res.finisher || null;
+  const third = g.story?.sched?.twoClass ? '辻本アキラ' : '白鷺ノア';
   const sub = {
+    '{third}': `サードドライバー　${third}`,
     '{classes}': evo ? `SP3 クラス　${cls(me)}（GR86 #86）　／　SP3T クラス　${cls(evo.pos)}（ランエボ　白鷺ノア・天城カナタ）` : `SP3 クラス　${cls(me)}`,
     '{last1}': both ? '「……2クラス制覇、か。' : me === 1 || evo?.pos === 1 ? '「クラス優勝。よくやった。' : '「よくやった。だが、ここはゴールじゃない。',
     '{last2}': both ? '　次に来るときは、総合だな。」' : me === 1 || evo?.pos === 1 ? '　次は、2台そろって表彰台の真ん中だ。」' : '　次は、クラス優勝だ。」',
@@ -844,12 +860,13 @@ export function showEnding(g, res, onDone) {
   const roll = el('div', { class: 'roll' }, el('div', { class: 'pos' }, both ? '2クラス優勝！' : `クラス ${me}位${evo ? `　／　エボ ${evo.pos ? `${evo.pos}位` : 'リタイア'}` : ''}`), ...lines);
   // 左右にカルマとノアの立ち絵（少し遅れて現れる）と、ひとこと
   const evoWon = evo?.pos === 1, evoPod = evo?.pos && evo.pos <= 3;
-  const karmaSay = both ? '2台とも、ちゃんと帰ってきました。……それも、いちばん上に' : me === 1 ? 'おかえりなさい、カケルさん、ゼロさん。86、壊さずに表彰台の真ん中まで運んでくれましたね' : 'おかえりなさい、カケルさん、ゼロさん。86、最後までちゃんと走りましたね';
-  const noaSay = !evo ? '次は、わたしのエボも出すからね' : evoWon ? (both ? '2クラス、だね。……わたしの方が、ちょっとだけ速かったけど' : 'わたしは勝ったよ。次はそっちの番') : evoPod ? '表彰台。次は真ん中に立つから' : evo.pos ? `${evo.pos}位。……来年は、わたしが前` : 'リタイア。……悔しい。来年、絶対にもう一回';
+  const finShort = { 白鷺ノア: 'ノア', 辻本アキラ: '辻本' }[fin] || fin;
+  const karmaSay = fin && me === 1 ? `おかえりなさい、みなさん。チェッカーは${finShort}さんでしたね。86、3人で表彰台の真ん中まで運んでくれました` : both ? '2台とも、ちゃんと帰ってきました。……それも、いちばん上に' : me === 1 ? 'おかえりなさい、カケルさん、ゼロさん。86、壊さずに表彰台の真ん中まで運んでくれましたね' : 'おかえりなさい、カケルさん、ゼロさん。86、最後までちゃんと走りましたね';
+  const noaSay = !evo ? (fin === '白鷺ノア' ? 'チェッカー、わたしが受けちゃった。……次はエボで、自分のクラスのを受けるからね' : 'わたしのスティントも、悪くなかったでしょ。……次はエボも出すからね') : evoWon ? (both ? '2クラス、だね。……わたしの方が、ちょっとだけ速かったけど' : 'わたしは勝ったよ。次はそっちの番') : evoPod ? '表彰台。次は真ん中に立つから' : evo.pos ? `${evo.pos}位。……来年は、わたしが前` : 'リタイア。……悔しい。来年、絶対にもう一回';
   const side = (id, face, cls, name, say) => { const st0 = portraitStage(id, face); st0.classList.add('end-side', ...cls.split(' ')); st0.appendChild(el('div', { class: 'end-say' }, `${name}「${say}」`)); return st0; };
   const scr = el('div', { class: 'screen lic-ending with-cast' }, roll,
     side('karma', 'a', me === 1 && zeroCheer(g.story) ? 'left swap-out' : 'left', 'カルマ', karmaSay),
-    me === 1 && zeroCheer(g.story) ? side('zero', 'b', 'left swap-in', 'ゼロ', zeroCheerText('h24')) : null,
+    me === 1 && zeroCheer(g.story) ? side('zero', 'b', 'left swap-in', 'ゼロ', zeroCheerText(finishKind({ id: '24H-02' }, fin))) : null,
     side('noa', evoWon || both ? 'b' : 'a', 'right', 'ノア', noaSay),
     el('div', { class: 'hint skip' }, 'クリック／キーで次へ'));
   g.ui.appendChild(scr);
