@@ -11,6 +11,7 @@
 //   autoV             … パッシング後の自動走行の速度（省略時 AUTO_V）
 //   cruiseRange       … ライバルの巡航速度[km/h]（省略時 CRUISE）
 //   laneCruise        … （省略可）true：ライバルは車線の中央を流す（首都高。バトル中の相手だけライン取りどおり）
+import { rivalWins } from '../data/storyparts.js';
 import * as THREE from 'three';
 import { el, Menu, panel } from '../ui/ui.js';
 import { RaceAI, laneLat } from '../ai.js';
@@ -49,7 +50,7 @@ export const RIVAL_METHODS = {
     const track = this.rivalTrack();
     if (!track) return;
     const present = new Set(s.entries.filter((e) => e.rival).map((e) => e.rival.id));
-    const pool = ALL_RIVALS.filter((r) => this.rivalFilter(r) && r.minWins <= st.wins && !present.has(r.id) && (!this.rivalOnTrack || this.rivalOnTrack(r, track)));
+    const pool = ALL_RIVALS.filter((r) => this.rivalFilter(r) && r.minWins <= rivalWins(st, r.area) && !present.has(r.id) && (!this.rivalOnTrack || this.rivalOnTrack(r, track)));
     if (!pool.length) return;
     pool.sort((a, b) => (st.defeated[a.id] || 0) - (st.defeated[b.id] || 0) + (Math.random() - 0.5) * 0.8); // 未撃破を優先
     const r = pool[0];

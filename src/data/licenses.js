@@ -36,7 +36,7 @@ export const testCar = (t) => carDef(t.car);
 export const testLayoutKey = (t) => t.layout || LICENSE_LAYOUT;
 
 export const STAGES = [
-  { id: 'B', name: '国内Bライセンス', theme: '競技規則・基本知識', ready: true, unlock: 'ジムカーナ・サーキットトライアル・公認スピード競技（準備中）', venue: 'つくば山麓サーキット' },
+  { id: 'B', name: '国内Bライセンス', theme: '競技規則・基本知識', ready: true, unlock: '首都高（C1・新環状）・南横浜エリア、ジムカーナ・サーキットトライアル・公認スピード競技（準備中）', venue: 'つくば山麓サーキット' },
   { id: 'A', name: '国内Aライセンス', theme: 'サーキット走行技術', ready: true, need: 'B', unlock: '国内公認レース・ワンメイクレース・国内耐久レース', venue: 'つくば山麓サーキット TC2000' },
   { id: 'R', name: '国内公認レース参戦', theme: '対車両戦闘・レース実績', ready: true, need: 'A', races: 5, unlock: '国際C-Cライセンスの受験資格', venue: '国内のサーキットレース（車・コース自由）' },
   { id: 'IC', name: '国際C-Cライセンス', theme: '高度な運転技術・競技実績', ready: true, need: 'R', unlock: '対応する海外レース・ニュル競技走行資格への挑戦', venue: '鈴鹿（GR86 レース仕様）' },

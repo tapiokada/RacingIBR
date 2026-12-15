@@ -21,6 +21,7 @@ import { pauseMenu, subMenuItem, LapTracker, Countdown } from './common.js';
 import { openSetup } from '../ui/setup.js';
 import { savePracticeSetup, fmtTime, markPracticeC1Visited } from '../save.js';
 import { AREAS, areaStart } from '../data/map.js';
+import { areaOpen } from '../data/storyparts.js';
 import { LAYOUTS, shutoExitSpot } from '../data/map.js';
 import { getCoursePath } from '../physics/track.js';
 import { CIRCUITS, SHUTO5, SHINKAN, SHINKAN_LANES, paSpot, paXZ, PA_HEADING_U, shuto5Net, shinkanNet, c1Net, C1_LINK_LEN, lanePose, LanePath } from '../physics/circuit.js';
@@ -449,7 +450,7 @@ export class ShutoFreeMode {
             { label: '首都高 新環状 大黒PA', sub: 'B湾岸線の大黒PA（GS・パーツショップ・中古車店）へ移動', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: paPose(), speed: 0 })) },
             { label: '西池袋（北池袋出口から）', sub: '首都高を降りて川越街道へ（GSでセーブできます）', action: () => go(() => this.toWest(0)) },
             { label: '南横浜（新山下出口から）', sub: '山下・元町・本牧の街。本牧・GPコースにライバルが流している（セーブは大黒PA）', action: () => go(() => new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })) },
-            ...Object.values(AREAS).filter((a) => a.id !== 'west' && !a.hidden && (a.unlockWins || 0) <= st.wins).flatMap((a) => (a.starts || [null]).map((sp) => ({
+            ...Object.values(AREAS).filter((a) => a.id !== 'west' && !a.hidden && (a.id !== 'haruna' || areaOpen(st, a.id))).flatMap((a) => (a.starts || [null]).map((sp) => ({
               label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id, sp?.id) })),
             }))),
             nringAreaItem(g),

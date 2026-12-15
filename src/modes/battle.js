@@ -10,7 +10,7 @@ import { fuelState } from '../save.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { LapTracker, Countdown, pauseMenu } from './common.js';
 import { coursePath, TownMode } from './town.js';
-import { areaOfLayout, HARUNA_UNLOCK_WINS, AREAS } from '../data/map.js';
+import { areaOfLayout, AREAS } from '../data/map.js';
 import { markQuestDone } from './quest.js';
 import { eqDriveDone, eqFailDialog } from './story.js';
 
@@ -195,7 +195,7 @@ export class BattleMode {
     let unlockMsg = '';
     if (win) {
       st.wins++; st.money += r.reward; st.defeated[r.id] = (st.defeated[r.id] || 0) + 1;
-      if (st.wins === HARUNA_UNLOCK_WINS) unlockMsg = '榛名山エリアが解放された！（ポーズメニューから移動）';
+      if (r.id === 'zero' && st.defeated.zero === 1) unlockMsg = '第一部 了 — 本編 TEAM OVERTAKE が始まった！　榛名山エリアも解放（ポーズメニューから移動）';
       if (this.opts.quest) { markQuestDone(st, this.opts.quest); unlockMsg ||= `依頼達成：${this.opts.quest.title}`; }
     }
     else { st.losses++; st.lostTo = st.lostTo || {}; st.lostTo[r.id] = (st.lostTo[r.id] || 0) + 1; } // 負けた相手（マップの色分け）

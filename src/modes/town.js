@@ -29,7 +29,8 @@ import { ShutoFreeMode, lanePose, LINK_SPEED, c1StartPose, c1Visited, paPose } f
 import { YokoFreeMode, YOKO_STORY_SPOT } from './yokofree.js';
 import { SHUTO5 } from '../physics/circuit.js';
 import { QUEST_RIVALS } from '../data/quests.js';
-import { EQ_COLOR, EQ_START_R, currentEQ, eqSpot, eqState, openEQ, eqMenuItems } from './story.js';
+import { EQ_COLOR, EQ_START_R, currentEQ, eqSpot, eqObj, openEQ, eqMenuItems, storyNotices } from './story.js';
+import { areaOpen, areaLockText, shutoOpen, rivalWins, zeroAppears, storyPart, partLabel, clueCount, CLUE_NEED } from '../data/storyparts.js';
 import { QUEST_TYPES, QUEST_START_R, STAR_COLOR, questTick, postedQuests, townRoute, questLimit, questStartSpot, questGoalSpot, questMarker, disposeMarker, pulseMarker, questTalk, QuestRunner, showQuestResult, questListItems } from './quest.js';
 
 export function coursePath(layout) {
@@ -51,7 +52,7 @@ export class TownMode {
     st.area = area;
     g.setArea(area);
     g.world.setCourse(null);
-    for (const gm of g.world.gateMarkers || []) if (gm.gate.freeOnly) gm.group.visible = st.wins >= SHUTO_UNLOCK_WINS; // 首都高入口の看板（ストーリーでは解放後だけ）
+    for (const gm of g.world.gateMarkers || []) if (gm.gate.freeOnly) gm.group.visible = shutoOpen(st); // 首都高入口の看板（ストーリーでは解放後だけ）
     this.graph = townGraph(area);
     this.session = new DriveSession(g, { corridor: g.world.corridor });
     const mine = activeCar(st);
@@ -77,14 +78,16 @@ export class TownMode {
     this.buildQuestMarkers();
     this.hud.flash(this.opts.message || AREAS[area].name, 2.2, this.opts.message ? '' : 'ライバルの後ろでパッシング（' + keyName(g, 'flash') + '）してバトルを挑め！');
     // 本編の走行のあと：続きの本文を再生
-    if (this.opts.eqScene && currentEQ(st) && eqState(st).obj) openEQ(g, this);
+    if (this.opts.eqScene && eqObj(st, currentEQ(st))) openEQ(g, this);
     else if (this.opts.license) this.openLicense(this.opts.license);
+    else storyNotices(g, this); // 手がかり・新しい部（以前のセーブは、ここで達成済みの関門・手がかりを数え直す）
     this.eqNoticeT = 3; // 本編の次の話が別のエリアで待っているときの知らせ（依頼と違い、別エリアでも気づける）
   }
 
   availableRivals() {
-    const w = this.game.story.wins;
-    return ALL_RIVALS.filter((r) => r.area === this.area && r.minWins <= w);
+    const st = this.game.story, w = rivalWins(st, this.area);
+    // 不知火ゼロは勝利数ではなく手がかり（第一部）で現れる
+    return ALL_RIVALS.filter((r) => r.area === this.area && (r.id === 'zero' ? zeroAppears(st) : r.minWins <= w));
   }
 
   spawnRival(initial = false) {
@@ -95,6 +98,7 @@ export class TownMode {
     // 未撃破を優先
     const def = this.game.story.defeated;
     pool.sort((a, b) => (def[a.id] || 0) - (def[b.id] || 0) + (Math.random() - 0.5) * 0.8);
+    if (!def.zero) { const z = pool.findIndex((x) => x.id === 'zero'); if (z > 0) pool.unshift(...pool.splice(z, 1)); } // 手がかりがそろったら、ゼロを真っ先に出す
     const r = pool[0];
     const pc = s.player.car;
     // 出現位置：プレイヤーから離れた道路上
@@ -123,6 +127,15 @@ export class TownMode {
       this.labels.appendChild(e.label);
       return;
     }
+  }
+
+  // 手がかりがそろった：西池袋なら、いちばん遠いライバルを入れ替えてゼロを出す
+  zeroAppear() {
+    if (this.area !== 'west' || this.session.entries.some((e) => e.rival?.id === 'zero')) return;
+    const P = this.session.player.car;
+    const far = this.session.entries.filter((e) => e.rival && e !== this.encounter?.e).sort((a, b) => Math.hypot(b.car.x - P.x, b.car.z - P.z) - Math.hypot(a.car.x - P.x, a.car.z - P.z))[0];
+    if (far) this.removeRival(far);
+    this.spawnRival();
   }
 
   removeRival(e) {
@@ -175,8 +188,8 @@ export class TownMode {
         if (this.quest) { this.abortQuest('エリアを出た'); break; } // 依頼中はエリアの外へ出られない（依頼失敗）
         if (gm.gate.to === 'shuto5') {
           // 首都高 北池袋入口：解放後は自動で5号上りへ（40km/hで走っている状態から）
-          if (st.wins >= SHUTO_UNLOCK_WINS) this.enterShuto();
-          else if (!this.shutoMsgT || this.shutoMsgT < this.game.story.playtime) { this.hud.flash('', 2, `首都高は${SHUTO_UNLOCK_WINS}勝で解放（あと${SHUTO_UNLOCK_WINS - st.wins}勝）`); this.shutoMsgT = st.playtime + 4; }
+          if (shutoOpen(st)) this.enterShuto();
+          else if (!this.shutoMsgT || this.shutoMsgT < this.game.story.playtime) { this.hud.flash('', 2, `首都高は${areaLockText('shinkan')}`); this.shutoMsgT = st.playtime + 4; }
           break;
         }
         this.changeArea(gm.gate.to, arriveSpot(gm.gate)); break;
@@ -456,6 +469,7 @@ export class TownMode {
     const reopen = (label) => this.pause(label);
     const box = panel('PAUSE',
       el('div', { class: 'hint' }, `所持金 ${fmtMoney(st.money)}　/　${st.wins}勝${st.losses}敗　/　プレイ時間 ${Math.floor(st.playtime / 60)}分`),
+      el('div', { class: 'hint' }, `${partLabel(storyPart(st))}${storyPart(st) === 1 ? `　手がかり ${Math.min(clueCount(st), CLUE_NEED)}/${CLUE_NEED}` : ''}`),
       el('div', { class: 'hint' }, `現在地：${AREAS[this.area].name}エリア　／　セーブは各エリアのGSで行えます`));
     const dlg = el('div', { class: 'screen dialog' }, box);
     const resume = () => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.paused = false; };
@@ -488,18 +502,18 @@ export class TownMode {
         label: 'エリア切り替え', sub: '東池袋・榛名山・首都高（C1・新環状 大黒PA）・南横浜・ニュルブルクリンクなどへ移動', reopen, beforeOpen: closeMain,
         items: [
           ...Object.values(AREAS).filter((a) => a.id !== this.area && !a.hidden).flatMap((a) => {
-            const locked = (a.unlockWins || 0) > st.wins;
+            const locked = !areaOpen(st, a.id);
             // 榛名山は峠の両端のどちらから始めるか選べる
             return (a.starts || [null]).map((sp) => ({
               label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, disabled: locked,
-              sub: locked ? `${a.unlockWins}勝で解放（あと${a.unlockWins - st.wins}勝）` : sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`,
+              sub: locked ? areaLockText(a.id) : sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`,
               action: () => { this.paused = false; this.changeArea(a.id, areaStart(a.id, sp?.id)); },
             }));
           }),
           // 首都高 C1：一度行ったあとはここから移動できる
           ...['c1_outer', 'c1_inner'].map((lane) => ({
             label: `首都高 C1 ${lane === 'c1_outer' ? '外回り' : '内回り'}`, disabled: !c1Visited(st),
-            sub: c1Visited(st) ? 'C1 のスタート地点（江戸橋JCT付近）へ移動します。ライバルの後ろでパッシングしてバトル' : `一度 C1 に行くと選べます（西池袋の北池袋入口から5号上り → 竹橋JCT${st.wins < SHUTO_UNLOCK_WINS ? `。首都高は${SHUTO_UNLOCK_WINS}勝で解放` : ''}）`,
+            sub: c1Visited(st) ? 'C1 のスタート地点（江戸橋JCT付近）へ移動します。ライバルの後ろでパッシングしてバトル' : `一度 C1 に行くと選べます（西池袋の北池袋入口から5号上り → 竹橋JCT${shutoOpen(st) ? '' : `。首都高は${areaLockText('c1')}`}）`,
             action: () => {
               this.paused = false; this.leaving = true; this.session.controlsEnabled = false;
               g.transition(() => g.setMode(new ShutoFreeMode(g, { story: true, area: 'c1', lane, pose: c1StartPose(lane), speed: 0 })), 300);
@@ -516,8 +530,8 @@ export class TownMode {
           },
           // 南横浜：首都高の解放後（新環状の新山下出口から入る）
           {
-            label: '南横浜', disabled: st.wins < SHUTO_UNLOCK_WINS,
-            sub: st.wins < SHUTO_UNLOCK_WINS ? `首都高と同じく${SHUTO_UNLOCK_WINS}勝で解放（あと${SHUTO_UNLOCK_WINS - st.wins}勝）` : '新山下（首都高 新環状の出入口）へ移動します。本牧・GPコースにライバルが流している（セーブは大黒PA）',
+            label: '南横浜', disabled: !shutoOpen(st),
+            sub: !shutoOpen(st) ? `首都高と同じく${areaLockText('yokohama')}` : '新山下（首都高 新環状の出入口）へ移動します。本牧・GPコースにライバルが流している（セーブは大黒PA）',
             action: () => {
               this.paused = false; this.leaving = true; this.session.controlsEnabled = false;
               g.transition(() => g.setMode(new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })), 300);
@@ -687,7 +701,7 @@ export class TownMode {
     if (this.leaving) { showQuestResult(g, Q.q, res, () => {}); return; } // エリア移動中（結果だけ反映）
     s.controlsEnabled = false; s.frozen = true;
     this.hud.prompt.style.display = 'none';
-    this.dialog = showQuestResult(g, Q.q, res, () => { this.dialog = null; s.controlsEnabled = true; s.frozen = false; this.poiCool = 0.5; this.buildQuestMarkers(); });
+    this.dialog = showQuestResult(g, Q.q, res, () => { this.dialog = null; s.controlsEnabled = true; s.frozen = false; this.poiCool = 0.5; this.buildQuestMarkers(); storyNotices(g, this); });
   }
 
   exit() {

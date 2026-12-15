@@ -323,3 +323,10 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .lic-ending .roll .gap { height: 56px; }
 .lic-ending .skip { position: absolute; right: 18px; bottom: 14px; opacity: .6; }
 @keyframes lic-roll { from { transform: translateY(0); } to { transform: translateY(calc(-100% - 100vh)); } }
+/* ストーリー：全八部・手がかり */
+.story-parts .panel { width: min(760px, 94vw); }
+.sp-row { padding: 6px 10px; border-left: 3px solid transparent; margin-bottom: 4px; }
+.sp-row.now { border-left-color: var(--pink); background: rgba(255,255,255,0.05); }
+.part-clues { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.part-clues .hint { margin-top: 4px; }
+.clue { margin-bottom: 10px; text-align: left; }

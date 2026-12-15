@@ -16,6 +16,7 @@ import { BattleMode } from './battle.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { fmtMoney } from '../save.js';
 import { LAYOUTS, AREAS, areaStart } from '../data/map.js';
+import { areaOpen } from '../data/storyparts.js';
 import { getCoursePath } from '../physics/track.js';
 import { TownMode, keyName } from './town.js';
 import { nringAreaItem } from './nringfree.js';
@@ -241,7 +242,7 @@ export class YokoFreeMode {
           { label: '首都高 新環状（新山下入口から）', sub: 'K1横羽線 東京方面（CCW）に合流', action: () => g.transition(() => g.setMode(new ShutoFreeMode(g, { ...base, area: 'shinkan', pose: lanePose(SHINKAN.SYI, SHINKAN.SYI.length * 0.62), speed: 16 }))) },
           ...(story ? [
             ...['c1_outer', 'c1_inner'].map((lane) => ({ label: `首都高 C1 ${lane === 'c1_outer' ? '外回り' : '内回り'}`, sub: 'スタート地点（江戸橋JCT付近）へ移動', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'c1', lane, pose: c1StartPose(lane), speed: 0 })) })),
-            ...Object.values(AREAS).filter((a) => !a.hidden && (a.unlockWins || 0) <= st.wins).flatMap((a) => (a.starts || [null]).map((sp) => ({
+            ...Object.values(AREAS).filter((a) => !a.hidden && (a.id !== 'haruna' || areaOpen(st, a.id))).flatMap((a) => (a.starts || [null]).map((sp) => ({
               label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id, sp?.id) })),
             }))),
             nringAreaItem(g),

@@ -11,7 +11,8 @@ import { pauseMenu, subMenuItem } from './common.js';
 import { openSetup } from '../ui/setup.js';
 import { openShop } from '../ui/shop.js';
 import { activeCar, fuelState, fmtMoney, fmtTime, saveGame } from '../save.js';
-import { LAYOUTS, AREAS, areaStart, SHUTO_UNLOCK_WINS } from '../data/map.js';
+import { LAYOUTS, AREAS, areaStart } from '../data/map.js';
+import { areaOpen, shutoOpen } from '../data/storyparts.js';
 import { getCoursePath } from '../physics/track.js';
 import { lanePose } from '../physics/circuit.js';
 import { CARS, PLAYER } from '../data/cars.js';
@@ -189,8 +190,8 @@ export class NringFreeMode {
         items: [
           { label: '首都高 新環状 大黒PA', sub: 'GS（給油・セーブ）・パーツショップ・中古車店', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: paPose(), speed: 0 })) },
           ...(c1Visited(st) ? ['c1_outer', 'c1_inner'].map((lane) => ({ label: `首都高 C1 ${lane === 'c1_outer' ? '外回り' : '内回り'}`, sub: 'スタート地点（江戸橋JCT付近）へ移動', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'c1', lane, pose: c1StartPose(lane), speed: 0 })) })) : []),
-          ...(st.wins >= SHUTO_UNLOCK_WINS ? [{ label: '南横浜', sub: '新山下（首都高 新環状の出入口）へ移動', action: () => go(() => new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })) }] : []),
-          ...Object.values(AREAS).filter((a) => !a.hidden && (a.unlockWins || 0) <= st.wins).flatMap((a) => (a.starts || [null]).map((sp) => ({
+          ...(shutoOpen(st) ? [{ label: '南横浜', sub: '新山下（首都高 新環状の出入口）へ移動', action: () => go(() => new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })) }] : []),
+          ...Object.values(AREAS).filter((a) => !a.hidden && (a.id !== 'haruna' || areaOpen(st, a.id))).flatMap((a) => (a.starts || [null]).map((sp) => ({
             label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id, sp?.id) })),
           }))),
         ],

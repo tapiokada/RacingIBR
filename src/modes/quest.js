@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { el, Menu, panel } from '../ui/ui.js';
 import { QUESTS, QUEST_BY_ID, QUEST_TYPES, QUEST_RULES, COMMON_CHAT } from '../data/quests.js';
-import { NODES, AREAS, HARUNA_UNLOCK_WINS, SHUTO_UNLOCK_WINS, townRoadBetween, laneOffset, laneSpot, headingTo } from '../data/map.js';
+import { areaOpen, rivalWins, CLUES, zeroDefeated } from '../data/storyparts.js';
+import { NODES, AREAS, townRoadBetween, laneOffset, laneSpot, headingTo } from '../data/map.js';
 import { townGraph } from '../physics/track.js';
 import { textSprite } from '../render/world.js';
 import { PLAYER } from '../data/cars.js';
@@ -23,11 +24,12 @@ export function questState(st) {
 
 // その依頼のエリアへ行けるか（榛名は解放後、新環状は C1 に一度行った後）
 export function questAreaOpen(st, area) {
-  if (area === 'haruna') return st.wins >= HARUNA_UNLOCK_WINS;
-  if (area === 'shinkan') return st.wins >= SHUTO_UNLOCK_WINS && !!st.visited?.c1;
-  return true;
+  if (area === 'shinkan') return areaOpen(st, area) && !!st.visited?.c1;
+  return areaOpen(st, area);
 }
-export function questAvailable(st, q) { return q.minWins <= st.wins && questAreaOpen(st, q.area); }
+export function questAvailable(st, q) { return q.minWins <= rivalWins(st, q.area) && questAreaOpen(st, q.area); }
+// 第一部：手がかりの依頼（まだ達成していないもの）
+const clueQuest = (st, q) => !zeroDefeated(st) && CLUES.some((c) => c.quest === q.id) && !st.quests?.done?.[q.id];
 
 export function postedQuests(st, area = null) {
   const Q = questState(st);
@@ -52,7 +54,7 @@ export function postQuest(st, area, id = null) {
     const pool = QUESTS.filter((x) => x.area === area && questAvailable(st, x) && !Q.posted.includes(x.id));
     if (!pool.length) return null;
     // まだ達成していない依頼を出やすく
-    const w = pool.map((x) => (Q.done[x.id] ? 1 : 3));
+    const w = pool.map((x) => (clueQuest(st, x) ? 8 : Q.done[x.id] ? 1 : 3)); // 手がかりの依頼はとくに出やすく
     let r = Math.random() * w.reduce((a, b) => a + b, 0);
     q = pool[pool.length - 1];
     for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) { q = pool[i]; break; } }

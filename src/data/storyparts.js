@@ -1,0 +1,124 @@
+// ストーリーの「部」と「関門」（全八部）
+// 部は「関門」を順に越えて進む。今いる部＝まだ越えていない最初の関門の部（セーブには持たず、記録から毎回求める）
+// → 以前のセーブも、達成済みの関門から「その部の途中」として始まる
+//
+//   第一部 池袋の走り屋編   ：手がかりを5つ集めると不知火ゼロが西池袋に現れる → ゼロに勝つ
+//   第二部 オーバーテイク編 ：本編 EQ001〜018（ノアの回を除く）→ カナタ加入・TEAM OVERTAKE 結成
+//   第三部 国内ライセンス編 ：国内B（首都高が解放）→ 国内A、ノアの回（EQ010・015・026）→ ノア加入
+//   第四部 マシン製作編     ：本編 EQ019〜034（ノアの再対決を除く）。資金・スポンサーの仕組みは今後
+//   第五部〜第八部          ：国際C-C → ニュル走行適性 → NLS → ニュル24h（ライセンスセンターの段階）
+import { hasLicense } from './licenses.js';
+
+export const PARTS = [
+  { n: 1, title: '池袋の走り屋編', goal: '走り屋とバトルしながら情報を集め、池袋の頂点に君臨する亡霊・不知火ゼロに勝つ', gate: '不知火ゼロに勝つ' },
+  { n: 2, title: 'オーバーテイク編', goal: 'プロジェクトニュル始動。TEAM OVERTAKE を結成し、榛名山の主・天城カナタを仲間にする', gate: 'カナタ加入・TEAM OVERTAKE 結成' },
+  { n: 3, title: '国内ライセンス編', goal: '国内B・Aライセンスで腕を磨き、首都高へ。白鷺ノアをチームに迎える', gate: '国内Aライセンス取得・ノア加入' },
+  { n: 4, title: 'マシン製作編', goal: 'スポンサーを獲得し、レースで実績を作る。ニュル参戦の資金を集める', gate: '本編 EQ034 まで（資金3000万円の仕組みは今後）' },
+  { n: 5, title: '国際ライセンス編', goal: '国際C-Cライセンスを取得する', gate: '国際C-Cライセンス取得' },
+  { n: 6, title: '渡航準備編', goal: 'ニュルを初めて走り、走行適性試験に合格する', gate: 'ニュル走行適性 合格' },
+  { n: 7, title: 'NLS参戦編', goal: 'DMSB Permit を取り、NLS で結果を残す', gate: 'NLS 参戦資格の達成' },
+  { n: 8, title: 'ニュル本戦編', goal: 'ニュル24時間に出場する', gate: 'ニュル24h 出場' },
+];
+
+// 本編の各話がどの部か（この順に進む）
+export const PART_EQ = {
+  2: ['EQ001', 'EQ002', 'EQ003', 'EQ004', 'EQ005', 'EQ006', 'EQ007', 'EQ008', 'EQ009', 'EQ011', 'EQ012', 'EQ013', 'EQ014', 'EQ016', 'EQ017', 'EQ018'],
+  3: ['EQ010', 'EQ015', 'EQ026'],
+  4: ['EQ019', 'EQ020', 'EQ021', 'EQ022', 'EQ023', 'EQ024', 'EQ025', 'EQ027', 'EQ028', 'EQ029', 'EQ030', 'EQ031', 'EQ032', 'EQ033', 'EQ034'],
+};
+export const EQ_ORDER = [2, 3, 4].flatMap((p) => PART_EQ[p]);
+export const EQ_PART = Object.fromEntries(Object.entries(PART_EQ).flatMap(([p, ids]) => ids.map((id) => [id, +p])));
+// その話を始めるのに要るライセンス（第三部：ライセンスを取りながらノアの話が進む）
+export const EQ_NEED = { EQ015: 'B', EQ026: 'A' };
+export const LIC_NAME = { B: '国内Bライセンス', A: '国内Aライセンス' };
+
+// ---------------- 第一部：手がかり ----------------
+// ライバルに勝つ（rival）／特定の依頼を達成する（quest）と手に入る。CLUE_NEED 個でゼロが西池袋に現れる
+export const CLUE_NEED = 5;
+export const CLUES = [
+  { id: 'c_souma', rival: 'souma', who: '真壁ソウマ（西口ナイツ）', text: '「黒い86を知ってるか？ 西口じゃ“池袋の亡霊”って呼んでる。出る夜は誰も勝てない。…俺もだ」' },
+  { id: 'c_ozaki', quest: 'w_battle_ozaki', who: '尾崎ヒロシ（立教通りOB会）', text: '「昔もいたよ、ああいう走りをするヤツは。音が小さいのに、気づくともう前にいる。名前は…シラヌイ、とか言ったか」' },
+  { id: 'c_gou', rival: 'gou', who: '黒田ゴウ（要町連合）', text: '「ゼロは仲間を作らねえ。タイマン以外は受けねえし、二度同じ道で会うこともねえ。勝ち続けてるヤツの前にだけ出るって噂だ」' },
+  { id: 'c_taxi', quest: 'w_taxi_shuden', who: '杉本ノブヒロ（終電の客）', text: '「残業の帰りにね、山手通りでずっと後ろにいた黒い車がいたんですよ。信号で横に並んだら、運転してたのは若い人でした」' },
+  { id: 'c_misaki', rival: 'misaki', who: '椎名ミサキ（BLUE STORM）', text: '「あの86、見た目はほぼノーマル。中身は別物よ。過給機の音がした。…それと、いつも同じライブハウスの裏に停まってる」' },
+  { id: 'c_shiori', quest: 'e_battle_shiori', who: '朝比奈シオリ（サンライズ外周会）', text: '「東口にも来たことがある。外周を一周だけ走って、すぐ西へ帰っていった。速さを見せに来たんじゃない、誰かを探してる走りだった」' },
+  { id: 'c_hibiki', rival: 'hibiki', who: '神楽ヒビキ（無所属）', text: '「ゼロに会いたいなら、もっと名前を売ることね。あの人は、噂になった相手のところにしか現れない」' },
+];
+export const CLUE_BY_ID = Object.fromEntries(CLUES.map((c) => [c.id, c]));
+
+// ---------------- 記録 ----------------
+// st.prog = { v, clues: {id: 日時}, legacy: {haruna, shuto}, seenPart }
+// legacy：勝利数で解放していた頃のセーブで、すでに開いていたエリア（関門で閉じない）
+export function prog(st) {
+  if (!st.prog) {
+    st.prog = { v: 1, clues: {}, legacy: { haruna: (st.wins || 0) >= 10, shuto: (st.wins || 0) >= 12 }, seenPart: 0 };
+    // 以前の本編の進み（EQS の通し番号 n）→ 各話の完了記録と、目的達成済みの話
+    const S = st.eq;
+    if (S && Number.isFinite(S.n)) {
+      for (let i = 0; i < S.n; i++) { const id = `EQ${String(i + 1).padStart(3, '0')}`; S.log[id] ||= st.savedAt || new Date().toISOString(); }
+      if (S.obj && !S.objId) S.objId = `EQ${String(S.n + 1).padStart(3, '0')}`;
+      delete S.n;
+    }
+  }
+  st.prog.clues ||= {};
+  return st.prog;
+}
+export const eqDone = (st, id) => !!st.eq?.log?.[id];
+export const clueCount = (st) => Object.keys(prog(st).clues).length;
+export const zeroDefeated = (st) => (st.defeated?.zero || 0) >= 1;
+export const zeroAppears = (st) => zeroDefeated(st) || clueCount(st) >= CLUE_NEED;
+
+// 手がかりの条件を満たしているか（過去のバトル・依頼の記録でも数える）
+function clueMet(st, c) {
+  if (c.rival) return (st.defeated?.[c.rival] || 0) >= 1;
+  if (c.quest) return (st.quests?.done?.[c.quest] || 0) >= 1;
+  return false;
+}
+// 新しく手に入った手がかりを記録して返す（ゼロに勝ったあとは集めない）
+export function syncClues(st) {
+  const P = prog(st), out = [];
+  if (zeroDefeated(st)) return out;
+  for (const c of CLUES) if (!P.clues[c.id] && clueMet(st, c)) { P.clues[c.id] = new Date().toISOString(); out.push(c); }
+  return out;
+}
+
+// 関門（gates[i] が true なら第 i+1 部を越えた）
+export function partGates(st) {
+  prog(st); // 以前のセーブの本編の進みを先に移す
+  const all = (p) => PART_EQ[p].every((id) => eqDone(st, id));
+  return [
+    zeroDefeated(st),
+    all(2),
+    hasLicense(st, 'A') && all(3),
+    all(4),
+    hasLicense(st, 'IC'),
+    hasLicense(st, 'N'),
+    hasLicense(st, 'NLS'),
+    hasLicense(st, '24H'),
+  ];
+}
+// 今いる部（1〜8。すべて越えたら 9）。関門は順番に越える（前の部が残っていれば、その部の途中）
+export function storyPart(st) {
+  const G = partGates(st);
+  const i = G.findIndex((x) => !x);
+  return i < 0 ? 9 : i + 1;
+}
+export const partOf = (n) => PARTS[Math.min(n, 8) - 1];
+export const partLabel = (n) => (n > 8 ? '全八部 完' : `第${'一二三四五六七八'[n - 1]}部 ${partOf(n).title}`);
+
+// ---------------- エリアの解放 ----------------
+export const harunaOpen = (st) => zeroDefeated(st) || !!prog(st).legacy.haruna; // 第二部（榛名山の主）から
+export const shutoOpen = (st) => hasLicense(st, 'B') || !!prog(st).legacy.shuto; // 国内Bライセンスで首都高へ
+export function areaOpen(st, area) {
+  if (area === 'haruna') return harunaOpen(st);
+  if (['c1', 'shinkan', 'yokohama'].includes(area)) return shutoOpen(st);
+  return true;
+}
+export const areaLockText = (area) => (area === 'haruna' ? '不知火ゼロに勝つと解放（第二部）' : '国内Bライセンスで解放（第三部）');
+// ライバルの出現に使う勝利数：関門で開いたエリアは、以前の解放勝利数まで足して数える（勝利数が少なくても峠・首都高に相手がいる）
+export function rivalWins(st, area) {
+  const w = st.wins || 0;
+  if (area === 'haruna' && harunaOpen(st)) return Math.max(w, 10);
+  if (['c1', 'shinkan', 'yokohama'].includes(area) && shutoOpen(st)) return Math.max(w, 12);
+  return w;
+}
