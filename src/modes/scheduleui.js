@@ -32,7 +32,7 @@ function notice(g, host, title, children, who, onClose, items = null) {
   g.audio.beep(880, 0.15, 0.12);
   return true;
 }
-const line = (who, text) => el('div', { class: 'noa-line karma-line' }, `${who}「${text}」`);
+const line = (who, text) => el('div', { class: 'noa-line' + (who === 'ノア' ? '' : ' karma-line') }, `${who}「${text}」`); // ノアはピンク、ほかは青
 
 // 場所が違えば移動（日本の週に北コースにいる・ドイツの週に街にいる）
 function moveIfNeeded(g, host, message, home = false) {
@@ -116,9 +116,28 @@ function endWeek(g, host, next = () => {}) {
   if (r.done) box.push(el('div', { class: 'hint' }, 'シーズン終了。お疲れさまでした'));
   else box.push(el('div', { class: 'hint' }, `次は ${dateText(S)}${tripAt(S.week) ? `（${tripAt(S.week).name}）` : ''}　本戦まで あと ${weeksLeft(st)} 週${fixedAt(S.week) ? `　— ${fixedAt(S.week).name}` : ''}`));
   const warn = lines.some((l) => l.startsWith('⚠')) || r.lines.some((l) => l.startsWith('⚠'));
-  return notice(g, host, '週の結果', [...box, line('カルマ', weekRemark(st, r, warn))], ['karma', warn ? 'b' : 'a'], () => {
+  const sp = weekSpeaker(st, id, r, warn, lines);
+  return notice(g, host, '週の結果', [...box, line(sp.name, sp.text)], [sp.id, sp.face], () => {
     if (!moveIfNeeded(g, host, r.to === 'de' ? `${tripAt(S.week)?.name || 'ドイツ'}` : '帰国しました')) { if (!scheduleNotices(g, host, next)) next(); }
   });
+}
+// 週の結果で話す人：その週の行動をした人（レース・試験・営業はカケル、練習はノア、製作・広報はカルマ）
+// 警告・ドイツ行き・帰国・出発前の念押しはカルマ（weekRemark）
+const SPEAKER_NAME = { kakeru: 'カケル', karma: 'カルマ', noa: 'ノア' };
+function weekSpeaker(st, id, r, warn, lines) {
+  const S = st.sched, karma = { id: 'karma', face: warn ? 'b' : 'a', text: weekRemark(st, r, warn) };
+  let who = null;
+  if (!warn && r.from === r.to && !(S.week === PAY_WEEK - 1 && S.twoClass == null)) {
+    const pos = +((lines.join(' ').match(/レース (\d+)位/) || [])[1] || 0);
+    if (id === 'race') who = pos && pos <= 3 ? { id: 'kakeru', face: 'b', text: pos === 1 ? '勝ってきた。……スポンサーの人たち、喜んでくれるといいけどな' : '表彰台は取った。次は真ん中だ' } : { id: 'kakeru', face: 'a', text: pos ? `${pos}位。……足りないところは、もう分かってる` : 'リタイアだ。悪い。次で取り返す' };
+    else if (id === 'license' || id === 'license_de') who = { id: 'kakeru', face: 'a', text: id === 'license_de' ? '北コースは、一周ごとに違う顔をしてる。……でも、だいぶ読めてきた' : '今週の試験は終わりだ。教官、相変わらず容赦ないな' };
+    else if (id === 'sales') who = { id: 'kakeru', face: 'b', text: '営業回り、終わった。頭下げるのも、走るのと同じくらい大事な仕事だな' };
+    else if (id === 'practice' || id === 'noa') who = { id: 'noa', face: 'b', text: id === 'practice' ? '北コース、だいぶ覚えた。次はもっと奥まで突っ込める' : S.noa >= NOA_MAX ? 'もう十分。……あとは本番で見せるだけ' : '今日のタイム、見た？ 自己ベスト。まだ伸びるよ' };
+    else if (id === 'evo') who = { id: 'karma', face: 'a', text: S.evo.build >= EVO_WEEKS && S.evo.tune === 0 ? 'エボ、完成です！ ノアさん、きっと喜びますよ' : S.evo.build < EVO_WEEKS ? `エボ、${S.evo.build}/${EVO_WEEKS}まで来ました。あと少しです` : '熟成、進めました。これで24時間、もっと安心して走れます' };
+    else if (id === 'cf') who = { id: 'karma', face: 'a', text: '支援してくれる人、また増えました。コメントも全部読んでます' };
+  }
+  const W = who || karma;
+  return { ...W, name: SPEAKER_NAME[W.id] };
 }
 function weekRemark(st, r, warn) {
   const S = st.sched;
