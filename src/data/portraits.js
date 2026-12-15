@@ -5,6 +5,8 @@
 //  3. 地の文のあとの最初の台詞は、直前に名前の出た相手（その話に名前が無ければ、目的・題名に出る人物）
 // 表情：笑う・楽しそう → b（笑顔）。キャラごとの a は 真剣・叫ぶ・話す 顔（下の FACE）
 
+import { SPEAKERS } from './speakers.js';
+
 export const CHARS = {
   kakeru: { name: '黒崎カケル', female: false, pos: '31%', faces: { serious: 'a', smile: 'b' } },
   zero: { name: '不知火ゼロ', female: true, pos: '38%', faces: { serious: 'a', smile: 'b' } },
@@ -75,6 +77,18 @@ export function speakersOf(eq) {
     const after = i + 1 < paras.length && !isLine(paras[i + 1]) ? paras[i + 1] : '';
     // 台詞の中で呼ばれている人（その人は話者ではない）
     const called = new Set(NAMES.filter(([n]) => body.includes(n)).map(([, id]) => id));
+    // 手で指定した話者（data/speakers.js）
+    const man = (SPEAKERS[eq.id] || []).find(([k]) => p.includes(k));
+    if (man) {
+      const [mid, mface] = man[1] ? man[1].split(':') : [null];
+      const mood = moodOf(body) || moodOf(tail) || (after ? moodOf(after.slice(0, 20)) : null);
+      const f = mface ? (mface === '-' ? null : mface) : mid && mood ? CHARS[mid].faces[mood] || null : null;
+      if (mid && mid !== self) partner = mid;
+      if (mid) touch(mid);
+      out.push({ id: mid, face: f, line: true, manual: true });
+      last = mid; prevLine = true;
+      continue;
+    }
     let id;
     // 0. 名乗り（「白鷺ノア。今度、走りましょう」）
     const intro = NAMES.find(([n]) => new RegExp(`^[「『][^。」]{0,4}${n}。`).test(body));
