@@ -4,6 +4,7 @@
 //   判定（src/license/engine.js の LicenseRun）と結果の分析（不合格の理由）
 // 記録は story.licenses（セーブは各エリアの GS。ほかの記録と同じ）
 import { noaRemark } from '../data/storyparts.js';
+import { attachSpeaker } from '../ui/portrait.js';
 import * as THREE from 'three';
 import { DriveSession, Recorder } from '../session.js';
 import { Hud } from '../ui/hud.js';
@@ -102,7 +103,7 @@ export function openLicenseCenter(g, ctx) {
   const show = (title, body, items, onBack, opts = {}) => {
     if (cur) cur();
     const box = panel(title, ...body);
-    const dlg = el('div', { class: 'screen dialog license' + (opts.wide ? ' wide' : '') }, box);
+    const dlg = attachSpeaker(el('div', { class: 'screen dialog license' + (opts.wide ? ' wide' : '') }, box));
     const menu = new Menu(g, items, { onBack, index: opts.index });
     box.appendChild(menu.root);
     g.ui.appendChild(dlg);
@@ -304,7 +305,8 @@ export function openLicenseCenter(g, ctx) {
 function grantEls(out, st = null, pass = false) {
   const res = [];
   const noa = st ? noaRemark(st, pass) : null; // 第三部：サーキットについてくるノア
-  if (noa) res.push(el('div', { class: 'hint noa-line' }, noa));
+  // 立ち絵（合格：笑顔、不合格：叫ぶ顔。台詞でない最初のひとことは全身だけ）
+  if (noa) res.push(el('div', { class: 'hint noa-line', 'data-speaker': 'noa', 'data-face': /^ノア「/.test(noa) ? (pass ? 'b' : 'a') : false }, noa));
   for (const sid of out.granted || []) { const S = grantInfo(sid); res.push(el('div', { class: 'lic-grant' }, `${S.name} 取得！`, S.unlock ? el('div', { class: 'hint' }, `解放：${S.unlock}`) : null)); }
   if (out.title) res.push(el('div', { class: 'lic-grant' }, `隠し称号「${HIDDEN_TITLE}」を獲得！`));
   return res;
@@ -683,7 +685,7 @@ export class LicenseTestMode {
       el('div', { class: 'lic-result ' + (res.pass ? 'ok' : 'ng') }, res.pass ? '合格' : '不合格', out.medal ? medalBadge(out.medal) : null),
       el('table', { class: 'lic-table' }, ...rows),
       ...grantEls(out, st, res.pass));
-    const dlg = el('div', { class: 'screen dialog result license' }, box);
+    const dlg = attachSpeaker(el('div', { class: 'screen dialog result license' }, box));
     const close = () => { menu.destroy(); dlg.remove(); };
     const menu = new Menu(g, [
       { label: 'もう一度（リトライ）', sub: `ゴースト：${GHOST_NAMES[this.ghostKind]}`, action: () => { close(); this.retry(); } },

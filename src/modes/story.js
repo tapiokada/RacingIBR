@@ -13,6 +13,7 @@ import { AREAS, LAYOUTS, TOUGE_LAYOUTS, laneSpot } from '../data/map.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { RIVAL_BY_ID } from '../data/rivals.js';
 import { speakersOf, portraitSrc, CHARS } from '../data/portraits.js';
+import { portraitStage } from '../ui/portrait.js';
 import { raceCarOpen, raceCar, RACE_CAR_NAME } from '../data/racecar.js';
 import { activeCar, fmtMoney, fmtTime, saveGame } from '../save.js';
 import { EQ_ORDER, EQ_PART, EQ_NEED, EQ_VISITS, LIC_NAME, PARTS, CLUES, CLUE_NEED, prog, storyPart, partLabel, partOf, partGates, eqDone, syncClues, clueCount, zeroDefeated } from '../data/storyparts.js';
@@ -57,14 +58,6 @@ const layoutOf = (key) => [...LAYOUTS, ...TOUGE_LAYOUTS].find((l) => l.key === k
 // 最終周チャレンジ（EQ027）の相手：決勝で前を走る車（架空のチーム）
 const FINAL_RIVAL = () => ({ ...RIVAL_BY_ID.shin, id: 'eq_final', name: '首位のBRZ', team: 'ライバルチーム', skill: 0.92 });
 export function eqRival(id) { return id === 'eq_final' ? FINAL_RIVAL() : RIVAL_BY_ID[id]; }
-
-// 立ち絵だけの表示（お知らせなど、話者が決まっているとき）。face：'a' / 'b'（表情のカットイン）
-function portraitStage(id, face = null) {
-  const C = CHARS[id];
-  const full = el('img', { class: 'full', alt: '', src: portraitSrc(id) });
-  full.style.objectPosition = `${C.pos} 50%`;
-  return el('div', { class: 'eq-stage enter' }, full, face ? el('img', { class: 'face on', alt: '', src: portraitSrc(id, face) }) : '', el('div', { class: 'who' }, C.name));
-}
 
 // ---------------- 本文の画面 ----------------
 // paras を一段落ずつ表示（Enter / クリックで次へ、Esc で最後まで＝既読）。読み終えたら end（{info, items}）のメニュー
