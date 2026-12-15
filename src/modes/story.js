@@ -19,6 +19,7 @@ import { activeCar, fmtMoney, fmtTime, saveGame } from '../save.js';
 import { EQ_ORDER, EQ_PART, EQ_NEED, EQ_VISITS, LIC_NAME, PARTS, CLUES, CLUE_NEED, prog, storyPart, partLabel, partOf, partGates, eqDone, syncClues, clueCount, zeroDefeated } from '../data/storyparts.js';
 import { hasLicense } from '../data/licenses.js';
 import { teamNotices } from './teamui.js';
+import { scheduleNotices } from './scheduleui.js';
 import { teamState, acceptOffer, SPONSOR_BY_ID } from '../data/team.js';
 import { pickEntrants, classOfPwr, pwrOf, refLap } from '../data/races.js';
 
@@ -361,6 +362,7 @@ export function storyNotices(g, town) {
     saveGame(st);
     return true;
   }
-  return teamNotices(g, town); // スポンサーの支援金・クラウドファンディング・オファー（第四部から）
+  if (teamNotices(g, town, () => storyNotices(g, town))) return true; // スポンサーの支援金・クラウドファンディング・オファー（第四部から）
+  return scheduleNotices(g, town, () => storyNotices(g, town)); // 第五部からのスケジュール（週の結果・ドイツ行き）
 }
 export { storyPart } from '../data/storyparts.js';

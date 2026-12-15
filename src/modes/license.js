@@ -3,6 +3,8 @@
 // ・LicenseTestMode：実技試験（つくば山麓サーキット TC2000・ノーマル GR86 固定）。ゴースト（お手本 AI／自己ベスト）、リプレイ、
 //   判定（src/license/engine.js の LicenseRun）と結果の分析（不合格の理由）
 // 記録は story.licenses（セーブは各エリアの GS。ほかの記録と同じ）
+import { scheduleTestLock } from '../data/schedule.js';
+import { h24EvoResult } from './scheduleui.js';
 import { noaRemark } from '../data/storyparts.js';
 import { attachSpeaker } from '../ui/portrait.js';
 import * as THREE from 'three';
@@ -185,7 +187,9 @@ export function openLicenseCenter(g, ctx) {
       t.kind === 'race' ? el('div', { class: 'hint' }, 'ペナルティ：フライング・走路外走行（4輪とも白線の外。3回までは警告）・自分から当てた接触。ペナルティが1つでもあれば、その時点で失格（不合格）') : t.raceRules ? el('div', { class: 'hint' }, `失格：重大な接触（自分の責任で強く当てた）・壁に強く当たった・規則違反（Code 60・黄旗・青旗）・リセット。軽い接触・壁に触れた・走路外走行は警告（${t.warnMax ?? 4}回まで）。ピットロードの入口はコース右側（給油・タイヤ・ドライバー交代）`) : t.pits ? el('div', { class: 'hint' }, '失格になる行為：コースアウト（4輪とも白線の外）・壁や他車との接触・リセット。ピットロードの入口はコース右側（最終コーナーの先）。ボックスで止まると作業を選べます') : t.kind !== 'quiz' ? el('div', { class: 'hint' }, '失格になる行為：コースアウト（4輪とも白線の外）・壁や他車との接触・リセット。いつでもポーズメニューからやり直せます') : null,
     ];
     const items = [];
-    if (t.kind === 'quiz') items.push({ label: '筆記試験を始める', sub: `${t.count}問。${t.needAll ? '全問正解が必要（解答時間でメダル）' : '正解数でメダル'}`, action: () => quiz(t) });
+    const sLock = scheduleTestLock(st, t); // 第五部からのスケジュール：試験を受けられる週
+    if (sLock) items.push({ label: '受験できません', sub: sLock, action: () => {} });
+    else if (t.kind === 'quiz') items.push({ label: '筆記試験を始める', sub: `${t.count}問。${t.needAll ? '全問正解が必要（解答時間でメダル）' : '正解数でメダル'}`, action: () => quiz(t) });
     else if (t.kind === 'race') {
       // 模擬レース（決勝だけ）。中断セーブがあれば続きから
       if (hasSuspend(st, t.id)) {
@@ -801,7 +805,7 @@ function replayPose(r, t, G) {
 // 流れる文（スタッフロール風）。クリック・キーで次へ（最後まで流れたら自動で閉じる）
 const ENDING = [
   ['h', 'ニュルブルクリンク 24時間レース'],
-  ['', 'SP3 クラス　表彰台'],
+  ['', '{classes}'],
   ['gap'],
   ['', 'つくばの小さな試験場から始まった。'],
   ['', '停止枠に止まれず、パイロンを倒し、'],
@@ -818,15 +822,24 @@ const ENDING = [
   ['', `チーフインストラクター　${INSTRUCTOR}`],
   ['', 'チームメイト・メカニック・ピットクルーのみんな'],
   ['gap'],
-  ['', '「よくやった。だが、ここはゴールじゃない。'],
-  ['', '　次は、クラス優勝だ。」'],
+  ['', '{last1}'],
+  ['', '{last2}'],
   ['gap'],
   ['h', 'THE END'],
   ['', '― ライセンスの記録はこれからも更新できます ―'],
 ];
+// 2クラス出場（第五部のスケジュールでエントリーした）なら、ノアのランエボ（SP3T・自動計算）の結果も
 function showEnding(g, res, onDone) {
-  const lines = ENDING.map(([k, t]) => (k === 'gap' ? el('div', { class: 'gap' }) : el('div', { class: k === 'h' ? 'h' : '' }, t.replace('{me}', PLAYER.name))));
-  const roll = el('div', { class: 'roll' }, el('div', { class: 'pos' }, `クラス ${res.value}位`), ...lines);
+  const evo = g.story ? h24EvoResult(g.story) : null, me = res.value;
+  const cls = (p) => (p === 1 ? '優勝' : p && p <= 3 ? '表彰台' : p ? `${p}位` : 'リタイア');
+  const both = me === 1 && evo?.pos === 1;
+  const sub = {
+    '{classes}': evo ? `SP3 クラス　${cls(me)}（GR86 #86）　／　SP3T クラス　${cls(evo.pos)}（ランエボ　白鷺ノア・天城カナタ）` : `SP3 クラス　${cls(me)}`,
+    '{last1}': both ? '「……2クラス制覇、か。' : me === 1 || evo?.pos === 1 ? '「クラス優勝。よくやった。' : '「よくやった。だが、ここはゴールじゃない。',
+    '{last2}': both ? '　次に来るときは、総合だな。」' : me === 1 || evo?.pos === 1 ? '　次は、2台そろって表彰台の真ん中だ。」' : '　次は、クラス優勝だ。」',
+  };
+  const lines = ENDING.map(([k, t]) => (k === 'gap' ? el('div', { class: 'gap' }) : el('div', { class: k === 'h' ? 'h' : '' }, (sub[t] || t).replace('{me}', PLAYER.name))));
+  const roll = el('div', { class: 'roll' }, el('div', { class: 'pos' }, both ? '2クラス優勝！' : `クラス ${me}位${evo ? `　／　エボ ${evo.pos ? `${evo.pos}位` : 'リタイア'}` : ''}`), ...lines);
   const scr = el('div', { class: 'screen lic-ending' }, roll, el('div', { class: 'hint skip' }, 'クリック／キーで次へ'));
   g.ui.appendChild(scr);
   g.audio.beep(880, 0.25, 0.15);

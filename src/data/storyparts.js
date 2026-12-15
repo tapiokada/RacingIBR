@@ -100,12 +100,17 @@ export function partGates(st) {
     zeroDefeated(st),
     all(2),
     hasLicense(st, 'A') && all(3),
-    all(4) && teamState(st).fund >= FUND_GOAL, // 本編の第四部を読み終え、参戦資金 3000万円を集める
+    all(4) && fundReached(st), // 本編の第四部を読み終え、参戦資金 3000万円を集める（第五部からはエントリー費に使うので、一度集めたら越えたまま）
     hasLicense(st, 'IC'),
     hasLicense(st, 'N'),
     hasLicense(st, 'NLS'),
     hasLicense(st, '24H'),
   ];
+}
+function fundReached(st) {
+  const T = teamState(st);
+  if (T.fund >= FUND_GOAL) T.fundReached = true;
+  return !!T.fundReached;
 }
 // 今いる部（1〜8。すべて越えたら 9）。関門は順番に越える（前の部が残っていれば、その部の途中）
 export function storyPart(st) {

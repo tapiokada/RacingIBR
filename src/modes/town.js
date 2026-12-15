@@ -31,6 +31,8 @@ import { SHUTO5 } from '../physics/circuit.js';
 import { QUEST_RIVALS } from '../data/quests.js';
 import { EQ_COLOR, EQ_START_R, currentEQ, eqSpot, eqObj, openEQ, eqMenuItems, storyNotices } from './story.js';
 import { teamMenuItem } from './teamui.js';
+import { scheduleMenuItem } from './scheduleui.js';
+import { seasonOn } from '../data/schedule.js';
 import { raceCarOpen, RACE_CAR_NAME } from '../data/racecar.js';
 import { areaOpen, areaLockText, shutoOpen, rivalWins, zeroAppears, storyPart, partLabel, clueCount, CLUE_NEED } from '../data/storyparts.js';
 import { QUEST_TYPES, QUEST_START_R, STAR_COLOR, questTick, postedQuests, townRoute, questLimit, questStartSpot, questGoalSpot, questMarker, disposeMarker, pulseMarker, questTalk, QuestRunner, showQuestResult, questListItems } from './quest.js';
@@ -478,6 +480,7 @@ export class TownMode {
     const menu = new Menu(g, [
       { label: '再開', action: resume },
       ...eqMenuItems(g, this, () => { menu.destroy(); dlg.remove(); this.paused = false; }),
+      ...scheduleMenuItem(g, this, () => { menu.destroy(); dlg.remove(); }),
       ...teamMenuItem(g, this, () => { menu.destroy(); dlg.remove(); this.paused = false; }),
       ...(this.quest ? [{ label: `依頼をあきらめる：${this.quest.q.title}`, sub: '依頼は失敗になります（マップには残ります）', action: () => { resume(); this.abortQuest('あきらめた'); } }] : []),
       {
@@ -541,18 +544,13 @@ export class TownMode {
             },
           },
           // ニュルブルクリンク 北コース（いつでも行ける。ライバルは勝利数に応じて現れる）
-          nringAreaItem(g, () => { this.paused = false; this.leaving = true; this.session.controlsEnabled = false; }),
+          // 第五部のシーズン中は、ドイツへはスケジュールのドイツ行きの週だけ
+          ...(seasonOn(st) ? [] : [nringAreaItem(g, () => { this.paused = false; this.leaving = true; this.session.controlsEnabled = false; })]),
         ],
       }),
       {
         label: 'サーキットレース（8台出走）', sub: '国内6サーキット・ニュル・横浜GP・SAKABEでクラス別のレース（プラクティス・予選・決勝）と、24分・1時間の耐久レース（国内6サーキット・ニュル）。順位に応じて賞金',
-        action: () => {
-          menu.destroy(); dlg.remove();
-          const P = this.session.player.car;
-          const returnPos = { x: P.x, z: P.z, h: P.h, area: this.area };
-          const cancel = () => { g.input.pressed.clear(); this.paused = false; };
-          pauseMenu(g, 'サーキットレース', [...raceEntryItems(g, { returnPos, townMode: TownMode, close: () => {}, onCancel: cancel }), { label: '戻る', action: cancel }], cancel);
-        },
+        action: () => { menu.destroy(); dlg.remove(); this.openRaces(); },
       },
       subMenuItem(g, {
         label: 'サーキット走行会', sub: `今のマシンでサーキットを${SESSION_TIME / 60}分間走ってタイム計測（参加費が必要）`, reopen, beforeOpen: closeMain,
@@ -587,6 +585,15 @@ export class TownMode {
     ], { onBack: resume, index: select });
     box.appendChild(menu.root);
     g.ui.appendChild(dlg);
+  }
+
+  // サーキットレースの一覧（ポーズメニュー・スケジュールの「公式レース」から）
+  openRaces() {
+    const g = this.game, P = this.session.player.car;
+    this.paused = true;
+    const returnPos = { x: P.x, z: P.z, h: P.h, area: this.area };
+    const cancel = () => { g.input.pressed.clear(); this.paused = false; };
+    pauseMenu(g, 'サーキットレース', [...raceEntryItems(g, { returnPos, townMode: TownMode, close: () => {}, onCancel: cancel }), { label: '戻る', action: cancel }], cancel);
   }
 
   // ライセンスセンター（試験を始めると街を離れ、終わるとこの位置へ戻る）。sel：{ stage, test }

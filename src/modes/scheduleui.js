@@ -1,0 +1,226 @@
+// 第五部からのスケジュールの画面（週の行動・週の結果・ドイツ行き・失敗と翌年）。仕組みは src/data/schedule.js
+// host：TownMode か NringFreeMode（kind = 'town' | 'nring'）。どちらも paused・dialog・session・hud を持つ
+import { el, Menu, panel } from '../ui/ui.js';
+import { portraitStage } from '../ui/portrait.js';
+import { fmtMoney, saveGame } from '../save.js';
+import { hasLicense, testPassed } from '../data/licenses.js';
+import { storyPart } from '../data/storyparts.js';
+import { teamState, FUND_GOAL } from '../data/team.js';
+import {
+  startSchedule, seasonOn, whereNow, deadlineWarn, weekLabel, weeksLeft, fixedAt, tripAt, weekActions, chooseAction, finishDrive, advanceWeek, checkRefund,
+  ACTION_BY_ID, FIXED, TRIPS, PAY_WEEK, NLS2_WEEK, H24_WEEK, EVO_WEEKS, EVO_TUNE_MAX, NOA_MAX, PARTNER, twoClassNeed, evoRace,
+} from '../data/schedule.js';
+// 街・北コースのモードは nringfree.js が登録する（import すると循環して、読み込みの順が崩れる）
+let M = null;
+export function registerScheduleModes(modes) { M = modes; }
+
+const hasLic = (st) => (id) => hasLicense(st, id);
+const kindOf = (host) => (host instanceof M.NringFreeMode ? 'nring' : 'town');
+const dateText = (S) => `${S.year > 1 ? `${S.year}年目　` : ''}${weekLabel(S.week)}`;
+
+// 立ち絵つきの知らせ（OK で閉じる）。who：[id, face]
+function notice(g, host, title, children, who, onClose, items = null) {
+  const s = host.session;
+  host.paused = true; s.controlsEnabled = false; s.frozen = true;
+  const box = panel(title, ...children);
+  const dlg = el('div', { class: 'screen dialog result' + (who ? ' eq-scene' : '') }, who ? portraitStage(who[0], who[1]) : null, box);
+  g.ui.appendChild(dlg);
+  host.dialog = dlg;
+  const close = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); host.dialog = null; host.paused = false; s.controlsEnabled = true; s.frozen = false; host.poiCool = 0.5; onClose && onClose(); };
+  const menu = new Menu(g, (items || [{ label: 'OK' }]).map((it) => ({ ...it, action: () => { close(); it.action && it.action(); } })), { onBack: close });
+  box.appendChild(menu.root);
+  g.audio.beep(880, 0.15, 0.12);
+  return true;
+}
+const line = (who, text) => el('div', { class: 'noa-line karma-line' }, `${who}「${text}」`);
+
+// 場所が違えば移動（日本の週に北コースにいる・ドイツの週に街にいる）
+function moveIfNeeded(g, host, message, home = false) {
+  const st = g.story, where = whereNow(st), kind = kindOf(host);
+  if (home && kind === 'nring') { host.leaving = true; host.session.controlsEnabled = false; g.transition(() => g.setMode(new M.TownMode(g, { area: 'west', message: message || '帰国しました' })), 450); return true; }
+  if (where === 'de' && kind === 'town') { host.leaving = true; host.session.controlsEnabled = false; g.transition(() => g.setMode(new M.NringFreeMode(g, { pose: M.nringStartPose(), message: message || 'ニュルブルクリンク' })), 450); return true; }
+  if (where === 'jp' && kind === 'nring' && seasonOn(st)) { host.leaving = true; host.session.controlsEnabled = false; g.transition(() => g.setMode(new M.TownMode(g, { area: 'west', message: message || '帰国しました' })), 450); return true; }
+  return false;
+}
+
+// 街・北コースに入ったときの知らせ（出したら true）。next：閉じたあとに続ける知らせ
+export function scheduleNotices(g, host, next = () => {}) {
+  const st = g.story;
+  if (host.dialog) return false;
+  // 第五部の始まり：スケジュールの解放
+  if (storyPart(st) >= 5 && startSchedule(st)) {
+    saveGame(st);
+    return notice(g, host, 'スケジュール — ニュル24時間まで', [
+      el('div', { class: 'reward' }, `${weekLabel(0)}　本戦（${weekLabel(H24_WEEK)}）まで あと ${H24_WEEK} 週`),
+      line('カルマ', '残りは半年を切りました。ここからは一週ずつ、何をするか決めて動きます。全部はできません。順番を間違えたら、5月に間に合わない'),
+      el('div', { class: 'hint' }, '1週ごとに行動を1つ選ぶ（ポーズメニューの「スケジュール」）：公式レース・ライセンス試験・スポンサー営業・クラウドファンディング・エボの製作・ノアの練習'),
+      el('div', { class: 'hint' }, `ドイツ行き：${TRIPS.map((t) => `${weekLabel(t.from)}${t.to > t.from ? `〜${weekLabel(t.to)}` : ''}（${t.what}）`).join('／')}`),
+      el('div', { class: 'hint' }, `ノアのランエボも出す2クラス出場：${weekLabel(PAY_WEEK)}の出発までに参戦資金 ${fmtMoney(twoClassNeed())}、NLS 第2戦（${weekLabel(NLS2_WEEK)}）までにエボの製作（${EVO_WEEKS}週）`),
+    ], ['karma', 'b'], next);
+  }
+  const S = st.sched;
+  if (!S) return false;
+  // 翌年：参戦資金を集め直した
+  if (checkRefund(st)) {
+    saveGame(st);
+    return notice(g, host, `${S.year}年目のシーズン`, [
+      el('div', { class: 'reward' }, `参戦資金 ${fmtMoney(teamState(st).fund)}　— ${weekLabel(0)}から、もう一度`),
+      line('カルマ', '集まりました。今度は、去年の失敗を繰り返しません。12月から、もう一回です'),
+    ], ['karma', 'a'], () => { if (!moveIfNeeded(g, host)) next(); });
+  }
+  if (!seasonOn(st)) return false;
+  if (hasLicense(st, '24H') && S.week >= H24_WEEK) { S.state = 'done'; saveGame(st); return false; }
+  if (S.cur?.done) return endWeek(g, host, next);
+  if (moveIfNeeded(g, host)) return true;
+  // ドイツの固定の週：着いたら知らせる
+  const F = fixedAt(S.week);
+  if (F && !S.cur && whereNow(st) === 'de') {
+    chooseAction(st, F.id);
+    saveGame(st);
+    if (F.id === 'scout') return notice(g, host, `${weekLabel(S.week)}　${F.name}`, [
+      el('div', { class: 'enc-line' }, `ニュルブルクの村はずれ、${PARTNER}のガレージ。オーナーのマティアス・ケルナーは、カルマの見せたノートを最後までめくってから、黙って右手を出した。`),
+      line('カルマ', 'ピットの段取りも、パーツの手配も、ここでお願いできます。……カケルさん、せっかく来たんです。北コースを一周、見てきてください'),
+      el('div', { class: 'hint' }, '今週は北コースを自由に走れる。ポーズメニューの「スケジュール」で週を終えると帰国'),
+    ], ['karma', 'a'], next);
+    return notice(g, host, `${weekLabel(S.week)}　${F.name}`, [
+      el('div', { class: 'hint' }, F.sub),
+      line('カルマ', F.id === 'h24' ? 'ここまで来ました。あとは、24時間、無事に帰ってきてください' : '今週はレースです。ポーズメニューのライセンスセンターから、決勝へ'),
+    ], ['karma', F.id === 'h24' ? 'b' : 'a'], next);
+  }
+  return false;
+}
+
+// 週を終える：結果を見せて次の週へ（場所が変われば移動）
+function endWeek(g, host, next = () => {}) {
+  const st = g.story, S = st.sched, w = S.week, id = S.cur?.action;
+  const name = ACTION_BY_ID[id]?.name || FIXED[w]?.name || '—';
+  const lines = [...(S.cur?.lines || []), ...finishDrive(st)];
+  const fund = S.cur?.lines?.fund || 0;
+  const r = advanceWeek(st);
+  saveGame(st);
+  const T = teamState(st);
+  if (r.fail) {
+    return notice(g, host, `${weekLabel(w)}　シーズン終了`, [
+      el('div', { class: 'lic-result ng' }, 'ニュル24時間に届かなかった'),
+      el('div', { class: 'hint warn' }, r.fail),
+      line('カルマ', 'お金は、ほとんど残っていません。……でも、ライセンスも、車も、ちゃんと残ってます。もう一年、集めるところからやり直しましょう'),
+      el('div', { class: 'hint' }, `翌年に持ち越し：参戦資金を ${fmtMoney(FUND_GOAL)} まで集め直すと（スポンサー・クラウドファンディング）、${weekLabel(0)}からもう一度。国際C-C・走行適性・DMSB Permit は残り、NLS・24時間は走り直し`),
+      el('div', { class: 'reward' }, `参戦資金 ${fmtMoney(T.fund)} / ${fmtMoney(FUND_GOAL)}`),
+    ], ['karma', 'b'], () => { if (!moveIfNeeded(g, host, '帰国しました', true)) next(); });
+  }
+  const box = [
+    el('div', { class: 'team-note' }, el('b', {}, `${weekLabel(w)}：${name}`), ...(lines.length ? lines : ['（記録なし）']).map((l) => el('div', { class: 'hint' + (l.startsWith('⚠') ? ' warn' : '') }, l))),
+    r.lines.length ? el('div', { class: 'team-note' }, ...r.lines.map((l) => el('div', { class: 'hint' + (l.startsWith('⚠') ? ' warn' : '') }, l))) : null,
+    el('div', { class: 'reward' }, `参戦資金 ${fund ? `${fund > 0 ? '+' : '−'}${fmtMoney(Math.abs(fund))} → ` : ''}${fmtMoney(T.fund)}`),
+  ];
+  if (r.done) box.push(el('div', { class: 'hint' }, 'シーズン終了。お疲れさまでした'));
+  else box.push(el('div', { class: 'hint' }, `次は ${dateText(S)}${tripAt(S.week) ? `（${tripAt(S.week).name}）` : ''}　本戦まで あと ${weeksLeft(st)} 週${fixedAt(S.week) ? `　— ${fixedAt(S.week).name}` : ''}`));
+  const warn = lines.some((l) => l.startsWith('⚠')) || r.lines.some((l) => l.startsWith('⚠'));
+  return notice(g, host, '週の結果', [...box, line('カルマ', weekRemark(st, r, warn))], ['karma', warn ? 'b' : 'a'], () => {
+    if (!moveIfNeeded(g, host, r.to === 'de' ? `${tripAt(S.week)?.name || 'ドイツ'}` : '帰国しました')) { if (!scheduleNotices(g, host, next)) next(); }
+  });
+}
+function weekRemark(st, r, warn) {
+  const S = st.sched;
+  if (warn) return '……仕方ありません。次の週に切り替えましょう';
+  if (r.to === 'de' && r.from === 'jp') return 'パスポート、持ちました？ ニュルへ行きます';
+  if (r.to === 'jp' && r.from === 'de') return 'ただいま、池袋。時差ボケしてる暇はありませんよ';
+  if (S.week === PAY_WEEK - 1 && S.twoClass == null) return `来週はドイツ行きの出発です。エントリー費、${fmtMoney(twoClassNeed())}あれば2台で出られます`;
+  if (S.week >= NLS2_WEEK - 2 && S.week < NLS2_WEEK && S.twoClass && S.evo.build < EVO_WEEKS) return `エボ、まだ ${EVO_WEEKS - S.evo.build} 週ぶん残ってます。NLS 第2戦までに仕上げないと`;
+  return `次の週です。本戦まで、あと ${weeksLeft(st)} 週`;
+}
+
+// ポーズメニューの項目（第五部から）
+export function scheduleMenuItem(g, host, closeMenu) {
+  const st = g.story, S = st.sched;
+  if (!S || S.state === 'done') return [];
+  if (S.state === 'funding') return [{
+    label: `スケジュール：${S.year}年目に向けて資金集め`, sub: `参戦資金 ${fmtMoney(teamState(st).fund)} / ${fmtMoney(FUND_GOAL)}（集まると ${weekLabel(0)} から。スポンサー・クラウドファンディングは第四部と同じ）`,
+    action: () => { closeMenu(); host.paused = false; },
+  }];
+  const A = ACTION_BY_ID[S.cur?.action] || (S.cur && FIXED[S.week]);
+  return [{
+    label: `スケジュール：${dateText(S)}${A ? `　${A.name}` : '　行動を選ぶ'}`,
+    sub: `本戦まで あと ${weeksLeft(st)} 週（${whereNow(st) === 'de' ? 'ドイツ・ニュルブルク' : '日本'}）　${A ? '週を終える・今週の予定' : '今週の行動を1つ選ぶ'}`,
+    action: () => { closeMenu(); openWeek(g, host); },
+  }];
+}
+
+// 今週の画面（状況と行動）
+export function openWeek(g, host) {
+  const st = g.story, S = st.sched, T = teamState(st), kind = kindOf(host);
+  host.paused = true;
+  const back = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); host.paused = false; };
+  const lic = (id, n) => `${n} ${hasLicense(st, id) ? '✓' : '—'}`;
+  const upcoming = [];
+  for (let w = S.week + 1; w <= H24_WEEK && upcoming.length < 6; w++) {
+    const F = fixedAt(w), t = tripAt(w), t0 = tripAt(w - 1);
+    if (F) upcoming.push(`${weekLabel(w)}：${F.name}`);
+    else if (t && t !== t0) upcoming.push(`${weekLabel(w)}：${t.name}の出発${w === PAY_WEEK ? `（エントリー費の支払い）` : ''}`);
+    else if (!t && t0) upcoming.push(`${weekLabel(w)}：帰国`);
+  }
+  const two = S.twoClass == null ? `2クラス出場：${weekLabel(PAY_WEEK)}の出発までに ${fmtMoney(twoClassNeed())}（あと ${fmtMoney(Math.max(0, twoClassNeed() - T.fund))}）`
+    : S.twoClass ? `2クラス出場（86・エボ）　エボ：${S.evo.build >= EVO_WEEKS ? `完成・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}` : `製作 ${S.evo.build}/${EVO_WEEKS}（期限 ${weekLabel(NLS2_WEEK)}）`}` : '1クラス出場（86）';
+  const body = [
+    el('div', { class: 'reward' }, `${dateText(S)}　${whereNow(st) === 'de' ? 'ドイツ・ニュルブルク' : '日本'}　本戦まで あと ${weeksLeft(st)} 週`),
+    el('div', { class: 'team-note' },
+      el('div', { class: 'hint' }, `参戦資金 ${fmtMoney(T.fund)}　${two}`),
+      el('div', { class: 'hint' }, `エボの製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}　ノアの練習 ${S.noa}/${NOA_MAX}`),
+      el('div', { class: 'hint' }, `ライセンス：${lic('IC', '国際C-C')}　${lic('N', '走行適性')}　${lic('DPN', 'DMSB Permit')}　${lic('NLS', 'NLS')}`),
+      upcoming.length ? el('div', { class: 'hint' }, `予定：${upcoming.join('／')}`) : null),
+    deadlineWarn(st) ? el('div', { class: 'hint warn' }, `⚠ ${deadlineWarn(st)}`) : null,
+  ];
+  const items = [];
+  const F = fixedAt(S.week), cur = S.cur;
+  const startDrive = (id) => {
+    back();
+    const A = ACTION_BY_ID[id] || F;
+    if (['license', 'license_de'].includes(id) || A?.tests) { host.openLicense({}); return; }
+    if (id === 'race') { host.openRaces(); return; }
+    host.hud?.flash(A.name, 2, 'ポーズメニューの「スケジュール」で週を終える');
+  };
+  if (cur) {
+    const A = ACTION_BY_ID[cur.action] || F;
+    if (A?.stages || A?.tests) items.push({ label: 'ライセンスセンターへ', sub: A.tests ? `${A.tests.join('・')}` : `この週は ${A.stages.join('・')} の試験を受けられる`, action: () => startDrive(cur.action) });
+    if (cur.action === 'race' && kind === 'town') items.push({ label: 'サーキットレースを選ぶ', sub: 'レースが終わると週が終わる', action: () => startDrive('race') });
+    const must = F?.tests && !F.tests.every((id) => testPassed(st, id));
+    items.push({
+      label: '週を終える', sub: must ? `⚠ ${F.name}をまだ終えていません。このまま週を終えるとシーズン終了（翌年に持ち越し）` : `${A?.name || ''}を終えて次の週（${weekLabel(Math.min(S.week + 1, H24_WEEK))}）へ`,
+      action: () => { back(); S.cur.done = true; endWeek(g, host); },
+    });
+  } else if (F) {
+    items.push({ label: F.name, sub: F.sub, action: () => { chooseAction(st, F.id); saveGame(st); startDrive(F.id); } });
+  } else {
+    for (const { a, ok, why } of weekActions(st)) {
+      items.push({
+        label: a.name, disabled: !ok, sub: ok ? a.sub : why,
+        action: () => {
+          const r = chooseAction(st, a.id, Math.random, hasLic(st));
+          if (r.drive) { saveGame(st); startDrive(a.id); } else { back(); endWeek(g, host); }
+        },
+      });
+    }
+  }
+  items.push({ label: '戻る', action: back });
+  const box = panel('スケジュール', ...body);
+  const dlg = el('div', { class: 'screen dialog result' }, box);
+  const menu = new Menu(g, items, { onBack: back });
+  box.appendChild(menu.root);
+  g.ui.appendChild(dlg);
+}
+
+// レースの記録（logTeamEvent から）：シーズン中は「公式レース」の週のレースだけ支援金の対象。戻り値：{pay}
+export function seasonEvent(st, ev) {
+  if (!seasonOn(st)) return { pay: true };
+  const S = st.sched;
+  if (ev.kind === 'race' && S.cur?.action === 'race' && !S.cur.done) { S.cur.done = true; S.cur.lines = [`レース ${ev.pos ? `${ev.pos}位` : 'リタイア'}（支援金はチームの知らせに）`]; return { pay: true }; }
+  return { pay: false };
+}
+
+// ニュル24時間のエボの結果（エンディングで一度だけ決める）
+export function h24EvoResult(st) {
+  const S = st.sched;
+  if (!S?.twoClass) return null;
+  S.results.h24Evo ||= evoRace(S, Math.random, 12, 24);
+  return S.results.h24Evo;
+}

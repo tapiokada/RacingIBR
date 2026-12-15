@@ -22,6 +22,9 @@ import { TownMode, keyName } from './town.js';
 import { GarageMode } from './garage.js';
 import { ShutoFreeMode, paPose, c1StartPose, c1Visited } from './shutofree.js';
 import { YokoFreeMode, YOKO_STORY_SPOT } from './yokofree.js';
+import { scheduleMenuItem, scheduleNotices, registerScheduleModes } from './scheduleui.js';
+import { openLicenseCenter } from './license.js';
+import { seasonOn, whereNow } from '../data/schedule.js';
 
 export const NRING_AREA = 'nring_ns';
 const STOP_SPEED = 1.5; // [m/s] これより遅いと T13 の駐車場のメニューを開ける
@@ -40,7 +43,8 @@ export function nringAreaItem(game, before) {
 }
 
 // ガレージから戻るとき（GarageMode は townMode を new して戻る）
-class NringReturn { constructor(g, o) { return new NringFreeMode(g, { pose: o.returnPos, message: o.message }); } }
+// ライセンスの試験のあと（LicenseTestMode も townMode を new して戻る。license があればライセンスセンターを開き直す）
+class NringReturn { constructor(g, o) { return new NringFreeMode(g, { pose: o.returnPos, message: o.message, license: o.license }); } }
 
 export class NringFreeMode {
   // opts: { pose: {x,z,h,y}, message }
@@ -71,6 +75,21 @@ export class NringFreeMode {
     g.ui.appendChild(this.labels);
     this.bt = null; this.dialog = null; this.spawnT = 0; this.t = 0; this.leaving = false; this.atT13 = false;
     for (let i = 0; i < MAX_HWY_RIVALS; i++) this.spawnRival(true);
+    this.paused = false;
+    // 第五部のスケジュール：ドイツの週の知らせ（固定の週・週の結果・帰国）。試験のあとはライセンスセンターへ
+    if (o.license) this.openLicense(o.license);
+    else scheduleNotices(g, this);
+  }
+
+  // ライセンスセンター（ドイツにいる週。試験が終わると T13 ではなく、出発した位置へ戻る）
+  openLicense(sel = {}) {
+    const g = this.game, c = this.P.car;
+    this.paused = true;
+    openLicenseCenter(g, {
+      ...sel, returnPos: { x: c.x, z: c.z, h: c.h, y: c.y, area: NRING_AREA }, townMode: NringReturn,
+      onClose: () => { this.paused = false; },
+      beforeLaunch: () => { this.leaving = true; this.session.controlsEnabled = false; },
+    });
   }
 
   // ===== ライバル・バトル（rivalbattle.js）=====
@@ -181,11 +200,14 @@ export class NringFreeMode {
     }
     const go = (make) => { this.leaving = true; g.transition(() => g.setMode(make()), 300); };
     const reopen = (label) => this.pause(label);
+    const abroad = seasonOn(st) && whereNow(st) === 'de'; // スケジュールのドイツ行きの週（日本へは週を終えて帰国）
     pauseMenu(g, 'PAUSE', [
       { label: '再開', action: resume },
+      ...scheduleMenuItem(g, this, () => {}),
+      ...(abroad ? [{ label: 'ライセンスセンター', sub: 'ニュル走行適性・DMSB Permit・NLS・24時間（スケジュールで選んだ週に受けられる）', action: () => this.openLicense({}) }] : []),
       { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() },
       { label: 'T13 の駐車場へ戻る', sub: 'GS（給油・セーブ）・ショップ・中古車店', action: () => go(() => new NringFreeMode(g, { pose: nringStartPose() })) },
-      subMenuItem(g, {
+      ...(abroad ? [] : [subMenuItem(g, {
         label: 'エリア切り替え', sub: '首都高 大黒PA・C1・南横浜・西池袋・東池袋・榛名山などへ移動', reopen,
         items: [
           { label: '首都高 新環状 大黒PA', sub: 'GS（給油・セーブ）・パーツショップ・中古車店', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: paPose(), speed: 0 })) },
@@ -195,7 +217,7 @@ export class NringFreeMode {
             label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id, sp?.id) })),
           }))),
         ],
-      }),
+      })]),
       { label: 'タイトルへ戻る', sub: `未セーブの進行は失われます　（所持金 ${fmtMoney(st.money)}　${st.wins}勝${st.losses}敗）`, action: () => go(() => new TitleMode(g)) },
     ], resume, { select });
   }
@@ -215,3 +237,4 @@ export class NringFreeMode {
   }
 }
 for (const [k, f] of Object.entries(RIVAL_METHODS)) if (!Object.prototype.hasOwnProperty.call(NringFreeMode.prototype, k)) NringFreeMode.prototype[k] = f;
+registerScheduleModes({ TownMode, NringFreeMode, nringStartPose });

@@ -1,6 +1,7 @@
 // チーム運営の画面と知らせ（スポンサー・クラウドファンディング・チーム評価・参戦資金）。仕組みは src/data/team.js
 import { el, Menu, panel } from '../ui/ui.js';
 import { attachSpeaker } from '../ui/portrait.js';
+import { seasonEvent } from './scheduleui.js';
 import { fmtMoney } from '../save.js';
 import { hasLicense } from '../data/licenses.js';
 import { storyPart } from '../data/storyparts.js';
@@ -21,12 +22,14 @@ function sync(st) {
 export function logTeamEvent(g, ev) {
   const st = g.story;
   if (!st) return null;
-  sync(st);
+  const T = sync(st);
+  // 第五部のシーズン中：支援金・クラウドファンディングは「公式レース」の週のレースだけ（ほかの走りは人気だけ）
+  if (!seasonEvent(st, ev).pay) { T.popularity += (ev.win ? 1 : 0.3); return null; }
   return recordEvent(st, ev, { hasLic: hasLic(st) });
 }
 
 // 街に戻ったときの知らせ（第四部から。支援金・契約・クラウドファンディング・オファー）。出したら true
-export function teamNotices(g, town) {
+export function teamNotices(g, town, next = null) {
   const st = g.story, T = sync(st);
   if (town.dialog) return false;
   if (!T.open) { T.inbox.length = 0; return false; }
@@ -47,7 +50,7 @@ export function teamNotices(g, town) {
   box.appendChild(el('div', { class: 'noa-line karma-line', 'data-speaker': 'karma', 'data-face': kl.face || '' }, `カルマ「${kl.text}」`));
   const dlg = attachSpeaker(el('div', { class: 'screen dialog result' }, box));
   g.ui.appendChild(dlg);
-  const close = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); town.dialog = null; s.controlsEnabled = true; s.frozen = false; town.poiCool = 0.5; };
+  const close = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); town.dialog = null; s.controlsEnabled = true; s.frozen = false; town.poiCool = 0.5; next && next(); };
   const menu = new Menu(g, [{ label: 'OK', action: close }], { onBack: close });
   box.appendChild(menu.root);
   town.dialog = dlg;
