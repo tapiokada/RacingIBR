@@ -552,7 +552,7 @@ export class LicenseTestMode {
     if ((T.kind === 'start' || T.kind === 'rolling' || T.kind === 'sc') && run.tGreen == null) main = T.kind === 'sc' ? fmtTime(run.t) : 'スタート前';
     if ((T.kind === 'start' || T.kind === 'rolling' || T.kind === 'sc') && run.tGreen != null) main = `${T.kind === 'sc' ? 'リスタートから' : 'スタートから'} ${fmtTime(run.t - run.tGreen)}`;
     if (T.kind === 'endu' || T.kind === 'nls') {
-      main = run.stint ? `チームメイト走行中　LAP ${run.lapN + 1}/${T.laps}` : run.lapStart != null ? `LAP ${run.lapN + 1}/${T.laps}　${fmtTime(run.t - run.lapStart)}` : T.formation && !run.green ? 'ローリングスタート（隊列 ' + T.formation.v + 'km/h）' : 'アウトラップ（コントロールラインから計測）';
+      main = run.stint ? `ゼロ走行中　LAP ${run.lapN + 1}/${T.laps}` : run.lapStart != null ? `LAP ${run.lapN + 1}/${T.laps}　${fmtTime(run.t - run.lapStart)}` : T.formation && !run.green ? 'ローリングスタート（隊列 ' + T.formation.v + 'km/h）' : 'アウトラップ（コントロールラインから計測）';
       sub = T.medal.type === 'pos' ? `クラス ${T.medal.bronze}位以内（GOLD ${T.medal.gold}位）` : `${T.score === 'total' ? '合計' : '平均'} ${fmtTime(T.medal.bronze)} 以内（GOLD ${fmtTime(T.medal.gold)}）`;
     }
     if (T.medal.type === 'tire') sub = `平均 ${fmtTime(T.medal.time)} 以内・タイヤ残り GOLD ${Math.round(T.medal.gold * 100)}% / SILVER ${Math.round(T.medal.silver * 100)}% / BRONZE ${Math.round(T.medal.bronze * 100)}%`;
@@ -611,7 +611,7 @@ export class LicenseTestMode {
         + (T.damage ? `<div class="lbl">損傷 <b class="${run.dmgNow ? 'neg' : ''}">${Math.round(run.dmg * 100)}%</b>（${Math.round(T.damage.max * 100)}% 未満）</div>` : '')
         + (T.raceRules ? `<div class="lbl">警告 ${run.warnN}/${T.warnMax ?? 4}</div>` : '')
         + `<div class="laps">${run.laps.slice(-6).map((l, i, a) => { const k = run.laps.length - a.length + i, f = run.lapInfo[k] || {}; return `<div>L${k + 1} ${fmtTime(l)}${f.tm ? '（交代）' : f.pit ? '（PIT）' : ''}</div>`; }).join('')}</div>`;
-      if (run.stint) info = `<div class="lic-hudflag f-blue">チームメイト走行中</div><div class="lbl">早送り中。交代まで ${run.stint.wait != null ? `${Math.max(0, run.stint.wait).toFixed(0)}秒` : `${Math.max(0, (run.stint.target - run.sAbs) / 1000).toFixed(1)}km`}</div>` + info;
+      if (run.stint) info = `<div class="lic-hudflag f-blue">ゼロ走行中</div><div class="lbl">早送り中。交代まで ${run.stint.wait != null ? `${Math.max(0, run.stint.wait).toFixed(0)}秒` : `${Math.max(0, (run.stint.target - run.sAbs) / 1000).toFixed(1)}km`}</div>` + info;
     } else if (T.kind === 'mixed') {
       info = (run.flag === 'blue' ? `<div class="lic-hudflag f-blue">BLUE ${run.blueT.toFixed(1)}s</div>` : '')
         + `<div class="lbl">ラップ（補正）</div><div class="laps">${run.laps.map((l, i) => `<div>L${i + 1} ${fmtTime(l)}（${fmtTime(run.corr[i])}）</div>`).join('') || '<div>--</div>'}</div>`
@@ -751,7 +751,7 @@ export class LicenseTestMode {
     pauseMenu(g, `${this.test.id} ${this.test.name}`, [
       { label: '再開', action: () => { this.paused = false; } },
       { label: 'やり直す', sub: '最初から（記録には残りません）', action: () => this.retry() },
-      ...(SUSPENDABLE[this.test.kind] ? [{ label: '中断セーブして街へ戻る', sub: this.run.stint || this.pitStop?.active ? 'ピット・チームメイトの周回の間は中断できません' : '試験の状態を保存します。ライセンスセンターから続きを走れます', disabled: this.state !== 'run' || !!this.run.stint || !!this.pitStop?.active, action: () => this.suspend() }] : []),
+      ...(SUSPENDABLE[this.test.kind] ? [{ label: '中断セーブして街へ戻る', sub: this.run.stint || this.pitStop?.active ? 'ピット・ゼロの周回の間は中断できません' : '試験の状態を保存します。ライセンスセンターから続きを走れます', disabled: this.state !== 'run' || !!this.run.stint || !!this.pitStop?.active, action: () => this.suspend() }] : []),
       { label: 'ライセンスセンターへ戻る', sub: '試験をやめます（記録には残りません）', action: () => this.leave({ test: this.test.id }) },
       { label: '試験をやめて街へ戻る', action: () => this.leave(null) },
     ], () => { this.paused = false; });
