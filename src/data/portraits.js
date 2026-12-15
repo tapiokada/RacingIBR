@@ -52,8 +52,10 @@ export function speakersOf(eq) {
   let self = 'kakeru', most = 0;
   for (const [n, id] of SELF) { const c = narr.split(n).length - 1; if (c > most) { most = c; self = id; } }
   // 最初の相手：目的・題名に名前の出る人物（語り手以外）
-  let partner = mentions(`${eq.objective || ''}${eq.title || ''}`, []).find((id) => id !== self) || null;
+  // カケル以外が語り手の話（ゼロ・カルマの視点）では、相手は基本カケル（彼＝カケル）
+  let partner = mentions(`${eq.objective || ''}${eq.title || ''}`, []).find((id) => id !== self) || (self !== 'kakeru' ? 'kakeru' : null);
   let recent = partner ? [partner] : [];
+  if (self !== 'kakeru' && !recent.includes('kakeru')) recent.push('kakeru');
   const touch = (id) => { recent = [id, ...recent.filter((x) => x !== id)]; };
   const out = [];
   let last = null, prevLine = false;
