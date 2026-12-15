@@ -3,7 +3,8 @@
 //   ドイツ行きは3回（日程は固定）
 //     1回目 12月第3週           ：現地パートナー（アイフェル・レーシングサービス）の下見と、北コースの試走
 //     2回目 2月第2週〜第4週      ：走行適性試験・DMSB Permit。出発のときにエントリー費を払う（ここで2クラス出場が決まる）
-//     3回目 3月第4週〜5月第4週   ：NLS 第1戦（3月第4週）・第2戦（4月第2週）→ 現地に残って 24時間（5月第4週）
+//     3回目 3月第3週〜5月第4週   ：NLS 第1戦（3月第3週＝2027年3月20日・土）・第2戦（4月第2週）→ 現地に残って 24時間（5月第4週）
+//   12月第2週：鈴鹿の1時間耐久（国内の最後の大きな試金石。何位でも先へ進む。クラス優勝なら特別な話と優勝ボーナス）
 //   2クラス出場（GR86 = SP3 ＋ ノアのランエボ = SP3T）の条件
 //     ・2回目のドイツ行きの出発（2月第2週）までに、参戦資金が ENTRY_86 + ENTRY_EVO あること
 //     ・NLS 第2戦の週までに、エボの製作（EVO_WEEKS 週）が終わっていること（第2戦で走れないとエントリーを取り下げる）
@@ -15,14 +16,17 @@ import { licState, hasLicense, testPassed } from './licenses.js';
 export const SEASON_WEEKS = 24;
 export const MONTHS = ['12月', '1月', '2月', '3月', '4月', '5月'];
 export const weekLabel = (w) => `${MONTHS[Math.floor(w / 4)]}第${(w % 4) + 1}週`;
+// 年（1年目のシーズン＝2026年12月〜2027年5月。持ち越すと1年ずつ後ろへ）
+export const SEASON_YEAR0 = 2026;
+export const weekYear = (year, w) => SEASON_YEAR0 + (year - 1) + (w >= 4 ? 1 : 0);
 export const TRIPS = [
   { n: 1, from: 2, to: 2, name: '1回目のドイツ行き', what: '現地パートナーの下見・北コースの試走' },
   { n: 2, from: 9, to: 11, name: '2回目のドイツ行き', what: 'ニュル走行適性試験・DMSB Permit' },
-  { n: 3, from: 15, to: 23, name: '3回目のドイツ行き', what: 'NLS 第1戦・第2戦、ニュル24時間' },
+  { n: 3, from: 14, to: 23, name: '3回目のドイツ行き', what: 'NLS 第1戦・第2戦、ニュル24時間' },
 ];
 export const tripAt = (w) => TRIPS.find((t) => w >= t.from && w <= t.to) || null;
 export const PAY_WEEK = 9; // エントリー費を払う（2回目のドイツ行きの出発）
-export const NLS1_WEEK = 15, NLS2_WEEK = 17, H24_WEEK = 23;
+export const NLS1_WEEK = 14, NLS2_WEEK = 17, H24_WEEK = 23;
 export const ENTRY_86 = FUND_GOAL; // 86（SP3）のエントリー・遠征費
 export const ENTRY_EVO = 15000000; // 2台目（エボ・SP3T）のエントリー・遠征費
 export const EVO_WEEKS = 5, EVO_COST = 1000000; // エボの製作：5週（1週ごとに 100万円）
@@ -32,9 +36,13 @@ export const PARTNER = 'アイフェル・レーシングサービス'; // 架�
 export const EVO_NAME = 'ノアのランエボ（SP3T）';
 
 // 固定の週（行動は選べない）
+export const SUZUKA_WEEK = 1;
+export const SUZUKA_RACE = { layout: 'suzuka_gp', min: 60 };
+export const SUZUKA_BONUS = 2000000; // クラス優勝のボーナス（スポンサーから・参戦資金へ）
 export const FIXED = {
+  [SUZUKA_WEEK]: { id: 'suzuka', name: '鈴鹿 1時間耐久', sub: '国内の最後の大きな試金石。鈴鹿の1時間耐久（レーシング仕様の 86・ゼロと交代できる）。何位でも先へ進む。クラス優勝を狙う', race: SUZUKA_RACE },
   2: { id: 'scout', name: '下見と試走', sub: `${PARTNER}のガレージを下見して、北コースを試走する（ポーズメニューの「スケジュール」から週を終えて帰国）` },
-  [NLS1_WEEK]: { id: 'nls1', name: 'NLS 第1戦', sub: 'ライセンスセンターの NLS-01（決勝）。この週のうちに完走しないと、24時間の資格が取れない', tests: ['NLS-01'] },
+  [NLS1_WEEK]: { id: 'nls1', name: 'NLS 第1戦', date: '3月20日（土）', sub: 'ライセンスセンターの NLS-01（決勝）。この週のうちに完走しないと、24時間の資格が取れない', tests: ['NLS-01'] },
   [NLS2_WEEK]: { id: 'nls2', name: 'NLS 第2戦', sub: 'ライセンスセンターの NLS-02（決勝・クラス上位50%）。エボもこのレースに出る', tests: ['NLS-02'] },
   [H24_WEEK]: { id: 'h24', name: 'ニュル24時間', sub: 'ライセンスセンターの 24H-01（予選）・24H-02（決勝）', tests: ['24H-01', '24H-02'] },
 };
@@ -106,7 +114,7 @@ export function scheduleTestLock(st, test) {
 // 行動を選ぶ（drive は cur に入れて週を続ける。auto はその場で結果を返して週を進める）
 export function chooseAction(st, id, rand = Math.random, hasLic = () => false) {
   const S = st.sched;
-  const A = ACTION_BY_ID[id] || (FIXED[S.week]?.id === id ? FIXED[S.week] : null);
+  const F = FIXED[S.week], A = F ? (F.id === id ? F : null) : ACTION_BY_ID[id]; // 固定の週は、その週の予定だけ
   if (!A) return null;
   if (A.drive || FIXED[S.week]) { S.cur = { action: id, done: false }; return { drive: true }; }
   const lines = autoAction(st, id, rand, hasLic);
@@ -160,6 +168,7 @@ export function finishDrive(st) {
   const S = st.sched, id = S.cur?.action, out = [];
   if (id === 'practice') { S.noa = Math.min(NOA_MAX, S.noa + 0.5); out.push(`ノアも一緒に北コースを走った（練習 ${S.noa}/${NOA_MAX}）`); }
   if (id === 'scout') out.push(`${PARTNER}と契約した。ここが TEAM OVERTAKE のニュルの拠点になる`);
+  if (id === 'suzuka' && !S.results.suzuka) out.push('鈴鹿の1時間耐久には出なかった');
   return out;
 }
 

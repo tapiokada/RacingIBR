@@ -116,6 +116,9 @@ function sceneDialog(g, eq, paras, end, { replay = false, part = '', offset = 0 
   return dlg;
 }
 
+// 第五部のスケジュールの話（data/season_scenes.js）。end：{info, items, onBack}
+export const seasonScene = (g, eq, end) => sceneDialog(g, eq, eq.paras, end);
+
 // 走行の説明（目的・コース・車・報酬）
 function driveInfo(eq) {
   const d = eq.drive, L = layoutOf(d.layout);

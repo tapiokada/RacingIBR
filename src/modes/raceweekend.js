@@ -60,7 +60,18 @@ export function raceEntryItems(game, { returnPos, townMode, close, onCancel }) {
   return items;
 }
 
-function openEntry(game, L, cls, pwr, money, { returnPos, townMode, onCancel, endurance = null }) {
+// 決まったレース（第五部のスケジュールの鈴鹿の1時間耐久など）のエントリー画面。extra：wk に足す（season など）
+export function openRaceEntry(game, layoutKey, min, { returnPos, townMode, onCancel, extra = null, title = null }) {
+  const st = game.story;
+  const mine = raceCar(st) || activeCar(st);
+  const pwr = pwrOf(mine.carId, mine.equipped, mine.setup), cls = classOfPwr(pwr);
+  const L = STORY_RACE_LAYOUTS.find((x) => x.key === layoutKey);
+  let m = min ? enduranceMoney(cls.id, L.course.circuit, min) : raceMoney(cls.id, L.course.circuit);
+  if (extra?.season) m = { ...m, fee: 0 }; // スケジュールのレースの参加費はチームの予算（参戦資金とは別に、スポンサーが持つ）
+  openEntry(game, L, cls, pwr, m, { returnPos, townMode, onCancel, endurance: min ? { min } : null, extra, title });
+}
+
+function openEntry(game, L, cls, pwr, money, { returnPos, townMode, onCancel, endurance = null, extra = null, title = null }) {
   const st = game.story;
   const rc = raceCar(st);
   const mine = rc || activeCar(st);
@@ -68,7 +79,7 @@ function openEntry(game, L, cls, pwr, money, { returnPos, townMode, onCancel, en
   const entrants = pickEntrants(cls.id, st.wins || 0, seed + L.key.length * 31);
   const rows = entrants.map((id) => { const r = RIVAL_BY_ID[id]; const p = pwrOf(r.car, r.parts, r.setup || null); return el('tr', {}, el('td', {}, r.name), el('td', {}, r.team), el('td', {}, CARS[r.car].name), el('td', {}, `${p.toFixed(2)}kg/PS`), el('td', {}, classOfPwr(p).id)); });
   const E = endurance && ENDURANCE.find((x) => x.min === endurance.min);
-  const box = panel(`${L.course.name}${E ? `　${E.name}` : ''} — エントリー`,
+  const box = panel(title || `${L.course.name}${E ? `　${E.name}` : ''} — エントリー`,
     el('div', { class: 'hint' }, `${cls.name}（${cls.desc}）　あなたの車：${rc ? RACE_CAR_NAME : CARS[mine.carId].name} ${pwr.toFixed(2)}kg/PS`),
     rc ? el('div', { class: 'hint' }, 'カルマがこのレースに合わせて仕上げた、レーシング仕様の 86 で出ます（セッティングはガレージの「レーシングマシン」で）') : '',
     el('div', { class: 'hint' }, `プラクティス${SESSION_LEN.practice / 60}分・予選${SESSION_LEN.qualify / 60}分（どちらも省略可）→ ${E ? `決勝${E.min}分（時間になってトップがコントロールラインを通過したらチェッカー。周回数の多い順。給油はピットイン）` : `決勝${RACE_FORMAT[L.course.circuit].laps}周`}（スタンディングスタート）`),
@@ -85,7 +96,7 @@ function openEntry(game, L, cls, pwr, money, { returnPos, townMode, onCancel, en
         st.raceCount = seed;
         mine.fuel = CARS[mine.carId].tank || 50;
         if (rc) delete rc.tireLife; // レースごとに新品のタイヤ
-        const wk = { layout: L, cls: cls.id, entrants, money, returnPos, townMode, practice: null, qualify: null, done: {}, endurance, raceCar: !!rc };
+        const wk = { layout: L, cls: cls.id, entrants, money, returnPos, townMode, practice: null, qualify: null, done: {}, endurance, raceCar: !!rc, ...(extra || {}) };
         game.transition(() => game.setMode(new RaceWeekendMode(game, { wk, phase: 'hub' })), 450);
       },
     },
@@ -638,7 +649,7 @@ export class RaceWeekendMode {
       const rec = (st.raceRecords[key] ||= { best: 99, wins: 0, starts: 0 });
       rec.starts++;
       if (pos) { rec.best = Math.min(rec.best, pos); if (pos === 1) rec.wins++; }
-      logTeamEvent(g, { kind: 'race', win: pos === 1, pos, n: rows.length, grid: (this.grid?.indexOf('player') ?? -1) + 1 || null, pen: this.pen?.list.length || 0, layout: wk.layout.key });
+      logTeamEvent(g, { kind: 'race', win: pos === 1, pos, n: rows.length, grid: (this.grid?.indexOf('player') ?? -1) + 1 || null, pen: this.pen?.list.length || 0, layout: wk.layout.key, endu: wk.endurance?.min || null, zero: !!this.zeroFinished });
     }
     // ライセンス：国内A取得後の完走を「国内公認レース参戦」に数える
     const licGranted = !wk.arcade && g.story ? recordRaceFinish(st, { layout: wk.layout.key, pos }) : [];

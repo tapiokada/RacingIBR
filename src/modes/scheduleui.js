@@ -9,14 +9,17 @@ import { teamState, FUND_GOAL } from '../data/team.js';
 import {
   startSchedule, seasonOn, whereNow, deadlineWarn, weekLabel, weeksLeft, fixedAt, tripAt, weekActions, chooseAction, finishDrive, advanceWeek, checkRefund,
   ACTION_BY_ID, FIXED, TRIPS, PAY_WEEK, NLS2_WEEK, H24_WEEK, EVO_WEEKS, EVO_TUNE_MAX, NOA_MAX, PARTNER, twoClassNeed, evoRace,
+  weekYear, SUZUKA_WEEK, SUZUKA_RACE, SUZUKA_BONUS,
 } from '../data/schedule.js';
+import { SUZUKA_PRE, suzukaAfter } from '../data/season_scenes.js';
 // 街・北コースのモードは nringfree.js が登録する（import すると循環して、読み込みの順が崩れる）
 let M = null;
 export function registerScheduleModes(modes) { M = modes; }
 
 const hasLic = (st) => (id) => hasLicense(st, id);
 const kindOf = (host) => (host instanceof M.NringFreeMode ? 'nring' : 'town');
-const dateText = (S) => `${S.year > 1 ? `${S.year}年目　` : ''}${weekLabel(S.week)}`;
+const dateText = (S, w = S.week) => `${weekYear(S.year, w)}年${weekLabel(w)}`;
+const fixedName = (S, F) => `${F.name}${F.date && S.year === 1 ? `（${F.date}）` : ''}`;
 
 // 立ち絵つきの知らせ（OK で閉じる）。who：[id, face]
 function notice(g, host, title, children, who, onClose, items = null) {
@@ -54,6 +57,7 @@ export function scheduleNotices(g, host, next = () => {}) {
       el('div', { class: 'reward' }, `${weekLabel(0)}　本戦（${weekLabel(H24_WEEK)}）まで あと ${H24_WEEK} 週`),
       line('カルマ', '残りは半年を切りました。ここからは一週ずつ、何をするか決めて動きます。全部はできません。順番を間違えたら、5月に間に合わない'),
       el('div', { class: 'hint' }, '1週ごとに行動を1つ選ぶ（ポーズメニューの「スケジュール」）：公式レース・ライセンス試験・スポンサー営業・クラウドファンディング・エボの製作・ノアの練習'),
+      el('div', { class: 'hint' }, `${weekLabel(SUZUKA_WEEK)}：${FIXED[SUZUKA_WEEK].name}（国内の最後の大きな試金石）`),
       el('div', { class: 'hint' }, `ドイツ行き：${TRIPS.map((t) => `${weekLabel(t.from)}${t.to > t.from ? `〜${weekLabel(t.to)}` : ''}（${t.what}）`).join('／')}`),
       el('div', { class: 'hint' }, `ノアのランエボも出す2クラス出場：${weekLabel(PAY_WEEK)}の出発までに参戦資金 ${fmtMoney(twoClassNeed())}、NLS 第2戦（${weekLabel(NLS2_WEEK)}）までにエボの製作（${EVO_WEEKS}週）`),
     ], ['karma', 'b'], next);
@@ -72,8 +76,10 @@ export function scheduleNotices(g, host, next = () => {}) {
   if (hasLicense(st, '24H') && S.week >= H24_WEEK) { S.state = 'done'; saveGame(st); return false; }
   if (S.cur?.done) return endWeek(g, host, next);
   if (moveIfNeeded(g, host)) return true;
-  // ドイツの固定の週：着いたら知らせる
   const F = fixedAt(S.week);
+  // 12月第2週：鈴鹿の1時間耐久（本文を一度だけ自動で。あとにしても、スケジュールから始められる）
+  if (F?.id === 'suzuka' && !S.cur && !S.results.suzukaRead) { S.results.suzukaRead = true; saveGame(st); suzukaIntro(g, host, next); return true; }
+  // ドイツの固定の週：着いたら知らせる
   if (F && !S.cur && whereNow(st) === 'de') {
     chooseAction(st, F.id);
     saveGame(st);
@@ -93,6 +99,7 @@ export function scheduleNotices(g, host, next = () => {}) {
 // 週を終える：結果を見せて次の週へ（場所が変われば移動）
 function endWeek(g, host, next = () => {}) {
   const st = g.story, S = st.sched, w = S.week, id = S.cur?.action;
+  if (id === 'suzuka' && S.results.suzuka && !S.results.suzuka.seen) return suzukaAfterScene(g, host, next);
   const name = ACTION_BY_ID[id]?.name || FIXED[w]?.name || '—';
   const lines = [...(S.cur?.lines || []), ...finishDrive(st)];
   const fund = S.cur?.lines?.fund || 0;
@@ -130,7 +137,9 @@ function weekSpeaker(st, id, r, warn, lines) {
   if (!warn && r.from === r.to && !(S.week === PAY_WEEK - 1 && S.twoClass == null)) {
     const pos = +((lines.join(' ').match(/レース (\d+)位/) || [])[1] || 0);
     // 優勝：相棒のゼロが一緒に喜ぶ（カケルのひとことのあとに、ゼロの立ち絵とひとこと）
-    if (id === 'race' && pos === 1 && zeroDefeated(st)) who = { id: 'zero', face: 'b', pre: ['カケル', '勝ってきた。……スポンサーの人たち、喜んでくれるといいけどな'], text: 'おめでとう。……最後の二周、あたしも息止めてた。スポンサーの人より、あたしのほうが喜んでるよ' };
+    const R = S.results.suzuka;
+    if (id === 'suzuka' && R) who = R.pos === 1 ? { id: 'zero', face: 'b', pre: ['カケル', '勝ったぞ。……春に、ニュルで会おう、だってさ'], text: '約束、また増えちゃったね。……おめでとう、カケル' } : { id: 'kakeru', face: 'a', text: R.pos ? '足りなかったものは、データに残ってる。三ヶ月で埋める' : '止まった理由は、ニュルで役に立つ。……そう思うしかない' };
+    else if (id === 'race' && pos === 1 && zeroDefeated(st)) who = { id: 'zero', face: 'b', pre: ['カケル', '勝ってきた。……スポンサーの人たち、喜んでくれるといいけどな'], text: 'おめでとう。……最後の二周、あたしも息止めてた。スポンサーの人より、あたしのほうが喜んでるよ' };
     else if (id === 'race') who = pos && pos <= 3 ? { id: 'kakeru', face: 'b', text: pos === 1 ? '勝ってきた。……スポンサーの人たち、喜んでくれるといいけどな' : '表彰台は取った。次は真ん中だ' } : { id: 'kakeru', face: 'a', text: pos ? `${pos}位。……足りないところは、もう分かってる` : 'リタイアだ。悪い。次で取り返す' };
     else if (id === 'license' || id === 'license_de') who = { id: 'kakeru', face: 'a', text: id === 'license_de' ? '北コースは、一周ごとに違う顔をしてる。……でも、だいぶ読めてきた' : '今週の試験は終わりだ。教官、相変わらず容赦ないな' };
     else if (id === 'sales') who = { id: 'kakeru', face: 'b', text: '営業回り、終わった。頭下げるのも、走るのと同じくらい大事な仕事だな' };
@@ -176,7 +185,7 @@ export function openWeek(g, host) {
   const upcoming = [];
   for (let w = S.week + 1; w <= H24_WEEK && upcoming.length < 6; w++) {
     const F = fixedAt(w), t = tripAt(w), t0 = tripAt(w - 1);
-    if (F) upcoming.push(`${weekLabel(w)}：${F.name}`);
+    if (F) upcoming.push(`${weekLabel(w)}：${fixedName(S, F)}`);
     else if (t && t !== t0) upcoming.push(`${weekLabel(w)}：${t.name}の出発${w === PAY_WEEK ? `（エントリー費の支払い）` : ''}`);
     else if (!t && t0) upcoming.push(`${weekLabel(w)}：帰国`);
   }
@@ -198,17 +207,21 @@ export function openWeek(g, host) {
     const A = ACTION_BY_ID[id] || F;
     if (['license', 'license_de'].includes(id) || A?.tests) { host.openLicense({}); return; }
     if (id === 'race') { host.openRaces(); return; }
+    if (id === 'suzuka') { suzukaEntry(g, host); return; }
     host.hud?.flash(A.name, 2, 'ポーズメニューの「スケジュール」で週を終える');
   };
   if (cur) {
     const A = ACTION_BY_ID[cur.action] || F;
     if (A?.stages || A?.tests) items.push({ label: 'ライセンスセンターへ', sub: A.tests ? `${A.tests.join('・')}` : `この週は ${A.stages.join('・')} の試験を受けられる`, action: () => startDrive(cur.action) });
+    if (cur.action === 'suzuka' && !S.results.suzuka && kind === 'town') items.push({ label: `${F.name}へ（エントリー）`, sub: '決勝が終わると週が終わる', action: () => startDrive('suzuka') });
     if (cur.action === 'race' && kind === 'town') items.push({ label: 'サーキットレースを選ぶ', sub: 'レースが終わると週が終わる', action: () => startDrive('race') });
     const must = F?.tests && !F.tests.every((id) => testPassed(st, id));
     items.push({
-      label: '週を終える', sub: must ? `⚠ ${F.name}をまだ終えていません。このまま週を終えるとシーズン終了（翌年に持ち越し）` : `${A?.name || ''}を終えて次の週（${weekLabel(Math.min(S.week + 1, H24_WEEK))}）へ`,
+      label: '週を終える', sub: cur.action === 'suzuka' && !S.results.suzuka ? `⚠ ${F.name}にまだ出ていません。このまま週を終えると、出走しないまま次の週へ` : must ? `⚠ ${F.name}をまだ終えていません。このまま週を終えるとシーズン終了（翌年に持ち越し）` : `${A?.name || ''}を終えて次の週（${weekLabel(Math.min(S.week + 1, H24_WEEK))}）へ`,
       action: () => { back(); S.cur.done = true; endWeek(g, host); },
     });
+  } else if (F?.id === 'suzuka') {
+    items.push({ label: F.name, sub: F.sub, action: () => { back(); suzukaIntro(g, host); } });
   } else if (F) {
     items.push({ label: F.name, sub: F.sub, action: () => { chooseAction(st, F.id); saveGame(st); startDrive(F.id); } });
   } else {
@@ -236,6 +249,7 @@ export function openWeek(g, host) {
 function weekAdvice(st) {
   const S = st.sched, T = teamState(st), F = fixedAt(S.week), warn = deadlineWarn(st);
   if (S.cur) return { face: warn ? 'b' : 'a', text: warn ? 'この週で決まります。……落とせません' : '終わったら、週を締めてくださいね' };
+  if (F?.id === 'suzuka') return { face: 'a', text: '今週は鈴鹿の1時間耐久です。国内の最後のレース。……今日は、自信ありますよ。私' };
   if (F) return { face: 'b', text: F.id === 'scout' ? '今週はドイツです。パートナーさんに会いに行きましょう' : `${F.name}の週です。準備はできてます` };
   if (warn) return { face: 'b', text: 'この週で決まります。……落とせません' };
   if (whereNow(st) === 'jp' && !hasLicense(st, 'IC') && S.week < PAY_WEEK) return { face: 'b', text: 'まずは国際C-Cです。これがないと、ドイツで何も受けられません' };
@@ -250,6 +264,12 @@ function weekAdvice(st) {
 export function seasonEvent(st, ev) {
   if (!seasonOn(st)) return { pay: true };
   const S = st.sched;
+  // 鈴鹿の1時間耐久（12月第2週）
+  if (ev.kind === 'race' && S.cur?.action === 'suzuka' && !S.cur.done && ev.layout === SUZUKA_RACE.layout && ev.endu === SUZUKA_RACE.min) {
+    S.cur.done = true; S.results.suzuka = { pos: ev.pos || null, n: ev.n, zero: !!ev.zero };
+    S.cur.lines = [`${FIXED[SUZUKA_WEEK].name}：${ev.pos ? `クラス ${ev.n}台中 ${ev.pos}位${ev.pos === 1 ? '　クラス優勝！' : ''}` : 'リタイア'}（支援金はチームの知らせに）`];
+    return { pay: true };
+  }
   if (ev.kind === 'race' && S.cur?.action === 'race' && !S.cur.done) { S.cur.done = true; S.cur.lines = [`レース ${ev.pos ? `${ev.pos}位` : 'リタイア'}（支援金はチームの知らせに）`]; return { pay: true }; }
   return { pay: false };
 }
@@ -260,4 +280,54 @@ export function h24EvoResult(st) {
   if (!S?.twoClass) return null;
   S.results.h24Evo ||= evoRace(S, Math.random, 12, 24);
   return S.results.h24Evo;
+}
+
+// ---------------- 12月第2週：鈴鹿の1時間耐久 ----------------
+// 本文の画面のあいだは街を止める（notice と同じ）
+function holdHost(g, host) {
+  const s = host.session;
+  host.paused = true; s.controlsEnabled = false; s.frozen = true;
+  return () => { g.input.pressed.clear(); host.dialog = null; host.paused = false; s.controlsEnabled = true; s.frozen = false; host.poiCool = 0.5; };
+}
+// レースの前の本文 → エントリー
+async function suzukaIntro(g, host, next = () => {}) {
+  const st = g.story, S = st.sched, F = FIXED[SUZUKA_WEEK];
+  const { seasonScene } = await import('./story.js');
+  const release = holdHost(g, host);
+  host.dialog = seasonScene(g, SUZUKA_PRE, {
+    info: [`${dateText(S, SUZUKA_WEEK)}　${F.name}`, `目的：${SUZUKA_PRE.objective}`, '何位でも先へ進む。クラス優勝なら、スポンサーから優勝ボーナス（参戦資金）', zeroDefeated(st) ? 'ピットの交代メニューで、ゼロと交代できる（ゼロの周回は早送り）' : ''].filter(Boolean),
+    items: [
+      { label: 'エントリーへ', sub: '参加費はスポンサー持ち。プラクティス・予選（省略可）→ 決勝1時間', action: () => { release(); if (!S.cur) chooseAction(st, 'suzuka'); saveGame(st); suzukaEntry(g, host); } },
+      { label: 'あとにする', sub: 'ポーズメニューの「スケジュール」から始められる', action: () => { release(); next(); } },
+    ],
+    onBack: () => { release(); next(); },
+  });
+}
+async function suzukaEntry(g, host) {
+  const { openRaceEntry } = await import('./raceweekend.js');
+  const P = host.session.player.car;
+  host.paused = true;
+  openRaceEntry(g, SUZUKA_RACE.layout, SUZUKA_RACE.min, {
+    returnPos: { x: P.x, z: P.z, h: P.h, area: host.area }, townMode: M.TownMode,
+    onCancel: () => { g.input.pressed.clear(); host.paused = false; },
+    extra: { season: 'suzuka' }, title: `${FIXED[SUZUKA_WEEK].name} — エントリー（${weekLabel(SUZUKA_WEEK)}）`,
+  });
+}
+// レースのあとの本文（クラス優勝／完走／リタイア）→ 週の結果
+async function suzukaAfterScene(g, host, next) {
+  const st = g.story, S = st.sched, R = S.results.suzuka, T = teamState(st);
+  R.seen = true;
+  if (R.pos === 1) {
+    T.fund += SUZUKA_BONUS; T.popularity += 10;
+    S.cur.lines = [...(S.cur.lines || []), `★ クラス優勝ボーナス（スポンサー各社から）+${fmtMoney(SUZUKA_BONUS)}　人気 +10`];
+    S.cur.lines.fund = SUZUKA_BONUS;
+  }
+  saveGame(st);
+  const { seasonScene } = await import('./story.js');
+  const eq = suzukaAfter(R), release = holdHost(g, host);
+  host.dialog = seasonScene(g, eq, {
+    info: [eq.objective, R.pos === 1 ? `クラス優勝ボーナス ${fmtMoney(SUZUKA_BONUS)}（参戦資金）` : ''].filter(Boolean),
+    items: [{ label: '週の結果へ', action: () => { release(); endWeek(g, host, next); } }],
+  });
+  return true;
 }
