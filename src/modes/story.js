@@ -58,6 +58,14 @@ const layoutOf = (key) => [...LAYOUTS, ...TOUGE_LAYOUTS].find((l) => l.key === k
 const FINAL_RIVAL = () => ({ ...RIVAL_BY_ID.shin, id: 'eq_final', name: '首位のBRZ', team: 'ライバルチーム', skill: 0.92 });
 export function eqRival(id) { return id === 'eq_final' ? FINAL_RIVAL() : RIVAL_BY_ID[id]; }
 
+// 立ち絵だけの表示（お知らせなど、話者が決まっているとき）。face：'a' / 'b'（表情のカットイン）
+function portraitStage(id, face = null) {
+  const C = CHARS[id];
+  const full = el('img', { class: 'full', alt: '', src: portraitSrc(id) });
+  full.style.objectPosition = `${C.pos} 50%`;
+  return el('div', { class: 'eq-stage enter' }, full, face ? el('img', { class: 'face on', alt: '', src: portraitSrc(id, face) }) : '', el('div', { class: 'who' }, C.name));
+}
+
 // ---------------- 本文の画面 ----------------
 // paras を一段落ずつ表示（Enter / クリックで次へ、Esc で最後まで＝既読）。読み終えたら end（{info, items}）のメニュー
 function sceneDialog(g, eq, paras, end, { replay = false, part = '', offset = 0 } = {}) {
@@ -346,11 +354,11 @@ export function storyNotices(g, town) {
     s.controlsEnabled = false; s.frozen = true;
     const box = panel('レーシングマシン',
       el('div', { class: 'q-client' }, el('b', {}, 'カルマ')),
-      el('div', { class: 'enc-line' }, '「公道の足はそのまま残す。レースの週だけ、オレが組み替える。ロールケージ、フルバケ、車高調、ブレーキ、羽。終わったら全部外して元に戻す」'),
+      el('div', { class: 'enc-line' }, '「公道の足は、そのまま残します。レースの週だけ、私が組み替えます。ロールケージ、フルバケ、車高調、ブレーキ、羽。終わったら全部外して、ちゃんと元に戻しますから」'),
       el('div', { class: 'enc-line' }, 'ガレージのシャッターが上がると、白い 86 が赤いストライプをまとって待っていた。ドアには丸いゼッケン、86。'),
       el('div', { class: 'reward' }, `${RACE_CAR_NAME} が使えるようになった`),
       el('div', { class: 'hint' }, '正式なレース（サーキットレース・耐久レース）はこの車で出る。ガレージの別枠でセッティングとタイヤのコンパウンドを変えられる。サーキット走行会では公道仕様と選べる。'));
-    const dlg = el('div', { class: 'screen dialog result' }, box);
+    const dlg = el('div', { class: 'screen dialog result eq-scene' }, portraitStage('karma', 'a'), box); // カルマの立ち絵（笑顔）
     g.ui.appendChild(dlg);
     const close = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); town.dialog = null; s.controlsEnabled = true; s.frozen = false; town.poiCool = 0.5; storyNotices(g, town); };
     const menu = new Menu(g, [{ label: 'OK', action: close }], { onBack: close });
