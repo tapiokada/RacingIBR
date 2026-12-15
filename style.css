@@ -262,7 +262,7 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .eq-scene .panel { width: min(680px, 94vw); }
 /* 会話シーンの立ち絵（話している人。地の文では暗く残す・表情は顔のカットイン） */
 .eq-scene { gap: 2.2vw; }
-.eq-stage { position: relative; flex: none; height: min(86vh, 780px); aspect-ratio: 0.46; transition: opacity .25s, filter .25s; }
+.eq-stage { position: relative; flex: none; height: min(86vh, 780px); aspect-ratio: 0.46; transition: opacity .25s, filter .25s; margin-right: calc(min(86vh, 780px) * 0.075); } /* 表情のカットインがはみ出す分（パネルの縦が長くても重ならない） */
 .eq-stage.off { opacity: 0; }
 .eq-stage.enter { animation: stageIn .3s ease-out; }
 @keyframes stageIn { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }

@@ -202,11 +202,27 @@ export function openWeek(g, host) {
     }
   }
   items.push({ label: '戻る', action: back });
+  const adv = weekAdvice(st);
+  body.push(line('カルマ', adv.text));
   const box = panel('スケジュール', ...body);
-  const dlg = el('div', { class: 'screen dialog result' }, box);
+  const dlg = el('div', { class: 'screen dialog result eq-scene' }, portraitStage('karma', adv.face), box); // カルマの立ち絵（状況で表情）
   const menu = new Menu(g, items, { onBack: back });
   box.appendChild(menu.root);
   g.ui.appendChild(dlg);
+}
+
+// 今週の画面のカルマのひとこと（いちばん急ぐこと）。face：'a' 笑顔 / 'b' 真剣
+function weekAdvice(st) {
+  const S = st.sched, T = teamState(st), F = fixedAt(S.week), warn = deadlineWarn(st);
+  if (S.cur) return { face: warn ? 'b' : 'a', text: warn ? 'この週で決まります。……落とせません' : '終わったら、週を締めてくださいね' };
+  if (F) return { face: 'b', text: F.id === 'scout' ? '今週はドイツです。パートナーさんに会いに行きましょう' : `${F.name}の週です。準備はできてます` };
+  if (warn) return { face: 'b', text: 'この週で決まります。……落とせません' };
+  if (whereNow(st) === 'jp' && !hasLicense(st, 'IC') && S.week < PAY_WEEK) return { face: 'b', text: 'まずは国際C-Cです。これがないと、ドイツで何も受けられません' };
+  if (whereNow(st) === 'de' && !hasLicense(st, 'DPN')) return { face: 'b', text: 'ドイツにいるうちに、走行適性と Permit を。帰るまでに取れないと、NLS に出られません' };
+  if (S.twoClass == null && T.fund < twoClassNeed()) return { face: 'a', text: `2台で出るなら、${weekLabel(PAY_WEEK)}の出発までに あと ${fmtMoney(twoClassNeed() - T.fund)}。稼ぐ週を作りましょう` };
+  if (S.twoClass && S.evo.build < EVO_WEEKS) return { face: 'a', text: `エボはあと ${EVO_WEEKS - S.evo.build} 週。NLS 第2戦（${weekLabel(NLS2_WEEK)}）までに仕上げます` };
+  if (S.twoClass && S.noa < NOA_MAX) return { face: 'a', text: 'ノアさん、もっと走りたいって言ってますよ' };
+  return { face: 'a', text: `どうしますか、カケルさん。本戦まで、あと ${weeksLeft(st)} 週です` };
 }
 
 // レースの記録（logTeamEvent から）：シーズン中は「公式レース」の週のレースだけ支援金の対象。戻り値：{pay}
