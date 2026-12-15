@@ -337,6 +337,18 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .lic-ending .roll .h { font-size: 30px; font-weight: 700; color: #fff; letter-spacing: .08em; margin-top: 10px; }
 .lic-ending .roll .gap { height: 56px; }
 .lic-ending .skip { position: absolute; right: 18px; bottom: 14px; opacity: .6; }
+/* エンディングのカルマ（左）とノア（右）の立ち絵。流れる文は真ん中に寄せる */
+.lic-ending.with-cast .roll { left: 27%; right: 27%; }
+.lic-ending.with-cast .skip { top: 14px; bottom: auto; }
+.lic-ending .end-side { position: absolute; bottom: 3vh; height: min(78vh, 700px); margin: 0; opacity: 0; animation: end-cast 1.6s ease-out 2.5s forwards; }
+.lic-ending .end-side.left { left: 3vw; }
+.lic-ending .end-side.right { right: 3vw; }
+.lic-ending .end-side.right .face { right: auto; left: -16%; }
+.lic-ending .end-say { position: absolute; left: 4%; right: 4%; bottom: -1vh; padding: 8px 12px; font-size: 15px; line-height: 1.6; color: #fff; background: rgba(8,12,24,.88); border-left: 3px solid #f6b3cf; border-radius: 4px; text-align: left; }
+.lic-ending .end-side.left .end-say { border-left-color: #7aa8ff; }
+.lic-ending .end-side .who { bottom: auto; top: 8px; }
+@keyframes end-cast { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+@media (max-width: 960px), (max-height: 480px) { .lic-ending.with-cast .roll { left: 0; right: 0; } }
 @keyframes lic-roll { from { transform: translateY(0); } to { transform: translateY(calc(-100% - 100vh)); } }
 /* ストーリー：全八部・手がかり */
 .story-parts .panel { width: min(760px, 94vw); }

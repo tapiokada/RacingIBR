@@ -6,7 +6,7 @@
 import { scheduleTestLock } from '../data/schedule.js';
 import { h24EvoResult } from './scheduleui.js';
 import { noaRemark } from '../data/storyparts.js';
-import { attachSpeaker } from '../ui/portrait.js';
+import { attachSpeaker, portraitStage } from '../ui/portrait.js';
 import * as THREE from 'three';
 import { DriveSession, Recorder } from '../session.js';
 import { Hud } from '../ui/hud.js';
@@ -829,7 +829,7 @@ const ENDING = [
   ['', '― ライセンスの記録はこれからも更新できます ―'],
 ];
 // 2クラス出場（第五部のスケジュールでエントリーした）なら、ノアのランエボ（SP3T・自動計算）の結果も
-function showEnding(g, res, onDone) {
+export function showEnding(g, res, onDone) {
   const evo = g.story ? h24EvoResult(g.story) : null, me = res.value;
   const cls = (p) => (p === 1 ? '優勝' : p && p <= 3 ? '表彰台' : p ? `${p}位` : 'リタイア');
   const both = me === 1 && evo?.pos === 1;
@@ -840,7 +840,15 @@ function showEnding(g, res, onDone) {
   };
   const lines = ENDING.map(([k, t]) => (k === 'gap' ? el('div', { class: 'gap' }) : el('div', { class: k === 'h' ? 'h' : '' }, (sub[t] || t).replace('{me}', PLAYER.name))));
   const roll = el('div', { class: 'roll' }, el('div', { class: 'pos' }, both ? '2クラス優勝！' : `クラス ${me}位${evo ? `　／　エボ ${evo.pos ? `${evo.pos}位` : 'リタイア'}` : ''}`), ...lines);
-  const scr = el('div', { class: 'screen lic-ending' }, roll, el('div', { class: 'hint skip' }, 'クリック／キーで次へ'));
+  // 左右にカルマとノアの立ち絵（少し遅れて現れる）と、ひとこと
+  const evoWon = evo?.pos === 1, evoPod = evo?.pos && evo.pos <= 3;
+  const karmaSay = both ? '2台とも、ちゃんと帰ってきました。……それも、いちばん上に' : me === 1 ? 'おかえりなさい。86、壊さずに表彰台の真ん中まで運んでくれましたね' : 'おかえりなさい。86、最後までちゃんと走りましたね';
+  const noaSay = !evo ? '次は、わたしのエボも出すからね' : evoWon ? (both ? '2クラス、だね。……わたしの方が、ちょっとだけ速かったけど' : 'わたしは勝ったよ。次はそっちの番') : evoPod ? '表彰台。次は真ん中に立つから' : evo.pos ? `${evo.pos}位。……来年は、わたしが前` : 'リタイア。……悔しい。来年、絶対にもう一回';
+  const side = (id, face, cls, name, say) => { const st0 = portraitStage(id, face); st0.classList.add('end-side', cls); st0.appendChild(el('div', { class: 'end-say' }, `${name}「${say}」`)); return st0; };
+  const scr = el('div', { class: 'screen lic-ending with-cast' }, roll,
+    side('karma', 'a', 'left', 'カルマ', karmaSay),
+    side('noa', evoWon || both ? 'b' : 'a', 'right', 'ノア', noaSay),
+    el('div', { class: 'hint skip' }, 'クリック／キーで次へ'));
   g.ui.appendChild(scr);
   g.audio.beep(880, 0.25, 0.15);
   let done = false;
