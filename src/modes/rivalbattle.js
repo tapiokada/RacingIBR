@@ -12,6 +12,8 @@
 //   cruiseRange       … ライバルの巡航速度[km/h]（省略時 CRUISE）
 //   laneCruise        … （省略可）true：ライバルは車線の中央を流す（首都高。バトル中の相手だけライン取りどおり）
 import { rivalWins } from '../data/storyparts.js';
+import { isBoss } from '../data/rivals.js';
+import { logTeamEvent } from './teamui.js';
 import * as THREE from 'three';
 import { el, Menu, panel } from '../ui/ui.js';
 import { RaceAI, laneLat } from '../ai.js';
@@ -189,7 +191,7 @@ export const RIVAL_METHODS = {
     if (bt.gap > 0) bt.spR -= drain; else bt.spP -= drain;
     // 壁への接触
     bt.wallP -= dt; bt.wallR -= dt;
-    if (P.impact > 2 && bt.wallP <= 0) { bt.spP -= spWall(P.impact); bt.wallP = SP_WALL.cool; this.hud.flash('', 0.6, '壁に接触！ SPダウン'); }
+    if (P.impact > 2 && bt.wallP <= 0) { if (P.impact > 6) bt.penN = (bt.penN || 0) + 1; bt.spP -= spWall(P.impact); bt.wallP = SP_WALL.cool; this.hud.flash('', 0.6, '壁に接触！ SPダウン'); }
     if (R.impact > 2 && bt.wallR <= 0) { bt.spR -= spWall(R.impact); bt.wallR = SP_WALL.cool; }
     P.impact = 0; R.impact = 0;
     bt.spP = Math.max(0, bt.spP); bt.spR = Math.max(0, bt.spR);
@@ -216,6 +218,7 @@ export const RIVAL_METHODS = {
     this.hud.flash(win ? 'YOU WIN!' : 'YOU LOSE…', 2.2, win ? 'ライバルのSPがゼロになった！' : 'SPがゼロになった…');
     this.autoOn(); // 結果のウィンドウの間は自動走行
     if (win) { st.wins++; st.money += r.reward; st.defeated[r.id] = (st.defeated[r.id] || 0) + 1; } else { st.losses++; st.lostTo = st.lostTo || {}; st.lostTo[r.id] = (st.lostTo[r.id] || 0) + 1; }
+    logTeamEvent(g, { kind: 'battle', win, how: 'sp', gap: Math.abs(bt.spP - bt.spR) < 15 ? 0 : 99, skill: r.skill, boss: isBoss(r.id), pen: bt.penN || 0, rival: r.name });
     const box = panel(win ? 'BATTLE WIN' : 'BATTLE LOSE',
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-line' }, `「${win ? r.lines.win : r.lines.lose}」`),

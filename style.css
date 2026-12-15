@@ -330,3 +330,11 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .part-clues { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
 .part-clues .hint { margin-top: 4px; }
 .clue { margin-bottom: 10px; text-align: left; }
+/* チーム運営 */
+.team .panel { width: min(860px, 95vw); }
+.team-fund, .team-eval { margin-bottom: 10px; }
+.team-item { display: grid; grid-template-columns: 190px 160px 1fr; gap: 8px; align-items: center; font-size: 13px; margin-top: 3px; }
+.team-bar { height: 7px; background: rgba(255,255,255,.1); border-radius: 4px; overflow: hidden; margin: 4px 0; }
+.team-bar > div { height: 100%; background: var(--cyan); }
+.team-note { text-align: left; margin-bottom: 8px; }
+.team-note .warn { color: #ffb15a; }

@@ -5,15 +5,16 @@
 //   第一部 池袋の走り屋編   ：手がかりを5つ集めると不知火ゼロが西池袋に現れる → ゼロに勝つ
 //   第二部 オーバーテイク編 ：本編 EQ001〜018（ノアの回を除く）→ カナタ加入・TEAM OVERTAKE 結成
 //   第三部 国内ライセンス編 ：国内B（首都高が解放）→ 国内A、ノアの回（EQ010・015・026）→ ノア加入
-//   第四部 マシン製作編     ：本編 EQ019〜034（ノアの再対決を除く）。資金・スポンサーの仕組みは今後
+//   第四部 マシン製作編     ：本編 EQ019〜034（ノアの再対決を除く）と、参戦資金 3000万円（スポンサー・クラウドファンディング。src/data/team.js）
 //   第五部〜第八部          ：国際C-C → ニュル走行適性 → NLS → ニュル24h（ライセンスセンターの段階）
 import { hasLicense } from './licenses.js';
+import { teamState, FUND_GOAL } from './team.js';
 
 export const PARTS = [
   { n: 1, title: '池袋の走り屋編', goal: '走り屋とバトルしながら情報を集め、池袋の頂点に君臨する亡霊・不知火ゼロに勝つ', gate: '不知火ゼロに勝つ' },
   { n: 2, title: 'オーバーテイク編', goal: 'プロジェクトニュル始動。TEAM OVERTAKE を結成し、榛名山の主・天城カナタを仲間にする', gate: 'カナタ加入・TEAM OVERTAKE 結成' },
   { n: 3, title: '国内ライセンス編', goal: '国内B・Aライセンスで腕を磨き、首都高へ。白鷺ノアをチームに迎える', gate: '国内Aライセンス取得・ノア加入' },
-  { n: 4, title: 'マシン製作編', goal: 'スポンサーを獲得し、レースで実績を作る。ニュル参戦の資金を集める', gate: '本編 EQ034 まで（資金3000万円の仕組みは今後）' },
+  { n: 4, title: 'マシン製作編', goal: 'スポンサーを獲得し、レースで実績を作る。スポンサーとクラウドファンディングでニュル参戦の資金を集める', gate: '参戦資金 3000万円・本編 EQ034 まで' },
   { n: 5, title: '国際ライセンス編', goal: '国際C-Cライセンスを取得する', gate: '国際C-Cライセンス取得' },
   { n: 6, title: '渡航準備編', goal: 'ニュルを初めて走り、走行適性試験に合格する', gate: 'ニュル走行適性 合格' },
   { n: 7, title: 'NLS参戦編', goal: 'DMSB Permit を取り、NLS で結果を残す', gate: 'NLS 参戦資格の達成' },
@@ -90,7 +91,7 @@ export function partGates(st) {
     zeroDefeated(st),
     all(2),
     hasLicense(st, 'A') && all(3),
-    all(4),
+    all(4) && teamState(st).fund >= FUND_GOAL, // 本編の第四部を読み終え、参戦資金 3000万円を集める
     hasLicense(st, 'IC'),
     hasLicense(st, 'N'),
     hasLicense(st, 'NLS'),

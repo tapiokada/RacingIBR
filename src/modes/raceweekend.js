@@ -23,6 +23,7 @@ import { areaOfLayout, STORY_RACE_LAYOUTS, raceShortName } from '../data/map.js'
 import { eqDriveDone, eqFailDialog } from './story.js';
 import { CLASSES, classOfPwr, pwrOf, pickEntrants, raceMoney, RACE_FORMAT, SESSION_LEN, refLap, simSession, ENDURANCE, hasPitLane, enduranceMoney } from '../data/races.js';
 import { AIPit } from './aipit.js';
+import { logTeamEvent } from './teamui.js';
 import { recordRaceFinish, grantInfo, recordResult, testRec, MEDAL_NAME, HIDDEN_TITLE } from '../data/licenses.js';
 import { prepLicenseCar } from '../license/engine.js';
 import { FIELD_BY_ID, fieldColor, RacePenalty, suspendRace, restoreRace, clearSuspend, licenseTest } from '../license/race.js';
@@ -583,6 +584,7 @@ export class RaceWeekendMode {
       const rec = (st.raceRecords[key] ||= { best: 99, wins: 0, starts: 0 });
       rec.starts++;
       if (pos) { rec.best = Math.min(rec.best, pos); if (pos === 1) rec.wins++; }
+      logTeamEvent(g, { kind: 'race', win: pos === 1, pos, n: rows.length, grid: (this.grid?.indexOf('player') ?? -1) + 1 || null, pen: this.pen?.list.length || 0, layout: wk.layout.key });
     }
     // ライセンス：国内A取得後の完走を「国内公認レース参戦」に数える
     const licGranted = !wk.arcade && g.story ? recordRaceFinish(st, { layout: wk.layout.key, pos }) : [];

@@ -1,0 +1,121 @@
+// チーム運営の画面と知らせ（スポンサー・クラウドファンディング・チーム評価・参戦資金）。仕組みは src/data/team.js
+import { el, Menu, panel } from '../ui/ui.js';
+import { fmtMoney } from '../save.js';
+import { hasLicense } from '../data/licenses.js';
+import { storyPart } from '../data/storyparts.js';
+import {
+  teamState, teamEval, recordEvent, refreshOffers, acceptOffer, declineOffer, contractEvents, condStatus, condText,
+  SPONSOR_BY_ID, FOCUS_TEXT, MAX_SPONSORS, CONTRACT_EVENTS, FUND_GOAL, CF_ROUNDS, cfRound, startCF,
+} from '../data/team.js';
+
+const teamOpen = (st) => storyPart(st) >= 4;
+const hasLic = (st) => (id) => hasLicense(st, id);
+function sync(st) {
+  const T = teamState(st);
+  if (teamOpen(st)) T.open = true;
+  return T;
+}
+
+// バトル・レースの結果を記録（各モードの結果処理から）
+export function logTeamEvent(g, ev) {
+  const st = g.story;
+  if (!st) return null;
+  sync(st);
+  return recordEvent(st, ev, { hasLic: hasLic(st) });
+}
+
+// 街に戻ったときの知らせ（第四部から。支援金・契約・クラウドファンディング・オファー）。出したら true
+export function teamNotices(g, town) {
+  const st = g.story, T = sync(st);
+  if (town.dialog) return false;
+  if (!T.open) { T.inbox.length = 0; return false; }
+  if (!T.inbox.length) {
+    const offers = refreshOffers(st, hasLic(st));
+    if (!offers.length) return false;
+    T.inbox.push({ title: 'スポンサーのオファー', lines: offers.map((S) => `★ ${S.name}（${S.biz}）からオファー`), fund: 0 });
+  }
+  const notes = T.inbox.splice(0);
+  const s = town.session;
+  s.controlsEnabled = false; s.frozen = true;
+  const gained = notes.reduce((a, n) => a + (n.fund || 0), 0);
+  const box = panel('チーム運営',
+    ...notes.map((n) => el('div', { class: 'team-note' }, el('b', {}, n.title), ...n.lines.map((l) => el('div', { class: 'hint' + (l.startsWith('⚠') ? ' warn' : '') }, l)))),
+    el('div', { class: 'reward' }, `${gained ? `参戦資金 +${fmtMoney(gained)}　` : ''}参戦資金 ${fmtMoney(T.fund)} / ${fmtMoney(FUND_GOAL)}`),
+    T.offers.length ? el('div', { class: 'hint' }, `スポンサーのオファー ${T.offers.length} 件：ポーズメニュー「チーム運営」で契約できます`) : null);
+  const dlg = el('div', { class: 'screen dialog result' }, box);
+  g.ui.appendChild(dlg);
+  const close = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); town.dialog = null; s.controlsEnabled = true; s.frozen = false; town.poiCool = 0.5; };
+  const menu = new Menu(g, [{ label: 'OK', action: close }], { onBack: close });
+  box.appendChild(menu.root);
+  town.dialog = dlg;
+  return true;
+}
+
+// ポーズメニューの項目
+export function teamMenuItem(g, town, closeMenu) {
+  const st = g.story, T = sync(st);
+  if (!T.open) return [];
+  const E = teamEval(st);
+  return [{
+    label: `チーム運営：参戦資金 ${fmtMoney(T.fund)} / ${fmtMoney(FUND_GOAL)}`,
+    sub: `チーム評価 ${E.rank}（${E.score}点）　スポンサー ${T.sponsors.length}/${MAX_SPONSORS}社${T.offers.length ? `　オファー ${T.offers.length}件` : ''}　${T.cf ? `クラウドファンディング中（支援者 ${T.cf.backers}人）` : ''}`,
+    action: () => { closeMenu(); town.paused = true; teamDialog(g, () => { g.input.pressed.clear(); town.paused = false; }); },
+  }];
+}
+
+function bar(v, max) { return el('div', { class: 'team-bar' }, el('div', { style: { width: `${Math.min(100, v / max * 100)}%` } })); }
+
+// チーム運営の画面（評価・スポンサー・クラウドファンディング）
+export function teamDialog(g, onClose, sel = 0) {
+  const st = g.story, T = sync(st), E = teamEval(st);
+  refreshOffers(st, hasLic(st));
+  const reopen = (i) => { close(); teamDialog(g, onClose, i); };
+  const evalBox = el('div', { class: 'team-eval' },
+    el('div', {}, el('b', {}, `チーム評価 ${E.rank}`), `　${E.score} / 100 点`),
+    ...E.items.map((x) => el('div', { class: 'team-item' }, el('span', {}, x.name), bar(x.pt, 20), el('span', { class: 'hint' }, `${x.pt.toFixed(0)}/20　${x.text}`))));
+  const fundBox = el('div', { class: 'team-fund' }, el('b', {}, `参戦資金 ${fmtMoney(T.fund)} / ${fmtMoney(FUND_GOAL)}`), bar(T.fund, FUND_GOAL),
+    el('div', { class: 'hint' }, `所持金（パーツ・車の購入）とは別。3000万円と本編 EQ034 で第四部の関門を越えます　／　街の人気 ${Math.round(T.popularity)}`));
+  const items = [];
+  for (const c of T.sponsors) {
+    const S = SPONSOR_BY_ID[c.id], evs = contractEvents(st, c), cs = condStatus(st, S.cond, evs);
+    items.push({ label: `契約中：${S.name}（${evs.length}/${CONTRACT_EVENTS}戦）`, disabled: true, sub: `1戦 ${fmtMoney(S.per * (1 + 0.2 * (c.renew || 0)))}（バトルは半額）＋${FOCUS_TEXT[S.focus]} ${fmtMoney(S.bonus)}　条件：${condText(S.cond)} → 今 ${cs.text}${cs.ok ? '（達成）' : '（未達）'}${S.penLimit ? `　ペナルティ ${S.penLimit} 回を超えると打ち切り` : ''}　これまで ${fmtMoney(c.earned)}` });
+  }
+  for (const id of T.offers) {
+    const S = SPONSOR_BY_ID[id], H = T.history[id], full = T.sponsors.length >= MAX_SPONSORS;
+    items.push({
+      label: `オファー：${S.name}（${S.biz}）${H?.reason === 'renew' ? '　更新・増額' : ''}`, disabled: false,
+      sub: `「${S.line}」　1戦 ${fmtMoney(S.per * (1 + 0.2 * (H?.reason === 'renew' ? H.renew : 0)))}（バトルは半額）＋${FOCUS_TEXT[S.focus]} ${fmtMoney(S.bonus)}　契約 ${CONTRACT_EVENTS} 戦　条件：${condText(S.cond)}${full ? `　※契約は${MAX_SPONSORS}社まで` : ''}`,
+      action: () => offerDialog(g, S, full, (i) => reopen(i)),
+    });
+  }
+  if (!T.sponsors.length && !T.offers.length) items.push({ label: 'スポンサー：まだオファーがありません', disabled: true, sub: 'チーム評価を上げると、架空の企業からオファーが届きます（評価 E から）' });
+  // クラウドファンディング
+  if (T.cf) {
+    const R = CF_ROUNDS[T.cf.round], done = T.log.length - T.cf.start;
+    items.push({ label: `クラウドファンディング ${R.title}`, disabled: true, sub: `支援者 ${T.cf.backers}人　${fmtMoney(T.cf.raised)} / ${fmtMoney(T.cf.target)}　残り ${T.cf.events - done} 戦（バトル・レース）　支援者は再生数・街の人気・依頼の評価で増えます` });
+  } else if (T.cfDone < CF_ROUNDS.length) {
+    const R = cfRound(st);
+    items.push({ label: `クラウドファンディングを始める：${R.title}`, sub: `目標 ${fmtMoney(R.target)}　期間 ${R.events} 戦。集まった額は期間の終わりに参戦資金へ（目標に届かなくても受け取れる。達成で +10%）`, action: () => { startCF(st); reopen(0); } });
+  } else items.push({ label: 'クラウドファンディング：全3回 終了', disabled: true, sub: (T.cfLog || []).map((x) => `${CF_ROUNDS[x.round].title} ${fmtMoney(x.raised)}（${x.backers}人）`).join('　') });
+  items.push({ label: '戻る', action: () => { close(); onClose(); } });
+  const box = panel('チーム運営 — TEAM OVERTAKE', fundBox, evalBox);
+  const dlg = el('div', { class: 'screen dialog team' }, box);
+  const close = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); };
+  const menu = new Menu(g, items, { className: 'scroll', onBack: () => { close(); onClose(); }, index: Math.min(sel, items.length - 1) });
+  box.appendChild(menu.root);
+  g.ui.appendChild(dlg);
+}
+
+function offerDialog(g, S, full, back) {
+  const st = g.story;
+  const box = panel(`オファー：${S.name}`, el('div', { class: 'enc-line' }, `「${S.line}」`), el('div', { class: 'hint' }, `条件：${condText(S.cond)}　満たせば契約満了時に増額で更新。満たさなければ終了`));
+  const dlg = el('div', { class: 'screen dialog' }, box);
+  const close = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); };
+  const menu = new Menu(g, [
+    { label: '契約する', disabled: full, sub: full ? `契約は${MAX_SPONSORS}社まで（今の契約が満了すると空きます）` : '', action: () => { close(); acceptOffer(st, S.id); back(0); } },
+    { label: '断る', sub: 'しばらくはこの会社から声がかかりません', action: () => { close(); declineOffer(st, S.id); back(0); } },
+    { label: '保留して戻る', action: () => { close(); back(0); } },
+  ], { onBack: () => { close(); back(0); } });
+  box.appendChild(menu.root);
+  g.ui.appendChild(dlg);
+}

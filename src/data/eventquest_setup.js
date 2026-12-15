@@ -2,7 +2,7 @@
 // 本文・タイトル・目的表示は src/data/eventquests.js（原稿から自動生成）。ここは「どこで始まるか」「何を走るか」「報酬」だけ。
 //   at：開始マーカーの場所（EQ_SPOTS）。anywhere の場所（ガレージ・企業・サーキット）はポーズメニューの「本編」からも始められる
 //   drive：走行回の内容（無いものは会話・読み物の回）。preUntil：この一文までを走行前に読む（以降は走行後）
-//   reward：走行回の少額報酬（会話回は無し）。スポンサーはお金ではなく記録（チームの記録）として扱う
+//   reward：走行回の少額報酬（会話回は無し）。スポンサーの支援金は参戦資金へ（src/data/team.js。EQ020 で最初の契約）
 //   milestone：チームの記録に残る到達点
 
 // 開始マーカーを置く場所（街のエリア・道路ノード）。名前は架空
@@ -37,7 +37,7 @@ export const EQ_SETUP = {
   EQ017: { at: 'circuit', drive: { kind: 'ta', layout: 'tsukuba_2000', laps: 3, car: '86-GR', target: 81.5, targetName: 'ノアの基準タイム', label: '比較テスト（GR86・3周）' }, reward: 100000, milestone: '当面の主力車両を GR86 に決めた' },
   EQ018: { at: 'garage', milestone: 'TEAM OVERTAKE を結成した' },
   EQ019: { at: 'office' },
-  EQ020: { at: 'office', milestone: '最初のスポンサーを獲得した（支援額は未設定）' },
+  EQ020: { at: 'office', milestone: '最初のスポンサー（サンライズ測器）を獲得した' },
   EQ021: { at: 'circuit', drive: { kind: 'laps', layout: 'sodegaura_gp', laps: 3, label: 'テスト走行（3周でピットへ戻る）' }, preUntil: '確認者欄に、二人の名前が並んだ。', reward: 80000 },
   EQ022: { at: 'garage' },
   EQ023: { at: 'circuit' },

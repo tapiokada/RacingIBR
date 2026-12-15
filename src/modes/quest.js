@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { el, Menu, panel } from '../ui/ui.js';
 import { QUESTS, QUEST_BY_ID, QUEST_TYPES, QUEST_RULES, COMMON_CHAT } from '../data/quests.js';
 import { areaOpen, rivalWins, CLUES, zeroDefeated } from '../data/storyparts.js';
+import { recordQuest } from '../data/team.js';
 import { NODES, AREAS, townRoadBetween, laneOffset, laneSpot, headingTo } from '../data/map.js';
 import { townGraph } from '../physics/track.js';
 import { textSprite } from '../render/world.js';
@@ -290,8 +291,15 @@ export function questReward(q, res) {
 // 結果を反映（所持金・達成記録・掲示から外す）
 export function applyQuestResult(st, q, res) {
   const rw = questReward(q, res);
-  if (res.ok) { st.money += rw.money; markQuestDone(st, q); }
+  if (res.ok) { st.money += rw.money; markQuestDone(st, q); recordQuest(st, questScore(q, res)); }
   return rw;
+}
+// 依頼の評価（街の人気に足す点）：UVER は★、配達・代行はゲージ、タクシーは残り時間
+export function questScore(q, res) {
+  if (q.type === 'uver') return res.stars || 1;
+  if (q.type === 'delivery' || q.type === 'daiko') return 3 * (res.gauge ?? 50) / 100;
+  if (q.type === 'taxi') return 1 + Math.min(2, (res.remain || 0) / 20);
+  return 2;
 }
 export function markQuestDone(st, q) {
   const Q = questState(st);

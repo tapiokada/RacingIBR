@@ -14,6 +14,8 @@ import { RIVAL_BY_ID } from '../data/rivals.js';
 import { activeCar, fmtMoney, fmtTime, saveGame } from '../save.js';
 import { EQ_ORDER, EQ_PART, EQ_NEED, LIC_NAME, PARTS, CLUES, CLUE_NEED, prog, storyPart, partLabel, partOf, partGates, eqDone, syncClues, clueCount, zeroDefeated } from '../data/storyparts.js';
 import { hasLicense } from '../data/licenses.js';
+import { teamNotices } from './teamui.js';
+import { teamState, acceptOffer, SPONSOR_BY_ID } from '../data/team.js';
 import { pickEntrants, classOfPwr, pwrOf, refLap } from '../data/races.js';
 
 export const EQ_COLOR = '#ff9f1a';
@@ -199,11 +201,14 @@ export function completeEQ(g) {
   const part0 = storyPart(st);
   S.log[eq.id] = new Date().toISOString();
   delete S.objId;
+  // EQ020「最初のスポンサー」：本編の会社（サンライズ測器）と最初の契約。ここからスポンサー・クラウドファンディングが動く
+  let spon = '';
+  if (eq.id === 'EQ020') { const T = teamState(st); T.open = true; if (!T.sponsors.some((c) => c.id === 'sokki')) { T.offers = T.offers.filter((x) => x !== 'sokki'); acceptOffer(st, 'sokki'); spon = `　／　${SPONSOR_BY_ID.sokki.name}と契約（ポーズメニュー「チーム運営」）`; } }
   saveGame(st);
   const part = storyPart(st), x = nextEQ(st);
   const nxt = part > part0 ? `　／　${partLabel(part0)} 了 → ${partLabel(part)}` : '';
   const nx = !x ? '　／　本編の話はここまで' : x.block ? `　／　次の本編：${x.eq.id}「${x.eq.title}」は${x.block.replace('始まります', '始められます')}` : `　／　次の本編：${x.eq.id}「${x.eq.title}」（${x.eq.spot.name}）`;
-  return `${eq.id}「${eq.title}」完了${eq.milestone ? `　— ${eq.milestone}` : ''}${nxt}${nx}`;
+  return `${eq.id}「${eq.title}」完了${eq.milestone ? `　— ${eq.milestone}` : ''}${spon}${nxt}${nx}`;
 }
 
 // ---------------- ポーズメニュー ----------------
@@ -309,8 +314,7 @@ export function storyNotices(g, town) {
     if (n > 8) town.hud.flash('全八部 完', 4, 'TEAM OVERTAKE の物語はここまで');
     else town.hud.flash(partLabel(n), 4, `${first ? '' : '新しい部が始まった　— '}${partOf(n).goal}`);
     saveGame(st);
-    return true;
   }
-  return false;
+  return teamNotices(g, town); // スポンサーの支援金・クラウドファンディング・オファー（第四部から）
 }
 export { storyPart } from '../data/storyparts.js';

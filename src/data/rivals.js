@@ -299,6 +299,7 @@ for (const r of NRING_RIVALS) r.area = 'nring';
 export const ALL_RIVALS = [...RIVALS, ...EAST_RIVALS, ...HARUNA_RIVALS, ...C1_OUTER_RIVALS, ...C1_INNER_RIVALS, ...SHINKAN_RIVALS, ...YOKOHAMA_RIVALS, ...NRING_RIVALS];
 // 軽量化（パーツ「軽量化 Lv1〜5」）：出現に必要な勝利数で段階を決め、各エリアの頂点（王・女王・主・横浜最速など）は1段上。
 // 個別に parts.lightweight を書いたライバルはそのまま（null を書けば軽量化なし）
+export const isBoss = (id) => BOSS.has(id);
 const BOSS = new Set(['zero', 'gai', 'kanata', 'c1o_raiden', 'c1o_akatsuki', 'c1i_kyouka', 'c1i_jin', 'c1i_kokuyo', 'sk_kai', 'sk_tsubasa', 'yk_fujisawa', 'yk_akasaki', 'nr_dieter']);
 const lwLevel = (w) => (w <= 2 ? 0 : w <= 5 ? 1 : w <= 9 ? 2 : w <= 13 ? 3 : 4);
 for (const r of ALL_RIVALS) {

@@ -13,6 +13,9 @@ import { coursePath, TownMode } from './town.js';
 import { areaOfLayout, AREAS } from '../data/map.js';
 import { markQuestDone } from './quest.js';
 import { eqDriveDone, eqFailDialog } from './story.js';
+import { carsOverlap } from '../physics/vehicle.js';
+import { isBoss } from '../data/rivals.js';
+import { logTeamEvent } from './teamui.js';
 
 const SNAP_GAP = 200; // ちぎり判定距離[m]
 
@@ -89,6 +92,7 @@ export class BattleMode {
     { const c = activeCar(g.story); c.km = (c.km || 0) + this.P.car.speed * dt / 1000; }
     this.tp.update(this.P.car, this.raceT);
     this.tr.update(this.R.car, this.raceT);
+    if (this.state === 'race') this.checkPenalty(dt, gap);
     if (g.input.hit('view')) this.hud.setView(VIEW_NAMES[g.rig.cycle(['chase', 'near', 'cockpit', 'hood'])]);
     if (g.input.hit('mirror')) g.mirrorOn = !g.mirrorOn;
     this.hud.mirrorFrame.style.display = g.mirrorOn ? 'block' : 'none';
@@ -163,6 +167,20 @@ export class BattleMode {
     return gap > 80 ? 1.03 : gap < -100 ? 0.985 : 1.0;
   }
 
+  // バトルのペナルティ（チーム評価・スポンサー）：壁に強く当たる／前を走る相手に後ろから当てる
+  checkPenalty(dt, gap) {
+    this.penN ||= 0;
+    this.penT = Math.max(0, (this.penT || 0) - dt);
+    const P = this.P;
+    if (this.penT === 0) {
+      let why = null;
+      if ((P.impact || 0) > 6) why = '壁に強く接触';
+      else if (gap < -1 && Math.abs(P.car.x - this.R.car.x) < 8 && Math.abs(P.car.z - this.R.car.z) < 8 && carsOverlap(P.car, this.R.car, 0.02)) why = '相手に後ろから接触';
+      if (why) { this.penN++; this.penT = 2; this.hud.flash('', 1.2, `ペナルティ：${why}`); }
+    }
+    P.impact = 0;
+  }
+
   get snap() { return !this.sd || this.sd.mode === 'win'; }
 
   // バトル後のフリーラン開始位置：街・峠のコースならバトルが終わった場所（止まった状態）から。サーキットなどは元の場所
@@ -199,6 +217,7 @@ export class BattleMode {
       if (this.opts.quest) { markQuestDone(st, this.opts.quest); unlockMsg ||= `依頼達成：${this.opts.quest.title}`; }
     }
     else { st.losses++; st.lostTo = st.lostTo || {}; st.lostTo[r.id] = (st.lostTo[r.id] || 0) + 1; } // 負けた相手（マップの色分け）
+    logTeamEvent(g, { kind: 'battle', win, how: this.result.how, gap: this.tp.dist - this.tr.dist, skill: r.skill, boss: isBoss(r.id), pen: this.penN || 0, rival: r.name });
     const box = panel(win ? 'BATTLE WIN' : 'BATTLE LOSE',
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-line' }, `「${win ? r.lines.win : r.lines.lose}」`),

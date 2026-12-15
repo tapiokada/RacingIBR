@@ -30,6 +30,7 @@ import { YokoFreeMode, YOKO_STORY_SPOT } from './yokofree.js';
 import { SHUTO5 } from '../physics/circuit.js';
 import { QUEST_RIVALS } from '../data/quests.js';
 import { EQ_COLOR, EQ_START_R, currentEQ, eqSpot, eqObj, openEQ, eqMenuItems, storyNotices } from './story.js';
+import { teamMenuItem } from './teamui.js';
 import { areaOpen, areaLockText, shutoOpen, rivalWins, zeroAppears, storyPart, partLabel, clueCount, CLUE_NEED } from '../data/storyparts.js';
 import { QUEST_TYPES, QUEST_START_R, STAR_COLOR, questTick, postedQuests, townRoute, questLimit, questStartSpot, questGoalSpot, questMarker, disposeMarker, pulseMarker, questTalk, QuestRunner, showQuestResult, questListItems } from './quest.js';
 
@@ -476,6 +477,7 @@ export class TownMode {
     const menu = new Menu(g, [
       { label: '再開', action: resume },
       ...eqMenuItems(g, this, () => { menu.destroy(); dlg.remove(); this.paused = false; }),
+      ...teamMenuItem(g, this, () => { menu.destroy(); dlg.remove(); this.paused = false; }),
       ...(this.quest ? [{ label: `依頼をあきらめる：${this.quest.q.title}`, sub: '依頼は失敗になります（マップには残ります）', action: () => { resume(); this.abortQuest('あきらめた'); } }] : []),
       {
         label: `依頼一覧（${postedQuests(st).length}件）`, sub: '届いている依頼と依頼主のいるエリア。マップの★の場所で止まって Enter',
