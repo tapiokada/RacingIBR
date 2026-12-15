@@ -106,7 +106,7 @@ export const EAST_RIVALS = [
     lines: { meet: 'GT-Rの名前、伊達じゃないぜ。', win: 'アテーサでも追いつけなかった…', lose: '直6ツインターボの咆哮、聴こえたか？' },
   },
   {
-    id: 'noa', name: '白鷺ノア', team: '護国寺ランサーズ', car: 'EVO-IX', color: 0xeaeaea, minWins: 7, skill: 0.91, reward: 220000,
+    id: 'noa', name: '白鷺ノア', team: '護国寺ランサーズ', car: 'EVO-IX', color: 0xf6b3cf, minWins: 7, skill: 0.91, reward: 220000,
     parts: tune('EVO-IX', { turbo: 'tb_mid', intercooler: 'ic_front', boreup: 'bore_2', muffler: 'muf_straight', tire: 'tire_s', suspension: 'sus_circuit', aero: 'aero_wing', brake: 'brk_big' }),
     lines: { meet: '不忍通りの下りで、全部決める。', win: 'ブレーキ勝負で負けるなんて…', lose: '四駆の本気、見たでしょう？' },
   },

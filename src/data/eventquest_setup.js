@@ -50,7 +50,7 @@ export const EQ_SETUP = {
   S301: { at: 'circuit' },
   // 首都高ツーリング：ノアの先導で C1 外回りを 7km。離されない・ぶつけない
   S302: { at: 'garage', drive: { kind: 'battle', mode: 'tour', rival: 'noa', layout: 'c1_outer', dist: 7000, penMax: 3, gap: 25, label: '首都高ツーリング（ノアの先導・7km）' }, preUntil: '勝ったのはこっちだ、とは言わなかった。', reward: 100000 },
-  S303: { at: 'garage', milestone: '白鷲ノアがチームに参加した' },
+  S303: { at: 'garage', milestone: '白鷺ノアがチームに参加した' },
   // 最終周チャレンジ：相手の後ろからスタートし、最終ラップで逆転して優勝する
   EQ027: { at: 'circuit', drive: { kind: 'battle', mode: 'final', rival: 'eq_final', layout: 'tsukuba_2000', laps: 1, gap: 28, label: '決勝 最終ラップ（後方から逆転）' }, preUntil: '白いGR86は、まだ後ろだった。', reward: 300000, milestone: 'チームの公式戦初優勝' },
   EQ028: { at: 'garage', milestone: '五人で記念撮影をした' },
