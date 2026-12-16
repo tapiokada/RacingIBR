@@ -68,7 +68,7 @@ function clockText(hour) {
 }
 // 試験の車両・会場の説明
 function carText(t) {
-  const d = testCar(t), parts = d.chassis ? `${d.name}（${d.chassisDesc}）` : t.car && t.car !== 'normal' ? `${d.name}（レーシングタイヤ・サーキット車高調・ビッグキャリパー）` : `ノーマル ${CARS[LICENSE_CAR].name}（セッティング・チューニングなし）`;
+  const d = testCar(t), parts = t.car === 'nring' ? `${d.name}（借り物。2.5L 4気筒 約350PS・レース用の足回りとブレーキ・レーシングタイヤ・クロスミッション）` : d.chassis ? `${d.name}（${d.chassisDesc}）` : t.car && t.car !== 'normal' ? `${d.name}（レーシングタイヤ・サーキット車高調・ビッグキャリパー）` : `ノーマル ${CARS[LICENSE_CAR].name}（セッティング・チューニングなし）`;
   const fuel = t.fuel != null ? `燃料 ${t.fuel}L` : t.kind === 'race' ? '燃料・タイヤは自分で管理' : '満タン';
   return `${parts}・${fuel}／${layoutOf(t).name}${t.wet ? '（雨・ウェット）' : ''}`;
 }
@@ -334,7 +334,7 @@ export class LicenseTestMode {
     g.rig.setGallerySpots(path);
     this.session = new DriveSession(g, { corridor: path.corridor, path });
     const def = (this.def = testCar(T));
-    const P = (this.P = this.session.addCar({ carId: def.carId, equipped: def.equipped, setup: null, color: PLAYER.color, isPlayer: true, name: PLAYER.name, fuel: fuelOf(def, T), specFn: (sp) => { const tf = tuneTest(T) && tuneSpecFn(g.story); return licenseChassis(tf ? tf(sp) : sp, def.chassis); } }));
+    const P = (this.P = this.session.addCar({ carId: def.carId, equipped: def.equipped, setup: null, color: def.color ?? PLAYER.color, livery: def.livery, isPlayer: true, name: PLAYER.name, fuel: fuelOf(def, T), specFn: (sp) => { const tf = tuneTest(T) && tuneSpecFn(g.story); return licenseChassis(tf ? tf(sp) : sp, def.chassis); } }));
     prepLicenseCar(P.car, T, { me: true });
     P.aiOverride = () => { if (!this.holdMe) return false; P.car.input = { throttle: 0, brake: 1, steer: 0 }; return true; }; // お手本で自動運転（確認用）のときのスタート待ち
     this.run = new LicenseRun(T, path);

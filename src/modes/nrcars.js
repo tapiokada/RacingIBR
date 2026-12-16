@@ -7,10 +7,10 @@ import { RACE_KIT } from '../data/racekit.js';
 import { raceCar, raceLivery } from '../data/racecar.js';
 import { RIVAL_BY_ID } from '../data/rivals.js';
 import { activeCar } from '../save.js';
+import { BMW_LIVERY } from '../data/licenses.js';
 import { seasonOn, whereNow, tripNo, noaJoined, EVO_WEEKS } from '../data/schedule.js';
 
 export const BMW_NAME = 'E30 24h（ハルトマン家）';
-const BMW_LIVERY = { num: '24', team: 'EIFEL CLASSIC', main: 'HARTMANN', sponsors: ['EIFEL CLASSIC', 'HARTMANN'] };
 
 // 今の週にドイツで選べる車（id の配列）
 export function nrChoices(st) {

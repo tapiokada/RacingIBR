@@ -13,17 +13,18 @@ export const LICENSE_LAYOUT = 'tsukuba_2000';
 export const INSTRUCTOR = '篠原 教官';
 // 試験車両：normal＝ノーマル GR86、race＝GR86 レース仕様（レーシングタイヤ ミディアム＋レース用のサスペンション・ブレーキ・マフラー・エアロ。セッティングはレース用サスペンションの初期値）、
 // fast＝上位クラスの車（997 GT3 にレーシングタイヤ。国際C-C の青旗の試験）
+// ルーカスの父の E30 の24時間仕様のカラーリング（ゼッケン24。北コースのフリー走行・走行適性試験）
+export const BMW_LIVERY = { num: '24', team: 'EIFEL CLASSIC', main: 'HARTMANN', sponsors: ['EIFEL CLASSIC', 'HARTMANN'] };
 export const CAR_DEFS = {
   normal: { carId: LICENSE_CAR, parts: {}, name: 'ノーマル GR86' },
   race: { carId: LICENSE_CAR, parts: { tire: 'tire_race_m', ...RACE_KIT }, name: 'GR86 レース仕様' },
   race_s: { carId: LICENSE_CAR, parts: { tire: 'tire_race_s', ...RACE_KIT }, name: 'GR86 レース仕様（ソフトタイヤ）' },
   fast: { carId: 'GT3-997', parts: { tire: 'tire_race_m', ...RACE_KIT }, name: '上位クラス（997 GT3）' }, // GT3 もレース用の4点（GR86 よりコーナーでも速いまま）
-  // ニュル走行適性試験（N-01〜11）：ノーマル GR86 に、北コース向けの安定寄りのセッティング（chassis）。曲がりながらのブレーキで後ろが出て走りにくかった
-  // （tools/handling_probe.mjs：100〜200km/h・横 0.6〜0.8G でブレーキを踏んだときの車体スリップ角が 約2〜3割小さい）
-  nring: { carId: LICENSE_CAR, parts: {}, name: 'ノーマル GR86（ニュル用セッティング）', chassis: { brakeBias: 0.72, toeR: 0.3, liftR: 0.04, lsdDecR: 30 },
-    chassisDesc: 'ブレーキバランス前寄り・後輪トーイン・後輪の揚力を減らす・LSD の減速側を強める' },
+  // ニュル走行適性試験（N-01〜11）：ルーカスの父の E30 の24時間仕様（借り物。nrcars.js の北コースのフリー走行と同じ車）。
+  // 24時間を走った車のセッティングのまま（GR86 のときの安定寄りのセッティングを足すと、お手本 AI がカルッセルの進入で外へはらんだ）
+  nring: { carId: 'E30-325', color: 0xeaeaea, livery: BMW_LIVERY, parts: { engine: 'eng_s14_24h', ...RACE_KIT, tire: 'tire_race_m', transmission: 'tm_close' }, name: 'ルーカスの BMW（E30 24時間仕様）' },
 };
-export function carDef(key = 'normal') { const d = CAR_DEFS[key] || CAR_DEFS.normal; return { carId: d.carId, equipped: { ...CARS[d.carId].stock, ...d.parts }, name: d.name, chassis: d.chassis || null, chassisDesc: d.chassisDesc || '' }; }
+export function carDef(key = 'normal') { const d = CAR_DEFS[key] || CAR_DEFS.normal; return { carId: d.carId, equipped: { ...CARS[d.carId].stock, ...d.parts }, name: d.name, chassis: d.chassis || null, chassisDesc: d.chassisDesc || '', color: d.color ?? null, livery: d.livery || null }; }
 // 試験車両のセッティング（純正の足回りではセッティング画面で変えられない項目を、試験用に直接変える）。spec を書き換えて返す
 export function licenseChassis(spec, ch) {
   if (!ch) return spec;
@@ -41,7 +42,7 @@ export const STAGES = [
   { id: 'A', name: '国内Aライセンス', theme: 'サーキット走行技術', ready: true, need: 'B', unlock: '国内公認レース・ワンメイクレース・国内耐久レース', venue: 'つくば山麓サーキット TC2000' },
   { id: 'R', name: '国内公認レース参戦', theme: '対車両戦闘・レース実績', ready: true, need: 'A', races: 5, unlock: '国際C-Cライセンスの受験資格', venue: '国内のサーキットレース（車・コース自由）' },
   { id: 'IC', name: '国際C-Cライセンス', theme: '高度な運転技術・競技実績', ready: true, need: 'R', unlock: '対応する海外レース・ニュル競技走行資格への挑戦', venue: '鈴鹿（GR86 レース仕様）' },
-  { id: 'N', name: 'ニュルブルクリンク走行適性試験', theme: 'コース習熟・安全管理', ready: true, need: 'IC', unlock: 'DMSB Permit Nordschleife（ニュル競技走行資格）への挑戦', venue: 'ニュルブルクリンク 北コース（ノーマル GR86）' },
+  { id: 'N', name: 'ニュルブルクリンク走行適性試験', theme: 'コース習熟・安全管理', ready: true, need: 'IC', unlock: 'DMSB Permit Nordschleife（ニュル競技走行資格）への挑戦', venue: 'ニュルブルクリンク 北コース（ルーカスの BMW・E30 24時間仕様）' },
   { id: 'DPN', name: 'DMSB Permit Nordschleife', theme: 'ニュルでの競技走行・実績', ready: true, need: 'N', unlock: 'Permit A：NLS（SP3・SP4 クラス）への参戦資格', venue: 'ニュルブルクリンク 24時間耐久コース（GR86 レース仕様）',
     // 段階で昇格：DPN-01〜05 で Permit C、DPN-06〜09 で Permit B、DPN-10 で Permit A（＝この段階の取得）
     tiers: [{ id: 'C', n: 5, name: 'Permit C', unlock: '夜間・ウェット・部分的な降雨・車両トラブルの試験（DPN-06〜09）' }, { id: 'B', n: 9, name: 'Permit B', unlock: '最終試験 DPN-10 ニュルブルクリンク混走試験' }] },
@@ -109,7 +110,8 @@ const ERADIO = [
   { lap: 4, type: 'box', text: 'ボックス、ボックス。この周の終わりにピットイン（作業はなしでいい）' },
   { lap: 7, type: 'steady', tol: 0.5, text: 'ペースを一定に。前の周との差を {tol}秒以内に' },
 ];
-const NSEC = { 'N-01': NT(45.12), 'N-02': NT(39.3), 'N-03': NT(28.18), 'N-04': NT(33.78), 'N-05': NT(24.05), 'N-06': NT(33.16), 'N-07': NT(24.58), 'N-08': NT(34), 'N-09': NT(29.08), 'N-10': NT(61.97), 'N-11': NT(586.58) };
+// ニュル走行適性試験のゴールド：ルーカスの BMW（E30 24時間仕様）でお手本が走った記録（tools/license_cal.mjs）。GR86 のときは N-01 45.12・N-11 586.58
+const NSEC = { 'N-01': NT(35.91), 'N-02': NT(32.37), 'N-03': NT(22.53), 'N-04': NT(27.2), 'N-05': NT(20.87), 'N-06': NT(30.52), 'N-07': NT(20.96), 'N-08': NT(27.65), 'N-09': NT(23.57), 'N-10': NT(56.47), 'N-11': NT(485.57) };
 
 export const TESTS = [
   // ---------------- 国内B ----------------
@@ -219,7 +221,7 @@ export const TESTS = [
     raceFuel: 20, aiPit: { from: 6, span: 5 }, // 全車 20L でスタート。ライバルは 6〜10周目のどこかでピットへ（給油＋多くはタイヤ交換）
     medal: { type: 'pos', gold: 1, silver: 3, bronze: 6 }, final: true,
     brief: '鈴鹿20周・12台。10番グリッドから。燃料は半分も積んでいない。いつ入り、何を替えるか。ここまでの全部を、ひとつのレースの中で使う。' },
-  // ---------------- ニュルブルクリンク走行適性試験（北コース・ノーマル GR86。区間ごとに覚えてから1周） ----------------
+  // ---------------- ニュルブルクリンク走行適性試験（北コース・ルーカスの BMW（E30 24時間仕様）。区間ごとに覚えてから1周） ----------------
   // コースの距離は 24時間耐久コース（GP のピットストレートから）の s。北コースは s≈4066〜24763
   ...[
     ['N-01', 'ハッツェンバッハ', 4380, 110, 4420, 5760, '中低速の連続コーナー。荷重移動とリズム', '森に入ってすぐの連続コーナー。ひとつ目で乱れたリズムは、最後まで戻らない。'],
@@ -234,7 +236,7 @@ export const TESTS = [
     ['N-10', 'デッティンガー・ヘーエ〜ティーアガルテン', 21650, 120, 21700, 24760, '長い直線から高速コーナー。最終区間へのブレーキング判断', '2km の全開のあと、アントニウスブーヘの高速の左、そしてティーアガルテン。最高速からどこで踏むか。'],
   ].map(([id, name, s, v, from, to, pass, brief]) => ({ id, stage: 'N', name, kind: 'section', layout: NR, car: 'nring', pass: `${pass}（コースアウト・壁への接触なし。タイムでメダル）`,
     start: { s, lat: 'line', v }, from, to, noOff: true, medal: NSEC[id], ghost: 'ai', brief })),
-  { id: 'N-11', stage: 'N', name: '北コース1周（最終試験）', kind: 'section', layout: NR, car: 'nring', afterAll: true, pass: 'ノーマル GR86・単独で北コース1周（約20.8km）。コースアウト・壁への接触なし',
+  { id: 'N-11', stage: 'N', name: '北コース1周（最終試験）', kind: 'section', layout: NR, car: 'nring', afterAll: true, pass: 'ルーカスの BMW・単独で北コース1周（約20.8km）。コースアウト・壁への接触なし',
     start: { s: 4000, lat: 'line', v: 80 }, from: 4066, to: 24763, noOff: true, medal: NSEC['N-11'], ghost: 'ai', final: true,
     brief: '区間の全部をつなげる。20.8km、170以上のコーナー。一度でも壁に触れたら、その周回は終わりだ。' },
   // ---------------- DMSB Permit Nordschleife（ニュル24時間耐久コース・GR86 レース仕様。Permit C → B → A） ----------------

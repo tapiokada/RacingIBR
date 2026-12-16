@@ -100,7 +100,7 @@ export function scheduleNotices(g, host, next = () => {}) {
     return notice(g, host, `${weekLabel(S.week)}　${BMW_NAME}`, [
       el('div', { class: 'enc-line' }, 'ガレージの奥に、白い E30 が待っていた。ゼッケン24。ロールケージ、レース用の足回りとブレーキ、2.5L に広げた4気筒。ルーカスの父が、ニュル24時間で走らせた車だ。'),
       line('ルーカス', '前に来たとき、約束しただろう。父の車だ。……北コースは、走れば走るほど教えてくれる。この車なら、なおさらだ'),
-      el('div', { class: 'hint' }, `2回目のドイツの週は、北コースのフリー走行でこの E30 に乗れる（借り物。T13 の駐車場の「乗る車」で自分の車と切り替え）。ライセンスの試験は今までどおり試験車`),
+      el('div', { class: 'hint' }, `2回目のドイツの週は、北コースのフリー走行でこの E30 に乗れる（借り物。T13 の駐車場の「乗る車」で自分の車と切り替え）。ニュル走行適性試験（N-01〜11）も、この E30 で受ける（DMSB Permit からは GR86 レース仕様）`),
     ], ['lucas', 'a'], () => { if (!scheduleNotices(g, host, next)) next(); });
   }
   if (whereNow(st) === 'de' && kindOf(host) === 'nring' && tripNo(S.week) === 3 && !S.shipSeen) {
