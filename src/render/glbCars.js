@@ -20,6 +20,7 @@
 //  R30-RS ："81' Nissan Skyline DR30 (Police Interceptor)" by ashminggu（Sketchfab, CC BY 4.0）— パトカー装備を外して使用
 //  EK9-CTR："2000 Honda Civic Type-R EK9" by OUTPISTON（Sketchfab, CC BY-NC-SA 4.0 — 非営利・継承）
 //  AE86-LV："AE86 Levin Hatchback (White - Doors/Hood open)" by ashminggu（Sketchfab, CC BY 4.0）— ドア・ボンネットを閉じて使用
+//  M3-E46："BMW 3-Series E46 1998-2006" by Mercedesiarz_2025（Sketchfab, CC BY 4.0）— 4ドアのセダン。付け替え用の候補部品を除き、色付け・ホイールの配置・タイヤの追加をして使用
 // 新しい車種を追加するとき： tools/car_model.mjs で変換して assets/models/ に置き、下の import と GLB_CARS に追加する
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -47,6 +48,7 @@ import R35 from '../../assets/models/r35.glb';
 import R30 from '../../assets/models/r30.glb';
 import EK9 from '../../assets/models/ek9.glb';
 import AE86 from '../../assets/models/ae86.glb';
+import E46 from '../../assets/models/e46.glb';
 
 // paint: 塗装色を置き換えるマテリアル名、head/tail: ヘッドライト・テールランプのマテリアル名
 // glass: 不透明で作られている窓ガラスのマテリアル名（半透明にする）
@@ -140,6 +142,11 @@ export const GLB_CARS = {
   'AE86-LV': {
     data: AE86, paint: /^Paint$/, head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.7, wsBase: 0.72, wingY: 0.95,
     credit: 'AE86-LVの3Dモデル："AE86 Levin Hatchback (White - Doors/Hood open)" by ashminggu (Sketchfab) — CC BY 4.0（ドア・ボンネットを閉じて改変）',
+  },
+  // テクスチャのないモデル（色は tools/car_model.mjs e46 でマテリアル名ごとに付けてある）。左ハンドル。4ドアのセダン
+  'M3-E46': {
+    data: E46, paint: /^e46racing_body$/, head: /head$|lowbeam|highbeam|runninglight|peredfari/, tail: /tail|stopb|fonar/, driverX: 0.37, belt: 0.74, wsBase: 0.8, wingY: 1.0,
+    credit: 'M3-E46の3Dモデル："BMW 3-Series E46 1998-2006" by Mercedesiarz_2025 (Sketchfab) — CC BY 4.0（候補部品の削除・色付け・ホイール配置・タイヤ追加で改変）',
   },
 };
 export const GLB_CREDITS = Object.values(GLB_CARS).map((c) => c.credit);

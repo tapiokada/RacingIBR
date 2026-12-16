@@ -3,7 +3,7 @@
 // - 4輪を車体から分離（回転・操舵用に車輪中心を原点としたノード wheel_FL/FR/RL/RR）
 // - 透過（transmission）ガラスは半透明に置き換え（描画負荷対策）
 // - テクスチャを1024px WebPに縮小、メッシュをmeshopt圧縮
-// usage: node tools/car_model.mjs <gr86|z32|wrx|nd|supra|swift|s2k|brz|evo|r34|na1|na2|fc|fd|r33|r32|s180|r35|r30|ae86|ek9> <in.glb> <out.glb>
+// usage: node tools/car_model.mjs <gr86|z32|wrx|nd|supra|swift|s2k|brz|evo|r34|na1|na2|fc|fd|r33|r32|s180|r35|r30|ae86|ek9|e46> <in.glb> <out.glb>
 import { NodeIO, getBounds } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { dedup, prune, weld, textureCompress, meshopt, reorder, simplify, join } from '@gltf-transform/functions';
@@ -149,6 +149,68 @@ const CONFIGS = {
     wheelNodes: ['3DWheel Front L_201', '3DWheel Front R_210', '3DWheel Rear L_219', '3DWheel Rear R_228'],
     extraWheel: /^Combined3DWheel/, // タイヤ（4輪分が別グループ）：いちばん近い車輪へ
   },
+  // "BMW 3-Series E46 1998-2006" by Mercedesiarz_2025 (CC BY 4.0)：Y-up・前が+z・左が+x・実車の約1.04倍。M3-E46 に使う（モデルは4ドアのセダン）。
+  // 部品の付け替え用の候補が全部入っている（地面の下・上に浮いた前後バンパー・ライト・ミラー、パトカーの装備、エンジン類）→ 使わない。
+  // 前後ドアの窓ガラスだけは 2.045m 上に浮いているので下ろす。テクスチャなし（全部が白）→ マテリアル名で色を付ける。
+  // ホイールは原点に候補が6種類あるだけでタイヤがない → M ダブルスポーク（Object_400）を4輪の位置へ複製し、タイヤを作る
+  e46: {
+    world: true, map: (x, y, z) => [x, y, z], wb: 2.73,
+    drop: /^Object_(4|5|6|10|12|6[2-9]|71|85|87|88|11[7-9]|12[01]|129|13[0-6]|14[1-6]|236|24[0247]|282|28[4-9]|29[0135]|31[7-9]|32[123]|333|366|392|346|39[6-9]|40[0-3]|40[78]|41[5-7])$/,
+    fix: (root, doc) => {
+      for (const n of root.listNodes()) if (/^Object_(230|232|238)$/.test(n.getName())) { const t = n.getTranslation(); n.setTranslation([t[0], t[1] - 2.045, t[2]]); }
+      // マテリアル名 → [色, metalness, roughness, 透明度]。塗装（e46racing_body）は GLB_CARS の paint で塗る
+      const MAT = [
+        [/^e46racing_body$/, [0.6, 0.6, 0.6], 0.3, 0.35],
+        [/^e46racing_glass$/, [0.02, 0.03, 0.04], 0.2, 0.05, 0.35],
+        [/^mirror$/, [0.75, 0.78, 0.8], 0.9, 0.08],
+        [/chrome/, [0.8, 0.8, 0.82], 0.9, 0.2],
+        [/^e46racing_wheel2$/, [0.72, 0.73, 0.75], 0.7, 0.3],
+        [/^e46racing_logo/, [0.85, 0.85, 0.88], 0.5, 0.3],
+        [/head$|lowbeam|highbeam|runninglight|peredfari|foglifht|reverselight/, [0.9, 0.9, 0.92], 0.6, 0.1],
+        [/pov_/, [0.95, 0.55, 0.1], 0.2, 0.2],
+        [/tail|stopb|fonar|^e46racing_foglight$/, [0.65, 0.04, 0.03], 0.2, 0.2],
+        [/^e46racing_(grille|plastik|body_parts|scd)$|^etk_common_acc$/, [0.04, 0.04, 0.045], 0.1, 0.55],
+        [/^e46racing_(dash|seats_F|seat_R|carpetik|carpetin|knopki1|multi|pribori|gauges_beta|panels|podsvitka)$|^etk800_interior$|^Material\.005$|^etk800\.015$|^e46c_lowbeam/, [0.06, 0.06, 0.065], 0.05, 0.7],
+        [/./, [0.12, 0.12, 0.13], 0.3, 0.6], // 車台・足まわり・ボディの裏側など
+      ];
+      // サンルーフのガラスは不透明の濃い色に（半透明だと屋根に穴が開いたように見える）
+      const sunroof = doc.createMaterial('sunroof').setBaseColorFactor([0.03, 0.035, 0.045, 1]).setMetallicFactor(0.4).setRoughnessFactor(0.1);
+      for (const n of root.listNodes()) if (n.getName() === 'Object_348') for (const p of n.getMesh().listPrimitives()) p.setMaterial(sunroof);
+      for (const m of root.listMaterials()) {
+        const [, c, me, ro, a] = MAT.find(([re]) => re.test(m.getName()));
+        m.setBaseColorFactor([...c, a ?? 1]).setMetallicFactor(me).setRoughnessFactor(ro);
+        if (a != null) m.setAlphaMode('BLEND').setDoubleSided(true);
+      }
+      // 4輪：ホイール（右側は向きを反転）＋作ったタイヤ（外径 0.332・リム径 0.245・幅 0.245。モデルの縮尺）
+      const rim = root.listNodes().find((n) => n.getName() === 'Object_400').getMesh();
+      const buf = root.listBuffers()[0];
+      const tireMat = doc.createMaterial('Tire').setBaseColorFactor([0.03, 0.03, 0.03, 1]).setMetallicFactor(0).setRoughnessFactor(0.9);
+      const prof = [[0.245, -0.11], [0.3, -0.122], [0.322, -0.118], [0.332, -0.09], [0.332, 0.09], [0.322, 0.118], [0.3, 0.122], [0.245, 0.11]]; // [半径, 左右]（外側が+）
+      const SEG = 40, P = [], N = [], I = [];
+      for (let s = 0; s <= SEG; s++) {
+        const a = (s / SEG) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+        prof.forEach(([r, x], k) => {
+          const [r0, x0] = prof[Math.max(0, k - 1)], [r1, x1] = prof[Math.min(prof.length - 1, k + 1)];
+          let nr = x1 - x0, nx = -(r1 - r0); const l = Math.hypot(nr, nx) || 1; nr /= l; nx /= l; // 断面の法線（外向き）
+          P.push(x, r * ca, r * sa); N.push(nx, nr * ca, nr * sa);
+        });
+      }
+      const L = prof.length;
+      for (let s = 0; s < SEG; s++) for (let k = 0; k < L - 1; k++) { const a = s * L + k, b = a + L; I.push(a, a + 1, b, a + 1, b + 1, b); }
+      const tire = doc.createMesh('tire').addPrimitive(doc.createPrimitive().setMaterial(tireMat)
+        .setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(new Float32Array(P)).setBuffer(buf))
+        .setAttribute('NORMAL', doc.createAccessor().setType('VEC3').setArray(new Float32Array(N)).setBuffer(buf))
+        .setIndices(doc.createAccessor().setType('SCALAR').setArray(new Uint32Array(I)).setBuffer(buf)));
+      const sc = root.listScenes()[0];
+      [['W_FL', 0.765, 1.428], ['W_FR', -0.765, 1.428], ['W_RL', 0.765, -1.388], ['W_RR', -0.765, -1.388]].forEach(([nm, x, z]) => {
+        const g = doc.createNode(nm).setTranslation([x, 0.332, z]).setRotation(x > 0 ? [0, 0, 0, 1] : [0, 1, 0, 0]);
+        g.addChild(doc.createNode(nm + '_rim').setMesh(rim));
+        g.addChild(doc.createNode(nm + '_tire').setMesh(tire));
+        sc.addChild(g);
+      });
+    },
+    wheelNodes: ['W_FL', 'W_FR', 'W_RL', 'W_RR'], ground: 0, simplify: 0.15, simplifyError: 0.001,
+  },
   ae86: {
     world: true, map: (x, y, z) => [-x, y, -z], wb: 2.4, oneBody: true,
     wheelNodes: ['fronttire1_1616', 'fronttire2_1730', 'backtire1_1845', 'backtire2_1959'],
@@ -163,7 +225,7 @@ const CONFIGS = {
   },
 };
 const C = CONFIGS[model];
-if (C.fix) C.fix(root);
+if (C.fix) C.fix(root, doc);
 if (C.wheelRe) {
   // 車輪の部品をノード名で振り分け、タイヤの外接箱の中心を車輪中心にする
   C.wheels = C.wheelRe.map((re, k) => {
@@ -180,7 +242,7 @@ if (C.world && C.wheelNodes) {
     const b = getBounds(nd);
     return { name: ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'][k], p: b.min.map((v, i) => (v + b.max[i]) / 2), node: nd };
   });
-  C.ground = getBounds(root.listScenes()[0]).min[1];
+  C.ground = C.ground ?? getBounds(root.listScenes()[0]).min[1];
 }
 const io = io0;
 // 生座標 → ゲーム座標（回転のみ。鏡像にならない）。原点＝ホイールベース中心の接地点、実寸に拡大縮小
