@@ -392,7 +392,7 @@ function openNoaWeek(g, host) {
   const C = S.noaCF;
   const box = panel(`ノアの行動 — ${dateText(S)}`,
     el('div', { class: 'team-note' },
-      el('div', { class: 'hint' }, `エボ：製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}　練習 ${S.noa}/${NOA_MAX}　スポンサー ${(S.noaSp || []).length}社　エンジニア ${hasEngineer(S) ? '○' : S.noaEng ? `探し中（${S.noaEng.tries}回）` : '—'}`),
+      el('div', { class: 'hint' }, `エボ：製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}　練習 ${S.noa}/${NOA_MAX}　スポンサー ${(S.noaSp || []).length}社　エンジニア ${hasEngineer(S) ? NOA_ENG.name : S.noaEng ? `探し中（${S.noaEng.tries}回）` : '—'}`),
       C ? el('div', { class: 'hint' }, `${NOA_CF.title}：${C.backers}人 ${fmtMoney(C.raised)} / ${fmtMoney(NOA_CF.target)}${C.closed ? '（終了）' : ''}`) : null),
     line('ノア', S.noaAct ? '決めたわ。……あとは結果を待ってて' : C && !C.closed ? '今週、私は何をすればいい？ ……決めないなら、勝手に支援を集めてくるけど' : '今週、私は何をすればいい？'));
   const dlg = el('div', { class: 'screen dialog result eq-scene' }, portraitStage('noa', 'a'), box);

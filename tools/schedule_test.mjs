@@ -42,7 +42,7 @@ while (st.sched.week < SC.PAY_WEEK) { if (st.sched.week === SC.PAY_WEEK - 1) f0 
 const C = st.sched.noaCF;
 console.log('ノアの第二次CF', C.backers, '人', C.raised, '円'); console.log(cfLines.filter((l) => !l.startsWith('ノアの第二次')).join('\n'));
 ok(C.closed && cfLines.filter((l) => l.startsWith('ノア：')).length === SC.PAY_WEEK - 3 && cfLines.some((l) => l.includes('終了')), 'ノアは参戦の話のあと毎週行動し、出発前にクラウドファンディングを締める');
-ok(cfLines.some((l) => /台中|リタイア/.test(l)) && cfLines.some((l) => l.includes('（ノアとカルマ）')) && r.lines.some((l) => l.includes('自分で決めた')), 'ノアのレース・チューニング・自分で決めた週');
+ok(cfLines.some((l) => /台中|リタイア/.test(l)) && cfLines.some((l) => l.includes('（ノアとカルマ')) && r.lines.some((l) => l.includes('自分で決めた')), 'ノアのレース・チューニング・自分で決めた週');
 ok(SC.hasEngineer(st.sched) && cfLines.some((l) => l.includes('エンジニアが見つかった')), 'エンジニアは3回目までに見つかる');
 { const S2 = structuredClone(st.sched), e0 = SC.evoScore(S2); S2.noaEng.found = false; ok(e0 > SC.evoScore(S2), 'エンジニアがいるとエボのレースが強い'); }
 ok(st.sched.twoClass === true && teamState(st).fund < f0, '2月第2週の出発で2台ぶんのエントリー費を払う');

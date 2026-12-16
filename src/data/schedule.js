@@ -103,7 +103,8 @@ export const twoClassNeed = () => ENTRY_86 + ENTRY_EVO;
 // ノアの参戦の話が出たか（第二次クラウドファンディングを始めた。この仕組みの前のセーブは鈴鹿の週を過ぎていれば出たことにする）
 // エボの製作・熟成を1週ぶん進められないなら理由（カケルの「エボの製作」・ノアの「エボのチューニング」）
 // エボのエンジニア（S504 のあと、ノアの行動「エンジニアを探す」で見つける）。見つかると製作・熟成の費用 −20%、エボのレースが強くなる
-export const NOA_ENG = { who: 'ダイチの知り合いの整備工場のエンジニア', cut: 0.2, score: 0.6, dnf: 0.03 };
+// 久我テツオ（架空）：板橋の整備工場「久我オートサービス」の二代目。ダイチの先輩の知り合いで、ランエボを何台も組んできた
+export const NOA_ENG = { name: '久我テツオ', shop: '久我オートサービス', who: '板橋の整備工場「久我オートサービス」の久我テツオ', short: '久我', cut: 0.2, score: 0.6, dnf: 0.03 };
 export const hasEngineer = (S) => !!S.noaEng?.found;
 const evoCost = (S, base) => Math.round(base * (hasEngineer(S) ? 1 - NOA_ENG.cut : 1));
 export function evoWhy(st) {
@@ -209,14 +210,14 @@ export function resolveNoa(st, w, rand = Math.random) {
     const E = S.noaEng, p = Math.min(1, 0.4 + 0.3 * E.tries);
     if (rand() < p) {
       E.found = true; E.week = w;
-      lines.push(`★ エンジニアが見つかった：${NOA_ENG.who}が、エボを見てくれる（製作・熟成の費用 −${NOA_ENG.cut * 100}%、エボのレース結果が上がる）`);
-      say = 'ダイチ、やるじゃない！ ……これで、カルマ一人に背負わせなくて済むわ';
+      lines.push(`★ エンジニアが見つかった：${NOA_ENG.who}（ダイチの知り合い）が、エボを見てくれる（製作・熟成の費用 −${NOA_ENG.cut * 100}%、エボのレース結果が上がる）`);
+      say = `ダイチ、やるじゃない！ ${NOA_ENG.short}さん、エボのことなら私より詳しいかも。……これで、カルマ一人に背負わせなくて済むわ`;
     } else {
       E.tries++;
-      lines.push('ダイチと整備工場を回った。今週は決まらなかった（話は進んでいる。次は見つかりやすい）');
+      lines.push(`ダイチと${NOA_ENG.shop}を訪ねた。今週は返事をもらえなかった（話は進んでいる。次は決まりやすい）`);
     }
   } else if (id === 'noa_tune') {
-    lines.push(evoStep(st, '（ノアとカルマ）').line);
+    lines.push(evoStep(st, hasEngineer(S) ? `（ノアとカルマ・${NOA_ENG.short}）` : '（ノアとカルマ）').line);
   } else if (id === 'noa_practice') {
     S.noa = Math.min(NOA_MAX, S.noa + 1);
     lines.push(`練習 ${S.noa}/${NOA_MAX}${where === 'de' ? '（北コース）' : S.evo.build >= EVO_WEEKS ? '（SP3T のエボで）' : '（自分のエボで）'}`);
