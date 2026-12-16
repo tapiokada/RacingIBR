@@ -3,7 +3,7 @@
 // - 4輪を車体から分離（回転・操舵用に車輪中心を原点としたノード wheel_FL/FR/RL/RR）
 // - 透過（transmission）ガラスは半透明に置き換え（描画負荷対策）
 // - テクスチャを1024px WebPに縮小、メッシュをmeshopt圧縮
-// usage: node tools/car_model.mjs <gr86|z32|wrx|nd|supra|swift|s2k|brz|evo|r34|na1|na2|fc|fd|r33|r32|s180|r35|r30|ae86|ek9|e46> <in.glb> <out.glb>
+// usage: node tools/car_model.mjs <gr86|z32|wrx|nd|supra|swift|s2k|brz|evo|r34|na1|na2|fc|fd|r33|r32|s180|r35|r30|ae86|ek9|e46|gt3|cayman> <in.glb> <out.glb>
 import { NodeIO, getBounds } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { dedup, prune, weld, textureCompress, meshopt, reorder, simplify, join } from '@gltf-transform/functions';
@@ -211,6 +211,19 @@ const CONFIGS = {
     },
     wheelNodes: ['W_FL', 'W_FR', 'W_RL', 'W_RR'], ground: 0, simplify: 0.15, simplifyError: 0.001,
   },
+  // "Porsche 911 GT3" by Outlaw Games (CC BY-NC 4.0)：992型（2022）。GT3-997 に使う。Y-up・前が+z・左が+x・縮尺1/100程度。
+  // 4輪は1つのグループ（Combined3DWheel…、約1100部品）なので、部品ごとに外接箱の中心がいちばん近い車輪へ。キャリパーは車体側
+  gt3: {
+    world: true, map: (x, y, z) => [x, y, z], wb: 2.355, ground: 0, extraWheel: /^Combined3DWheel/, simplify: 0.5,
+    wheels: [{ name: 'wheel_FL', p: [0.00789, 0.00346, 0.01196] }, { name: 'wheel_FR', p: [-0.00789, 0.00346, 0.01196] }, { name: 'wheel_RL', p: [0.00772, 0.00364, -0.01256] }, { name: 'wheel_RR', p: [-0.00772, 0.00364, -0.01256] }],
+  },
+  // "Porsche 718 Cayman" by Mona x Supercars (CC BY 4.0)：982型。CAYMAN-S（987型）に使う。Y-up・前が−z・原点がずれていて縮尺約4倍。
+  // 4輪は1つのメッシュ（Object_5）なので位置で分離。ほかのノードは車体
+  cayman: {
+    world: true, map: (x, y, z) => [-x, y, -z], wb: 2.415, cut: 1.3, inner: 2.4, centerX: true, ground: 0, noWheel: /^Object_(?!5$)\d+$/,
+    wheels: [{ name: 'wheel_FL', p: [-294.232, 1.2099, -26.3019] }, { name: 'wheel_FR', p: [-300.3215, 1.2099, -26.3019] }, { name: 'wheel_RL', p: [-294.2715, 1.2068, -16.5386] }, { name: 'wheel_RR', p: [-300.2825, 1.2068, -16.5386] }],
+    side: (x, y, z) => x + 297.277, along: (x, y, z) => [z, y],
+  },
   ae86: {
     world: true, map: (x, y, z) => [-x, y, -z], wb: 2.4, oneBody: true,
     wheelNodes: ['fronttire1_1616', 'fronttire2_1730', 'backtire1_1845', 'backtire2_1959'],
@@ -333,7 +346,7 @@ let tris = 0, wtris = 0;
 // 処理単位：world=true ならメッシュを持つノードごと（ワールド行列と車輪の所属を付ける）、そうでなければメッシュごと
 const isAnc = (anc, n) => { for (let p = n; p; p = p.getParentNode()) if (p === anc) return true; return false; };
 const items = C.world
-  ? root.listNodes().filter((n) => n.getMesh() && !(C.drop && C.drop.test(n.getName()))).map((n) => ({ mesh: n.getMesh(), M: n.getWorldMatrix(), wheel: C.wheelWhole ? wholeWheel(n) : C.wheelRe ? C.wheelRe.findIndex((re) => re.test(n.getName())) : C.wheelNodes ? wheelOfNode(n) : C.noWheel && C.noWheel.test(n.getName()) ? -1 : null }))
+  ? root.listNodes().filter((n) => n.getMesh() && !(C.drop && C.drop.test(n.getName()))).map((n) => ({ mesh: n.getMesh(), M: n.getWorldMatrix(), wheel: C.wheelWhole ? wholeWheel(n) : C.wheelRe ? C.wheelRe.findIndex((re) => re.test(n.getName())) : C.wheelNodes || C.extraWheel ? wheelOfNode(n) : C.noWheel && C.noWheel.test(n.getName()) ? -1 : null }))
   : root.listMeshes().map((mesh) => ({ mesh, M: null, wheel: null }));
 const xf = (M, v, dir) => {
   if (!M) return v;
