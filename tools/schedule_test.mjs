@@ -93,6 +93,12 @@ ok(!r.fail && st.sched.twoClass === false, 'エボが間に合わなければ2�
   S2.week = 8; TU.chooseTune(S2, T2, null); ok(T2.fund === f0 - TU.TUNE_COST && !TU.tuneDue(S2), '見送り：お金は減らない');
   S2.week = 12; TU.chooseTune(S2, T2, 'stable');
   const b = buildSpec('86-GR', { ...SC_CAR }, null), t = TU.applyTune86(buildSpec('86-GR', { ...SC_CAR }, null), TU.tuneOf(st2));
+  const ps = (n) => TU.tuneStats(TU.applyTune86(buildSpec('86-GR', { ...SC_CAR }, null), { power: n })).ps;
+  const P = [0, 1, 2, 3, 4, 5].map(ps), inc = P.slice(1).map((x, i) => x - P[i]);
+  console.log('パワー重視の出力', P.map((x) => x.toFixed(1)).join(' → '));
+  ok(inc.every((d, i) => i === 0 || d < inc[i - 1]) && Math.abs(P[5] / P[0] - 1.255) < 0.01, 'パワー重視：上がり幅は回を重ねるほど小さく、5回で +25.5%');
+  const cmp = TU.tuneCompare(() => buildSpec('86-GR', { ...SC_CAR }, null), TU.tuneOf(st2));
+  ok(cmp.power.ps > cmp.now.ps && cmp.corner.muI > cmp.now.muI && cmp.stable.fuel < cmp.now.fuel, '比較表：それぞれ選んだあとのスペック');
   ok(t._bore > b._bore && t.fuelK < 1 && t.dmgK < 1 && t.fatigueK < 1 && t.troubleK < 1 && t.mu === b.mu, '諸元：パワーは排気量、安定性は燃費・損傷・体力・トラブル');
 }
 if (fails) { console.log(fails, 'failed'); process.exit(1); }

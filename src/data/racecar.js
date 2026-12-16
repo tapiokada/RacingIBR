@@ -13,7 +13,7 @@ export const RACE_CAR_PART = 5;
 export const RACE_CAR_ID = '86-GR';
 export const RACE_CAR_NAME = 'GR86 レーシング（カルマ仕上げ）';
 export const RACE_TIRES = ['tire_race_s', 'tire_race_m', 'tire_race_h'];
-const PARTS = {
+export const PARTS = {
   tire: 'tire_race_m', transmission: 'tm_full', lightweight: 'lw_3', wheel: 'wh_forged', tirewidth: 'tw_20', engtune: 'et_1', ...RACE_KIT,
 };
 // 第五部のレース（レース仕様の 86 で出る）のライバル：同じくレース用の4点とレーシングタイヤ

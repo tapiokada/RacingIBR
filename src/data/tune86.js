@@ -6,15 +6,19 @@
 //     壊れにくく（ぶつけたときの損傷・24時間のトラブル）、燃費が良く、ドライバーの体力の減りが遅い
 // 効くのは、レース仕様の 86（公式レース・鈴鹿・ニュルのフリー走行）と、NLS・24時間（ライセンスセンターの決勝）
 export const TUNE_DIRS = [
-  { id: 'power', name: 'パワー重視', desc: 'エンジン（ECU・吸排気）を詰める。ストレートが速くなる（1回で約1〜2%。直線の長いコースほど効く）' },
-  { id: 'corner', name: 'コーナリング重視', desc: '足回り・ブレーキを詰める。コーナーとブレーキングが速くなる（1回で約1〜2%。コースで差が出る）' },
-  { id: 'stable', name: '安定性重視', desc: 'タイムは縮まないが、挙動が落ち着き、ぶつけても壊れにくく、24時間のトラブルが減り、燃費が良く、ドライバーの体力の減りが遅い' },
+  { id: 'power', name: 'パワー重視', desc: 'エンジン（ECU・吸排気）を詰める。ストレートが速くなる（回を重ねるほど上がり幅は小さい）' },
+  { id: 'corner', name: 'コーナリング重視', desc: '足回り・ブレーキを詰める。コーナーとブレーキングが速くなる' },
+  { id: 'stable', name: '安定性重視', desc: 'タイムは縮まないが、挙動・燃費・壊れにくさ・体力の減り・24時間のトラブルが良くなる' },
 ];
 export const TUNE_BY_ID = Object.fromEntries(TUNE_DIRS.map((d) => [d.id, d]));
 export const TUNE_COST = 500000;
 export const TUNE_WEEKS = [3, 7, 11, 15, 19]; // 12月〜4月の第4週（月末）
 // 効き（1回あたり。tools/tune86_cal.mjs で、レース仕様の 86 のラップが約2%縮むように合わせた）
-export const TUNE_K = { power: 0.1, corner: 0.04, cornerDf: 0 }; // cornerDf：ダウンフォースを足すと空気抵抗で富士のような長いストレートで遅くなるので 0
+export const TUNE_K = { corner: 0.04, cornerDf: 0 }; // cornerDf：ダウンフォースを足すと空気抵抗で富士のような長いストレートで遅くなるので 0
+// パワー重視：1回ごとの上がり幅（元のエンジンの出力に対して）。回を重ねるほど少なくなる（詰められるところが減っていく）
+// レース仕様の 86（262.8PS）：1回 289PS → 2回 306PS → 3回 318PS → 4回 325PS → 5回 330PS
+export const POWER_STEPS = [0.1, 0.066, 0.043, 0.028, 0.018];
+export const powerGain = (n) => 1 + POWER_STEPS.slice(0, n).reduce((a, b) => a + b, 0) + Math.max(0, n - POWER_STEPS.length) * POWER_STEPS[POWER_STEPS.length - 1];
 export const STABLE_K = { fuel: 0.05, dmg: 0.13, fatigue: 0.12, trouble: 0.15 };
 
 export const tuneOf = (st) => ({ power: 0, corner: 0, stable: 0, ...(st?.sched?.tune86 || {}) });
@@ -36,7 +40,7 @@ export const tuneText = (t) => (tuneSteps(t) ? TUNE_DIRS.filter((d) => t[d.id]).
 export function applyTune86(spec, t) {
   if (!t || !tuneSteps(t)) return spec;
   const p = t.power || 0, c = t.corner || 0, s = t.stable || 0;
-  if (p) spec._bore *= 1 + TUNE_K.power * p;
+  if (p) spec._bore *= powerGain(p);
   if (c) { spec.mu *= 1 + TUNE_K.corner * c; spec.brakeTorque *= 1 + TUNE_K.corner * c; // ブレーキも詰める（グリップに合わせて止まれる）
     if (TUNE_K.cornerDf) { spec.clF += TUNE_K.cornerDf * c; spec.clR += TUNE_K.cornerDf * c; } }
   if (s) {
@@ -55,3 +59,19 @@ export function applyTune86(spec, t) {
 export const tuneSpecFn = (st) => { const t = tuneOf(st); return tuneSteps(t) ? (sp) => applyTune86(sp, t) : null; };
 // ライセンスセンターの試験で効くのは NLS・24時間（レース仕様の 86 で出るチームの車。シーズン中＝チューンを始めてから）
 export const tuneTest = (T) => T && (T.stage === 'NLS' || T.stage === '24H');
+
+// 選ぶ画面の比較表：チューンしたあとの諸元（spec：applyTune86 のあと）
+export function tuneStats(spec) {
+  let ps = 0;
+  for (let rpm = 1000; rpm <= spec.redline; rpm += 50) ps = Math.max(ps, (spec.fullTorque(rpm, spec.boostTarget(rpm)) * rpm * 2 * Math.PI) / 60000 * 1.3596);
+  return { ps, pwr: spec.mass / ps, mu: spec.mu, brake: spec.brakeTorque, fuel: spec.fuelK || 1, dmg: spec.dmgK || 1, fatigue: spec.fatigueK || 1, trouble: spec.troubleK || 1, stable: spec.tune86?.stable || 0 };
+}
+// 今と、それぞれを選んだあと（buildBase：チューン前の諸元を作る関数）。戻り値：{ now, power, corner, stable }
+export function tuneCompare(buildBase, t) {
+  const at = (x) => tuneStats(applyTune86(buildBase(), x));
+  const base = buildBase(), b = tuneStats(base);
+  const rel = (s) => ({ ...s, muI: (s.mu / b.mu) * 100, brakeI: (s.brake / b.brake) * 100 });
+  const out = { now: rel(at(t)) };
+  for (const d of TUNE_DIRS) out[d.id] = rel(at({ ...t, [d.id]: (t[d.id] || 0) + 1 }));
+  return out;
+}

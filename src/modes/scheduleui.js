@@ -13,7 +13,10 @@ import {
   NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, noaActs, noaDefault, NOA_ENG, startNoaEng, hasEngineer, noaPop, NOA_DRIVE, noaDriveDue, noaWatchDue, noaRaceTrack, noaSkill, noaPrize, NOA_RACE_LAYOUT, tripNo,
 } from '../data/schedule.js';
 import { BMW_NAME } from './nrcars.js';
-import { TUNE_DIRS, TUNE_COST, tuneDue, chooseTune, tuneOf, tuneText } from '../data/tune86.js';
+import { buildSpec } from '../physics/spec.js';
+import { raceCar, RACE_CAR_ID, PARTS as RACE_PARTS, RACE_KIT } from '../data/racecar.js';
+import { CARS } from '../data/cars.js';
+import { tuneCompare, POWER_STEPS, TUNE_DIRS, TUNE_COST, tuneDue, chooseTune, tuneOf, tuneText } from '../data/tune86.js';
 import { SUZUKA_PRE, suzukaAfter, NOA_ENTRY, NOA_ENGINEER, NOA_DRIVE_SCENE } from '../data/season_scenes.js';
 // 街・北コースのモードは nringfree.js が登録する（import すると循環して、読み込みの順が崩れる）
 let M = null;
@@ -429,8 +432,9 @@ function tunePrompt(g, host, next) {
     el('div', { class: 'team-note' },
       el('div', { class: 'hint' }, `今までのチューン：${tuneText(t)}　参戦資金 ${fmtMoney(T.fund)}`),
       el('div', { class: 'hint' }, `1回 ${fmtMoney(TUNE_COST)}（参戦資金）。重ねがけできる。効くのはレース仕様の 86（公式レース・鈴鹿・北コース）と、NLS・24時間`)),
+    tuneTable(st, t),
     line('カルマ', tuneOf(st).power + tuneOf(st).corner + tuneOf(st).stable ? '今月のデータ、まとめました。……次は、どこを詰めますか？' : '86 のセッティング、ここから毎月詰めていきます。方向を決めてください。来月までに、私が仕上げます'));
-  const items = TUNE_DIRS.map((d) => ({ label: `${d.name}${t[d.id] ? `（${t[d.id]}回目→${t[d.id] + 1}回目）` : ''}`, sub: T.fund < TUNE_COST ? `参戦資金が足りない（${fmtMoney(TUNE_COST)}）` : d.desc, disabled: T.fund < TUNE_COST, action: () => pick(d.id) }));
+  const items = TUNE_DIRS.map((d) => ({ label: `${d.name}${t[d.id] ? `（${t[d.id]}回目→${t[d.id] + 1}回目）` : ''}`, sub: T.fund < TUNE_COST ? `参戦資金が足りない（${fmtMoney(TUNE_COST)}）` : d.id === 'power' ? `${d.desc}。今回は出力 +${(POWER_STEPS[Math.min(t.power, POWER_STEPS.length - 1)] * 100).toFixed(1)}%` : d.desc, disabled: T.fund < TUNE_COST, action: () => pick(d.id) }));
   items.push({ label: '今月は見送る', sub: 'お金を残す（来月の終わりにまた聞く）', action: () => pick(null) });
   const menu = new Menu(g, items, { onBack: () => pick(null) });
   box.appendChild(menu.root);
@@ -439,6 +443,28 @@ function tunePrompt(g, host, next) {
   host.dialog = dlg;
   g.audio.beep(880, 0.15, 0.12);
   return true;
+}
+
+// 比較表：今と、それぞれを選んだあとのスペック（変わるところを色で）
+function tuneTable(st, t) {
+  const rc = raceCar(st) || { carId: RACE_CAR_ID, equipped: { ...CARS[RACE_CAR_ID].stock, ...RACE_PARTS, ...RACE_KIT }, setup: null }; // まだ渡されていない前のセーブでも表は出す
+  const C = tuneCompare(() => buildSpec(rc.carId, rc.equipped, rc.setup || null), t), N = C.now;
+  const pct = (k) => `${Math.round(k * 100)}%`;
+  const rows = [
+    ['最大出力', (s) => `${s.ps.toFixed(0)}PS`, 'ps', 1],
+    ['パワーウェイトレシオ', (s) => `${s.pwr.toFixed(2)}kg/PS`, 'pwr', -1],
+    ['グリップ', (s) => s.muI.toFixed(0), 'muI', 1],
+    ['ブレーキ', (s) => s.brakeI.toFixed(0), 'brakeI', 1],
+    ['挙動の落ち着き', (s) => (s.stable ? `+${s.stable}` : '—'), 'stable', 1],
+    ['燃料の消費', (s) => pct(s.fuel), 'fuel', -1],
+    ['ぶつけたときの損傷', (s) => pct(s.dmg), 'dmg', -1],
+    ['体力の減り', (s) => pct(s.fatigue), 'fatigue', -1],
+    ['24時間のトラブル', (s) => pct(s.trouble), 'trouble', -1],
+  ];
+  const cell = (s, k, f, dir) => { const d = (s[k] - N[k]) * dir; return el('td', { class: Math.abs(s[k] - N[k]) < 1e-6 ? '' : d > 0 ? 'tune-up' : 'tune-down' }, f(s)); };
+  return el('table', { class: 'rec-table tune-table' },
+    el('tr', {}, el('th', {}, ''), el('th', {}, '今'), ...TUNE_DIRS.map((d) => el('th', {}, `${d.name}${t[d.id] ? `（${t[d.id] + 1}回目）` : ''}`))),
+    ...rows.map(([name, f, k, dir]) => el('tr', {}, el('td', {}, name), el('td', {}, f(N)), ...TUNE_DIRS.map((d) => cell(C[d.id], k, f, dir)))));
 }
 
 // ---------------- ノアのレースの観戦（ノアの行動「レースに出る」の週を終えるとき） ----------------
