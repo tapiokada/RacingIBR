@@ -73,7 +73,9 @@ export class Vehicle {
     // ABS・トラクションコントロールの効き（0=OFF、1〜10。10が最も強い）
     this.absLevel = levelOf(opts.abs, 10);
     this.tcsLevel = levelOf(opts.tcs, 0);
-    this.spinAssist = !!opts.spinAssist; // スピン防止アシスト
+    // スピン防止アシスト（0=OFF、1〜10。10が最も強い）：アクセル時・ニュートラル時（アクセルもブレーキも踏まない）・ブレーキ時で別々に。
+    // opts.spin = { accel, neutral, brake }。旧形式 opts.spinAssist（true＝すべて10）も受け付ける
+    this.setSpinAssist(opts.spin ?? (opts.spinAssist ? 10 : 0));
     this.absCorner = !!opts.absCorner; // ABS のコーナリング制御（プレイヤーの車。AI・お手本は従来の縦だけの ABS：速度の計画がそれに合わせてある）
     // 燃料（ストーリーのプレイヤー車のみ。null＝燃料を計算しない）{ liters, tank }
     this.fuel = opts.fuel || null;
@@ -178,6 +180,13 @@ export class Vehicle {
   }
 
   // y：置く路面の高さの目安（立体交差でどの高さの路面に置くかを選ぶ。省略すると今の高さに近い路面）
+  // スピン防止アシストのレベル（数値ならすべて同じ、{ accel, neutral, brake } なら別々）
+  setSpinAssist(v) {
+    const o = typeof v === 'object' && v ? v : { accel: v, neutral: v, brake: v };
+    this.spinAccel = levelOf(o.accel, 0); this.spinNeutral = levelOf(o.neutral, 0); this.spinBrake = levelOf(o.brake, 0);
+    this.spinAssist = this.spinAccel + this.spinNeutral + this.spinBrake > 0;
+  }
+
   place(x, z, h, speed = 0, y = null) {
     this.x = x; this.z = z; this.h = h;
     if (y != null) this.y = y;
@@ -441,7 +450,9 @@ export class Vehicle {
     // スピン防止アシスト（初心者用）：アクセルON＋ハンドル操作中、駆動輪とリアタイヤが限界（摩擦円のピーク）を
     // 超えないよう、また車体がオーバーステアに入らないようにアクセル開度を自動で調整する。
     // 曲がりながら、タイヤが出せる最大の駆動力で加速できる開度に保つ。
-    if (this.spinAssist && throttle > 0.05 && speed > 2.5) {
+    if (this.spinAccel > 0 && throttle > 0.05 && speed > 2.5) {
+      // レベルが低いほど、許すタイヤの滑り・オーバーステア（車体スリップ角）を大きく、アクセルを絞る量を小さくする（10＝従来の効き）
+      const r = (10 - this.spinAccel) / 9, kS = 1 + r, kB = 1 + 2 * r;
       const steering = Math.abs(this.input.steer) > 0.05;
       const ws = this.wheelSlip;
       const drv = s.drive === 'FF' ? [0, 1] : s.drive === 'FR' ? [2, 3] : [0, 1, 2, 3];
@@ -449,9 +460,9 @@ export class Vehicle {
       const sR = Math.max(ws[2], ws[3]);
       const b = Math.atan2(this.vv, Math.max(Math.abs(this.vu), 3));
       const os = -b * Math.sign(this.w || 1); // オーバーステア側の車体スリップ角[rad]
-      const over = Math.max((sD - 1.0) / 1.0, (sR - 1.05) / 1.05, (os - 0.06) / 0.06);
-      if (steering || os > 0.04) {
-        this.assistCut = Math.max(0, Math.min(0.97, (this.assistCut || 0) + dt * (over > 0 ? 12 * Math.min(2, over) : -3)));
+      const over = Math.max((sD - kS) / kS, (sR - 1.05 * kS) / (1.05 * kS), (os - 0.06 * kB) / (0.06 * kB));
+      if (steering || os > 0.04 * kB) {
+        this.assistCut = Math.max(0, Math.min(0.97 - 0.5 * r, (this.assistCut || 0) + dt * (over > 0 ? 12 * (1 - 0.5 * r) * Math.min(2, over) : -3)));
       } else this.assistCut = Math.max(0, (this.assistCut || 0) - dt * 3);
       thr *= 1 - this.assistCut;
     } else this.assistCut = 0;
@@ -497,9 +508,13 @@ export class Vehicle {
     // スピン防止アシスト（ブレーキ中・アクセルを戻したとき。横滑り防止装置 ESC 相当）：車体がオーバーステアに入ったら（車体スリップ角 2°〜）、
     // 後輪のブレーキを緩め、外側の前輪にブレーキをかけて戻す向きのヨーモーメントを作る。アクセル中はアクセル開度の調整（上）
     this.escK = 0;
-    if (this.spinAssist && speed > 5 && throttle <= 0.05) {
+    // ブレーキを踏んでいればブレーキ時のレベル、アクセルもブレーキも踏んでいなければニュートラル時のレベル。
+    // レベルが低いほど効き始めの車体スリップ角が大きく（10＝2°、1＝4°）、効きも弱い（1＝10 の 40%）
+    const escLv = throttle > 0.05 ? 0 : brake > 0.05 ? this.spinBrake : this.spinNeutral;
+    if (escLv > 0 && speed > 5) {
+      const r = (10 - escLv) / 9;
       const b = Math.atan2(this.vv, Math.max(Math.abs(this.vu), 3)), os = -b * Math.sign(this.w || 1);
-      const e = Math.max(0, Math.min(1, (os - ESC_B0) / ESC_B1));
+      const e = Math.max(0, Math.min(1, (os - ESC_B0 * (1 + r)) / (ESC_B1 * (1 + 0.5 * r)))) * (1 - 0.6 * r);
       if (e > 0) {
         this.escK = e;
         bk[2] *= 1 - 0.8 * e; bk[3] *= 1 - 0.8 * e;

@@ -23,7 +23,7 @@ const SETTINGS_KEY = 'ibr.settings.v1';
 
 export const DEFAULT_SETTINGS = {
   keys: Object.fromEntries(ACTIONS.map((a) => [a.id, a.def])),
-  bgm: 0.6, se: 0.7, transmission: 'AT', absLevel: 10, tcsLevel: 10, spinAssist: false, lineAssist: false, mirror: true,
+  bgm: 0.6, se: 0.7, transmission: 'AT', absLevel: 10, tcsLevel: 10, spinAccel: 0, spinNeutral: 0, spinBrake: 0, lineAssist: false, mirror: true,
   tireMgmt: 'normal', // タイヤマネジメント（プレイヤーの車のタイヤの減り方。easy 簡易 / normal 前輪の減り15%減 / hard リアル）。AI は常に hard
   keySteer: 'smooth', // キーのハンドル（smooth なめらか：押している間に少しずつ切れる / quick すばやい：押すとすぐ上限まで）
   defaultsRev: 2,
@@ -46,6 +46,8 @@ export function loadSettings() {
       if (s.absLevel == null) s.absLevel = s.abs === false ? 0 : 10;
       if (s.tcsLevel == null) s.tcsLevel = s.tcs === false ? 0 : 10;
       delete s.abs; delete s.tcs;
+      // スピン防止アシストの ON/OFF（旧）をアクセル時・ニュートラル時・ブレーキ時の 0〜10 へ
+      if ('spinAssist' in s) { const v = s.spinAssist ? 10 : 0; for (const k of ['spinAccel', 'spinNeutral', 'spinBrake']) if (s[k] == null) s[k] = v; delete s.spinAssist; }
       // バックのデフォルトを X → W に変更（旧デフォルトの X のままなら W へ。W を別の操作に割り当てていればそのまま）
       if (!s.keysRev && s.keys?.reverse === 'KeyX' && !Object.values(s.keys).includes('KeyW')) s.keys.reverse = 'KeyW';
       s.keysRev = 1;

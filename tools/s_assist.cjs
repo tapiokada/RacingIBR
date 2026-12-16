@@ -2,7 +2,7 @@
 module.exports = async (pg, OUT) => {
   await pg.evaluate(() => {
     const { game } = window.__dbg; const { TownFreeMode } = window.__dbgModes;
-    game.settings.spinAssist = true;
+    Object.assign(game.settings, { spinAccel: 10, spinNeutral: 10, spinBrake: 10 });
     game.setMode(new TownFreeMode(game, { carId: '86-GR', equipped: window.__dbgStock('86-GR'), color: 0xeeeeee, area: 'west', setup: { tcsLevel: 4, partialThrottle: 35, partialBrake: 60 }, setupKey: null }));
   });
   await pg.waitForTimeout(800);

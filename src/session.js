@@ -9,6 +9,9 @@ import { CARS } from './data/cars.js';
 import { tireLife } from './save.js';
 import { LineAssist } from './render/lineassist.js';
 
+// 共通設定のスピン防止アシスト（アクセル時・ニュートラル時・ブレーキ時、0〜10）
+const spinLevels = (s) => ({ accel: s.spinAccel ?? 0, neutral: s.spinNeutral ?? 0, brake: s.spinBrake ?? 0 });
+
 const PHYS_DT = 1 / 500;
 export const KEY_STEER_UP = 5; // キーのハンドル（なめらか）：切っていく速さ[1/s]（0.2 秒で上限）。戻すのはこの2倍
 // リセット直後の車：GHOST_T 秒は点滅して、ほかの車とぶつからない（すり抜ける）。その時点でまだ重なっていれば、離れるまで続ける
@@ -33,7 +36,7 @@ export class DriveSession {
     const s = this.game.settings, P = this.player?.car;
     if (!P) return;
     P.auto = s.transmission === 'AT';
-    P.spinAssist = !!s.spinAssist;
+    P.setSpinAssist(spinLevels(s));
     P.tireMode = s.tireMgmt || 'normal';
   }
 
@@ -42,7 +45,7 @@ export class DriveSession {
     const s = this.game.settings;
     // ABS・TCSはセッティング（車ごと）。未設定なら共通設定の値
     const lv = (k) => (setup && setup[k] != null ? setup[k] : s[k]);
-    const car = new Vehicle(spec, { auto: isPlayer ? s.transmission === 'AT' : true, abs: isPlayer ? lv('absLevel') : 10, tcs: isPlayer ? lv('tcsLevel') : 0, spinAssist: isPlayer && !!s.spinAssist, absCorner: isPlayer, fuel, ground: this.game.world.ground || null, tireLife: fuel && fuel.rec && spec.tire.race ? tireLife(fuel.rec, spec.tire.id) : null });
+    const car = new Vehicle(spec, { auto: isPlayer ? s.transmission === 'AT' : true, abs: isPlayer ? lv('absLevel') : 10, tcs: isPlayer ? lv('tcsLevel') : 0, spin: isPlayer ? spinLevels(s) : 0, absCorner: isPlayer, fuel, ground: this.game.world.ground || null, tireLife: fuel && fuel.rec && spec.tire.race ? tireLife(fuel.rec, spec.tire.id) : null });
     const model = buildCarModel(CARS[carId], color, { aero: equipped.aero, tirewidth: equipped.tirewidth, wheel: equipped.wheel, wing: aeroWing(equipped.aero), livery });
     this.game.world.scene.add(model);
     if (isPlayer) { addHeadlights(model); car.tireMode = s.tireMgmt || 'normal'; } // タイヤの減り方（AI は hard）

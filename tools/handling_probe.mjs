@@ -1,7 +1,7 @@
 // 車の挙動の確認（平らな路面）：定常円旋回でハンドルを一定にしたまま、アクセルを抜く・ブレーキを踏むと後ろがどれだけ出るか
 // 指標：車体のスリップ角 β の最大[deg]（大きいほど後ろが出る。15°以上はスピン扱い）。速度・横G ごと
 // usage: node tools/handling_probe.mjs [carId] [license-key]   （license-key：src/data/licenses.js の CAR_DEFS のキー）
-// 環境変数：ASSIST=1 でスピン防止アシスト、ABSC=0 で ABS のコーナリング制御なし（AI と同じ ABS）
+// 環境変数：ASSIST=1 でスピン防止アシスト、ABSC=0 で ABS のコーナリング制御なし（AI と同じ ABS）。SPIN=0〜10 でレベル指定（アクセル・ニュートラル・ブレーキ共通）
 import { buildSpec, stockEquip } from '../src/physics/spec.js';
 import { Vehicle, steerLimit } from '../src/physics/vehicle.js';
 import * as LIC from '../src/data/licenses.js';
@@ -9,7 +9,7 @@ const dt = 1 / 500, D = 180 / Math.PI;
 export function probe(mkSpec, { log = true } = {}) {
   const rows = [];
   for (const kmh of [100, 160, 200]) for (const g of [0.6, 0.8]) for (const ev of ['lift', 'brake', 'hold']) {
-    const car = new Vehicle(mkSpec(), { auto: true, spinAssist: !!process.env.ASSIST, absCorner: process.env.ABSC !== '0' });
+    const car = new Vehicle(mkSpec(), { auto: true, spin: process.env.SPIN != null ? +process.env.SPIN : process.env.ASSIST ? 10 : 0, absCorner: process.env.ABSC !== '0' });
     const v0 = kmh / 3.6, wT = (g * 9.81) / v0;
     car.place(0, 0, 0, v0); let st = 0, t = 0, ok = true;
     // 1) 定常円旋回：ヨーレートが目標になるようにハンドル（PI）、速度はアクセルで保つ

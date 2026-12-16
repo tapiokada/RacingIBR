@@ -58,8 +58,11 @@ export function openSettings(game, onClose) {
       list.appendChild(row);
       show();
     };
-    opt('スピン防止アシスト（初心者用・アクセル／ブレーキ時の横滑りを抑える）', () => (s.spinAssist ? 'ON' : 'OFF'), () => { s.spinAssist = !s.spinAssist; });
-    list.appendChild(el('div', { class: 'hint' }, 'ON：アクセル＋ハンドル操作中、タイヤの限界を超えない最適なアクセル開度に自動で調整し、スピンせずに曲がりながら加速します。※ABS・トラクションコントロール・パーシャルアクセル/ブレーキの開度は、ポーズメニューの「セッティング」で車ごとに設定します。'));
+    list.appendChild(el('div', { class: 'key-sep' }, 'スピン防止アシスト（初心者用）'));
+    level('アクセル時', 'spinAccel', 'アクセル＋ハンドル操作中、開度を自動で絞る');
+    level('ニュートラル時', 'spinNeutral', 'アクセルもブレーキも踏まないとき');
+    level('ブレーキ時', 'spinBrake', 'ブレーキを踏んでいるとき');
+    list.appendChild(el('div', { class: 'hint' }, '0＝OFF、1〜10（10が最も強い）。アクセル時：タイヤの限界を超えない・オーバーステアに入らないアクセル開度に自動で調整し、スピンせずに曲がりながら加速します（レベルが低いほど滑り・車体の向きの変化を大きく許し、絞る量も小さい）。ニュートラル時・ブレーキ時：車体がオーバーステアに入ると（車体スリップ角 10＝2°〜、1＝4°〜）、後輪のブレーキを緩め外側の前輪にブレーキをかけて戻します（横滑り防止装置 ESC 相当。レベルが低いほど効き始めが遅く弱い）。※ABS・トラクションコントロール・パーシャルアクセル/ブレーキの開度は、ポーズメニューの「セッティング」で車ごとに設定します。'));
     opt('走行ラインのアシスト', () => (s.lineAssist ? 'ON' : 'OFF'), () => { s.lineAssist = !s.lineAssist; });
     list.appendChild(el('div', { class: 'hint' }, 'ON：コース上に理想の走行ラインを表示します（サーキットは上級 AI と同じ最小曲率ライン）。色はペダルの目安：青＝加速・黄＝アクセルを戻す／一定・赤＝ブレーキ。いまの速さで曲がりきれないときは早めに赤くなります。サーキット・峠・ニュル・レース・ライセンス試験で表示（街・首都高のフリー走行は表示しません）。'));
     opt('タイヤマネジメント', () => TIRE_MODE_NAME[s.tireMgmt || 'normal'], () => { s.tireMgmt = TIRE_MODES[(TIRE_MODES.indexOf(s.tireMgmt || 'normal') + 1) % TIRE_MODES.length]; game.mode?.session?.applySettings?.(); });
