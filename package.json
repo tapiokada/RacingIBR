@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "description": "RACING IBR v0.1 — 西池袋ナイトレーサーズ（レーシングRPG）",
   "scripts": {
-    "build": "esbuild src/main.js --bundle --minify --format=iife --target=es2020 --loader:.glb=binary --outfile=dist/game.js",
-    "dev": "esbuild src/main.js --bundle --sourcemap --format=iife --target=es2020 --loader:.glb=binary --outfile=dist/game.js --watch --servedir=. --serve=8080",
+    "build": "node tools/pack_models.mjs && esbuild src/main.js --bundle --minify --format=iife --target=es2020 --outfile=dist/game.js",
+    "dev": "node tools/pack_models.mjs && esbuild src/main.js --bundle --sourcemap --format=iife --target=es2020 --outfile=dist/game.js --watch --servedir=. --serve=8080",
     "test": "node tools/schedule_test.mjs > /dev/null && node tools/phys_test.mjs && node tools/ai_test.mjs"
   },
   "repository": {

@@ -23,143 +23,121 @@
 //  M3-E46："BMW 3-Series E46 1998-2006" by Mercedesiarz_2025（Sketchfab, CC BY 4.0）— 4ドアのセダン。付け替え用の候補部品を除き、色付け・ホイールの配置・タイヤの追加をして使用
 //  GT3-997："Porsche 911 GT3" by Outlaw Games（Sketchfab, CC BY-NC 4.0 — 非営利のみ）— 992型（2022）を 997 型の代わりに使用
 //  CAYMAN-S："Porsche 718 Cayman" by Mona x Supercars（Sketchfab, CC BY 4.0）— 982型を 987 型の代わりに使用
-// 新しい車種を追加するとき： tools/car_model.mjs で変換して assets/models/ に置き、下の import と GLB_CARS に追加する
+// 新しい車種を追加するとき： tools/car_model.mjs で変換 → tools/car_slim.mjs・tools/glb_slim.mjs で軽くして assets/models/ に置き、GLB_CARS に追加する（data はファイル名）
+// モデルは dist/game.js に埋め込まず、npm run build（tools/pack_models.mjs）で dist/models/<名前>.js（GLB を base64 にした小さなスクリプト）にして、
+// 起動時に <script> タグで読み込む（index.html を file:// で開くと fetch() が使えないため、スクリプトとして読む）
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { addBrakeGlow, rearLampPoints } from './brakeGlow.js';
 import { PART_BY_ID } from '../data/parts.js';
-import GR86 from '../../assets/models/gr86.glb';
-import Z32 from '../../assets/models/z32.glb';
-import WRX from '../../assets/models/wrx.glb';
-import ND from '../../assets/models/nd.glb';
-import SUPRA from '../../assets/models/supra.glb';
-import SWIFT from '../../assets/models/swift.glb';
-import S2K from '../../assets/models/s2k.glb';
-import BRZ from '../../assets/models/brz.glb';
-import EVO from '../../assets/models/evo.glb';
-import R34 from '../../assets/models/r34.glb';
-import NA1 from '../../assets/models/na1.glb';
-import NA2 from '../../assets/models/na2.glb';
-import FC from '../../assets/models/fc.glb';
-import FD from '../../assets/models/fd.glb';
-import R33 from '../../assets/models/r33.glb';
-import R32 from '../../assets/models/r32.glb';
-import S180 from '../../assets/models/s180.glb';
-import R35 from '../../assets/models/r35.glb';
-import R30 from '../../assets/models/r30.glb';
-import EK9 from '../../assets/models/ek9.glb';
-import AE86 from '../../assets/models/ae86.glb';
-import E46 from '../../assets/models/e46.glb';
-import GT3 from '../../assets/models/gt3.glb';
-import CAYMAN from '../../assets/models/cayman.glb';
 
 // paint: 塗装色を置き換えるマテリアル名、head/tail: ヘッドライト・テールランプのマテリアル名
 // glass: 不透明で作られている窓ガラスのマテリアル名（半透明にする）
 // driverX: 運転席の左右位置（+が左）、belt/wsBase: カメラ位置の基準（cameras.js）
 export const GLB_CARS = {
   '86-GR': {
-    data: GR86, paint: /^Paint1/, head: /^FariFront/, tail: /^Fari005|^Ln4/, driverX: 0.36, belt: 0.74, wsBase: 0.72, wingY: 0.8,
+    data: 'gr86', paint: /^Paint1/, head: /^FariFront/, tail: /^Fari005|^Ln4/, driverX: 0.36, belt: 0.74, wsBase: 0.72, wingY: 0.8,
     credit: '86-GRの3Dモデル："Toyota GR86 (ZN8)" by Mona x Supercars (Sketchfab) — CC BY 4.0',
   },
   'Z-32': {
-    data: Z32, paint: /^Material\.001$/, head: /^Material\.010$/, tail: /^Material\.016$/, lamp: { x: 0.6 }, driverX: -0.36, belt: 0.62, wsBase: 0.62, wingY: 0.82,
+    data: 'z32', paint: /^Material\.001$/, head: /^Material\.010$/, tail: /^Material\.016$/, lamp: { x: 0.6 }, driverX: -0.36, belt: 0.62, wsBase: 0.62, wingY: 0.82,
     credit: 'Z-32の3Dモデル："Nissan Fairlady 300ZX (Z32) 1989" by Lexyc16 (Sketchfab) — CC BY-NC 4.0（非営利）',
   },
   'RS-RS': {
-    data: ND, paint: /^M_CarPaintNormal_Max$/, head: /^M_LightGlassNormal_Clear_Low$/, tail: /^M_LightGlassNormal_Red_Low$/, driverX: 0.35, belt: 0.62, wsBase: 0.62, wingY: 0.78,
+    data: 'nd', paint: /^M_CarPaintNormal_Max$/, head: /^M_LightGlassNormal_Clear_Low$/, tail: /^M_LightGlassNormal_Red_Low$/, driverX: 0.35, belt: 0.62, wsBase: 0.62, wingY: 0.78,
     credit: 'RS-RSの3Dモデル："2016 Mazda MX-5 Miata" by Galaxy Car Showroom (Sketchfab) — CC BY 4.0',
   },
   '80-Supra': {
-    data: SUPRA, paint: /^Paint$/, head: /^Bright_White_Light$/, tail: /^Bright_Red_Light$|^Trunk_Stoplight$/, driverX: 0.36, belt: 0.66, wsBase: 0.7, wingY: 0.85,
+    data: 'supra', paint: /^Paint$/, head: /^Bright_White_Light$/, tail: /^Bright_Red_Light$|^Trunk_Stoplight$/, driverX: 0.36, belt: 0.66, wsBase: 0.7, wingY: 0.85,
     credit: '80-Supraの3Dモデル："Toyota Supra MK4 | supra 1997" by Pooya_dh (Sketchfab) — CC BY-NC 4.0（非営利）',
   },
   'SWIFT-S': {
-    data: SWIFT, paint: /^New_Material$/, head: /^Puncheffnuminnernalphaalphaita/, tail: /(?!)/, driverX: 0.36, belt: 0.78, wsBase: 0.98, wingY: 1.0,
+    data: 'swift', paint: /^New_Material$/, head: /^Puncheffnuminnernalphaalphaita/, tail: /(?!)/, driverX: 0.36, belt: 0.78, wsBase: 0.98, wingY: 1.0,
     credit: 'SWIFT-Sの3Dモデル："2020 Suzuki Swift Sport (ZC33S)" by DisneyCars (Sketchfab) — CC BY 4.0',
   },
   'S2K-AP': {
-    data: S2K, paint: /ext_chicane_silver/, head: /(?!)/, tail: /(?!)/, driverX: 0.37, belt: 0.6, wsBase: 0.62, wingY: 0.82,
+    data: 's2k', paint: /ext_chicane_silver/, head: /(?!)/, tail: /(?!)/, driverX: 0.37, belt: 0.6, wsBase: 0.62, wingY: 0.82,
     credit: 'S2K-APの3Dモデル："Honda S2000 Ultimate Edition (AP2)" by Mona x Supercars (Sketchfab) — CC BY 4.0',
   },
   'BRZ-ZD': {
-    data: BRZ, paint: /^Paint$/, head: /(?!)/, tail: /(?!)/, driverX: 0.36, belt: 0.74, wsBase: 0.72, wingY: 0.8,
+    data: 'brz', paint: /^Paint$/, head: /(?!)/, tail: /(?!)/, driverX: 0.36, belt: 0.74, wsBase: 0.72, wingY: 0.8,
     credit: 'BRZ-ZDの3Dモデル："2023 Subaru BRZ" by Nazh Design (Sketchfab) — CC BY 4.0',
   },
   'EVO-IX': {
-    data: EVO, paint: /^mM_CarPaint(Normal)?_Max/, head: /^mM_LightGlassNormal_Clear_Low1$/, tail: /^mM_LightGlass(Normal)?_Red_Low1$/, driverX: 0.37, belt: 0.72, wsBase: 0.78, wingY: 1.0,
+    data: 'evo', paint: /^mM_CarPaint(Normal)?_Max/, head: /^mM_LightGlassNormal_Clear_Low1$/, tail: /^mM_LightGlass(Normal)?_Red_Low1$/, driverX: 0.37, belt: 0.72, wsBase: 0.78, wingY: 1.0,
     credit: 'EVO-IXの3Dモデル："2006 Mitsubishi Lancer Evolution IX MR" by OUTPISTON (Sketchfab) — CC BY-NC-SA 4.0（非営利・継承）',
   },
   'R34-GTR': {
-    data: R34, paint: /PaintTNR_Material1$/, head: /(?!)/, tail: /^red_glass$/, driverX: -0.37, belt: 0.68, wsBase: 0.78, wingY: 0.95,
+    data: 'r34', paint: /PaintTNR_Material1$/, head: /(?!)/, tail: /^red_glass$/, driverX: -0.37, belt: 0.68, wsBase: 0.78, wingY: 0.95,
     credit: 'R34-GTRの3Dモデル："2002_nissan_skyline_r34_gt-r" by 007 (Sketchfab) — CC BY 4.0',
   },
   'WRX-IMP': {
-    data: WRX, paint: /^wrxM_CarPaint(Normal)?_Max1$/, head: /^wrxM_LightGlassNormal_Clear_Low1$/, tail: /^wrxM_LightGlass_Red_Low1$|^varisM_Light_Taillight/, driverX: 0.37, lamp: { x: 0.66, y: 0.98 }, // ブレーキランプの光の位置（素材・テクスチャの赤だとバンパーの反射板を拾う） belt: 0.72, wsBase: 0.78, wingY: 0.95,
+    data: 'wrx', paint: /^wrxM_CarPaint(Normal)?_Max1$/, head: /^wrxM_LightGlassNormal_Clear_Low1$/, tail: /^wrxM_LightGlass_Red_Low1$|^varisM_Light_Taillight/, driverX: 0.37, lamp: { x: 0.66, y: 0.98 }, belt: 0.72, wsBase: 0.78, wingY: 0.95, // lamp：ブレーキランプの光の位置（素材・テクスチャの赤だとバンパーの反射板を拾う）
     credit: 'WRX-IMPの3Dモデル："2012 Varis Subaru Impreza WRX STI GRB Ver." by Ddiaz Design (Sketchfab) — CC BY-NC-SA 4.0（非営利・継承）',
   },
   'NSX-NA1': {
-    data: NA1, paint: /^Material\.005$/, glass: /^Material\.033$/, head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.62, wsBase: 0.95, wingY: 0.82,
+    data: 'na1', paint: /^Material\.005$/, glass: /^Material\.033$/, head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.62, wsBase: 0.95, wingY: 0.82,
     credit: 'NSX-NA1の3Dモデル："1990 Honda NSX" by lilModels (Sketchfab) — CC BY 4.0',
   },
   'NSX-NA2': {
-    data: NA2, paint: /^Vehicle_Exterior_mm_ext$/, head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.62, wsBase: 0.95, wingY: 0.82,
+    data: 'na2', paint: /^Vehicle_Exterior_mm_ext$/, head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.62, wsBase: 0.95, wingY: 0.82,
     credit: 'NSX-NA2の3Dモデル："2002 Honda NSX-R NA2" by SIU Car Garage (Sketchfab) — CC BY-NC 4.0（非営利）',
   },
   'RX7-FC': {
-    data: FC, paint: /^RX-7_FC_Paint$/, head: /(?!)/, tail: /^Red_Glass$/, driverX: -0.37, belt: 0.64, wsBase: 0.62, wingY: 0.85,
+    data: 'fc', paint: /^RX-7_FC_Paint$/, head: /(?!)/, tail: /^Red_Glass$/, driverX: -0.37, belt: 0.64, wsBase: 0.62, wingY: 0.85,
     credit: 'RX7-FCの3Dモデル："1990 Mazda RX-7 Savanna Infini III FC3S" by Galaxy Car Showroom (Sketchfab) — CC BY 4.0',
   },
   'RX7-FD': {
-    data: FD, paint: /^Material$/, head: /(?!)/, tail: /^redglass$/, driverX: -0.37, belt: 0.62, wsBase: 0.66, wingY: 0.85,
+    data: 'fd', paint: /^Material$/, head: /(?!)/, tail: /^redglass$/, driverX: -0.37, belt: 0.62, wsBase: 0.66, wingY: 0.85,
     credit: 'RX7-FDの3Dモデル："1999 Mazda RX-7 FD" by OUTPISTON (Sketchfab) — CC BY-NC-SA 4.0（非営利・継承）',
   },
   'R33-GTR': {
-    data: R33, paint: /^body$/, head: /(?!)/, tail: /^rl33$|^rr33$/, driverX: -0.37, belt: 0.7, wsBase: 0.8, wingY: 0.95,
+    data: 'r33', paint: /^body$/, head: /(?!)/, tail: /^rl33$|^rr33$/, driverX: -0.37, belt: 0.7, wsBase: 0.8, wingY: 0.95,
     credit: 'R33-GTRの3Dモデル："Nissan Skyline GTR r33" by Black Snow (Sketchfab) — CC BY 4.0',
   },
   'R32-GTR': {
-    data: R32, paint: /^R32MI_1221010001_004$/, finish: { metalness: 0.45, roughness: 0.32 }, // 元は鏡のような金属（metalness 1）
+    data: 'r32', paint: /^R32MI_1221010001_004$/, finish: { metalness: 0.45, roughness: 0.32 }, // 元は鏡のような金属（metalness 1）
     head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.72, wsBase: 0.82, wingY: 0.95,
     credit: 'R32-GTRの3Dモデル："1989 Nissan Skyline GT-R (R32)" by Ddiaz Design (Sketchfab) — CC BY-NC-SA 4.0（非営利・継承）',
   },
   // リトラクタブルライトは閉じた状態のモデル（ヘッドライトのマテリアルなし）
   '180-SX': {
-    data: S180, paint: /^body_paint$/, head: /(?!)/, tail: /^headlight_brake(\.002)?$/, driverX: -0.36, belt: 0.64, wsBase: 0.64, wingY: 0.85,
+    data: 's180', paint: /^body_paint$/, head: /(?!)/, tail: /^headlight_brake(\.002)?$/, driverX: -0.36, belt: 0.64, wsBase: 0.64, wingY: 0.85,
     credit: '180-SXの3Dモデル："Nissan 180SX 1989 [Updated]" by Lexyc16 (Sketchfab) — CC BY-NC 4.0（非営利）',
   },
   // ライトは1つのマテリアル（R350081Mtl）に前後とも入っていて元から発光している
   'R35-GTR': {
-    data: R35, paint: /^R350511Mtl$/, finish: { metalness: 0.45, roughness: 0.32 }, glass: /^R351Mtl$/, head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.66, wsBase: 0.35, wingY: 0.95,
+    data: 'r35', paint: /^R350511Mtl$/, finish: { metalness: 0.45, roughness: 0.32 }, glass: /^R351Mtl$/, head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.66, wsBase: 0.35, wingY: 0.95,
     credit: 'R35-GTRの3Dモデル："Nissan GT-R Spec V (R35)" by Mona x Supercars (Sketchfab) — CC BY 4.0',
   },
   // 1枚のテクスチャのモデル。白い部分を「Paint」（テクスチャ×塗装色）に分けてあるので、下半分の黒はそのまま（鉄仮面のツートン風）。窓ガラスなし
   'R30-RS': {
-    data: R30, paint: /^Paint$/, head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.72, wsBase: 0.78, wingY: 0.98,
+    data: 'r30', paint: /^Paint$/, head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.72, wsBase: 0.78, wingY: 0.98,
     credit: 'R30-RSの3Dモデル："81\' Nissan Skyline DR30 (Police Interceptor)" by ashminggu (Sketchfab) — CC BY 4.0（パトカー装備を除いて改変）',
   },
   'EK9-CTR': {
-    data: EK9, paint: /^hM_CarPaint_Max1$/, head: /^hM_LightGlassNormal_Clear_Low1$/, tail: /^hM_LightGlassNormal_Red_Low1$/, driverX: -0.37, belt: 0.72, wsBase: 0.78, wingY: 1.0,
+    data: 'ek9', paint: /^hM_CarPaint_Max1$/, head: /^hM_LightGlassNormal_Clear_Low1$/, tail: /^hM_LightGlassNormal_Red_Low1$/, driverX: -0.37, belt: 0.72, wsBase: 0.78, wingY: 1.0,
     credit: 'EK9-CTRの3Dモデル："2000 Honda Civic Type-R EK9" by OUTPISTON (Sketchfab) — CC BY-NC-SA 4.0（非営利・継承）',
   },
   // R30-RS と同じ作り方（白い部分を「Paint」に分離）。窓ガラスなし
   'AE86-LV': {
-    data: AE86, paint: /^Paint$/, head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.7, wsBase: 0.72, wingY: 0.95,
+    data: 'ae86', paint: /^Paint$/, head: /(?!)/, tail: /(?!)/, driverX: -0.37, belt: 0.7, wsBase: 0.72, wingY: 0.95,
     credit: 'AE86-LVの3Dモデル："AE86 Levin Hatchback (White - Doors/Hood open)" by ashminggu (Sketchfab) — CC BY 4.0（ドア・ボンネットを閉じて改変）',
   },
   // テクスチャのないモデル（色は tools/car_model.mjs e46 でマテリアル名ごとに付けてある）。左ハンドル。4ドアのセダン
   'M3-E46': {
-    data: E46, paint: /^e46racing_body$/, head: /head$|lowbeam|highbeam|runninglight|peredfari/, tail: /tail|stopb|fonar/, driverX: 0.37, belt: 0.74, wsBase: 0.8, wingY: 1.0,
+    data: 'e46', paint: /^e46racing_body$/, head: /head$|lowbeam|highbeam|runninglight|peredfari/, tail: /tail|stopb|fonar/, driverX: 0.37, belt: 0.74, wsBase: 0.8, wingY: 1.0,
     credit: 'M3-E46の3Dモデル："BMW 3-Series E46 1998-2006" by Mercedesiarz_2025 (Sketchfab) — CC BY 4.0（候補部品の削除・色付け・ホイール配置・タイヤ追加で改変）',
   },
   // 992型（2022）のモデル。リアウイングはモデルに付いている
   'GT3-997': {
-    data: GT3, paint: /^Porsche_911GT3_2022Paint_Material$/, head: /(?!)/, tail: /^RED_GLASS$/, driverX: 0.37, belt: 0.66, wsBase: 0.7, wingY: 0.95,
+    data: 'gt3', paint: /^Porsche_911GT3_2022Paint_Material$/, head: /(?!)/, tail: /^RED_GLASS$/, driverX: 0.37, belt: 0.66, wsBase: 0.7, wingY: 0.95,
     credit: 'GT3-997の3Dモデル："Porsche 911 GT3" by Outlaw Games (Sketchfab) — CC BY-NC 4.0（非営利）',
   },
   // 982型（718）のモデル。低ポリゴン（約1.8万）
   'CAYMAN-S': {
-    data: CAYMAN, paint: /^Bonnetrefblend/, head: /^Puncheffnuminnernalphaalphaita/, tail: /(?!)/, driverX: 0.37, belt: 0.66, wsBase: 0.68, wingY: 0.9,
+    data: 'cayman', paint: /^Bonnetrefblend/, head: /^Puncheffnuminnernalphaalphaita/, tail: /(?!)/, driverX: 0.37, belt: 0.66, wsBase: 0.68, wingY: 0.9,
     credit: 'CAYMAN-Sの3Dモデル："Porsche 718 Cayman" by Mona x Supercars (Sketchfab) — CC BY 4.0',
   },
 };
@@ -167,15 +145,40 @@ export const GLB_CREDITS = Object.values(GLB_CARS).map((c) => c.credit);
 const templates = {};
 let loading = null;
 
+// dist/models/ の場所（game.js と同じフォルダの models/）。読み込み中に決める
+const MODEL_DIR = (() => {
+  const src = typeof document !== 'undefined' && document.currentScript && document.currentScript.src;
+  return src ? src.replace(/[^/]*$/, 'models/') : 'dist/models/';
+})();
+// dist/models/<name>.js を読み込み、GLB のデータ（ArrayBuffer）を返す（失敗したら null）
+function loadModelData(name) {
+  return new Promise((resolve) => {
+    const store = (window.__glbData = window.__glbData || {});
+    const take = () => {
+      const b64 = store[name];
+      delete store[name];
+      if (!b64) return null;
+      const bin = atob(b64), buf = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+      return buf.buffer;
+    };
+    const s = document.createElement('script');
+    s.src = MODEL_DIR + name + '.js';
+    s.onload = () => { s.remove(); resolve(take()); };
+    s.onerror = () => { s.remove(); console.error(`モデル ${s.src} が見つからない`); resolve(null); };
+    document.head.appendChild(s);
+  });
+}
+
 // 全モデルを読み込む（失敗した車種は簡易モデルのまま）
 export function loadGlbCars() {
   if (!loading) {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
-    loading = Promise.all(Object.entries(GLB_CARS).map(([id, c]) => new Promise((resolve) => {
-      const buf = c.data.buffer.slice(c.data.byteOffset, c.data.byteOffset + c.data.byteLength);
+    loading = Promise.all(Object.entries(GLB_CARS).map(([id, c]) => loadModelData(c.data).then((buf) => new Promise((resolve) => {
+      if (!buf) { resolve(); return; }
       loader.parse(buf, '', (gltf) => { templates[id] = gltf.scene; resolve(); }, (e) => { console.error(`${id}のモデルの読み込みに失敗`, e); resolve(); });
-    })));
+    }))));
   }
   return loading;
 }
