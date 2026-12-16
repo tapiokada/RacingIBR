@@ -2,17 +2,18 @@
 // 実在の制度をモチーフにしたゲーム独自の試験。実際の資格取得条件を再現したものではない。
 // 段階（STAGES）ごとに試験（TESTS）があり、全試験をブロンズ以上で合格するとその段階のライセンスを取得。
 // STEP1〜8（国内B → … → NLS参戦 → ニュル24h出場）を実装。
-// ゴールドの基準：AI で走る試験は、ニュル24h の超級と同じ運転（ultraAny）がノーマル GR86 で同じ条件で走った記録（tools/license_cal.mjs）。
+// ゴールドの基準：AI で走る試験は、ニュル24h の超級と同じ運転（ultraAny）がその試験の試験車（CAR_DEFS。国内の試験はノーマル GR86 など、
+// ニュル走行適性 N-01〜N-11 はルーカスの E30 24時間仕様）で同じ条件で走った記録（tools/license_cal.mjs）。
 // 決めた経路をなぞる試験（停止・スラローム・ジムカーナ・ピット）は、経路のお手本の攻め具合（demo）を合格できる限界まで上げた記録（tools/license_route_opt.mjs）。
 
 import { CARS } from './cars.js';
 import { RACE_KIT } from './racekit.js';
 
-export const LICENSE_CAR = '86-GR'; // 試験車両：ノーマル GR86（固定性能。チューニング・セッティングは使わない）
+export const LICENSE_CAR = '86-GR'; // 基本の試験車両：ノーマル GR86（固定性能。チューニング・セッティングは使わない。試験ごとの車は CAR_DEFS）
 export const LICENSE_LAYOUT = 'tsukuba_2000';
 export const INSTRUCTOR = '篠原 教官';
 // 試験車両：normal＝ノーマル GR86、race＝GR86 レース仕様（レーシングタイヤ ミディアム＋レース用のサスペンション・ブレーキ・マフラー・エアロ。セッティングはレース用サスペンションの初期値）、
-// fast＝上位クラスの車（997 GT3 にレーシングタイヤ。国際C-C の青旗の試験）
+// fast＝上位クラスの車（997 GT3 にレーシングタイヤ。国際C-C の青旗の試験）、nring＝ルーカスの E30 24時間仕様（ニュル走行適性）
 // ルーカスの父の E30 の24時間仕様のカラーリング（ゼッケン24。北コースのフリー走行・走行適性試験）
 export const BMW_LIVERY = { num: '24', team: 'EIFEL CLASSIC', main: 'HARTMANN', sponsors: ['EIFEL CLASSIC', 'HARTMANN'] };
 export const CAR_DEFS = {

@@ -1,6 +1,8 @@
 // 車の挙動の確認（平らな路面）：定常円旋回でハンドルを一定にしたまま、アクセルを抜く・ブレーキを踏むと後ろがどれだけ出るか
 // 指標：車体のスリップ角 β の最大[deg]（大きいほど後ろが出る。15°以上はスピン扱い）。速度・横G ごと
 // usage: node tools/handling_probe.mjs [carId] [license-key]   （license-key：src/data/licenses.js の CAR_DEFS のキー）
+//   license-key を付けると carId は使わず、CAR_DEFS のその車（部品・chassis があればそのセッティング込み）を調べる。
+//   例：node tools/handling_probe.mjs - nring → ニュル走行適性の試験車（ルーカスの E30 24時間仕様。chassis なし＝24時間仕様のセッティングのまま）
 // 環境変数：ASSIST=1 でスピン防止アシスト、ABSC=0 で ABS のコーナリング制御なし（AI と同じ ABS）
 import { buildSpec, stockEquip } from '../src/physics/spec.js';
 import { Vehicle, steerLimit } from '../src/physics/vehicle.js';
