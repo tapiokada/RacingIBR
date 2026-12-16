@@ -57,7 +57,7 @@ ok(SC.noaPop(st.sched) > SC.NOA_POP0, 'ノアの人気は行動で上がる');
 }
 ok(SC.hasEngineer(st.sched) && cfLines.some((l) => l.includes('エンジニアが見つかった')), 'エンジニアは3回目までに見つかる');
 { const S2 = structuredClone(st.sched), e0 = SC.evoScore(S2); S2.noaEng.found = false; ok(e0 > SC.evoScore(S2), 'エンジニアがいるとエボのレースが強い'); }
-ok(st.sched.twoClass === true && teamState(st).fund < f0, '2月第2週の出発で2台ぶんのエントリー費を払う');
+ok(st.sched.twoClass == null && st.sched.carPaid && st.sched.miscPaid[8] && !st.sched.lucasPaid, '2月：車両・毎月の諸経費は払った。エボの参戦は2月第4週の終わりに決める');
 ok(SC.whereNow(st) === 'de' && SC.weekActions(st).some((x) => x.a.id === 'license_de'), '2回目のドイツ行き');
 SC.chooseAction(st, 'cf', rand);
 ok(teamState(st).cf && teamState(st).cf.backers > 0, 'クラウドファンディングの広報');
@@ -65,9 +65,10 @@ SC.advanceWeek(st, rand); SC.advanceWeek(st, rand);
 r = SC.advanceWeek(st, rand);
 ok(r.fail && st.sched.state === 'funding' && st.sched.year === 2, 'DMSB Permit が取れなければ翌年に持ち越し');
 ok(SC.scheduleTestLock(st, TEST_BY_ID['NLS-01']) && !SC.scheduleTestLock(st, TEST_BY_ID['IC-01']), '集め直しのあいだ');
+teamState(st).fund = 1000000;
 ok(!SC.checkRefund(st), 'まだ資金が足りない');
 teamState(st).fund = FUND_GOAL;
-ok(SC.checkRefund(st) && st.sched.week === 0 && st.sched.evo.build >= 1, '集め直したら12月から（エボの製作は残る）');
+ok(SC.checkRefund(st) && st.sched.week === 0 && st.sched.evo.build >= 1 && teamState(st).fund === FUND_GOAL - SC.FIN.miscJp, '集め直したら12月から（エボの製作は残る。車両は買い直さない・12月の諸経費）');
 // エボの結果
 const top = { evo: { build: 5, tune: 3 }, noa: 5 }, low = { evo: { build: 5, tune: 0 }, noa: 0 };
 const avg = (S) => { let s = 0, n = 0, w = 0; for (let i = 0; i < 400; i++) { const x = SC.evoRace(S, rand, 12, 24); if (x.pos) { s += x.pos; n++; if (x.pos === 1) w++; } } return { avg: s / n, win: w / 400 }; };
@@ -75,11 +76,33 @@ const A = avg(top), B = avg(low);
 console.log('エボ 最高', A, '最低', B);
 ok(A.win > 0.4 && B.win < 0.02 && B.avg > 6, 'エボの順位は製作・熟成・ノアの練習で決まる');
 // NLS 第2戦の週までに製作が終わらないと取り下げ
-st = mk(SC.twoClassNeed()); SC.startSchedule(st);
+st = mk(SC.twoClassNeed() + SC.FIN.car + 3 * SC.FIN.miscJp); SC.startSchedule(st);
 while (st.sched.week < SC.NLS2_WEEK) { if (st.sched.week === 11) licState(st).granted.DPN = 'x'; if (st.sched.week === SC.NLS1_WEEK) licState(st).tests['NLS-01'] = { medal: 'bronze' }; SC.advanceWeek(st, rand); }
 licState(st).tests['NLS-02'] = { medal: 'bronze' };
 r = SC.advanceWeek(st, rand);
 ok(!r.fail && st.sched.twoClass === false, 'エボが間に合わなければ2台目は取り下げ');
+// 参戦資金の使い道：12月の車両・毎月の諸経費・3月のルーカス。2月第4週の終わりにエボの参戦（2台・24時間だけ・なし）
+{
+  const run = (fund0, upto, hook = (s) => { s.sched.noaAct = 'noa_practice'; s.sched.noa = 0; }) => { const s = mk(fund0); SC.startSchedule(s); s.sched.noaCF = { closed: true, seen: true, raised: 0, backers: 0, weeks: 0, found: [] }; s.sched.noaDrive = true; const L = [];
+    while (s.sched.week < upto && s.sched.state === 'season') { if (s.sched.week === 11) licState(s).granted.DPN = 'x'; if (s.sched.week === SC.NLS1_WEEK) licState(s).tests['NLS-01'] = { medal: 'bronze' }; hook(s); L.push(...SC.advanceWeek(s, rand).lines); }
+    return { s, L }; };
+  let x = run(FUND_GOAL, 1);
+  ok(teamState(x.s).fund === FUND_GOAL - SC.FIN.car - SC.FIN.miscJp, '12月の初め：ベースのレース車両 500万円・諸経費 100万円');
+  x = run(FUND_GOAL, 15);
+  ok(x.s.sched.lucasPaid && teamState(x.s).fund === FUND_GOAL - SC.FIN.car - 3 * SC.FIN.miscJp - SC.FIN.miscDe - SC.FIN.lucas && x.s.sched.twoClass === false && !x.s.sched.debt, '3月第3週の出発：ルーカスとの契約・渡航・滞在費 1,000万円（エボは出ない）');
+  const at11 = (extra) => FUND_GOAL + extra; // 30M なら2月末に 2,200万円、86 の残り 1,600万円を除いて 600万円
+  x = run(at11(14000000), 12);
+  ok(x.s.sched.twoClass === true && !x.s.sched.evoOnly24 && x.L.some((l) => l.includes('2台')), '86 の分を除いて 2,000万円あれば NLS 第2戦から2台');
+  x = run(at11(5000000), 12);
+  ok(x.s.sched.twoClass === true && x.s.sched.evoOnly24 && SC.evoScore(x.s.sched) < SC.evoScore({ ...x.s.sched, evoOnly24: false }), '1,000万円以上なら 24時間だけ（上位は難しい）');
+  x = run(at11(0), 12);
+  ok(x.s.sched.twoClass === false, '足りなければエボは出ない');
+  // 払えない → 未払い。払い終わるまで資金集めだけ
+  x = run(5500000, 1);
+  ok(x.s.sched.debt?.length === 1 && SC.weekActions(x.s).filter((a) => a.ok).every((a) => SC.FUNDRAISE.includes(a.a.id)), '払えない：未払いになり、週の行動は資金集めだけ');
+  teamState(x.s).fund += 3000000; x.s.sched.week = 1; const L2 = SC.advanceWeek(x.s, rand).lines;
+  ok(!x.s.sched.debt && L2.some((l) => l.includes('未払い')), 'お金が入ったら未払いを払う');
+}
 // レース仕様の 86 のチューン（data/tune86.js）
 {
   const TU = await import('../src/data/tune86.js');
