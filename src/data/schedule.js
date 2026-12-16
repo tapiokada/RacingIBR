@@ -130,6 +130,8 @@ export function evoStep(st, who = '') {
   S.evo.tune++; T.fund -= c;
   return { cost: c, line: `エボの熟成${who} ${S.evo.tune}/${EVO_TUNE_MAX}（¥${c.toLocaleString()}）：壊れにくく、速く` };
 }
+// 何回目のドイツ行きの週か（0：日本）
+export const tripNo = (w) => TRIPS.find((t) => w >= t.from && w <= t.to)?.n || 0;
 export const noaJoined = (S) => !!S.noaCF || S.year > 1 || S.week > SUZUKA_WEEK;
 export function startNoaEng(S) { S.noaEng ||= { tries: 0, found: false }; }
 // ノア自身の人気（TEAM OVERTAKE のクラウドファンディング宣伝部長・護国寺ランサーズのリーダー）。第二次クラウドファンディングの支援者とスポンサー探しに効く

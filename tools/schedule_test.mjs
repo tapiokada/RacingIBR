@@ -33,6 +33,7 @@ teamState(st).fund = SC.twoClassNeed() + 2000000;
 SC.chooseAction(st, 'evo', rand);
 ok(st.sched.evo.build === 1 && teamState(st).fund === SC.twoClassNeed() + 1000000, 'エボの製作 1週');
 ok(SC.noaActs(st.sched) && SC.noaWeekActions(st).find((x) => x.a.id === 'noa_race').ok, 'ノアの行動：日本の週はレースにも出られる');
+ok(SC.tripNo(2) === 1 && SC.tripNo(9) === 2 && SC.tripNo(14) === 3 && SC.tripNo(5) === 0, '何回目のドイツ行きか');
 ok(SC.setNoaAction(st, 'noa_sponsor') && st.sched.noaAct === 'noa_sponsor', 'ノアの行動を選ぶ');
 ok(!SC.noaWeekActions(st).find((x) => x.a.id === 'noa_engineer').ok, 'エンジニア探しは S504 のあとから');
 SC.startNoaEng(st.sched);

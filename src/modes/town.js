@@ -439,8 +439,8 @@ export class TownMode {
   }
 
   // GSでの給油（ハイオク FUEL_PRICE 円/L）。所持金が足りない分は入れられるだけ入れる
-  refuelItems(close) {
-    const g = this.game, st = g.story, rec = activeCar(st), f = fuelState(rec);
+  refuelItems(close, car = null) {
+    const g = this.game, st = g.story, rec = car || activeCar(st), f = fuelState(rec);
     if (!Number.isFinite(st.money)) st.money = 0; // 以前の不具合で NaN になった所持金
     const need = Math.max(0, f.tank - f.liters);
     const fill = (liters) => {

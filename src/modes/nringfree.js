@@ -25,6 +25,7 @@ import { YokoFreeMode, YOKO_STORY_SPOT } from './yokofree.js';
 import { scheduleMenuItem, scheduleNotices, registerScheduleModes } from './scheduleui.js';
 import { openLicenseCenter } from './license.js';
 import { seasonOn, whereNow } from '../data/schedule.js';
+import { nrChoices, nrPick, nrCarName } from './nrcars.js';
 
 export const NRING_AREA = 'nring_ns';
 const STOP_SPEED = 1.5; // [m/s] これより遅いと T13 の駐車場のメニューを開ける
@@ -58,8 +59,9 @@ export class NringFreeMode {
     this.path = getCoursePath(this.layout);
     g.world.setCourse(this.path);
     this.session = new DriveSession(g, { corridor: this.path.corridor, path: this.path });
-    const mine = activeCar(st);
-    this.P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine) });
+    // 第五部のドイツ：2回目は借りた E30 の24時間仕様、3回目は 86・エボ（nrcars.js）。それ以外は自分の車
+    const pick = (this.pick = nrPick(st)), mine = (this.mine = pick.rec);
+    this.P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine), livery: pick.livery });
     st.area = 'west'; // ニュルの上ではセーブしない（T13 の GS でセーブしたときだけ、つづきはここから）
     const p = o.pose || nringStartPose();
     this.P.car.place(p.x, p.z, p.h, o.speed || 0, p.y ?? null);
@@ -136,7 +138,15 @@ export class NringFreeMode {
           close(ok ? 'セーブしました' : 'セーブに失敗しました');
         },
       },
-      ...TownMode.prototype.refuelItems.call(this, close),
+      ...TownMode.prototype.refuelItems.call(this, close, this.mine),
+      ...(nrChoices(st).length > 1 ? [{
+        label: `乗る車：${this.pick.name || CARS[this.mine.carId].name}`, sub: `${nrChoices(st).map(nrCarName).join('・')}から選ぶ`, action: () => {
+          const ch = nrChoices(st), p0 = pose();
+          st.sched.nrPick = ch[(ch.indexOf(this.pick.id) + 1) % ch.length];
+          menu.destroy(); dlg.remove(); this.leaving = true;
+          g.transition(() => g.setMode(new NringFreeMode(g, { pose: p0, message: `乗り換え：${nrPick(st).name || CARS[nrPick(st).rec.carId].name}` })), 300);
+        },
+      }] : []),
       { label: 'パーツショップ', sub: 'パーツの購入・売却・交換', action: () => shop('buy') },
       { label: '中古車店', sub: 'ドイツ車・欧州車の専門店（BMW・ポルシェ・ルノー・VW）', action: () => shop('car') },
       {
@@ -158,7 +168,7 @@ export class NringFreeMode {
     if (this.paused) return;
     if (g.input.hitCode('Escape') && !this.dialog) { this.pause(); return; }
     this.t += dt;
-    st.playtime += dt; const rec = activeCar(st); rec.km = (rec.km || 0) + this.P.car.speed * dt / 1000;
+    st.playtime += dt; const rec = this.mine; rec.km = (rec.km || 0) + this.P.car.speed * dt / 1000;
     this.session.update(dt);
     if (!this.leaving) {
       // T13 の駐車場：止まっている間は案内、決定キーでメニュー（バトル中は開けない。T13 の直線を通ってもバトルは続く）
@@ -175,7 +185,7 @@ export class NringFreeMode {
     this.session.updateAudio(this.P);
     this.hud.update(dt);
     this.hud.drawTach(this.P.car);
-    this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[this.P.carId].name}</span></div><div>北コース　${this.sectionName()}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>戦績 <b>${st.wins}</b>勝 ${st.losses}敗</div>`;
+    this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${this.pick.name || CARS[this.P.carId].name}</span></div><div>北コース　${this.sectionName()}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>戦績 <b>${st.wins}</b>勝 ${st.losses}敗</div>`;
     const inRace = this.bt && this.bt.phase === 'race';
     this.hud.tc.innerHTML = inRace ? `<div class="lap">BATTLE</div><div class="time">${fmtTime(this.bt.t)}</div>` : '';
     const tr = inRace ? this.gaugeHtml() : '';
@@ -223,7 +233,7 @@ export class NringFreeMode {
   }
 
   openSetting() {
-    const g = this.game, car = activeCar(g.story);
+    const g = this.game, car = this.mine;
     this.paused = true;
     openSetup(g, { carId: car.carId, equipped: car.equipped, setup: car.setup, onChange: (S) => { car.setup = S; this.session.applySetup(this.P, S); }, onClose: () => { g.input.pressed.clear(); this.paused = false; } });
   }

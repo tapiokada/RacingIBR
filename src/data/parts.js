@@ -172,6 +172,12 @@ export const PARTS = [
     torque: [[750, 150], [1500, 180], [2500, 204], [3500, 216], [4300, 222], [5000, 217], [5800, 207], [6250, 192], [6500, 178], [6800, 150]],
   }),
   P({
+    id: 'eng_s14_24h', cat: 'engine', name: 'S14型2500cc 24時間レース仕様（直列4気筒DOHC）', rank: 5, price: null, weight: -40,
+    desc: 'ルーカスの父がニュル24時間で走らせた E30 のエンジン（E30 M3 の4気筒を2.5Lに広げた耐久仕様。借り物）。320PS/8200rpm 285N·m/6500rpm',
+    layout: '直列4気筒', displacement: 2467, cylinders: 4, idle: 1000, redline: 8500, limiter: 8700, inertia: 0.12,
+    torque: [[900, 150], [2000, 180], [3000, 215], [4000, 245], [5000, 268], [6000, 282], [6500, 285], [7200, 282], [8200, 278], [8700, 258], [9000, 235]],
+  }),
+  P({
     id: 'eng_f6_34', cat: 'engine', name: 'F6型3400cc（水平対向6気筒）', rank: 4, price: null, weight: 25,
     desc: 'CAYMAN-S純正。ミッドシップに積む水平対向6気筒自然吸気。295PS/6250rpm 340N·m/4400-6000rpm',
     layout: '水平対向6気筒', displacement: 3387, cylinders: 6, idle: 800, redline: 7200, limiter: 7300, inertia: 0.18,

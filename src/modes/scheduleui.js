@@ -10,8 +10,9 @@ import {
   startSchedule, seasonOn, whereNow, deadlineWarn, weekLabel, weeksLeft, fixedAt, tripAt, weekActions, chooseAction, finishDrive, advanceWeek, checkRefund,
   ACTION_BY_ID, FIXED, TRIPS, PAY_WEEK, NLS2_WEEK, H24_WEEK, EVO_WEEKS, EVO_TUNE_MAX, NOA_MAX, PARTNER, twoClassNeed, evoRace,
   weekYear, SUZUKA_WEEK, SUZUKA_RACE, SUZUKA_BONUS, NOA_CF, noaJoined,
-  NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, noaActs, noaDefault, NOA_ENG, startNoaEng, hasEngineer, noaPop, NOA_DRIVE, noaDriveDue, noaWatchDue, noaRaceTrack, noaSkill, noaPrize, NOA_RACE_LAYOUT,
+  NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, noaActs, noaDefault, NOA_ENG, startNoaEng, hasEngineer, noaPop, NOA_DRIVE, noaDriveDue, noaWatchDue, noaRaceTrack, noaSkill, noaPrize, NOA_RACE_LAYOUT, tripNo,
 } from '../data/schedule.js';
+import { BMW_NAME } from './nrcars.js';
 import { SUZUKA_PRE, suzukaAfter, NOA_ENTRY, NOA_ENGINEER, NOA_DRIVE_SCENE } from '../data/season_scenes.js';
 // 街・北コースのモードは nringfree.js が登録する（import すると循環して、読み込みの順が崩れる）
 let M = null;
@@ -82,6 +83,23 @@ export function scheduleNotices(g, host, next = () => {}) {
   if (noaDriveDue(S)) { noaDriveScene(g, host, () => { if (!scheduleNotices(g, host, next)) next(); }); return true; }
   if (noaJoined(S) && !S.noaEng && (!S.noaCF || S.noaCF.seen)) { noaEngineerScene(g, host, () => { if (!scheduleNotices(g, host, next)) next(); }); return true; }
   if (moveIfNeeded(g, host)) return true;
+  // 2回目のドイツ行き：ルーカスから24時間仕様の E30 を借りる／3回目：日本から送った 86 とエボが届く（北コースで乗れる）
+  if (whereNow(st) === 'de' && kindOf(host) === 'nring' && tripNo(S.week) === 2 && !S.bmwSeen) {
+    S.bmwSeen = true; saveGame(st);
+    return notice(g, host, `${weekLabel(S.week)}　${BMW_NAME}`, [
+      el('div', { class: 'enc-line' }, 'ガレージの奥に、白い E30 が待っていた。ゼッケン24。ロールケージ、レース用の足回りとブレーキ、2.5L に広げた4気筒。ルーカスの父が、ニュル24時間で走らせた車だ。'),
+      line('ルーカス', '前に来たとき、約束しただろう。父の車だ。……北コースは、走れば走るほど教えてくれる。この車なら、なおさらだ'),
+      el('div', { class: 'hint' }, `2回目のドイツの週は、北コースのフリー走行でこの E30 に乗れる（借り物。T13 の駐車場の「乗る車」で自分の車と切り替え）。ライセンスの試験は今までどおり試験車`),
+    ], ['lucas', 'a'], () => { if (!scheduleNotices(g, host, next)) next(); });
+  }
+  if (whereNow(st) === 'de' && kindOf(host) === 'nring' && tripNo(S.week) === 3 && !S.shipSeen) {
+    S.shipSeen = true; saveGame(st);
+    return notice(g, host, `${weekLabel(S.week)}　長期遠征`, [
+      el('div', { class: 'enc-line' }, '3月から5月まで、ニュルブルクに腰を据える。日本から送ったコンテナが、パートナーのガレージに届いた。白い 86 と、薄いピンクのエボ。'),
+      line('カルマ', '2台とも、無事に着きました。……ここからは、この子たちと一緒です'),
+      el('div', { class: 'hint' }, '3回目のドイツの週は、北コースのフリー走行で 86（レース仕様）とノアのエボに乗れる（T13 の駐車場の「乗る車」で切り替え）'),
+    ], ['karma', 'a'], () => { if (!scheduleNotices(g, host, next)) next(); });
+  }
   const F = fixedAt(S.week);
   // 12月第2週：鈴鹿の1時間耐久（本文を一度だけ自動で。あとにしても、スケジュールから始められる）
   if (F?.id === 'suzuka' && !S.cur && !S.results.suzukaRead) { S.results.suzukaRead = true; saveGame(st); suzukaIntro(g, host, next); return true; }
@@ -93,6 +111,7 @@ export function scheduleNotices(g, host, next = () => {}) {
       el('div', { class: 'enc-line' }, `ニュルブルクの村はずれ、${PARTNER}のガレージ。オーナーのマティアス・ケルナーは、カルマの見せたノートを最後までめくってから、黙って右手を出した。`),
       line('カルマ', 'ピットの段取りも、パーツの手配も、ここでお願いできます。……カケルさん、せっかく来たんです。北コースを一周、見てきてください'),
       el('div', { class: 'hint' }, '今週は北コースを自由に走れる。ポーズメニューの「スケジュール」で週を終えると帰国'),
+      el('div', { class: 'enc-line' }, 'ガレージには、メッセージだけでやり取りしてきたルーカス・ハルトマンも来ていた。E30 の話、北コースの話、父の話。気づけば、夜までしゃべっていた。'),
     ], ['karma', 'a'], next);
     return notice(g, host, `${weekLabel(S.week)}　${F.name}`, [
       el('div', { class: 'hint' }, F.sub),
