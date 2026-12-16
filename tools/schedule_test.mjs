@@ -45,6 +45,14 @@ ok(C.closed && cfLines.filter((l) => l.startsWith('ノア：')).length === SC.PA
 ok(cfLines.some((l) => /台中|リタイア/.test(l)) && cfLines.some((l) => l.includes('（ノアとカルマ')) && r.lines.some((l) => l.includes('自分で決めた')), 'ノアのレース・チューニング・自分で決めた週');
 ok(SC.noaPop(st.sched) > SC.NOA_POP0, 'ノアの人気は行動で上がる');
 { const S3 = { noaCF: { seen: true, closed: false }, week: SC.NOA_DRIVE.week }; ok(SC.noaDriveDue(S3) && !SC.noaDriveDue({ ...S3, week: SC.NOA_DRIVE.week - 1 }) && !SC.noaDriveDue({ ...S3, noaDrive: true }), '1月第3週を終えると S505（鬼気迫るノア）'); }
+{ // 観戦したノアのレースは、実際の順位が結果になる
+  const s2 = structuredClone(st); s2.sched.week = 12; s2.sched.noaAct = 'noa_race'; s2.sched.noaCF.closed = true;
+  ok(SC.noaWatchDue(s2) && SC.noaRaceTrack(s2.sched) === SC.noaRaceTrack(s2.sched), '観戦するか聞く週・コースは一度決めたら同じ');
+  s2.sched.noaWatch = { w: 12, ran: true, pos: 2, classN: 7, track: '筑波' };
+  ok(!SC.noaWatchDue(s2), '観戦したあとは聞かない');
+  const r2 = SC.resolveNoa(s2, 12, rand);
+  ok(r2.lines.some((l) => l.includes('筑波のサーキットレース（エボ・観戦）：7台中 2位') && l.includes('500,000')), '観戦した順位と賞金');
+}
 ok(SC.hasEngineer(st.sched) && cfLines.some((l) => l.includes('エンジニアが見つかった')), 'エンジニアは3回目までに見つかる');
 { const S2 = structuredClone(st.sched), e0 = SC.evoScore(S2); S2.noaEng.found = false; ok(e0 > SC.evoScore(S2), 'エンジニアがいるとエボのレースが強い'); }
 ok(st.sched.twoClass === true && teamState(st).fund < f0, '2月第2週の出発で2台ぶんのエントリー費を払う');

@@ -61,6 +61,9 @@ export const NOA_ACTIONS = [
 export const NOA_ACTION_BY_ID = Object.fromEntries(NOA_ACTIONS.map((a) => [a.id, a]));
 const NOA_RACES = ['筑波', '富士', '鈴鹿', 'もてぎ', '袖ヶ浦', '菅生'];
 export const NOA_PRIZE = [800000, 500000, 300000];
+export const noaPrize = (pos) => (pos ? NOA_PRIZE[pos - 1] || 100000 : 0);
+// 観戦するときのコース（data/map.js の STORY_RACE_LAYOUTS）
+export const NOA_RACE_LAYOUT = { 筑波: 'tsukuba_2000', 富士: 'fuji_gp', 鈴鹿: 'suzuka_gp', もてぎ: 'motegi_gp', 袖ヶ浦: 'sodegaura_gp', 菅生: 'sugo_gp' };
 
 // 固定の週（行動は選べない）
 export const SUZUKA_WEEK = 1;
@@ -176,21 +179,33 @@ export function noaRace(S, rand = Math.random) {
   const score = 2.5 + Math.min(S.evo.build, EVO_WEEKS) / EVO_WEEKS * 2 + Math.min(S.evo.tune, EVO_TUNE_MAX) * 0.6 + S.noa * 0.9 + (hasEngineer(S) ? NOA_ENG.score : 0) + (S.noaDrive ? NOA_DRIVE.race : 0);
   return { pos: Math.max(1, Math.min(12, Math.round(12 - score * 1.05 + (rand() - 0.5) * 3))), classN: 12 };
 }
+// 今週ノアが実際にする行動（選んだものが選べなくなっていれば、ノアが自分で決める）
+export function noaActOf(st) { const S = st.sched, id = S.noaAct; return id && noaWeekActions(st).find((x) => x.a.id === id)?.ok ? id : noaDefault(st); }
+// 今週のノアのレースのコース（観戦するときも、結果だけのときも同じ。一度決めたら変わらない）
+export function noaRaceTrack(S, rand = Math.random) {
+  if (S.noaTrack?.w !== S.week) S.noaTrack = { w: S.week, name: NOA_RACES[Math.floor(rand() * NOA_RACES.length)] };
+  return S.noaTrack.name;
+}
+// 週を終えるとき、ノアのレースを観戦するか聞く（まだ観戦していない・選んでいない週）
+export const noaWatchDue = (st) => { const S = st.sched; return noaActs(S) && noaActOf(st) === 'noa_race' && S.noaWatch?.w !== S.week; };
+// 観戦するノア（AI）の腕前：練習・熟成・エンジニア・鬼気迫る
+export function noaSkill(S) { return Math.min(0.97, 0.84 + S.noa * 0.014 + Math.min(S.evo.tune, EVO_TUNE_MAX) * 0.01 + (hasEngineer(S) ? 0.01 : 0) + (S.noaDrive ? 0.01 : 0)); }
 // 週を終えたときのノアの行動の結果（advanceWeek から）。戻り値：{ lines, say }（say：週の結果でノアが話すこと）
 export function resolveNoa(st, w, rand = Math.random) {
   const S = st.sched, T = teamState(st), where = whereAt(w), lines = [];
-  let id = S.noaAct, auto = false;
-  if (!id || !noaWeekActions(st).find((x) => x.a.id === id)?.ok) { id = noaDefault(st); auto = true; }
+  const id = noaActOf(st), auto = id !== S.noaAct;
   S.noaAct = null;
   const A = NOA_ACTION_BY_ID[id];
   lines.push(`ノア：${A.name}${auto ? '（ノアが自分で決めた）' : ''}`);
   let say = null;
   if (id === 'noa_race') {
-    const r = noaRace(S, rand), track = NOA_RACES[Math.floor(rand() * NOA_RACES.length)];
-    const prize = r.pos ? NOA_PRIZE[r.pos - 1] || 100000 : 0;
+    // 観戦した週は、実際に走った結果（S.noaWatch）。結果だけの週は計算
+    const W = S.noaWatch?.w === w && S.noaWatch.ran ? S.noaWatch : null;
+    const r = W ? { pos: W.pos, classN: W.classN } : noaRace(S, rand), track = W ? W.track : S.noaTrack?.w === w ? S.noaTrack.name : NOA_RACES[Math.floor(rand() * NOA_RACES.length)];
+    const prize = noaPrize(r.pos);
     T.fund += prize; T.popularity += r.pos && r.pos <= 3 ? 4 : 2; addNoaPop(S, r.pos && r.pos <= 3 ? 5 : 3); S.noa = Math.min(NOA_MAX, S.noa + 0.5);
     (S.noaRaces ||= []).push({ w, pos: r.pos });
-    lines.push(`${track}のサーキットレース（エボ）：${r.pos ? `${r.classN}台中 ${r.pos}位` : 'リタイア'}${prize ? `　賞金 ¥${prize.toLocaleString()}` : ''}　練習 ${S.noa}/${NOA_MAX}`);
+    lines.push(`${track}のサーキットレース（エボ${W ? '・観戦' : ''}）：${r.pos ? `${r.classN}台中 ${r.pos}位` : 'リタイア'}${prize ? `　賞金 ¥${prize.toLocaleString()}` : ''}　練習 ${S.noa}/${NOA_MAX}`);
     if (r.pos === 1) say = '勝ったわよ。……エボなら負けないって、言ったでしょ？';
     else if (!r.pos) say = '……止まっちゃった。原因はカルマと潰す。次は完走するから';
   } else if (id === 'noa_sponsor') {

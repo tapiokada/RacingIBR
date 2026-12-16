@@ -10,7 +10,7 @@ import {
   startSchedule, seasonOn, whereNow, deadlineWarn, weekLabel, weeksLeft, fixedAt, tripAt, weekActions, chooseAction, finishDrive, advanceWeek, checkRefund,
   ACTION_BY_ID, FIXED, TRIPS, PAY_WEEK, NLS2_WEEK, H24_WEEK, EVO_WEEKS, EVO_TUNE_MAX, NOA_MAX, PARTNER, twoClassNeed, evoRace,
   weekYear, SUZUKA_WEEK, SUZUKA_RACE, SUZUKA_BONUS, NOA_CF, noaJoined,
-  NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, noaActs, noaDefault, NOA_ENG, startNoaEng, hasEngineer, noaPop, NOA_DRIVE, noaDriveDue,
+  NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, noaActs, noaDefault, NOA_ENG, startNoaEng, hasEngineer, noaPop, NOA_DRIVE, noaDriveDue, noaWatchDue, noaRaceTrack, noaSkill, noaPrize, NOA_RACE_LAYOUT,
 } from '../data/schedule.js';
 import { SUZUKA_PRE, suzukaAfter, NOA_ENTRY, NOA_ENGINEER, NOA_DRIVE_SCENE } from '../data/season_scenes.js';
 // 街・北コースのモードは nringfree.js が登録する（import すると循環して、読み込みの順が崩れる）
@@ -106,6 +106,8 @@ export function scheduleNotices(g, host, next = () => {}) {
 function endWeek(g, host, next = () => {}) {
   const st = g.story, S = st.sched, w = S.week, id = S.cur?.action;
   if (id === 'suzuka' && S.results.suzuka && !S.results.suzuka.seen) return suzukaAfterScene(g, host, next);
+  // ノアがレースに出る週：観戦するか、結果だけ見るか（街にいるときだけ。ほかは結果だけ）
+  if (noaWatchDue(st) && kindOf(host) === 'town' && host.session?.player) return noaWatchPrompt(g, host, next);
   const name = ACTION_BY_ID[id]?.name || FIXED[w]?.name || '—';
   const lines = [...(S.cur?.lines || []), ...finishDrive(st)];
   const fund = S.cur?.lines?.fund || 0;
@@ -393,6 +395,53 @@ async function noaDriveScene(g, host, next) {
     onBack: () => { release(); next(); },
   });
 }
+
+// ---------------- ノアのレースの観戦（ノアの行動「レースに出る」の週を終えるとき） ----------------
+function noaWatchPrompt(g, host, next) {
+  const st = g.story, S = st.sched, w = S.week, track = noaRaceTrack(S);
+  saveGame(st);
+  host.paused = true;
+  const close = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); };
+  const skip = () => { close(); host.paused = false; S.noaWatch = { w, ran: false }; saveGame(st); endWeek(g, host, next); };
+  const box = panel(`ノアのレース — ${weekLabel(w)}`,
+    el('div', { class: 'team-note' },
+      el('div', { class: 'hint' }, `${track}のサーキットレース（エボ${S.evo.build >= EVO_WEEKS ? '・SP3T 仕様' : ''}）　練習 ${S.noa}/${NOA_MAX}${hasEngineer(S) ? `　エンジニア ${NOA_ENG.name}` : ''}${S.noaDrive ? '　鬼気迫る' : ''}`),
+      el('div', { class: 'hint' }, '観戦すると、ノア（AI）が実際に走った順位が結果になる。F で早送り、ポーズメニューから結果までスキップできる')),
+    line('ノア', '見に来るなら、ちゃんと最後まで見てなさいよ。……途中で寝たら承知しないから'));
+  const menu = new Menu(g, [
+    { label: '観戦する', sub: `${track}の決勝（予選は見積もりでグリッドだけ）。終わると週の結果へ`, action: () => { close(); noaWatchStart(g, host, track); } },
+    { label: '結果だけ見る', sub: '観戦しない（順位はエボの仕上がりとノアの練習から計算）', action: skip },
+  ], { onBack: skip });
+  box.appendChild(menu.root);
+  const dlg = el('div', { class: 'screen dialog result eq-scene' }, portraitStage('noa', 'b'), box);
+  g.ui.appendChild(dlg);
+  return true;
+}
+async function noaWatchStart(g, host, track) {
+  const st = g.story, S = st.sched, w = S.week;
+  const [{ RaceWeekendMode }, { STORY_RACE_LAYOUTS }, { RIVAL_BY_ID }, { RIVAL_RACE_KIT, RIVAL_RACE_K }, R] = await Promise.all([
+    import('./raceweekend.js'), import('../data/map.js'), import('../data/rivals.js'), import('../data/racecar.js'), import('../data/races.js')]);
+  const L = STORY_RACE_LAYOUTS.find((x) => x.key === NOA_RACE_LAYOUT[track]), N = RIVAL_BY_ID.noa;
+  const kit = S.evo.build >= EVO_WEEKS; // SP3T 仕様が完成したら、レース用の4点とレーシングタイヤ（相手もレース仕様）
+  const equipped = kit ? { ...N.parts, ...RIVAL_RACE_KIT } : N.parts;
+  const cls = R.classOfPwr(R.pwrOf(N.car, equipped, N.setup || null)).id;
+  const entrants = R.pickEntrants(cls, st.wins || 0, (st.raceCount || 0) + w * 13 + 7).filter((id) => id !== 'noa');
+  const skill = noaSkill(S);
+  const ref = (R.refLap(L.key, 'noa') || coursePathLen(L) / 40) * (kit ? RIVAL_RACE_K : 1) * (1 + (N.skill - skill) * 0.6); // 腕前が上がるほど速い
+  const P = host.session.player.car;
+  const wk = {
+    layout: L, cls, entrants, money: { fee: 0, prize: [1, 2, 3, 4, 5, 6, 7, 8].map(noaPrize) },
+    returnPos: { x: P.x, z: P.z, h: P.h, area: host.area }, townMode: M.TownMode,
+    practice: null, qualify: null, done: { practice: true, qualify: true }, endurance: null, raceCar: false, rivalKit: kit,
+    spectate: {
+      name: N.name, short: 'ノア', carName: kit ? 'EVO-IX SP3T' : 'EVO-IX', car: { carId: N.car, equipped, setup: N.setup || null, color: N.color }, skill, ref,
+      done: (res) => { S.noaWatch = { w, ran: true, pos: res.pos, classN: res.classN, track }; saveGame(st); },
+    },
+  };
+  host.leaving = true; host.session.controlsEnabled = false;
+  g.transition(() => g.setMode(new RaceWeekendMode(g, { wk, phase: 'race' })), 450);
+}
+const coursePathLen = (L) => L.course.length || 4000;
 
 // ノアの今週の行動を選ぶ（選んだら今週の画面へ戻る）
 function openNoaWeek(g, host) {
