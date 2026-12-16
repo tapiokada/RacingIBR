@@ -10,6 +10,7 @@ import {
   startSchedule, seasonOn, whereNow, deadlineWarn, weekLabel, weeksLeft, fixedAt, tripAt, weekActions, chooseAction, finishDrive, advanceWeek, checkRefund,
   ACTION_BY_ID, FIXED, TRIPS, PAY_WEEK, NLS2_WEEK, H24_WEEK, EVO_WEEKS, EVO_TUNE_MAX, NOA_MAX, PARTNER, twoClassNeed, evoRace,
   weekYear, SUZUKA_WEEK, SUZUKA_RACE, SUZUKA_BONUS, NOA_CF, noaJoined,
+  NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, noaActs, noaDefault,
 } from '../data/schedule.js';
 import { SUZUKA_PRE, suzukaAfter, NOA_ENTRY } from '../data/season_scenes.js';
 // 街・北コースのモードは nringfree.js が登録する（import すると循環して、読み込みの順が崩れる）
@@ -56,7 +57,7 @@ export function scheduleNotices(g, host, next = () => {}) {
     return notice(g, host, 'スケジュール — ニュル24時間まで', [
       el('div', { class: 'reward' }, `${weekLabel(0)}　本戦（${weekLabel(H24_WEEK)}）まで あと ${H24_WEEK} 週`),
       line('カルマ', '残りは半年を切りました。ここからは一週ずつ、何をするか決めて動きます。全部はできません。順番を間違えたら、5月に間に合わない'),
-      el('div', { class: 'hint' }, '1週ごとに行動を1つ選ぶ（ポーズメニューの「スケジュール」）：公式レース・ライセンス試験・スポンサー営業・クラウドファンディング・エボの製作・ノアの練習'),
+      el('div', { class: 'hint' }, '1週ごとに行動を1つ選ぶ（ポーズメニューの「スケジュール」）：公式レース・ライセンス試験・スポンサー営業・クラウドファンディング・エボの製作。鈴鹿のあとは、ノアの行動も毎週1つ'),
       el('div', { class: 'hint' }, `${weekLabel(SUZUKA_WEEK)}：${FIXED[SUZUKA_WEEK].name}（国内の最後の大きな試金石）`),
       el('div', { class: 'hint' }, `ドイツ行き：${TRIPS.map((t) => `${weekLabel(t.from)}${t.to > t.from ? `〜${weekLabel(t.to)}` : ''}（${t.what}）`).join('／')}`),
       el('div', { class: 'hint' }, `ノアのランエボも出す2クラス出場（鈴鹿のあとに話が出る）：${weekLabel(PAY_WEEK)}の出発までに参戦資金 ${fmtMoney(twoClassNeed())}、NLS 第2戦（${weekLabel(NLS2_WEEK)}）までにエボの製作（${EVO_WEEKS}週）`),
@@ -107,7 +108,7 @@ function endWeek(g, host, next = () => {}) {
   const fund = S.cur?.lines?.fund || 0;
   const r = advanceWeek(st);
   saveGame(st);
-  const T = teamState(st);
+  const T = teamState(st), noaLines = r.noa?.lines || [], rest = r.lines.filter((l) => !noaLines.includes(l));
   if (r.fail) {
     return notice(g, host, `${weekLabel(w)}　シーズン終了`, [
       el('div', { class: 'lic-result ng' }, 'ニュル24時間に届かなかった'),
@@ -119,7 +120,8 @@ function endWeek(g, host, next = () => {}) {
   }
   const box = [
     el('div', { class: 'team-note' }, el('b', {}, `${weekLabel(w)}：${name}`), ...(lines.length ? lines : ['（記録なし）']).map((l) => el('div', { class: 'hint' + (l.startsWith('⚠') ? ' warn' : '') }, l))),
-    r.lines.length ? el('div', { class: 'team-note' }, ...r.lines.map((l) => el('div', { class: 'hint' + (l.startsWith('⚠') ? ' warn' : '') }, l))) : null,
+    noaLines.length ? el('div', { class: 'team-note' }, el('b', {}, noaLines[0]), ...noaLines.slice(1).map((l) => el('div', { class: 'hint' }, l))) : null,
+    rest.length ? el('div', { class: 'team-note' }, ...rest.map((l) => el('div', { class: 'hint' + (l.startsWith('⚠') ? ' warn' : '') }, l))) : null,
     el('div', { class: 'reward' }, `参戦資金 ${fund ? `${fund > 0 ? '+' : '−'}${fmtMoney(Math.abs(fund))} → ` : ''}${fmtMoney(T.fund)}`),
   ];
   if (r.done) box.push(el('div', { class: 'hint' }, 'シーズン終了。お疲れさまでした'));
@@ -127,7 +129,8 @@ function endWeek(g, host, next = () => {}) {
   const warn = lines.some((l) => l.startsWith('⚠')) || r.lines.some((l) => l.startsWith('⚠'));
   const sp = weekSpeaker(st, id, r, warn, lines);
   const cont = () => { if (!moveIfNeeded(g, host, r.to === 'de' ? `${tripAt(S.week)?.name || 'ドイツ'}` : '帰国しました')) { if (!scheduleNotices(g, host, next)) next(); } };
-  return notice(g, host, '週の結果', [...box, sp.pre ? line(...sp.pre) : null, line(sp.name, sp.text)], [sp.id, sp.face], () => {
+  const noaSay = r.noa?.say && sp.id !== 'noa' ? line('ノア', r.noa.say) : null; // ノアの行動で良いこと・悪いことがあった週は、ノアもひとこと
+  return notice(g, host, '週の結果', [...box, noaSay, sp.pre ? line(...sp.pre) : null, line(sp.name, sp.text)], [sp.id, sp.face], () => {
     if (S.noaCF && !S.noaCF.seen) noaEntryScene(g, host, cont); // 鈴鹿の週を終えたとき：ノアの参戦（ドイツへ発つ前に）
     else cont();
   });
@@ -139,6 +142,7 @@ function weekSpeaker(st, id, r, warn, lines) {
   const S = st.sched, karma = { id: 'karma', face: warn ? 'b' : 'a', text: weekRemark(st, r, warn) };
   let who = null;
   if (!warn && r.from === r.to && !(S.week === PAY_WEEK - 1 && S.twoClass == null)) {
+    if (r.noa?.say && !['race', 'suzuka'].includes(id)) return { id: 'noa', face: 'b', text: r.noa.say, name: 'ノア' };
     const pos = +((lines.join(' ').match(/レース (\d+)位/) || [])[1] || 0);
     // 優勝：相棒のゼロが一緒に喜ぶ（カケルのひとことのあとに、ゼロの立ち絵とひとこと）
     const R = S.results.suzuka;
@@ -147,7 +151,7 @@ function weekSpeaker(st, id, r, warn, lines) {
     else if (id === 'race') who = pos && pos <= 3 ? { id: 'kakeru', face: 'b', text: pos === 1 ? '勝ってきた。……スポンサーの人たち、喜んでくれるといいけどな' : '表彰台は取った。次は真ん中だ' } : { id: 'kakeru', face: 'a', text: pos ? `${pos}位。……足りないところは、もう分かってる` : 'リタイアだ。悪い。次で取り返す' };
     else if (id === 'license' || id === 'license_de') who = { id: 'kakeru', face: 'a', text: id === 'license_de' ? '北コースは、一周ごとに違う顔をしてる。……でも、だいぶ読めてきた' : '今週の試験は終わりだ。教官、相変わらず容赦ないな' };
     else if (id === 'sales') who = { id: 'kakeru', face: 'b', text: '営業回り、終わった。頭下げるのも、走るのと同じくらい大事な仕事だな' };
-    else if (id === 'practice' || id === 'noa') who = { id: 'noa', face: 'b', text: id === 'practice' ? '北コース、だいぶ覚えた。次はもっと奥まで突っ込める' : S.noa >= NOA_MAX ? 'もう十分。……あとは本番で見せるだけ' : '今日のタイム、見た？ 自己ベスト。まだ伸びるよ' };
+    else if (id === 'practice') who = { id: 'noa', face: 'b', text: '北コース、だいぶ覚えた。次はもっと奥まで突っ込める' };
     else if (id === 'evo') who = { id: 'karma', face: 'a', text: S.evo.build >= EVO_WEEKS && S.evo.tune === 0 ? 'エボ、完成です！ ノアさん、きっと喜びますよ' : S.evo.build < EVO_WEEKS ? `エボ、${S.evo.build}/${EVO_WEEKS}まで来ました。あと少しです` : '熟成、進めました。これで24時間、もっと安心して走れます' };
     else if (id === 'cf' && S.noaCF && !S.noaCF.closed && S.week <= PAY_WEEK) who = { id: 'noa', face: 'b', text: '手伝ってくれて、ありがと。……コメント、全部読んでる。一人ずつ、ちゃんと' };
     else if (id === 'cf') who = { id: 'karma', face: 'a', text: '支援してくれる人、また増えました。コメントも全部読んでます' };
@@ -208,6 +212,12 @@ export function openWeek(g, host) {
   ];
   const items = [];
   const F = fixedAt(S.week), cur = S.cur;
+  // ノアの今週の行動（カケルの行動とは別。カケルの行動が走らないものだとすぐ週が終わるので、先に選ぶ）
+  if (noaActs(S) && !cur?.done) {
+    const N = NOA_ACTION_BY_ID[S.noaAct];
+    body.push(el('div', { class: 'noa-line' }, `ノアの今週：${N ? N.name : `まだ決めていない（選ばなければ「${NOA_ACTION_BY_ID[noaDefault(st)].name}」）`}`));
+    items.push({ label: `ノアの行動：${N ? N.name : '選ぶ'}`, sub: 'レース・スポンサー探し・クラウドファンディング・エボのチューニング・練習から1つ（週を終えたときに結果）', action: () => { back(); openNoaWeek(g, host); } });
+  }
   const startDrive = (id) => {
     back();
     const A = ACTION_BY_ID[id] || F;
@@ -347,8 +357,31 @@ async function noaEntryScene(g, host, next) {
   const release = holdHost(g, host);
   host.dialog = seasonScene(g, NOA_ENTRY, {
     info: [`${dateText(S, SUZUKA_WEEK)}の終わり`, `${NOA_CF.title}　目標 ${fmtMoney(NOA_CF.target)}`,
-      `ノアが自分でスポンサーを探し、毎週支援を集める（参戦資金へ。${weekLabel(PAY_WEEK)}の出発前に締める）`, '「クラウドファンディングの広報」を選んだ週は、カケルたちも手伝って多めに集まる', 'エボの製作・ノアの練習が選べるようになった'],
+      `支援は毎週、参戦資金へ（ノアが活動した週に多い。${weekLabel(PAY_WEEK)}の出発前に締める）`, 'カケルが「クラウドファンディングの広報」を選んだ週は、手伝って上乗せ', 'これから毎週、ノアの行動も1つ選べる（レース・スポンサー探し・クラウドファンディング・エボのチューニング・練習。選ばなければノアが自分で決める）'],
     items: [{ label: '次へ', action: () => { release(); next(); } }],
     onBack: () => { release(); next(); },
   });
+}
+
+// ノアの今週の行動を選ぶ（選んだら今週の画面へ戻る）
+function openNoaWeek(g, host) {
+  const st = g.story, S = st.sched;
+  host.paused = true;
+  const close = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); };
+  const reopen = () => { close(); openWeek(g, host); };
+  const items = noaWeekActions(st).map(({ a, ok, why }) => ({
+    label: `${S.noaAct === a.id ? '✓ ' : ''}${a.name}`, disabled: !ok, sub: ok ? a.sub : why,
+    action: () => { setNoaAction(st, a.id); saveGame(st); reopen(); },
+  }));
+  items.push({ label: '戻る', action: reopen });
+  const C = S.noaCF;
+  const box = panel(`ノアの行動 — ${dateText(S)}`,
+    el('div', { class: 'team-note' },
+      el('div', { class: 'hint' }, `エボ：製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}　練習 ${S.noa}/${NOA_MAX}　スポンサー ${(S.noaSp || []).length}社`),
+      C ? el('div', { class: 'hint' }, `${NOA_CF.title}：${C.backers}人 ${fmtMoney(C.raised)} / ${fmtMoney(NOA_CF.target)}${C.closed ? '（終了）' : ''}`) : null),
+    line('ノア', S.noaAct ? '決めたわ。……あとは結果を待ってて' : C && !C.closed ? '今週、私は何をすればいい？ ……決めないなら、勝手に支援を集めてくるけど' : '今週、私は何をすればいい？'));
+  const dlg = el('div', { class: 'screen dialog result eq-scene' }, portraitStage('noa', 'a'), box);
+  const menu = new Menu(g, items, { onBack: reopen });
+  box.appendChild(menu.root);
+  g.ui.appendChild(dlg);
 }

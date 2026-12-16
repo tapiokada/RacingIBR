@@ -11,9 +11,10 @@
 //   失敗（試験・レースの週に資格が取れなかった）→ 翌年に持ち越し：参戦資金を FUND_GOAL まで集め直すと、また12月第1週から
 //   エボのレース結果は自動計算（エボの製作・熟成とノアの練習の量）。86 はプレイヤーが走る（ライセンスの NLS・24H の試験）
 //   ノアの参戦（鈴鹿の週を終えたとき。話は data/season_scenes.js の S503）：ノアが第二次クラウドファンディング「もう一台のニュル挑戦」
-//     （目標 2,000万円＝エボのエントリー・遠征費＋製作費）を始め、自分でスポンサーを探す。12月第3週〜2月第1週の毎週、支援が参戦資金に入る
-//     （その週に「クラウドファンディングの広報」を選ぶと、カケルたちも手伝って多め）。2月第2週の出発の前に締める（目標達成なら +10%）。
-//     エボの製作・ノアの練習は、この話のあとから選べる
+//     （目標 2,000万円＝エボのエントリー・遠征費＋製作費）を始める。2月第2週の出発の前に締める（目標達成なら +10%）
+//   ノアの行動（NOA_ACTIONS）：参戦の話のあと、毎週カケルの行動とは別にノアの行動を1つ選ぶ（選ばなければノアが自分で決める）。
+//     レース出場（エボ・自動計算）／スポンサー探し／クラウドファンディングの活動／エボのチューニング（製作・熟成）／練習。
+//     クラウドファンディングは、ノアが活動した週に多く集まる（カケルの「広報」の週は上乗せ）。エボの製作（カケルの行動）も、この話のあとから
 import { teamState, FUND_GOAL, SPONSOR_BY_ID, refreshOffers, startCF, finishCF, CF_ROUNDS } from './team.js';
 import { licState, hasLicense, testPassed } from './licenses.js';
 
@@ -40,11 +41,25 @@ export const PARTNER = 'アイフェル・レーシングサービス'; // 架�
 export const EVO_NAME = 'ノアのランエボ（SP3T）';
 // ノアの第二次クラウドファンディング。first：最初の支援者（ダイチ）
 export const NOA_CF = { target: 20000000, title: '第二次クラウドファンディング「もう一台のニュル挑戦」', first: 100000 };
-// ノアが自分で見つけてくるスポンサー（架空）。week：その週を終えたときに決まる
+// ノアが「スポンサーを探す」で見つけてくるスポンサー（架空）。de：ドイツにいる週だけ。上から順に決まる
 export const NOA_SPONSORS = [
-  { week: 4, name: 'ローズベリー化粧品', biz: '化粧品', amount: 3000000, note: 'エボのリアウイングにロゴ' },
-  { week: 7, name: '三ツ森オートパーツ', biz: '四駆用パーツの専門店', amount: 2000000, note: '駆動系の部品を現物でも' },
+  { name: 'ローズベリー化粧品', biz: '化粧品', amount: 3000000, note: 'エボのリアウイングにロゴ' },
+  { name: '三ツ森オートパーツ', biz: '四駆用パーツの専門店', amount: 2000000, note: '駆動系の部品を現物でも' },
+  { name: 'サンライズ池袋不動産', biz: '不動産', amount: 1500000, note: 'ドアにロゴ' },
+  { name: 'アイフェル・ブラウエライ', biz: 'ニュルブルクの地ビール醸造所', amount: 1200000, note: 'ボンネットにロゴ', de: true },
+  { name: 'ベッカライ・ヴァイス', biz: 'アーデナウのパン屋', amount: 600000, note: 'ピットに毎朝パンの差し入れ', de: true },
 ];
+// ノアの行動（ノアの参戦の話のあと、毎週1つ。固定の週は下見の週だけ）。選ばなければノアが自分で決める（noaDefault）
+export const NOA_ACTIONS = [
+  { id: 'noa_race', where: ['jp'], name: 'レースに出る（エボ）', sub: '国内のサーキットレースにエボで1戦（結果は自動）。賞金・人気、練習 +0.5' },
+  { id: 'noa_sponsor', where: ['jp', 'de'], name: 'スポンサーを探す', sub: '会社を回って、エボのスポンサーを探す（決まれば支援金。続けて回るほど決まりやすい。ドイツでは現地の会社）' },
+  { id: 'noa_cf', where: ['jp', 'de'], name: 'クラウドファンディングの活動', sub: '動画・配信・イベントで支援を集める（第二次クラウドファンディングが多く集まる。ドイツからの現地レポートは反響が大きい）' },
+  { id: 'noa_tune', where: ['jp', 'de'], name: 'エボのチューニング', sub: `カルマと一緒にエボを仕上げる（製作・熟成が1週ぶん進む。費用は同じ：製作 ${EVO_COST / 10000}万円・熟成 ${EVO_TUNE_COST / 10000}万円）` },
+  { id: 'noa_practice', where: ['jp', 'de'], name: '練習', sub: `エボでサーキットを走り込む（練習 +1、${NOA_MAX}まで。ドイツでは北コース）。エボのレース結果に効く` },
+];
+export const NOA_ACTION_BY_ID = Object.fromEntries(NOA_ACTIONS.map((a) => [a.id, a]));
+const NOA_RACES = ['筑波', '富士', '鈴鹿', 'もてぎ', '袖ヶ浦', '菅生'];
+export const NOA_PRIZE = [800000, 500000, 300000];
 
 // 固定の週（行動は選べない）
 export const SUZUKA_WEEK = 1;
@@ -66,7 +81,6 @@ export const ACTIONS = [
   { id: 'sales', where: ['jp'], name: 'スポンサー営業', sub: '契約中のスポンサーを回ってイベント出演（1社ごとに1戦ぶんの支援金）。新しいオファーが来ることも' },
   { id: 'cf', where: ['jp', 'de'], name: 'クラウドファンディングの広報', sub: '動画・SNS・イベントで支援を募る（ドイツからの現地レポートは反響が大きい）。4週ぶん広報すると、その弾を締めて参戦資金へ' },
   { id: 'evo', where: ['jp', 'de'], name: 'エボの製作（カルマ）', sub: `ノアのランエボを SP3T 仕様に（${EVO_WEEKS}週・1週 ${EVO_COST / 10000}万円）。終わった後は熟成（${EVO_TUNE_MAX}週まで・1週 ${EVO_TUNE_COST / 10000}万円）` },
-  { id: 'noa', where: ['jp', 'de'], name: 'ノアの練習', sub: `ノアがエボでサーキットを走り込む（練習 +1、${NOA_MAX}まで）。エボのレース結果に効く` },
 ];
 export const ACTION_BY_ID = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
 
@@ -86,21 +100,109 @@ export const fixedAt = (w) => FIXED[w] || null;
 export const weeksLeft = (st) => H24_WEEK - st.sched.week;
 export const twoClassNeed = () => ENTRY_86 + ENTRY_EVO;
 // ノアの参戦の話が出たか（第二次クラウドファンディングを始めた。この仕組みの前のセーブは鈴鹿の週を過ぎていれば出たことにする）
+// エボの製作・熟成を1週ぶん進められないなら理由（カケルの「エボの製作」・ノアの「エボのチューニング」）
+export function evoWhy(st) {
+  const S = st.sched, T = teamState(st);
+  const building = S.evo.build < EVO_WEEKS, cost = building ? EVO_COST : EVO_TUNE_COST;
+  const reserve = !S.paid ? ENTRY_86 : 0; // 出発前は 86 のエントリー費を残す
+  if (S.twoClass === false) return '2台目のエントリーはできない（エントリー費が足りなかった・取り下げた）';
+  if (!building && S.evo.tune >= EVO_TUNE_MAX) return 'エボは仕上がっている（熟成も終わった）';
+  if (T.fund - reserve < cost) return `参戦資金が足りない（${cost / 10000}万円${reserve ? '。86 のエントリー費は残しておく' : ''}）`;
+  return null;
+}
+export function evoStep(st, who = '') {
+  const S = st.sched, T = teamState(st);
+  if (S.evo.build < EVO_WEEKS) {
+    S.evo.build++; T.fund -= EVO_COST;
+    return { cost: EVO_COST, line: `エボの製作${who} ${S.evo.build}/${EVO_WEEKS}（¥${EVO_COST.toLocaleString()}）${S.evo.build >= EVO_WEEKS ? '　— SP3T 仕様が完成！' : ''}` };
+  }
+  S.evo.tune++; T.fund -= EVO_TUNE_COST;
+  return { cost: EVO_TUNE_COST, line: `エボの熟成${who} ${S.evo.tune}/${EVO_TUNE_MAX}（¥${EVO_TUNE_COST.toLocaleString()}）：壊れにくく、速く` };
+}
 export const noaJoined = (S) => !!S.noaCF || S.year > 1 || S.week > SUZUKA_WEEK;
 export function startNoaCF(S) { S.noaCF = { raised: NOA_CF.first, backers: 1, weeks: 0, seen: false, closed: false, found: [] }; }
 // その週のノアの活動（週を終えたとき）。helped：カケルたちもクラウドファンディングの広報をした週
-export function noaCFWeek(st, w, rand = Math.random, helped = false) {
+export function noaCFWeek(st, w, rand = Math.random, helped = false, noaCF = false) {
   const S = st.sched, T = teamState(st), C = S.noaCF, out = [];
-  const nb = Math.floor((90 + T.popularity / 3) * (0.8 + rand() * 0.4) * (helped ? 1.6 : 1));
+  const k = (noaCF ? 1.5 * (whereAt(w) === 'de' ? 1.3 : 1) : 0.6) + (helped ? 0.6 : 0); // ノアが活動した週は多く、ほかの週はページを見た人だけ。カケルたちの広報 +0.6
+  const nb = Math.floor((90 + T.popularity / 3) * (0.8 + rand() * 0.4) * k);
   const add = pledges(nb, rand);
   C.backers += nb; C.raised += add; C.weeks++; T.fund += add;
-  out.push(`ノアの${NOA_CF.title}：+${nb}人 ¥${add.toLocaleString()}${helped ? '（広報を手伝った）' : ''}　累計 ${C.backers}人 ¥${C.raised.toLocaleString()} / ¥${NOA_CF.target.toLocaleString()}`);
-  for (const SP of NOA_SPONSORS) {
-    if (SP.week !== w || C.found.includes(SP.name)) continue;
-    C.found.push(SP.name); C.raised += SP.amount; T.fund += SP.amount;
-    out.push(`★ ノアが自分でスポンサーを見つけてきた：${SP.name}（${SP.biz}）¥${SP.amount.toLocaleString()}（${SP.note}）`);
-  }
+  out.push(`ノアの${NOA_CF.title}：+${nb}人 ¥${add.toLocaleString()}${helped ? '（カケルたちも広報を手伝った）' : ''}　累計 ${C.backers}人 ¥${C.raised.toLocaleString()} / ¥${NOA_CF.target.toLocaleString()}`);
   return out;
+}
+const S0 = (st) => st.sched;
+// その週にノアが行動するか（参戦の話のあと。固定の週は下見の週だけ）
+export const noaActs = (S, w = S.week) => noaJoined(S) && w > SUZUKA_WEEK && (!FIXED[w] || FIXED[w].id === 'scout');
+// ノアの行動の一覧（{a, ok, why}）
+export function noaWeekActions(st) {
+  const S = st.sched, where = whereAt(S.week);
+  return NOA_ACTIONS.map((a) => {
+    let why = '';
+    if (!a.where.includes(where)) why = 'ドイツにいる週は、国内のレースに出られない';
+    else if (a.id === 'noa_tune') why = evoWhy(st) || '';
+    else if (a.id === 'noa_practice' && S.noa >= NOA_MAX) why = 'ノアの練習は十分';
+    else if (a.id === 'noa_sponsor' && !NOA_SPONSORS.some((x) => !(S.noaSp || []).includes(x.name) && !!x.de === (where === 'de'))) why = where === 'de' ? 'ドイツで当たれる会社は回りきった' : '国内で当たれる会社は回りきった';
+    return { a, ok: !why, why };
+  });
+}
+// 選ばなかった週にノアが自分で選ぶ行動
+export function noaDefault(st) {
+  const S = st.sched, ok = new Set(noaWeekActions(st).filter((x) => x.ok).map((x) => x.a.id));
+  for (const id of [S.noaCF && !S.noaCF.closed ? 'noa_cf' : null, 'noa_practice', 'noa_sponsor', 'noa_cf']) if (id && ok.has(id)) return id;
+  return 'noa_cf';
+}
+export function setNoaAction(st, id) { const S = st.sched; if (noaWeekActions(st).find((x) => x.a.id === id)?.ok) { S.noaAct = id; return true; } return false; }
+// エボで出る国内レース（自動）：エボの仕上がりとノアの練習から。12台中の順位（null はリタイア）
+export function noaRace(S, rand = Math.random) {
+  if (rand() < 0.08) return { pos: null, classN: 12 };
+  const score = 2.5 + Math.min(S.evo.build, EVO_WEEKS) / EVO_WEEKS * 2 + Math.min(S.evo.tune, EVO_TUNE_MAX) * 0.6 + S.noa * 0.9;
+  return { pos: Math.max(1, Math.min(12, Math.round(12 - score * 1.05 + (rand() - 0.5) * 3))), classN: 12 };
+}
+// 週を終えたときのノアの行動の結果（advanceWeek から）。戻り値：{ lines, say }（say：週の結果でノアが話すこと）
+export function resolveNoa(st, w, rand = Math.random) {
+  const S = st.sched, T = teamState(st), where = whereAt(w), lines = [];
+  let id = S.noaAct, auto = false;
+  if (!id || !noaWeekActions(st).find((x) => x.a.id === id)?.ok) { id = noaDefault(st); auto = true; }
+  S.noaAct = null;
+  const A = NOA_ACTION_BY_ID[id];
+  lines.push(`ノア：${A.name}${auto ? '（ノアが自分で決めた）' : ''}`);
+  let say = null;
+  if (id === 'noa_race') {
+    const r = noaRace(S, rand), track = NOA_RACES[Math.floor(rand() * NOA_RACES.length)];
+    const prize = r.pos ? NOA_PRIZE[r.pos - 1] || 100000 : 0;
+    T.fund += prize; T.popularity += r.pos && r.pos <= 3 ? 4 : 2; S.noa = Math.min(NOA_MAX, S.noa + 0.5);
+    (S.noaRaces ||= []).push({ w, pos: r.pos });
+    lines.push(`${track}のサーキットレース（エボ）：${r.pos ? `${r.classN}台中 ${r.pos}位` : 'リタイア'}${prize ? `　賞金 ¥${prize.toLocaleString()}` : ''}　練習 ${S.noa}/${NOA_MAX}`);
+    if (r.pos === 1) say = '勝ったわよ。……エボなら負けないって、言ったでしょ？';
+    else if (!r.pos) say = '……止まっちゃった。原因はカルマと潰す。次は完走するから';
+  } else if (id === 'noa_sponsor') {
+    const got = S.noaSp ||= [];
+    const SP = NOA_SPONSORS.find((x) => !got.includes(x.name) && !!x.de === (where === 'de'));
+    const p = Math.min(0.95, 0.35 + T.popularity / 400 + 0.25 * (S.noaTries || 0));
+    if (SP && rand() < p) {
+      got.push(SP.name); S.noaTries = 0; T.fund += SP.amount;
+      if (S.noaCF && !S.noaCF.closed) S.noaCF.raised += SP.amount;
+      lines.push(`★ スポンサーが決まった：${SP.name}（${SP.biz}）¥${SP.amount.toLocaleString()}（${SP.note}）`);
+      say = 'スポンサー、決まったわよ！ ……頭下げるの、思ってたより悪くないわね';
+    } else {
+      S.noaTries = (S.noaTries || 0) + 1; T.popularity += 1;
+      lines.push(`${where === 'de' ? '現地の会社' : '会社'}を回ったが、今週は決まらなかった（次は決まりやすい）`);
+    }
+  } else if (id === 'noa_cf') {
+    if (!(S.noaCF && !S.noaCF.closed)) {
+      // 締めたあと：チームのクラウドファンディング（キャンペーン中なら）か、ファンイベントのグッズの売り上げ
+      if (T.cf) { const nb = Math.floor((30 + T.popularity / 6) * (where === 'de' ? 1.3 : 1)); const add = pledges(nb, rand); T.cf.backers += nb; T.cf.raised += add; lines.push(`チームのクラウドファンディングの支援 +${nb}人 ¥${add.toLocaleString()}`); }
+      else { T.fund += 200000; lines.push('ファンイベントを開いた（グッズの売り上げ ¥200,000）'); }
+    }
+    T.popularity += 2;
+  } else if (id === 'noa_tune') {
+    lines.push(evoStep(st, '（ノアとカルマ）').line);
+  } else if (id === 'noa_practice') {
+    S.noa = Math.min(NOA_MAX, S.noa + 1);
+    lines.push(`練習 ${S.noa}/${NOA_MAX}${where === 'de' ? '（北コース）' : S.evo.build >= EVO_WEEKS ? '（SP3T のエボで）' : '（自分のエボで）'}`);
+  }
+  return { lines, say, id };
 }
 // 締め（2月第2週の出発の前）。目標達成なら +10%
 export function closeNoaCF(st) {
@@ -108,7 +210,7 @@ export function closeNoaCF(st) {
   C.closed = true;
   const ok = C.raised >= NOA_CF.target, bonus = ok ? Math.round(C.raised * 0.1 / 1000) * 1000 : 0;
   T.fund += bonus;
-  return `ノアの${NOA_CF.title} 終了：${C.backers}人・スポンサー${C.found.length}社から ¥${C.raised.toLocaleString()}${ok ? `　目標達成！（追加の応援 +¥${bonus.toLocaleString()}）` : '（目標には届かず）'}`;
+  return `ノアの${NOA_CF.title} 終了：${C.backers}人・スポンサー${(S0(st).noaSp || []).length}社から ¥${C.raised.toLocaleString()}${ok ? `　目標達成！（追加の応援 +¥${bonus.toLocaleString()}）` : '（目標には届かず）'}`;
 }
 
 // その週に選べる行動（{a, ok, why}）
@@ -116,15 +218,8 @@ export function weekActions(st) {
   const S = st.sched, T = teamState(st), w = S.week, where = whereAt(w);
   return ACTIONS.filter((a) => a.where.includes(where)).map((a) => {
     let why = '';
-    if (a.id === 'evo') {
-      const building = S.evo.build < EVO_WEEKS, cost = building ? EVO_COST : EVO_TUNE_COST;
-      const reserve = !S.paid ? ENTRY_86 : 0; // 出発前は 86 のエントリー費を残す
-      if (S.twoClass === false) why = '2台目のエントリーはできない（エントリー費が足りなかった・取り下げた）';
-      else if (!building && S.evo.tune >= EVO_TUNE_MAX) why = 'エボは仕上がっている（熟成も終わった）';
-      else if (T.fund - reserve < cost) why = `参戦資金が足りない（${cost / 10000}万円${reserve ? '。86 のエントリー費は残しておく' : ''}）`;
-    }
-    if (a.id === 'noa' && S.noa >= NOA_MAX) why = 'ノアの練習は十分';
-    if ((a.id === 'evo' || a.id === 'noa') && !noaJoined(S)) why = `ノアの2台目の話は、まだ出ていない（${weekLabel(SUZUKA_WEEK)}の鈴鹿のあと）`;
+    if (a.id === 'evo') why = evoWhy(st) || '';
+    if (a.id === 'evo' && !noaJoined(S)) why = `ノアの2台目の話は、まだ出ていない（${weekLabel(SUZUKA_WEEK)}の鈴鹿のあと）`;
     if (a.id === 'sales' && !T.sponsors.length) { /* 契約がなくてもオファーは取りに行ける */ }
     return { a, ok: !why, why };
   });
@@ -185,18 +280,7 @@ export function autoAction(st, id, rand = Math.random, hasLic = () => false) {
     if (T.cf.weeks >= 4 || T.cf.raised >= T.cf.target) out.push(finishCF(st));
     out.fund = T.fund - before;
   } else if (id === 'evo') {
-    if (S.evo.build < EVO_WEEKS) {
-      S.evo.build++; T.fund -= EVO_COST;
-      out.push(`エボの製作 ${S.evo.build}/${EVO_WEEKS}（¥${EVO_COST.toLocaleString()}）${S.evo.build >= EVO_WEEKS ? '　— SP3T 仕様が完成！' : ''}`);
-      out.fund = -EVO_COST;
-    } else {
-      S.evo.tune++; T.fund -= EVO_TUNE_COST;
-      out.push(`エボの熟成 ${S.evo.tune}/${EVO_TUNE_MAX}（¥${EVO_TUNE_COST.toLocaleString()}）：壊れにくく、速く`);
-      out.fund = -EVO_TUNE_COST;
-    }
-  } else if (id === 'noa') {
-    S.noa = Math.min(NOA_MAX, S.noa + 1);
-    out.push(`ノアの練習 ${S.noa}/${NOA_MAX}${S.evo.build >= EVO_WEEKS ? '（SP3T のエボで）' : '（自分のエボで）'}`);
+    const x = evoStep(st); out.push(x.line); out.fund = -x.cost;
   }
   return out;
 }
@@ -241,11 +325,13 @@ export function advanceWeek(st, rand = Math.random) {
   }
   if (w === H24_WEEK && !hasLicense(st, '24H')) fail = 'ニュル24時間の決勝を走りきれなかった';
   if (w === SUZUKA_WEEK && !S.noaCF) { startNoaCF(S); lines.push(`ノアが動画を公開した：${NOA_CF.title}（目標 ¥${NOA_CF.target.toLocaleString()}）。最初の支援者は霧島ダイチ`); }
-  else if (S.noaCF && !S.noaCF.closed && w > SUZUKA_WEEK && w < PAY_WEEK) lines.push(...noaCFWeek(st, w, rand, S.cur?.action === 'cf'));
+  let noaR = null;
+  if (w !== SUZUKA_WEEK && noaActs(S, w)) { noaR = resolveNoa(st, w, rand); lines.push(...noaR.lines); }
+  if (w !== SUZUKA_WEEK && S.noaCF && !S.noaCF.closed && w < PAY_WEEK) lines.push(...noaCFWeek(st, w, rand, S.cur?.action === 'cf', noaR?.id === 'noa_cf'));
   S.log.push({ year: S.year, week: w, action: S.cur?.action || null });
   S.cur = null;
-  if (fail) { failSeason(st, fail); return { lines, fail, done: false, from, to: 'jp' }; }
-  if (w >= H24_WEEK) { S.state = 'done'; return { lines, fail: null, done: true, from, to: from }; }
+  if (fail) { failSeason(st, fail); return { lines, fail, done: false, from, to: 'jp', noa: noaR }; }
+  if (w >= H24_WEEK) { S.state = 'done'; return { lines, fail: null, done: true, from, to: from, noa: noaR }; }
   S.week = w + 1;
   if (S.week === PAY_WEEK && S.noaCF && !S.noaCF.closed) lines.push(closeNoaCF(st));
   if (S.week === PAY_WEEK && !S.paid) {
@@ -259,7 +345,7 @@ export function advanceWeek(st, rand = Math.random) {
   const t = tripAt(S.week), t0 = tripAt(w);
   if (t && t !== t0) lines.push(`${t.name}：${t.what}`);
   if (!t && t0) lines.push('帰国した');
-  return { lines, fail: null, done: false, from, to: whereAt(S.week) };
+  return { lines, fail: null, done: false, from, to: whereAt(S.week), noa: noaR };
 }
 // 失敗：翌年に持ち越し。参戦資金を集め直してから、また12月第1週
 // ライセンスは国際C-C・走行適性・DMSB Permit まで残る。NLS・24時間の記録は消える（翌年に走り直す）。エボ・ノアの練習は残る

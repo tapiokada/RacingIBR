@@ -11,7 +11,7 @@ let st = mk(FUND_GOAL);
 ok(SC.startSchedule(st) && SC.weekLabel(st.sched.week) === '12月第1週', '12月第1週から始まる');
 const ids = SC.weekActions(st).map((x) => x.a.id);
 ok(ids.includes('race') && ids.includes('license') && !ids.includes('license_de') && !ids.includes('practice'), '日本の週の行動');
-ok(/鈴鹿のあと/.test(SC.weekActions(st).find((x) => x.a.id === 'evo').why) && !SC.weekActions(st).find((x) => x.a.id === 'noa').ok, 'エボ・ノアの練習はノアの参戦の話（鈴鹿のあと）から');
+ok(/鈴鹿のあと/.test(SC.weekActions(st).find((x) => x.a.id === 'evo').why) && !SC.weekActions(st).some((x) => x.a.id === 'noa') && !SC.noaActs(st.sched), 'エボの製作・ノアの行動はノアの参戦の話（鈴鹿のあと）から');
 ok(SC.scheduleTestLock(st, TEST_BY_ID['IC-01']), '国際C-Cはライセンスの週だけ');
 SC.chooseAction(st, 'license');
 ok(!SC.scheduleTestLock(st, TEST_BY_ID['IC-01']), 'ライセンスの週は国際C-Cを受けられる');
@@ -32,11 +32,14 @@ ok(r.from === 'de' && r.to === 'jp', '帰国');
 teamState(st).fund = SC.twoClassNeed() + 2000000;
 SC.chooseAction(st, 'evo', rand);
 ok(st.sched.evo.build === 1 && teamState(st).fund === SC.twoClassNeed() + 1000000, 'エボの製作 1週');
-let f0 = 0, cfLines = [];
-while (st.sched.week < SC.PAY_WEEK) { if (st.sched.week === SC.PAY_WEEK - 1) f0 = teamState(st).fund; const x = SC.advanceWeek(st, rand); cfLines.push(...x.lines); }
+ok(SC.noaActs(st.sched) && SC.noaWeekActions(st).find((x) => x.a.id === 'noa_race').ok, 'ノアの行動：日本の週はレースにも出られる');
+ok(SC.setNoaAction(st, 'noa_sponsor') && st.sched.noaAct === 'noa_sponsor', 'ノアの行動を選ぶ');
+let f0 = 0, cfLines = [], noaPlan = ['noa_sponsor', 'noa_race', 'noa_cf', 'noa_tune', 'noa_sponsor', 'noa_practice'];
+while (st.sched.week < SC.PAY_WEEK) { if (st.sched.week === SC.PAY_WEEK - 1) f0 = teamState(st).fund; if (st.sched.week > 3) SC.setNoaAction(st, noaPlan.shift() || 'noa_cf'); const x = SC.advanceWeek(st, rand); cfLines.push(...x.lines); }
 const C = st.sched.noaCF;
-console.log('ノアの第二次CF', C.backers, '人', C.raised, '円', cfLines.filter((l) => l.startsWith('★') || l.includes('終了')));
-ok(C.closed && C.found.length === SC.NOA_SPONSORS.length && C.raised > 12000000, 'ノアの支援は毎週入り、スポンサーを2社見つけ、出発前に締める');
+console.log('ノアの第二次CF', C.backers, '人', C.raised, '円'); console.log(cfLines.filter((l) => !l.startsWith('ノアの第二次')).join('\n'));
+ok(C.closed && cfLines.filter((l) => l.startsWith('ノア：')).length === SC.PAY_WEEK - 3 && cfLines.some((l) => l.includes('終了')), 'ノアは参戦の話のあと毎週行動し、出発前にクラウドファンディングを締める');
+ok(cfLines.some((l) => /台中|リタイア/.test(l)) && cfLines.some((l) => l.includes('（ノアとカルマ）')) && r.lines.some((l) => l.includes('自分で決めた')), 'ノアのレース・チューニング・自分で決めた週');
 ok(st.sched.twoClass === true && teamState(st).fund < f0, '2月第2週の出発で2台ぶんのエントリー費を払う');
 ok(SC.whereNow(st) === 'de' && SC.weekActions(st).some((x) => x.a.id === 'license_de'), '2回目のドイツ行き');
 SC.chooseAction(st, 'cf', rand);
@@ -47,7 +50,7 @@ ok(r.fail && st.sched.state === 'funding' && st.sched.year === 2, 'DMSB Permit �
 ok(SC.scheduleTestLock(st, TEST_BY_ID['NLS-01']) && !SC.scheduleTestLock(st, TEST_BY_ID['IC-01']), '集め直しのあいだ');
 ok(!SC.checkRefund(st), 'まだ資金が足りない');
 teamState(st).fund = FUND_GOAL;
-ok(SC.checkRefund(st) && st.sched.week === 0 && st.sched.evo.build === 1, '集め直したら12月から（エボの製作は残る）');
+ok(SC.checkRefund(st) && st.sched.week === 0 && st.sched.evo.build >= 1, '集め直したら12月から（エボの製作は残る）');
 // エボの結果
 const top = { evo: { build: 5, tune: 3 }, noa: 5 }, low = { evo: { build: 5, tune: 0 }, noa: 0 };
 const avg = (S) => { let s = 0, n = 0, w = 0; for (let i = 0; i < 400; i++) { const x = SC.evoRace(S, rand, 12, 24); if (x.pos) { s += x.pos; n++; if (x.pos === 1) w++; } } return { avg: s / n, win: w / 400 }; };
