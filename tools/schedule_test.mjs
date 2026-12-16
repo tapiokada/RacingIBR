@@ -34,12 +34,17 @@ SC.chooseAction(st, 'evo', rand);
 ok(st.sched.evo.build === 1 && teamState(st).fund === SC.twoClassNeed() + 1000000, 'エボの製作 1週');
 ok(SC.noaActs(st.sched) && SC.noaWeekActions(st).find((x) => x.a.id === 'noa_race').ok, 'ノアの行動：日本の週はレースにも出られる');
 ok(SC.setNoaAction(st, 'noa_sponsor') && st.sched.noaAct === 'noa_sponsor', 'ノアの行動を選ぶ');
-let f0 = 0, cfLines = [], noaPlan = ['noa_sponsor', 'noa_race', 'noa_cf', 'noa_tune', 'noa_sponsor', 'noa_practice'];
+ok(!SC.noaWeekActions(st).find((x) => x.a.id === 'noa_engineer').ok, 'エンジニア探しは S504 のあとから');
+SC.startNoaEng(st.sched);
+ok(SC.noaWeekActions(st).find((x) => x.a.id === 'noa_engineer').ok && !SC.hasEngineer(st.sched), 'S504 のあと：エンジニアを探せる');
+let f0 = 0, cfLines = [], noaPlan = ['noa_engineer', 'noa_race', 'noa_engineer', 'noa_tune', 'noa_engineer'];
 while (st.sched.week < SC.PAY_WEEK) { if (st.sched.week === SC.PAY_WEEK - 1) f0 = teamState(st).fund; if (st.sched.week > 3) SC.setNoaAction(st, noaPlan.shift() || 'noa_cf'); const x = SC.advanceWeek(st, rand); cfLines.push(...x.lines); }
 const C = st.sched.noaCF;
 console.log('ノアの第二次CF', C.backers, '人', C.raised, '円'); console.log(cfLines.filter((l) => !l.startsWith('ノアの第二次')).join('\n'));
 ok(C.closed && cfLines.filter((l) => l.startsWith('ノア：')).length === SC.PAY_WEEK - 3 && cfLines.some((l) => l.includes('終了')), 'ノアは参戦の話のあと毎週行動し、出発前にクラウドファンディングを締める');
 ok(cfLines.some((l) => /台中|リタイア/.test(l)) && cfLines.some((l) => l.includes('（ノアとカルマ）')) && r.lines.some((l) => l.includes('自分で決めた')), 'ノアのレース・チューニング・自分で決めた週');
+ok(SC.hasEngineer(st.sched) && cfLines.some((l) => l.includes('エンジニアが見つかった')), 'エンジニアは3回目までに見つかる');
+{ const S2 = structuredClone(st.sched), e0 = SC.evoScore(S2); S2.noaEng.found = false; ok(e0 > SC.evoScore(S2), 'エンジニアがいるとエボのレースが強い'); }
 ok(st.sched.twoClass === true && teamState(st).fund < f0, '2月第2週の出発で2台ぶんのエントリー費を払う');
 ok(SC.whereNow(st) === 'de' && SC.weekActions(st).some((x) => x.a.id === 'license_de'), '2回目のドイツ行き');
 SC.chooseAction(st, 'cf', rand);

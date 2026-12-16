@@ -90,7 +90,7 @@ function sceneDialog(g, eq, paras, end, { replay = false, part = '', offset = 0 
   let i = 0, menu = null, off = null, finishing = false;
   const show = (p, k = i - 1) => {
     setStage(k);
-    const say = /^[「『〈]/.test(p);
+    const say = /^[「『〈（]/.test(p);
     log.appendChild(el('p', { class: 'eq-p' + (say ? ' say' : '') }, p));
     log.scrollTop = log.scrollHeight;
   };

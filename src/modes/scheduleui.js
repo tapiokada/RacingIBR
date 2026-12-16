@@ -10,9 +10,9 @@ import {
   startSchedule, seasonOn, whereNow, deadlineWarn, weekLabel, weeksLeft, fixedAt, tripAt, weekActions, chooseAction, finishDrive, advanceWeek, checkRefund,
   ACTION_BY_ID, FIXED, TRIPS, PAY_WEEK, NLS2_WEEK, H24_WEEK, EVO_WEEKS, EVO_TUNE_MAX, NOA_MAX, PARTNER, twoClassNeed, evoRace,
   weekYear, SUZUKA_WEEK, SUZUKA_RACE, SUZUKA_BONUS, NOA_CF, noaJoined,
-  NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, noaActs, noaDefault,
+  NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, noaActs, noaDefault, NOA_ENG, startNoaEng, hasEngineer,
 } from '../data/schedule.js';
-import { SUZUKA_PRE, suzukaAfter, NOA_ENTRY } from '../data/season_scenes.js';
+import { SUZUKA_PRE, suzukaAfter, NOA_ENTRY, NOA_ENGINEER } from '../data/season_scenes.js';
 // 街・北コースのモードは nringfree.js が登録する（import すると循環して、読み込みの順が崩れる）
 let M = null;
 export function registerScheduleModes(modes) { M = modes; }
@@ -78,6 +78,8 @@ export function scheduleNotices(g, host, next = () => {}) {
   if (S.cur?.done) return endWeek(g, host, next);
   // ノアの参戦（鈴鹿の週の結果のあとに出す。そこで閉じたときの保険）
   if (S.noaCF && !S.noaCF.seen) { noaEntryScene(g, host, () => { if (!scheduleNotices(g, host, next)) next(); }); return true; }
+  // エンジニア探し（S504。ノアの参戦の話のすぐあと。前のセーブで参戦の話を見ていたときも一度だけ）
+  if (noaJoined(S) && !S.noaEng && (!S.noaCF || S.noaCF.seen)) { noaEngineerScene(g, host, () => { if (!scheduleNotices(g, host, next)) next(); }); return true; }
   if (moveIfNeeded(g, host)) return true;
   const F = fixedAt(S.week);
   // 12月第2週：鈴鹿の1時間耐久（本文を一度だけ自動で。あとにしても、スケジュールから始められる）
@@ -358,6 +360,19 @@ async function noaEntryScene(g, host, next) {
   host.dialog = seasonScene(g, NOA_ENTRY, {
     info: [`${dateText(S, SUZUKA_WEEK)}の終わり`, `${NOA_CF.title}　目標 ${fmtMoney(NOA_CF.target)}`,
       `支援は毎週、参戦資金へ（ノアが活動した週に多い。${weekLabel(PAY_WEEK)}の出発前に締める）`, 'カケルが「クラウドファンディングの広報」を選んだ週は、手伝って上乗せ', 'これから毎週、ノアの行動も1つ選べる（レース・スポンサー探し・クラウドファンディング・エボのチューニング・練習。選ばなければノアが自分で決める）'],
+    items: [{ label: '次へ', action: () => { release(); noaEngineerScene(g, host, next); } }],
+    onBack: () => { release(); noaEngineerScene(g, host, next); },
+  });
+}
+// ノアの参戦の話のすぐあと：エンジニアがいない（ここからノアの行動「エンジニアを探す」）
+async function noaEngineerScene(g, host, next) {
+  const st = g.story, S = st.sched;
+  startNoaEng(S); saveGame(st);
+  const { seasonScene } = await import('./story.js');
+  const release = holdHost(g, host);
+  host.dialog = seasonScene(g, NOA_ENGINEER, {
+    info: ['ノアの行動に「エンジニアを探す」が加わった（国内の週。続けて探すほど見つかりやすい）',
+      `見つかると、エボの製作・熟成の費用 −${NOA_ENG.cut * 100}%、エボのレース（国内・NLS 第2戦・24時間）の結果が上がる`],
     items: [{ label: '次へ', action: () => { release(); next(); } }],
     onBack: () => { release(); next(); },
   });
@@ -377,7 +392,7 @@ function openNoaWeek(g, host) {
   const C = S.noaCF;
   const box = panel(`ノアの行動 — ${dateText(S)}`,
     el('div', { class: 'team-note' },
-      el('div', { class: 'hint' }, `エボ：製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}　練習 ${S.noa}/${NOA_MAX}　スポンサー ${(S.noaSp || []).length}社`),
+      el('div', { class: 'hint' }, `エボ：製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}　練習 ${S.noa}/${NOA_MAX}　スポンサー ${(S.noaSp || []).length}社　エンジニア ${hasEngineer(S) ? '○' : S.noaEng ? `探し中（${S.noaEng.tries}回）` : '—'}`),
       C ? el('div', { class: 'hint' }, `${NOA_CF.title}：${C.backers}人 ${fmtMoney(C.raised)} / ${fmtMoney(NOA_CF.target)}${C.closed ? '（終了）' : ''}`) : null),
     line('ノア', S.noaAct ? '決めたわ。……あとは結果を待ってて' : C && !C.closed ? '今週、私は何をすればいい？ ……決めないなら、勝手に支援を集めてくるけど' : '今週、私は何をすればいい？'));
   const dlg = el('div', { class: 'screen dialog result eq-scene' }, portraitStage('noa', 'a'), box);
