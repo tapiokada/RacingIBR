@@ -47,7 +47,7 @@ export class DriveSession {
     this.game.world.scene.add(model);
     if (isPlayer) { addHeadlights(model); car.tireMode = s.tireMgmt || 'normal'; } // タイヤの減り方（AI は hard）
     const engine = this.game.audio.createEngine(spec);
-    const e = { car, model, engine, isPlayer, name, ai, color, carId, equipped, setup, flash: 0 };
+    const e = { car, model, engine, isPlayer, name, ai, color, carId, equipped, setup, specFn, flash: 0 };
     this.entries.push(e);
     if (isPlayer) this.player = e;
     return e;
@@ -56,7 +56,7 @@ export class DriveSession {
   // セッティング変更をその場で反映（位置・速度は維持）
   applySetup(e, setup) {
     e.setup = setup;
-    const spec = buildSpec(e.carId, e.equipped, setup);
+    const spec = e.specFn ? e.specFn(buildSpec(e.carId, e.equipped, setup)) : buildSpec(e.carId, e.equipped, setup); // チューン・試験車のセッティングは保つ
     const c = e.car;
     const keep = { x: c.x, z: c.z, h: c.h, vu: c.vu, vv: c.vv, w: c.w, gear: c.gear };
     const fuel = c.fuel;
@@ -101,6 +101,7 @@ export class DriveSession {
       steer = ramp(ps, kSteer, up ? KEY_STEER_UP : KEY_STEER_UP * 2);
     }
     car.input = { throttle: ramp(prev.throttle, tT, tT > prev.throttle ? 7 : 12), brake: ramp(prev.brake, tB, 10), steer, handbrake: ramp(prev.handbrake || 0, inp.held('handbrake') ? 1 : 0, 12), reverse: ramp(prev.reverse || 0, inp.held('reverse') ? 1 : 0, 7) };
+    if (this.fatigueFilter) this.fatigueFilter(car, dt); // 耐久のドライバーの体力（physics/driver.js）
     if (this.inputFilter) this.inputFilter(car); // ピットロードの速度制限など
     if (inp.hit('reset')) {
       // resetRule: 'battle' = 10km/h以下のときだけ、10m後方へ

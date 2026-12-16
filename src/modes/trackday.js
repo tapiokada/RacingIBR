@@ -5,6 +5,7 @@ import { DriveSession } from '../session.js';
 import { Hud } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
 import { CARS, PLAYER } from '../data/cars.js';
+import { tuneSpecFn } from '../data/tune86.js';
 import { raceCar, raceLivery, RACE_CAR_NAME } from '../data/racecar.js';
 import { activeCar, fuelState, fmtMoney, fmtTime, recordCircuitLap } from '../save.js';
 import { openSetup } from '../ui/setup.js';
@@ -35,7 +36,7 @@ export class TrackDayMode {
     const mine = rc || activeCar(g.story);
     this.mine = mine;
     this.carName = rc ? RACE_CAR_NAME : CARS[mine.carId].name;
-    const P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine), livery: rc ? raceLivery(g.story) : null });
+    const P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine), livery: rc ? raceLivery(g.story) : null, specFn: rc ? tuneSpecFn(g.story) : null });
     // ホームストレートのグリッド後方からスタート（1周目はアウトラップ）
     const sp = path.posAt(-110, -2.5);
     P.car.place(sp.x, sp.z, sp.h, 0);

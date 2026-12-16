@@ -28,6 +28,8 @@ import { eqDriveDone, eqFailDialog } from './story.js';
 import { CLASSES, classOfPwr, pwrOf, pickEntrants, raceMoney, RACE_FORMAT, SESSION_LEN, refLap, simSession, simLap, ENDURANCE, hasPitLane, enduranceMoney } from '../data/races.js';
 import { AIPit } from './aipit.js';
 import { logTeamEvent } from './teamui.js';
+import { tuneSpecFn } from '../data/tune86.js';
+import { newCond, drainStamina, restStamina, fatigueFilter, hitDamage, repairDamage, condText } from '../physics/driver.js';
 import { raceCar, raceLivery, RACE_CAR_NAME, RIVAL_RACE_KIT, RIVAL_RACE_K } from '../data/racecar.js';
 import { recordRaceFinish, grantInfo, recordResult, testRec, MEDAL_NAME, HIDDEN_TITLE } from '../data/licenses.js';
 import { prepLicenseCar } from '../license/engine.js';
@@ -125,7 +127,7 @@ export class RaceWeekendMode {
     // ライセンス試験（wk.license）：試験の車（GR86 レース仕様。ストーリーのガレージの車は使わない）
     const mine = (this.mine = wk.spectate ? { ...wk.spectate.car, fuel: CARS[wk.spectate.car.carId].tank || 50 } : wk.license ? wk.license.mine : wk.arcade ? { ...wk.arcade.car, fuel: CARS[wk.arcade.car.carId].tank || 50 } : wk.raceCar && raceCar(g.story) || activeCar(g.story));
     // 正式なレース（第五部から）：レーシング仕様の GR86（カラーリング付き）
-    const P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: wk.spectate ? wk.spectate.name : PLAYER.name, fuel: fuelState(mine), livery: wk.raceCar && !wk.spectate ? raceLivery(g.story) : null });
+    const P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: wk.spectate ? wk.spectate.name : PLAYER.name, fuel: fuelState(mine), livery: wk.raceCar && !wk.spectate ? raceLivery(g.story) : null, specFn: wk.raceCar && !wk.spectate && !wk.license && !wk.arcade ? tuneSpecFn(g.story) : null });
     P.car.fuelRate = wk.arcade || wk.spectate ? 0 : 1; // サーキットでは燃料は実燃費どおりに減る
     if (wk.license) prepLicenseCar(P.car, licenseTest(wk));
     P.id = 'player';
@@ -351,6 +353,12 @@ export class RaceWeekendMode {
     this.dur = this.endu ? this.endu.min * 60 : 0;
     this.flag = false; // 耐久：チェッカーが出た
     this.laps = this.endu ? 9999 : wk.laps || RACE_FORMAT[wk.layout.course.circuit].laps;
+    // 耐久：カケルの体力とぶつけたときの損傷（physics/driver.js）。観戦・ARCADE は無し
+    if (this.endu && !wk.spectate && !wk.arcade) {
+      const c = (this.cond = newCond());
+      this.session.fatigueFilter = (car, dt) => fatigueFilter(c, car, dt, this.raceT);
+      this.onPitRepair = () => { if (c.dmg > 0.005) { repairDamage(c, this.P.car); this.hud.flash('修理', 1.2, '損傷を直した'); } };
+    }
     // 観戦：予選はライバルもノアも見積もり（ノアは基準ラップと腕前のばらつき）
     if (wk.spectate && !wk.qualify) { const q = this.simulateWhole('qualify'); q.player = Math.min(...simSession('noa', wk.spectate.ref, SESSION_LEN.qualify)); wk.qualify = q; }
     const grid = wk.grid ? [...wk.grid] : this.order(wk.qualify || {}); // ARCADE：グリッド順は設定画面で決めたもの
@@ -421,6 +429,7 @@ export class RaceWeekendMode {
       }
     }
     if (this.state === 'race' || this.state === 'finish') this.raceT += dt;
+    if (this.cond && this.state === 'race') this.condStep(dt);
     if (this.pen && this.state !== 'finish' && this.state !== 'result' && this.dqT == null) this.pen.update(dt, this.state === 'grid');
     // ライセンス試験：ペナルティが1つでもあれば不合格なので、その時点で失格にして結果へ（最後まで走らせない）
     if (this.pen && this.wk.license && this.pen.list.length && this.dqT == null && this.state !== 'result') {
@@ -477,9 +486,9 @@ export class RaceWeekendMode {
     this.hud.tr.innerHTML = `<div class="pos ${pi === 0 ? 'p1' : 'p2'}">P${pi + 1}<small>/${this.cars.length}</small></div><div class="laps standings">${rank.map((x, i) => `<div class="${x.e === this.P ? 'best' : ''}">${i + 1}. ${this.nameOf(x.e.id)}${x.e.pit?.active ? ' <span class="behind">PIT</span>' : ''}${x.e === this.P ? '' : ((g) => ` <span class="${g[0] === '+' ? 'behind' : 'ahead'}">${g}</span>`)(gapOf(x))}${x.o.finish != null ? ' 🏁' : ''}</div>`).join('')}</div>`;
     if (wk.license) {
       const T = licenseTest(wk), rt = this.P.car.rt;
-      this.hud.tl.innerHTML = `<div class="who">${T.id} ${T.name}　<span>${wk.license.name}</span></div><div>${T.short || T.pass}</div><div class="hint">燃料 ${this.P.car.fuel ? this.P.car.fuel.liters.toFixed(1) : '--'}L　タイヤ ${rt ? `${(Math.min(...rt.life) * 100).toFixed(0)}%` : '--'}　走路外 警告 ${Math.min(3, this.pen.warn)}/3　ペナルティ ${this.pen.list.length}${T.minStops ? `　ピット ${this.myStops || 0}/${T.minStops}` : ''}${this.endu ? `　残り ${fmtMS(Math.max(0, this.dur - this.raceT))}` : ''}</div><div class="hint">Esc：ポーズ（中断セーブ／リタイア）</div>`;
+      this.hud.tl.innerHTML = `<div class="who">${T.id} ${T.name}　<span>${wk.license.name}</span></div><div>${T.short || T.pass}</div><div class="hint">燃料 ${this.P.car.fuel ? this.P.car.fuel.liters.toFixed(1) : '--'}L　タイヤ ${rt ? `${(Math.min(...rt.life) * 100).toFixed(0)}%` : '--'}　走路外 警告 ${Math.min(3, this.pen.warn)}/3　ペナルティ ${this.pen.list.length}${T.minStops ? `　ピット ${this.myStops || 0}/${T.minStops}` : ''}${this.endu ? `　残り ${fmtMS(Math.max(0, this.dur - this.raceT))}` : ''}</div>${this.cond ? `<div class="hint">${condText(this.cond)}</div>` : ''}<div class="hint">Esc：ポーズ（中断セーブ／リタイア）</div>`;
     } else if (wk.spectate) this.hud.tl.innerHTML = `<div class="who">${this.wk.layout.name}　決勝</div><div class="lic-hudflag f-blue">観戦中：${wk.spectate.name}（${wk.spectate.carName}）${this.ff > 1 ? `　早送り ×${this.ff}` : ''}</div><div class="hint">F：早送り（×1・×3・×6）　Esc：ポーズ／結果までスキップ</div>`;
-    else this.hud.tl.innerHTML = `<div class="who">${this.wk.layout.name}　${this.endu ? enduName(wk) : '決勝'}</div>${this.stint ? `<div class="lic-hudflag f-blue">ゼロ走行中${['none', 'wait'].includes(this.P.pit?.state) ? '（早送り）' : '（ピット）'}</div>` : ''}<div class="hint">Esc：ポーズ／リタイア${this.endu ? `　燃料 ${this.P.car.fuel ? this.P.car.fuel.liters.toFixed(1) : '--'}L` : ''}</div>`;
+    else this.hud.tl.innerHTML = `<div class="who">${this.wk.layout.name}　${this.endu ? enduName(wk) : '決勝'}</div>${this.stint ? `<div class="lic-hudflag f-blue">ゼロ走行中${['none', 'wait'].includes(this.P.pit?.state) ? '（早送り）' : '（ピット）'}</div>` : ''}<div class="hint">Esc：ポーズ／リタイア${this.endu ? `　燃料 ${this.P.car.fuel ? this.P.car.fuel.liters.toFixed(1) : '--'}L` : ''}</div>${this.cond ? `<div class="hint">${condText(this.cond)}</div>` : ''}`;
   }
 
   // 順位：ゴールした車はゴール順、走行中は走行距離順
@@ -531,6 +540,21 @@ export class RaceWeekendMode {
     const lapsLeft = Math.max(0, this.dur - this.raceT) / Math.max(20, lapTime) + 1;
     const need = lapsLeft * o.perLap * 1.05;
     if (f.liters < need && f.liters < o.perLap * 1.6 + 1) pit.request(Math.min(f.tank - f.liters, need - f.liters + o.perLap * 0.5));
+  }
+
+  // 耐久：体力（カケルが運転中は減る・ゼロが走っている間は戻る）と、壁に当たったときの損傷
+  condStep(dt) {
+    const c = this.cond, P = this.P;
+    if (this.stint) restStamina(c, dt);
+    else if (!P.pit?.active && !this.pitStop?.active) {
+      const before = c.sta;
+      drainStamina(c, dt, P.car);
+      if (before >= 60 && c.sta < 60) this.hud.flash('疲れてきた', 2, '体力 60% 未満：操作が遅れる。ゼロと交代すると戻る');
+      if (before >= 25 && c.sta < 25) this.hud.flash('体力の限界', 2, '手元が震える。早く交代を');
+    }
+    const dv = P.impactDv || 0; P.impactDv = 0;
+    const add = this.stint ? 0 : hitDamage(c, P.car, dv);
+    if (add > 0.01) this.hud.flash('DAMAGE', 1.2, `損傷 ${Math.round(c.dmg * 100)}%（グリップ低下。ピットで直る）`);
   }
 
   // ---------- ゼロとの交代（国内の耐久レース） ----------

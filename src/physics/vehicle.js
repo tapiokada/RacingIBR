@@ -327,7 +327,7 @@ export class Vehicle {
     // 減りを実燃費の FUEL_RATE 倍にするのは、走って距離を稼いでいるとき（駆動輪に仕事をしている）だけ。
     // 停車中のアイドリングや空ぶかしは実際の燃費どおり（すぐにガス欠にならないように）
     const rate = loaded && Math.abs(this.vu) > 1 ? (this.fuelRate ?? FUEL_RATE) : 1;
-    const used = (lph / 3600) * dt * rate;
+    const used = (lph / 3600) * dt * rate * (s.fuelK || 1); // fuelK：安定性重視のチューンで燃費が良い（data/tune86.js）
     if (Number.isFinite(used)) this.fuel.liters = Math.max(0, this.fuel.liters - used); // 物理が一瞬 NaN になっても燃料を壊さない
   }
 
@@ -536,7 +536,7 @@ export class Vehicle {
       // キャンバー：ネガティブ量（ロールで外輪は減る）。横グリップは2.5°付近が最大、縦グリップは静的キャンバーで低下
       const e = wh.camber - wh.side * relRollDeg * 0.35;
       const latMul = 1 + 0.024 * e - 0.0048 * e * e;
-      const mu = s.mu * Math.max(0.6, 1 - 0.08 * (Fz / fz0 - 1)) * offMul * this.surfMu[i] * (this.rt ? this.rt.grip[i] : 1) * (this.wheelGrip ? this.wheelGrip[i] : 1); // wheelGrip：パンクした輪のグリップ（ライセンス試験）
+      const mu = s.mu * Math.max(0.6, 1 - 0.08 * (Fz / fz0 - 1)) * offMul * this.surfMu[i] * (this.rt ? this.rt.grip[i] : 1) * (this.wheelGrip ? this.wheelGrip[i] : 1) * (this.dmgGrip ?? 1); // dmgGrip：ぶつけたときの損傷（physics/driver.js） // wheelGrip：パンクした輪のグリップ（ライセンス試験）
       const sx = kappa / kp, sy = alpha / ap;
       const sm = Math.hypot(sx, sy);
       let fx = 0, fy = 0, slope = 0;

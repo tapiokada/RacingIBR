@@ -3,6 +3,8 @@
 // ・LicenseTestMode：実技試験（つくば山麓サーキット TC2000・ノーマル GR86 固定）。ゴースト（お手本 AI／自己ベスト）、リプレイ、
 //   判定（src/license/engine.js の LicenseRun）と結果の分析（不合格の理由）
 // 記録は story.licenses（セーブは各エリアの GS。ほかの記録と同じ）
+import { tuneSpecFn, tuneTest } from '../data/tune86.js';
+import { newCond, drainStamina, restStamina, fatigueFilter, hitDamage, repairDamage, applyDamage, condText } from '../physics/driver.js';
 import { scheduleTestLock } from '../data/schedule.js';
 import { h24EvoResult } from './scheduleui.js';
 import { noaRemark } from '../data/storyparts.js';
@@ -332,7 +334,7 @@ export class LicenseTestMode {
     g.rig.setGallerySpots(path);
     this.session = new DriveSession(g, { corridor: path.corridor, path });
     const def = (this.def = testCar(T));
-    const P = (this.P = this.session.addCar({ carId: def.carId, equipped: def.equipped, setup: null, color: PLAYER.color, isPlayer: true, name: PLAYER.name, fuel: fuelOf(def, T), specFn: (sp) => licenseChassis(sp, def.chassis) }));
+    const P = (this.P = this.session.addCar({ carId: def.carId, equipped: def.equipped, setup: null, color: PLAYER.color, isPlayer: true, name: PLAYER.name, fuel: fuelOf(def, T), specFn: (sp) => { const tf = tuneTest(T) && tuneSpecFn(g.story); return licenseChassis(tf ? tf(sp) : sp, def.chassis); } }));
     prepLicenseCar(P.car, T, { me: true });
     P.aiOverride = () => { if (!this.holdMe) return false; P.car.input = { throttle: 0, brake: 1, steer: 0 }; return true; }; // お手本で自動運転（確認用）のときのスタート待ち
     this.run = new LicenseRun(T, path);
@@ -465,6 +467,12 @@ export class LicenseTestMode {
       };
     }
     this.onPitService = (job) => { if (job.change) { run.stintWho = this.stintWho || 'ゼロ'; run.lastWho = run.stintWho; } run.service(job, this.P.car); };
+    // NLS・24時間：カケルの体力とぶつけたときの損傷（physics/driver.js。run.cond は中断セーブに入る）
+    if (tuneTest(T) && T.laps > 1) {
+      run.cond = newCond();
+      this.session.fatigueFilter = (car, dt) => fatigueFilter(run.cond, car, dt, run.t);
+      this.onPitRepair = () => { if (run.cond.dmg > 0.005) { repairDamage(run.cond, this.P.car); this.hud.flash('修理', 1.2, '損傷を直した'); } };
+    }
     this.pitStop = new PitStop(this);
     this.pitStop.m.pitPrompt = true;
   }
@@ -475,7 +483,7 @@ export class LicenseTestMode {
     const v = this.lay.v;
     this.P.car.place(this.lay.x, this.lay.z, this.lay.h, v);
     for (const o of this.others) if (o.o.type === 'ai') { const p = this.path.posAt(o.o.s, o.o.lat); o.car.place(p.x, p.z, p.h, o.o.v / KMH); }
-    if (this.opts.resume) { restoreState(this.opts.resume, this.run, this.P.car, this.others); this.t = this.run.t; this.syncSleep(); }
+    if (this.opts.resume) { restoreState(this.opts.resume, this.run, this.P.car, this.others); this.t = this.run.t; this.syncSleep(); if (this.run.cond) applyDamage(this.run.cond, this.P.car); }
     this.holdMe = this.run.control(0, this.P.car, this.others, this.P.ai instanceof RaceAI ? this.P.ai : null).holdMe;
     this.ghostT = 0;
   }
@@ -507,6 +515,7 @@ export class LicenseTestMode {
       g.story.playtime = (g.story.playtime || 0) + dt;
       const contactO = this.others.find((o) => o.active !== false && Math.abs(o.car.x - this.P.car.x) < 8 && Math.abs(o.car.z - this.P.car.z) < 8 && carsOverlap(this.P.car, o.car, 0.02));
       run.step(dt, this.P.car, { others: this.others, contact: !!contactO, contactO, wall: this.P.impact > 0, wallDv: this.P.impactDv || 0 });
+      if (run.cond && !run.done) this.condStep(dt);
       this.P.impactDv = 0;
       this.rec.sample(dt, this.P.car);
       while (run.msgs.length) this.hud.flash(run.msgs.shift(), 1.2);
@@ -526,6 +535,18 @@ export class LicenseTestMode {
     this.drawHud(dt);
   }
 
+  // NLS・24時間：体力（運転中に減る）と、壁に当たったときの損傷
+  condStep(dt) {
+    const c = this.run.cond, P = this.P;
+    if (!this.pitStop?.active && !this.holdMe && this.session.controlsEnabled) {
+      const before = c.sta;
+      drainStamina(c, dt, P.car);
+      if (before >= 60 && c.sta < 60) this.hud.flash('疲れてきた', 2, '体力 60% 未満：操作が遅れる。交代すると戻る');
+      if (before >= 25 && c.sta < 25) this.hud.flash('体力の限界', 2, '手元が震える。早く交代を');
+    }
+    if (hitDamage(c, P.car, P.impactDv || 0) > 0.01) this.hud.flash('DAMAGE', 1.2, `損傷 ${Math.round(c.dmg * 100)}%（グリップ低下。ピットで直る）`);
+  }
+
   stintFF(dt) {
     const run = this.run, P = this.P, sub = 1 / 30, n = Math.min(40, Math.round((dt * 60) / sub));
     this.session.controlsEnabled = false; P.car.input = { throttle: 0, brake: 1, steer: 0 };
@@ -533,6 +554,7 @@ export class LicenseTestMode {
       if (this.lod) this.lod.update(sub, this.others, P.car);
       run.control(sub, P.car, [], null);
       run.stintAdvance(sub, P.car, { others: this.others });
+      if (run.cond) restStamina(run.cond, sub); // 交代したドライバーが走っている間に休む
     }
     this.syncSleep();
     this.t = run.t;
@@ -634,6 +656,7 @@ export class LicenseTestMode {
     if (car.fuel && T.fuel != null && T.kind !== 'endu' && T.kind !== 'nls') info += `<div class="lbl">燃料 ${car.fuel.liters.toFixed(1)}L</div>`;
     if (car.rt && T.tireMin != null) info += `<div class="lbl">タイヤの残り ${(Math.min(...car.rt.life) * 100).toFixed(0)}%（${(T.tireMin * 100).toFixed(0)}% 以上）</div>`;
     if (T.kind === 'laps' && (car.fuel || car.rt)) info += `<div class="laps">${run.laps.map((l, i) => `<div>L${i + 1} ${fmtTime(l)}</div>`).join('')}</div>`;
+    if (run.cond) info += `<div class="lbl">${condText(run.cond)}</div>`;
     hud.tr.innerHTML = info;
     const gh = this.ghostKind !== 'none' ? `　ゴースト：${GHOST_NAMES[this.ghostKind]}` : '';
     hud.tl.innerHTML = `<div class="who">ライセンス試験　<span>${this.def.name}${T.wet ? '・雨' : T.rainZones ? '・ところにより雨' : ''}${T.night || run.nightK > 0.5 ? '・夜' : ''}</span></div><div>${T.short || T.pass}</div><div class="hint">Escでメニュー（やり直し）　リセット・接触・コースアウトは失格${gh}</div>`;

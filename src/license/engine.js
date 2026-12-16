@@ -464,6 +464,7 @@ export class LicenseRun {
     const aLat = Math.abs(car.speed * car.w);
     let add = Math.max(0, aLat - D.g * 9.81) * D.gRate * dt;
     if (Math.abs(this.lat) + car.spec.car.width / 2 > path.hw[i] + 0.15 && car.speed > 8) add += D.kerbRate * dt;
+    add *= car.spec.dmgK || 1; // 安定性重視のチューン（data/tune86.js）で壊れにくい
     this.dmg += add; this.dmgNow = add > 0;
     if (this.dmg >= D.max) { this.fail(`車両の損傷が悪化した（${Math.round(this.dmg * 100)}%・${Math.round(D.max * 100)}% 未満が必要）`, false); return true; }
     return false;
@@ -500,14 +501,32 @@ export class LicenseRun {
   // チームメイトの周回（簡易計算）：いまのピットボックスから laps 周走って、同じピットボックスに戻って交代する
   startStint(laps, car) {
     if (!this.tmProf) { const mu = car.mu0 ?? car.spec.mu; this.tmProf = this.path.speedProfile({ ...car.spec, mu }, 0.95); }
-    this.stint = { laps, target: this.sAbs + laps * this.L, v: 0, wait: null, lapN0: this.lapN };
+    this.stint = { laps, target: this.sAbs + laps * this.L, v: 0, wait: null, lapN0: this.lapN, trouble: this.rollTrouble(laps, car) };
     this.msgs.push(`ドライバー交代：${this.stintWho || 'ゼロ'}が ${laps}周`);
+  }
+  // 24時間：チームメイトの周回中の車両トラブル（1周あたり TROUBLE.p。安定性重視のチューンで減る：spec.troubleK）。戻り値：{ at, loss, name } か null
+  rollTrouble(laps, car) {
+    if (this.test.stage !== '24H') return null;
+    const rnd = this.rnd || Math.random, k = car.spec.troubleK || 1;
+    for (let n = 0; n < laps; n++) if (rnd() < TROUBLE.p * k) {
+      const T = TROUBLE.list[Math.floor(rnd() * TROUBLE.list.length)];
+      return { at: this.sAbs + (n + 0.2 + 0.6 * rnd()) * this.L, loss: Math.round(T.loss[0] + (T.loss[1] - T.loss[0]) * rnd()), name: T.name, hold: 0 };
+    }
+    return null;
   }
   // 1/60 秒ごと（step の代わり）。others：LodTraffic が進める（全部簡易計算）
   stintAdvance(dt, car, ctx = {}) {
     const S = this.stint, L = this.L, P = this.path.C.pit;
     this.t += dt;
     if (S.wait != null) { S.wait -= dt; if (S.wait <= 0) { this.stint = null; this.stintDone = true; this.msgs.push('交代：あなたの番（ピットアウト）'); } return; }
+    // 車両トラブル：コース脇に止めて応急処置（そのぶん時間を失う）
+    const Tr = S.trouble;
+    if (Tr && !Tr.done && this.sAbs >= Tr.at) {
+      if (!Tr.hold) { this.msgs.push(`トラブル：${Tr.name}（約${Tr.loss}秒のロス）`); (this.troubles ||= []).push({ name: Tr.name, loss: Tr.loss, lap: this.lapN + 1 }); }
+      Tr.hold += dt; S.v = 0;
+      if (Tr.hold >= Tr.loss) Tr.done = true;
+      return;
+    }
     const i = this.path.posAt(this.sAbs).i, rel = this.sAbs - L * Math.round(this.sAbs / L);
     let vt = this.tmProf[i] * TEAMMATE_K * Math.sqrt(weatherK(car.rt?.compound, this.wet)) * (1 - NIGHT_AI_K * (this.nightK || 0));
     if (this.zones.length) vt = Math.min(vt, this.zoneCap(this.sAbs, i));
@@ -1219,9 +1238,13 @@ const DEMO_BUDGET_MS = 5, DEMO_LAG = 1.5;
 
 // ---------------- 中断セーブ（DPN-10 の混走） ----------------
 // 試験の進み（数・文字・数の配列だけ）と、自分・ほかの車の位置と速さ。遠い車（簡易計算中）は sAbs と速さだけ
+// 24時間：チームメイトの周回中の車両トラブル（1周あたりの確率と、失う時間 秒）
+export const TROUBLE = { p: 0.05, list: [
+  { name: 'ブレーキのフェード', loss: [25, 45] }, { name: '電装のトラブル', loss: [40, 90] }, { name: 'パンク', loss: [30, 60] }, { name: '冷却水の漏れ', loss: [60, 120] },
+] };
 const RUN_SKIP = new Set(['test', 'path', 'L', 'msgs', 'pylons', 'zones', 'lineP', 'refProf', 'yProf', 'spec', 'result', 'zoneNow', 'zIn', 'done']);
 // 中断セーブに入れる、数値の配列でない値（JSON にできる記録）
-const RUN_KEEP = new Set(['segs', 'pitStops', 'lapInfo', 'use', 'radioOk', 'laps']);
+const RUN_KEEP = new Set(['segs', 'pitStops', 'lapInfo', 'use', 'radioOk', 'laps', 'cond', 'troubles']); // cond：ドライバーの体力・損傷（physics/driver.js）
 const isPlain = (v) => v == null || typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean' || (Array.isArray(v) && v.every((x) => typeof x === 'number'));
 const poseOf = (c) => ({ x: c.x, z: c.z, h: c.h, vu: c.vu, vv: c.vv, w: c.w, gear: c.gear, fuel: c.fuel ? c.fuel.liters : null, rt: c.rt ? { compound: c.rt.compound, life: [...c.rt.life], T: [...c.rt.T] } : null });
 function setPose(c, s) {

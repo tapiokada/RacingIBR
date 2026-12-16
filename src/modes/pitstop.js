@@ -188,6 +188,7 @@ export class PitStop {
     }
     s.controlsEnabled = true; s.coastBrake = this.coast;
     this.state = 'exit';
+    if (m.onPitRepair) m.onPitRepair(); // ぶつけた損傷を直す（physics/driver.js）
     if (m.onPitService) m.onPitService({ compound: tire ? tire.compound || PART_BY_ID[tire.id].race : null, liters, change: change || 0 });
     m.hud.flash(change ? 'DRIVER CHANGE' : 'GO!', 0.8, this.workText);
     m.game.audio.beep(1100, 0.2, 0.2);

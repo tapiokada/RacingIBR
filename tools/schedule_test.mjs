@@ -3,6 +3,7 @@ import * as SC from '../src/data/schedule.js';
 import { TEST_BY_ID, licState } from '../src/data/licenses.js';
 import { teamState, FUND_GOAL } from '../src/data/team.js';
 let fails = 0;
+const SC_CAR = (await import('../src/data/cars.js')).CARS['86-GR'].stock;
 const ok = (c, m) => { if (!c) { fails++; console.log('NG', m); } else console.log('ok', m); };
 const mk = (fund) => { const st = { team: { fund, open: true } }; teamState(st); licState(st); return st; };
 let rs = 1; const rand = () => { rs = (rs * 16807) % 2147483647; return rs / 2147483647; };
@@ -79,4 +80,19 @@ while (st.sched.week < SC.NLS2_WEEK) { if (st.sched.week === 11) licState(st).gr
 licState(st).tests['NLS-02'] = { medal: 'bronze' };
 r = SC.advanceWeek(st, rand);
 ok(!r.fail && st.sched.twoClass === false, 'エボが間に合わなければ2台目は取り下げ');
+// レース仕様の 86 のチューン（data/tune86.js）
+{
+  const TU = await import('../src/data/tune86.js');
+  const { buildSpec } = await import('../src/physics/spec.js');
+  const st2 = mk(FUND_GOAL); SC.startSchedule(st2);
+  const S2 = st2.sched, T2 = teamState(st2);
+  ok(!TU.tuneDue(S2), '12月第1週はチューンの週ではない');
+  S2.week = 4; ok(TU.tuneDue(S2), '12月の終わり（1月第1週）に方向を選ぶ');
+  const f0 = T2.fund; TU.chooseTune(S2, T2, 'power');
+  ok(T2.fund === f0 - TU.TUNE_COST && TU.tuneOf(st2).power === 1 && !TU.tuneDue(S2), 'パワー重視：参戦資金から払って1回目');
+  S2.week = 8; TU.chooseTune(S2, T2, null); ok(T2.fund === f0 - TU.TUNE_COST && !TU.tuneDue(S2), '見送り：お金は減らない');
+  S2.week = 12; TU.chooseTune(S2, T2, 'stable');
+  const b = buildSpec('86-GR', { ...SC_CAR }, null), t = TU.applyTune86(buildSpec('86-GR', { ...SC_CAR }, null), TU.tuneOf(st2));
+  ok(t._bore > b._bore && t.fuelK < 1 && t.dmgK < 1 && t.fatigueK < 1 && t.troubleK < 1 && t.mu === b.mu, '諸元：パワーは排気量、安定性は燃費・損傷・体力・トラブル');
+}
 if (fails) { console.log(fails, 'failed'); process.exit(1); }

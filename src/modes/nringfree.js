@@ -3,6 +3,7 @@
 // 後ろからパッシングすると、首都高と同じ SP ゲージ式のバトル（rivalbattle.js。ゴールなし・周回をまたいでも続く）。
 // T13（スタートラインの手前の入口）の駐車場で止まると、GS（給油・セーブ）・パーツショップ・中古車店（ドイツ車・欧州車）・ガレージ。
 // ほかのエリアからは、ポーズメニューのエリア切り替え（nringAreaItem）で来る。
+import { tuneSpecFn } from '../data/tune86.js';
 import { DriveSession } from '../session.js';
 import { el, panel, Menu } from '../ui/ui.js';
 import { Hud, rivalMapColor } from '../ui/hud.js';
@@ -61,7 +62,7 @@ export class NringFreeMode {
     this.session = new DriveSession(g, { corridor: this.path.corridor, path: this.path });
     // 第五部のドイツ：2回目は借りた E30 の24時間仕様、3回目は 86・エボ（nrcars.js）。それ以外は自分の車
     const pick = (this.pick = nrPick(st)), mine = (this.mine = pick.rec);
-    this.P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine), livery: pick.livery });
+    this.P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine), livery: pick.livery, specFn: pick.id === '86' ? tuneSpecFn(st) : null });
     st.area = 'west'; // ニュルの上ではセーブしない（T13 の GS でセーブしたときだけ、つづきはここから）
     const p = o.pose || nringStartPose();
     this.P.car.place(p.x, p.z, p.h, o.speed || 0, p.y ?? null);

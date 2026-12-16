@@ -13,6 +13,7 @@ import {
   NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, noaActs, noaDefault, NOA_ENG, startNoaEng, hasEngineer, noaPop, NOA_DRIVE, noaDriveDue, noaWatchDue, noaRaceTrack, noaSkill, noaPrize, NOA_RACE_LAYOUT, tripNo,
 } from '../data/schedule.js';
 import { BMW_NAME } from './nrcars.js';
+import { TUNE_DIRS, TUNE_COST, tuneDue, chooseTune, tuneOf, tuneText } from '../data/tune86.js';
 import { SUZUKA_PRE, suzukaAfter, NOA_ENTRY, NOA_ENGINEER, NOA_DRIVE_SCENE } from '../data/season_scenes.js';
 // 街・北コースのモードは nringfree.js が登録する（import すると循環して、読み込みの順が崩れる）
 let M = null;
@@ -82,6 +83,8 @@ export function scheduleNotices(g, host, next = () => {}) {
   // エンジニア探し（S504。ノアの参戦の話のすぐあと。前のセーブで参戦の話を見ていたときも一度だけ）
   if (noaDriveDue(S)) { noaDriveScene(g, host, () => { if (!scheduleNotices(g, host, next)) next(); }); return true; }
   if (noaJoined(S) && !S.noaEng && (!S.noaCF || S.noaCF.seen)) { noaEngineerScene(g, host, () => { if (!scheduleNotices(g, host, next)) next(); }); return true; }
+  // 月末：レース仕様の 86 をどの方向に煮詰めるか（翌月、カルマが仕上げる）
+  if (tuneDue(S)) return tunePrompt(g, host, () => { if (!scheduleNotices(g, host, next)) next(); });
   if (moveIfNeeded(g, host)) return true;
   // 2回目のドイツ行き：ルーカスから24時間仕様の E30 を借りる／3回目：日本から送った 86 とエボが届く（北コースで乗れる）
   if (whereNow(st) === 'de' && kindOf(host) === 'nring' && tripNo(S.week) === 2 && !S.bmwSeen) {
@@ -231,6 +234,7 @@ export function openWeek(g, host) {
       el('div', { class: 'hint' }, `参戦資金 ${fmtMoney(T.fund)}　${two}`),
       el('div', { class: 'hint' }, noaJoined(S) ? `エボの製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}　ノアの練習 ${S.noa}/${NOA_MAX}` : 'エボ・ノアの練習：鈴鹿のあとから'),
       S.noaCF ? el('div', { class: 'hint' }, `ノアの${NOA_CF.title}：${S.noaCF.backers}人 ${fmtMoney(S.noaCF.raised)} / ${fmtMoney(NOA_CF.target)}${S.noaCF.closed ? '（終了）' : `（${weekLabel(PAY_WEEK)}の出発前に締める。広報の週は手伝える）`}`) : null,
+      el('div', { class: 'hint' }, `86 のチューン：${tuneText(tuneOf(st))}（月末に方向を選ぶ）`),
       el('div', { class: 'hint' }, `ライセンス：${lic('IC', '国際C-C')}　${lic('N', '走行適性')}　${lic('DPN', 'DMSB Permit')}　${lic('NLS', 'NLS')}`),
       upcoming.length ? el('div', { class: 'hint' }, `予定：${upcoming.join('／')}`) : null),
     deadlineWarn(st) ? el('div', { class: 'hint warn' }, `⚠ ${deadlineWarn(st)}`) : null,
@@ -413,6 +417,28 @@ async function noaDriveScene(g, host, next) {
     items: [{ label: '次へ', action: () => { release(); next(); } }],
     onBack: () => { release(); next(); },
   });
+}
+
+// ---------------- 月末：レース仕様の 86 のチューンの方向性（data/tune86.js） ----------------
+function tunePrompt(g, host, next) {
+  const st = g.story, S = st.sched, T = teamState(st), t = tuneOf(st), month = weekLabel(S.week - 1).replace(/第.*$/, '');
+  const release = holdHost(g, host);
+  const close = () => { menu.destroy(); dlg.remove(); release(); };
+  const pick = (id) => { close(); const msg = chooseTune(S, T, id); saveGame(st); host.hud?.flash(id ? 'カルマのチューン' : 'チューンは見送り', 2.5, msg); next(); };
+  const box = panel(`${month}の終わり — 86 のチューン`,
+    el('div', { class: 'team-note' },
+      el('div', { class: 'hint' }, `今までのチューン：${tuneText(t)}　参戦資金 ${fmtMoney(T.fund)}`),
+      el('div', { class: 'hint' }, `1回 ${fmtMoney(TUNE_COST)}（参戦資金）。重ねがけできる。効くのはレース仕様の 86（公式レース・鈴鹿・北コース）と、NLS・24時間`)),
+    line('カルマ', tuneOf(st).power + tuneOf(st).corner + tuneOf(st).stable ? '今月のデータ、まとめました。……次は、どこを詰めますか？' : '86 のセッティング、ここから毎月詰めていきます。方向を決めてください。来月までに、私が仕上げます'));
+  const items = TUNE_DIRS.map((d) => ({ label: `${d.name}${t[d.id] ? `（${t[d.id]}回目→${t[d.id] + 1}回目）` : ''}`, sub: T.fund < TUNE_COST ? `参戦資金が足りない（${fmtMoney(TUNE_COST)}）` : d.desc, disabled: T.fund < TUNE_COST, action: () => pick(d.id) }));
+  items.push({ label: '今月は見送る', sub: 'お金を残す（来月の終わりにまた聞く）', action: () => pick(null) });
+  const menu = new Menu(g, items, { onBack: () => pick(null) });
+  box.appendChild(menu.root);
+  const dlg = el('div', { class: 'screen dialog result eq-scene' }, portraitStage('karma', 'a'), box);
+  g.ui.appendChild(dlg);
+  host.dialog = dlg;
+  g.audio.beep(880, 0.15, 0.12);
+  return true;
 }
 
 // ---------------- ノアのレースの観戦（ノアの行動「レースに出る」の週を終えるとき） ----------------
