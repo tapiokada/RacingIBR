@@ -129,12 +129,19 @@ export function evoStep(st, who = '') {
 }
 export const noaJoined = (S) => !!S.noaCF || S.year > 1 || S.week > SUZUKA_WEEK;
 export function startNoaEng(S) { S.noaEng ||= { tries: 0, found: false }; }
+// ノア自身の人気（TEAM OVERTAKE のクラウドファンディング宣伝部長・護国寺ランサーズのリーダー）。第二次クラウドファンディングの支援者とスポンサー探しに効く
+export const NOA_POP0 = 30, NOA_POP_MAX = 100;
+export const noaPop = (S) => S.noaPop ?? NOA_POP0;
+const addNoaPop = (S, n) => { S.noaPop = Math.min(NOA_POP_MAX, noaPop(S) + n); };
+// 鬼気迫るノア（S505 のあと）：クラウドファンディングの活動 ×1.2、スポンサー探し +10%、エボのレース +0.4
+export const NOA_DRIVE = { week: 7, cf: 1.2, sponsor: 0.1, race: 0.4 };
+export const noaDriveDue = (S) => !!(S.noaCF?.seen && !S.noaCF.closed && !S.noaDrive && S.week >= NOA_DRIVE.week);
 export function startNoaCF(S) { S.noaCF = { raised: NOA_CF.first, backers: 1, weeks: 0, seen: false, closed: false, found: [] }; }
 // その週のノアの活動（週を終えたとき）。helped：カケルたちもクラウドファンディングの広報をした週
 export function noaCFWeek(st, w, rand = Math.random, helped = false, noaCF = false) {
   const S = st.sched, T = teamState(st), C = S.noaCF, out = [];
-  const k = (noaCF ? 1.5 * (whereAt(w) === 'de' ? 1.3 : 1) : 0.6) + (helped ? 0.6 : 0); // ノアが活動した週は多く、ほかの週はページを見た人だけ。カケルたちの広報 +0.6
-  const nb = Math.floor((90 + T.popularity / 3) * (0.8 + rand() * 0.4) * k);
+  const k = (noaCF ? 1.5 * (whereAt(w) === 'de' ? 1.3 : 1) * (S.noaDrive ? NOA_DRIVE.cf : 1) : 0.6) + (helped ? 0.6 : 0); // ノアが活動した週は多く、ほかの週はページを見た人だけ。カケルたちの広報 +0.6
+  const nb = Math.floor((90 + T.popularity / 3 + noaPop(S) / 2) * (0.8 + rand() * 0.4) * k); // ノア自身の人気 /2
   const add = pledges(nb, rand);
   C.backers += nb; C.raised += add; C.weeks++; T.fund += add;
   out.push(`ノアの${NOA_CF.title}：+${nb}人 ¥${add.toLocaleString()}${helped ? '（カケルたちも広報を手伝った）' : ''}　累計 ${C.backers}人 ¥${C.raised.toLocaleString()} / ¥${NOA_CF.target.toLocaleString()}`);
@@ -166,7 +173,7 @@ export function setNoaAction(st, id) { const S = st.sched; if (noaWeekActions(st
 // エボで出る国内レース（自動）：エボの仕上がりとノアの練習から。12台中の順位（null はリタイア）
 export function noaRace(S, rand = Math.random) {
   if (rand() < 0.08) return { pos: null, classN: 12 };
-  const score = 2.5 + Math.min(S.evo.build, EVO_WEEKS) / EVO_WEEKS * 2 + Math.min(S.evo.tune, EVO_TUNE_MAX) * 0.6 + S.noa * 0.9 + (hasEngineer(S) ? NOA_ENG.score : 0);
+  const score = 2.5 + Math.min(S.evo.build, EVO_WEEKS) / EVO_WEEKS * 2 + Math.min(S.evo.tune, EVO_TUNE_MAX) * 0.6 + S.noa * 0.9 + (hasEngineer(S) ? NOA_ENG.score : 0) + (S.noaDrive ? NOA_DRIVE.race : 0);
   return { pos: Math.max(1, Math.min(12, Math.round(12 - score * 1.05 + (rand() - 0.5) * 3))), classN: 12 };
 }
 // 週を終えたときのノアの行動の結果（advanceWeek から）。戻り値：{ lines, say }（say：週の結果でノアが話すこと）
@@ -181,7 +188,7 @@ export function resolveNoa(st, w, rand = Math.random) {
   if (id === 'noa_race') {
     const r = noaRace(S, rand), track = NOA_RACES[Math.floor(rand() * NOA_RACES.length)];
     const prize = r.pos ? NOA_PRIZE[r.pos - 1] || 100000 : 0;
-    T.fund += prize; T.popularity += r.pos && r.pos <= 3 ? 4 : 2; S.noa = Math.min(NOA_MAX, S.noa + 0.5);
+    T.fund += prize; T.popularity += r.pos && r.pos <= 3 ? 4 : 2; addNoaPop(S, r.pos && r.pos <= 3 ? 5 : 3); S.noa = Math.min(NOA_MAX, S.noa + 0.5);
     (S.noaRaces ||= []).push({ w, pos: r.pos });
     lines.push(`${track}のサーキットレース（エボ）：${r.pos ? `${r.classN}台中 ${r.pos}位` : 'リタイア'}${prize ? `　賞金 ¥${prize.toLocaleString()}` : ''}　練習 ${S.noa}/${NOA_MAX}`);
     if (r.pos === 1) say = '勝ったわよ。……エボなら負けないって、言ったでしょ？';
@@ -189,14 +196,14 @@ export function resolveNoa(st, w, rand = Math.random) {
   } else if (id === 'noa_sponsor') {
     const got = S.noaSp ||= [];
     const SP = NOA_SPONSORS.find((x) => !got.includes(x.name) && !!x.de === (where === 'de'));
-    const p = Math.min(0.95, 0.35 + T.popularity / 400 + 0.25 * (S.noaTries || 0));
+    const p = Math.min(0.95, 0.35 + (T.popularity + noaPop(S)) / 400 + 0.25 * (S.noaTries || 0) + (S.noaDrive ? NOA_DRIVE.sponsor : 0));
     if (SP && rand() < p) {
-      got.push(SP.name); S.noaTries = 0; T.fund += SP.amount;
+      got.push(SP.name); S.noaTries = 0; T.fund += SP.amount; addNoaPop(S, 2);
       if (S.noaCF && !S.noaCF.closed) S.noaCF.raised += SP.amount;
       lines.push(`★ スポンサーが決まった：${SP.name}（${SP.biz}）¥${SP.amount.toLocaleString()}（${SP.note}）`);
       say = 'スポンサー、決まったわよ！ ……頭下げるの、思ってたより悪くないわね';
     } else {
-      S.noaTries = (S.noaTries || 0) + 1; T.popularity += 1;
+      S.noaTries = (S.noaTries || 0) + 1; T.popularity += 1; addNoaPop(S, 1);
       lines.push(`${where === 'de' ? '現地の会社' : '会社'}を回ったが、今週は決まらなかった（次は決まりやすい）`);
     }
   } else if (id === 'noa_cf') {
@@ -205,7 +212,7 @@ export function resolveNoa(st, w, rand = Math.random) {
       if (T.cf) { const nb = Math.floor((30 + T.popularity / 6) * (where === 'de' ? 1.3 : 1)); const add = pledges(nb, rand); T.cf.backers += nb; T.cf.raised += add; lines.push(`チームのクラウドファンディングの支援 +${nb}人 ¥${add.toLocaleString()}`); }
       else { T.fund += 200000; lines.push('ファンイベントを開いた（グッズの売り上げ ¥200,000）'); }
     }
-    T.popularity += 2;
+    T.popularity += 2; addNoaPop(S, 3);
   } else if (id === 'noa_engineer') {
     const E = S.noaEng, p = Math.min(1, 0.4 + 0.3 * E.tries);
     if (rand() < p) {

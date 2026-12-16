@@ -10,9 +10,9 @@ import {
   startSchedule, seasonOn, whereNow, deadlineWarn, weekLabel, weeksLeft, fixedAt, tripAt, weekActions, chooseAction, finishDrive, advanceWeek, checkRefund,
   ACTION_BY_ID, FIXED, TRIPS, PAY_WEEK, NLS2_WEEK, H24_WEEK, EVO_WEEKS, EVO_TUNE_MAX, NOA_MAX, PARTNER, twoClassNeed, evoRace,
   weekYear, SUZUKA_WEEK, SUZUKA_RACE, SUZUKA_BONUS, NOA_CF, noaJoined,
-  NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, noaActs, noaDefault, NOA_ENG, startNoaEng, hasEngineer,
+  NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, noaActs, noaDefault, NOA_ENG, startNoaEng, hasEngineer, noaPop, NOA_DRIVE, noaDriveDue,
 } from '../data/schedule.js';
-import { SUZUKA_PRE, suzukaAfter, NOA_ENTRY, NOA_ENGINEER } from '../data/season_scenes.js';
+import { SUZUKA_PRE, suzukaAfter, NOA_ENTRY, NOA_ENGINEER, NOA_DRIVE_SCENE } from '../data/season_scenes.js';
 // 街・北コースのモードは nringfree.js が登録する（import すると循環して、読み込みの順が崩れる）
 let M = null;
 export function registerScheduleModes(modes) { M = modes; }
@@ -79,6 +79,7 @@ export function scheduleNotices(g, host, next = () => {}) {
   // ノアの参戦（鈴鹿の週の結果のあとに出す。そこで閉じたときの保険）
   if (S.noaCF && !S.noaCF.seen) { noaEntryScene(g, host, () => { if (!scheduleNotices(g, host, next)) next(); }); return true; }
   // エンジニア探し（S504。ノアの参戦の話のすぐあと。前のセーブで参戦の話を見ていたときも一度だけ）
+  if (noaDriveDue(S)) { noaDriveScene(g, host, () => { if (!scheduleNotices(g, host, next)) next(); }); return true; }
   if (noaJoined(S) && !S.noaEng && (!S.noaCF || S.noaCF.seen)) { noaEngineerScene(g, host, () => { if (!scheduleNotices(g, host, next)) next(); }); return true; }
   if (moveIfNeeded(g, host)) return true;
   const F = fixedAt(S.week);
@@ -134,6 +135,7 @@ function endWeek(g, host, next = () => {}) {
   const noaSay = r.noa?.say && sp.id !== 'noa' ? line('ノア', r.noa.say) : null; // ノアの行動で良いこと・悪いことがあった週は、ノアもひとこと
   return notice(g, host, '週の結果', [...box, noaSay, sp.pre ? line(...sp.pre) : null, line(sp.name, sp.text)], [sp.id, sp.face], () => {
     if (S.noaCF && !S.noaCF.seen) noaEntryScene(g, host, cont); // 鈴鹿の週を終えたとき：ノアの参戦（ドイツへ発つ前に）
+    else if (noaDriveDue(S)) noaDriveScene(g, host, cont); // 1月第3週を終えたとき：鬼気迫るノア
     else cont();
   });
 }
@@ -378,6 +380,20 @@ async function noaEngineerScene(g, host, next) {
   });
 }
 
+// 1月第3週を終えたとき（第二次クラウドファンディングの途中）：ノアの人気と、鬼気迫る雰囲気
+async function noaDriveScene(g, host, next) {
+  const st = g.story, S = st.sched, C = S.noaCF;
+  S.noaDrive = true; saveGame(st);
+  const { seasonScene } = await import('./story.js');
+  const release = holdHost(g, host);
+  host.dialog = seasonScene(g, NOA_DRIVE_SCENE, {
+    info: [`${NOA_CF.title}：${C.backers}人 ${fmtMoney(C.raised)} / ${fmtMoney(NOA_CF.target)}`, `ノアの人気 ${Math.round(noaPop(S))}（宣伝部長・ランサーズのリーダー。支援者とスポンサー探しに効く）`,
+      `鬼気迫るノア：これからクラウドファンディングの活動 ×${NOA_DRIVE.cf}、スポンサー探し +${NOA_DRIVE.sponsor * 100}%、エボのレースも少し強く`],
+    items: [{ label: '次へ', action: () => { release(); next(); } }],
+    onBack: () => { release(); next(); },
+  });
+}
+
 // ノアの今週の行動を選ぶ（選んだら今週の画面へ戻る）
 function openNoaWeek(g, host) {
   const st = g.story, S = st.sched;
@@ -392,7 +408,7 @@ function openNoaWeek(g, host) {
   const C = S.noaCF;
   const box = panel(`ノアの行動 — ${dateText(S)}`,
     el('div', { class: 'team-note' },
-      el('div', { class: 'hint' }, `エボ：製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}　練習 ${S.noa}/${NOA_MAX}　スポンサー ${(S.noaSp || []).length}社　エンジニア ${hasEngineer(S) ? NOA_ENG.name : S.noaEng ? `探し中（${S.noaEng.tries}回）` : '—'}`),
+      el('div', { class: 'hint' }, `エボ：製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}　練習 ${S.noa}/${NOA_MAX}　人気 ${Math.round(noaPop(S))}${S.noaDrive ? '（鬼気迫る）' : ''}　スポンサー ${(S.noaSp || []).length}社　エンジニア ${hasEngineer(S) ? NOA_ENG.name : S.noaEng ? `探し中（${S.noaEng.tries}回）` : '—'}`),
       C ? el('div', { class: 'hint' }, `${NOA_CF.title}：${C.backers}人 ${fmtMoney(C.raised)} / ${fmtMoney(NOA_CF.target)}${C.closed ? '（終了）' : ''}`) : null),
     line('ノア', S.noaAct ? '決めたわ。……あとは結果を待ってて' : C && !C.closed ? '今週、私は何をすればいい？ ……決めないなら、勝手に支援を集めてくるけど' : '今週、私は何をすればいい？'));
   const dlg = el('div', { class: 'screen dialog result eq-scene' }, portraitStage('noa', 'a'), box);
