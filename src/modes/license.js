@@ -687,7 +687,7 @@ export class LicenseTestMode {
 
   // 結果と分析
   showResult(res, out, prevBest, isBest) {
-    const g = this.game, T = this.test;
+    const g = this.game, st = g.story, T = this.test;
     const d = res.detail || {}, s = res.stats || {};
     const rows = [];
     const row = (k, v) => rows.push(el('tr', {}, el('th', {}, k), el('td', {}, v)));
