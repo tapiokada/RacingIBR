@@ -814,7 +814,10 @@ function segPt(px, pz, ax, az, bx, bz) { // 線分 ab 上で p に最も近い�
   const t = L2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * ux + (pz - az) * uz) / L2)) : 0;
   return [ax + ux * t, az + uz * t];
 }
+// 立体交差（鈴鹿の上下の道・首都高の上下の車線）：高さが CAR_DY m 以上違う車どうしは当たらない（真下・真上を通る車と平面だけで判定してぶつかっていた）
+const CAR_DY = 2;
 function carContact(A, B, pad) {
+  if (Math.abs((A.y || 0) - (B.y || 0)) > CAR_DY) return null;
   const a = box(A, pad), b = box(B, pad);
   const rc = Math.min(CAR_RC, a.hw * 0.85, b.hw * 0.85);
   const ia = { ...a, hl: a.hl - rc, hw: a.hw - rc }, ib = { ...b, hl: b.hl - rc, hw: b.hw - rc };

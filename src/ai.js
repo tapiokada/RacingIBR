@@ -275,7 +275,7 @@ export class RaceAI {
       r = { po, ds, u, w }; pc.set(o, r); return r;
     };
     const nrCull = NR_CULL(path);
-    const far = (o) => nrCull && (Math.abs(o.x - car.x) > 160 || Math.abs(o.z - car.z) > 160); // 遠い車は見ない（全体を探す射影が重い：ニュルの混走）
+    const far = (o) => Math.abs((o.y || 0) - (car.y || 0)) > 2 || (nrCull && (Math.abs(o.x - car.x) > 160 || Math.abs(o.z - car.z) > 160)); // 遠い車は見ない（全体を探す射影が重い：ニュルの混走）。立体交差の上下の道の車も見ない
     // 横の位置 x に、回避の相手（self）以外の車が並んでいる・すぐ前後にいる（そちらへ寄るとぶつかる）
     const blocked = (x, self) => others.some((o2) => {
       if (o2 === self || far(o2)) return false;
