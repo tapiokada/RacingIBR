@@ -32,6 +32,8 @@ export const AI_LEVEL_NAME = { easy: '初級', mid: '中級', pro: '上級', spe
 // 特級・超級（ultra 系）：ニュル24h 専用の新しいハンドル操作とライン。特級は目標速度を抑えて中級より約 5% 速い、超級は抑えない（約 10% 速い）
 export const ULTRA_LEVELS = ['special', 'super'];
 let aiLevel = 'mid';
+const COLD_EXP = 0.5; // 冷えたタイヤで目標速度を下げる度合い（温度によるグリップ倍率の何乗か）
+const COLD_REF = 0.95; // 温度によるグリップ倍率がこれ以上なら温まっているとみなす（後輪は走っていても適温の下限より少し低いところで落ち着くので、そこまでは今までどおり）
 export function setAiLevel(l) { if (l === 'ultra') l = 'special'; if (AI_LEVELS.includes(l)) aiLevel = l; } // 'ultra'：以前の「超上級」（＝特級）
 export function getAiLevel() { return aiLevel; }
 export const AI_EASY = { throttle: 0.6, brake: 0.45, skill: 0.85, wander: 0.45 }; // 初級：開度の上限、目標速度の腕前の係数、ラインのずれ（道の余裕に対する割合）
@@ -458,8 +460,12 @@ export class RaceAI {
     let prof = this.plan ? (line ? this.cProf[this.plan.c] : null) : this.profile;
     if (LP) { this.laneProf ??= new Map(); if (!this.laneProf.has(this.laneK)) this.laneProf.set(this.laneK, LP.speedProfile(car.spec, this.skill)); prof = this.laneProf.get(this.laneK); } // 候補へ移る途中は両方の遅い方
     for (let k = 1, d = 0; d < 8; k++) { const j = path.open ? Math.min(n - 1, pr.i + k) : (pr.i + k) % n; vt = Math.min(vt, prof ? prof[j] : Math.min(this.profile[j], this.cProf[this.plan.c][j])); d += path.lseg[j]; if (path.open && j === n - 1) break; }
-    // タイヤの摩耗（レーシングタイヤ）：グリップが落ちた分だけ曲がれる速さを下げる（√グリップ）。減りはじめの 1% は無視（短い走りは変わらない）
-    if (car.rt && this.wearSlow !== false) { const g = Math.min(1, 0.01 + Math.min(...car.rt.life.map((l) => car.rt.wearGrip(l)))); if (g < 1) vt *= Math.sqrt(g); }
+    // タイヤの摩耗と温度（レーシングタイヤ）：グリップが落ちた分だけ曲がれる速さ・ブレーキを下げる（√グリップ。目標速度全体を縮めるのでブレーキの距離もグリップに合う）。
+    // 冷えたタイヤ（スタート直後・ピットアウト直後の新品）は温まるまで抑えて走る（1周目の最初のコーナーで軒並みコースアウトしていた）。減りはじめの 1% は無視
+    if (car.rt && this.wearSlow !== false) {
+      const rt = car.rt, gw = Math.min(1, 0.01 + Math.min(...rt.life.map((l) => rt.wearGrip(l)))), gt = Math.min(1, Math.min(...rt.T.map((T) => rt.tempGrip(T))) / COLD_REF);
+      vt *= Math.sqrt(gw) * Math.pow(gt, COLD_EXP);
+    }
     vt = Math.min(vt * this.boost, this.vmax);
     // 上級：ラインよりコーナーの外側へはらんだら（限界を超えている）アクセルを戻す（ブレーキは踏まない：曲がりながらのブレーキでスライドする）
     let lift = 0;
