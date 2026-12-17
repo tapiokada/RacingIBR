@@ -392,7 +392,7 @@ export class RaceWeekendMode {
     // 国内の耐久レース：ピットでセカンドドライバーのゼロと交代できる（第一部でゼロに勝ってから。ARCADE・ライセンス試験は除く）
     if (this.endu && !wk.license && !wk.arcade && g.story && zeroDefeated(g.story) && path.C.pit) this.setupZeroChange();
     // ノアのレースの観戦：ノア（AI）が走る
-    if (wk.spectate) { this.P.ai = new RaceAI(this.P.car, path, wk.spectate.skill, { margin: 0.9, rid: 'noa' }); this.ff = 1; }
+    if (wk.spectate) { this.P.ai = new RaceAI(this.P.car, path, wk.spectate.skill, { margin: 0.9, rid: 'noa' }); this.P.car.auto = true; this.ff = 1; } // AI はシフトを操作しないので AT（共通設定が MT だと1速のままだった）
     this.session.frozen = true; this.session.controlsEnabled = false;
     if (wk.license) {
       this.session.frozen = false; this.session.controlsEnabled = true; this.pen = new RacePenalty(this);

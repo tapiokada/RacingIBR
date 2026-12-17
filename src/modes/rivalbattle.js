@@ -112,9 +112,10 @@ export const RIVAL_METHODS = {
     if (!this.P.ai && !track) this.autoLaneAI?.();
     if (!this.P.ai) this.P.ai = new RaceAI(this.P.car, track, 0.9, { vmax: this.autoV ?? AUTO_V, mistakes: false, margin: 1.2, level: 'mid' });
     this.P.ai.vmax = this.autoV ?? AUTO_V;
+    this.P.car.auto = true; // AI はシフトを操作しない（共通設定が MT でも自動走行の間は AT）
     this.session.controlsEnabled = false;
   },
-  autoOff() { this.P.ai = null; this.P.laneKey = null; this.session.controlsEnabled = true; this.game.input.pressed.clear(); },
+  autoOff() { this.P.ai = null; this.P.laneKey = null; this.session.applySettings(); this.session.controlsEnabled = true; this.game.input.pressed.clear(); },
 
   // パッシング → 双方 自動走行 → ウィンドウ
   challenge(e) {

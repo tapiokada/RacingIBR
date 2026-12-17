@@ -35,7 +35,7 @@ export class DriveSession {
   applySettings() {
     const s = this.game.settings, P = this.player?.car;
     if (!P) return;
-    P.auto = s.transmission === 'AT';
+    P.auto = s.transmission === 'AT' || !!this.player.ai; // AI が運転している間（観戦・ゼロの周回）は AT（AI はシフトを操作しない。ポーズで設定を変えても MT に戻さない）
     P.setSpinAssist(spinLevels(s));
     P.tireMode = s.tireMgmt || 'normal';
   }
