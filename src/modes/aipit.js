@@ -155,7 +155,7 @@ export class AIPit {
       vt = Math.min(V_LANE, Math.sqrt(Math.max(0, 2 * 3.0 * (this.uBox - this.u))));
       if (this.u >= this.uBox - 0.05 && this.vr < 1) {
         this.u = this.uBox; this.vr = 0; this.state = 'service'; this.work = pitWorkTime(!!this.job?.compound, this.want, !!this.job?.change);
-        if (this.onArrive && this.onArrive()) { car.input = { throttle: 0, brake: 1, steer: 0 }; return false; } // 止まったところで運転を人に渡す（ゼロ → カケル）
+        if (this.onArrive && this.onArrive()) { car.input = { throttle: 0, brake: 1, steer: 0 }; return true; } // 止まったところで運転を人に渡す（ゼロ → カケル）
       }
     } else if (this.state === 'service') {
       vt = 0; this.vr = 0;
