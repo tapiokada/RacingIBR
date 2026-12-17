@@ -22,7 +22,7 @@ import AMA from '../data/amagasaki.js';
 import YK from '../data/yokohama.js';
 import NRING from '../data/nring.js';
 import { CARS } from '../data/cars.js';
-import { PITS, PIT_WALL_MIN } from '../data/pits.js';
+import { PITS, PIT_WALL_MIN, PIT_WALL_NOSE } from '../data/pits.js';
 import { Corridor, CoursePath } from './track.js';
 import { TougePath } from './touge.js';
 
@@ -172,7 +172,7 @@ function buildPitLane(C, PL) {
   const blocks = C.blocks || (C.blocks = []);
   for (let i = 0; i < N; i++) {
     const j = (i + 2) % N;
-    if (dIn[i] < PIT_WALL_MIN || dIn[j] < PIT_WALL_MIN) continue;
+    if (dIn[i] < PIT_WALL_NOSE || dIn[j] < PIT_WALL_NOSE) continue;
     if (i % 2) continue;
     const off = (k) => C.hw[k] + dIn[k] - 0.6;
     blocks.push({ ax: C.x[i] - C.tz[i] * off(i), az: C.z[i] + C.tx[i] * off(i), bx: C.x[j] - C.tz[j] * off(j), bz: C.z[j] + C.tx[j] * off(j), hw: 0.3, pit: true });

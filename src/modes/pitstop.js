@@ -162,9 +162,11 @@ export class PitStop {
     m.paused = false;
     if (cost && m.game.story && !m.wk.arcade && !m.wk.license) m.game.story.money -= cost;
     this.job = { tire, liters, change };
-    this.work = pitWorkTime(!!tire, liters, change > 0);
+    const swap = change > 0 || !!this.zeroIn; // zeroIn：ゼロが戻ってきてカケルに交代したところ
+    this.zeroIn = false;
+    this.work = pitWorkTime(!!tire, liters, swap);
     const cname = tire ? COMPOUNDS[tire.compound || PART_BY_ID[tire.id].race].name : '';
-    this.workText = [tire ? `${cname}に交換` : '', liters > 0 ? `給油 ${liters.toFixed(liters % 1 ? 1 : 0)}L` : '', change ? 'ドライバー交代' : ''].filter(Boolean).join('・') || '作業なし';
+    this.workText = [tire ? `${cname}に交換` : '', liters > 0 ? `給油 ${liters.toFixed(liters % 1 ? 1 : 0)}L` : '', swap ? 'ドライバー交代' : ''].filter(Boolean).join('・') || '作業なし';
     this.state = 'service';
     m.game.audio.beep(700, 0.1, 0.12);
   }

@@ -496,13 +496,26 @@ export class LicenseRun {
       if (bad.length) return this.fail(`ピット作業の指示と違う（指示：${bad.join('・')}）`, false);
       this.orderDone = true;
     }
-    if (job.change) this.startStint(job.change, car);
+    if (job.change) this.startStint(job.change, car, !!(T.order && lap === T.order.lap && T.order.change));
   }
   // チームメイトの周回（簡易計算）：いまのピットボックスから laps 周走って、同じピットボックスに戻って交代する
-  startStint(laps, car) {
+  startStint(laps, car, ordered = false) {
     if (!this.tmProf) { const mu = car.mu0 ?? car.spec.mu; this.tmProf = this.path.speedProfile({ ...car.spec, mu }, 0.95); }
-    this.stint = { laps, target: this.sAbs + laps * this.L, v: 0, wait: null, lapN0: this.lapN, trouble: this.rollTrouble(laps, car) };
+    this.stint = { laps, target: this.sAbs + laps * this.L, v: 0, wait: null, lapN0: this.lapN, trouble: this.rollTrouble(laps, car), ordered };
     this.msgs.push(`ドライバー交代：${this.stintWho || 'ゼロ'}が ${laps}周`);
+  }
+  // ピットイン指示：チームメイトを予定より早く、次にピットへ戻す（ピットロードの手前 700m を過ぎていれば次の周）。
+  // ピット作業の指示（T.order）でチームメイトの周回数が決まっている周は変えられない。戻り値：受け付けたか
+  callIn() {
+    const S = this.stint, L = this.L;
+    if (!S || S.wait != null || S.called || S.ordered) return false;
+    let t = S.target;
+    while (t - L - this.sAbs > 700) t -= L;
+    if (t === S.target) return false;
+    S.target = t; S.called = true;
+    if (S.trouble && S.trouble.at > t) S.trouble = null;
+    this.msgs.push(`ピットイン指示：${this.stintWho || 'ゼロ'}が次にピットへ戻る`);
+    return true;
   }
   // 24時間：チームメイトの周回中の車両トラブル（1周あたり TROUBLE.p。安定性重視のチューンで減る：spec.troubleK）。戻り値：{ at, loss, name } か null
   rollTrouble(laps, car) {

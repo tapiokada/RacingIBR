@@ -781,6 +781,7 @@ export class LicenseTestMode {
     this.paused = true;
     pauseMenu(g, `${this.test.id} ${this.test.name}`, [
       { label: '再開', action: () => { this.paused = false; } },
+      ...(this.run.stint && this.run.stint.wait == null ? [{ label: 'ピットイン指示', sub: this.run.stint.called ? `${this.stintWho || 'ゼロ'}はピットへ戻る途中です` : `${this.stintWho || 'ゼロ'}を予定より早く、次にピットへ戻す（ピットロードの手前を過ぎていれば次の周）`, disabled: !!this.run.stint.called, action: () => { this.paused = false; if (!this.run.callIn()) this.hud.flash('', 1.2, 'この周は戻せない（ピット作業の指示どおりの周回）'); } }] : []),
       { label: 'やり直す', sub: '最初から（記録には残りません）', action: () => this.retry() },
       ...(SUSPENDABLE[this.test.kind] ? [{ label: '中断セーブして街へ戻る', sub: this.run.stint || this.pitStop?.active ? `ピット・${this.stintWho || 'ゼロ'}の周回の間は中断できません` : '試験の状態を保存します。ライセンスセンターから続きを走れます', disabled: this.state !== 'run' || !!this.run.stint || !!this.pitStop?.active, action: () => this.suspend() }] : []),
       { label: 'ライセンスセンターへ戻る', sub: '試験をやめます（記録には残りません）', action: () => this.leave({ test: this.test.id }) },

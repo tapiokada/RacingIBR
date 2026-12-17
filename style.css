@@ -75,6 +75,9 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .hud-tc .lap b { font-size: 26px; color: var(--yellow); }
 .hud-tc .time { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .hud-tc .sectors { font-size: 15px; font-variant-numeric: tabular-nums; }
+.hud-tc .laptimes { font-size: 15px; font-variant-numeric: tabular-nums; line-height: 1.35; }
+.hud-tc .laptimes b { font-size: 20px; color: #fff; }
+.hud-tc .laptimes .best { font-size: 11px; color: var(--yellow); letter-spacing: .08em; }
 .neg { color: #41ff8a; } .pos { color: #ff5d7a; }
 .hud-tr { top: 16px; right: 18px; text-align: right; text-shadow: 0 2px 6px #000; font-variant-numeric: tabular-nums; min-width: 180px; }
 .hud-tr .pos { font-size: 46px; font-weight: 900; font-style: italic; }

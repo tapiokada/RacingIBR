@@ -2,7 +2,7 @@
 // コース・縁石・ランオフ（芝／グラベル／舗装）・タイヤバリア・ガードレール・ピットウォール、
 // ピットビル・コントロールタワー・グランドスタンド・コーナー看板、立体交差の橋（鈴鹿）、
 // 筑波のブリッジ・隣接コース、鈴鹿の観覧車、富士の富士山など（施設名はすべて架空）
-import { PIT_WALL_MIN } from '../data/pits.js';
+import { PIT_WALL_NOSE } from '../data/pits.js';
 import * as THREE from 'three';
 import { AREAS } from '../data/map.js';
 import { CIRCUITS, CircuitGround, circuitCorridor, terrainAt as terrainAtC, dishDy, DISH } from '../physics/circuit.js';
@@ -332,7 +332,7 @@ export class CircuitWorld {
     S.add(band(pw, (i) => pw(i) + 0.4, 1.1, new THREE.MeshLambertMaterial({ color: 0xbcbcbc }), { mask: pitSide }));
     if (C.pit) {
       // コースとピットロードの間のピットウォール（物理の blocks と同じ位置：コースの端から dIn-0.9〜dIn-0.3）＋上のフェンス
-      const has = (i) => C.pit.dIn[i] >= PIT_WALL_MIN;
+      const has = (i) => C.pit.dIn[i] >= PIT_WALL_NOSE;
       const a = (i) => C.hw[i] + C.pit.dIn[i] - 0.9, b = (i) => C.hw[i] + C.pit.dIn[i] - 0.3;
       const wm = new THREE.MeshLambertMaterial({ color: 0xe2e2e2, emissive: 0x202020 });
       S.add(wall(a, 1.1, wm, { mask: has }), wall(b, 1.1, wm.clone(), { mask: has }));

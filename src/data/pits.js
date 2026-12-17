@@ -5,6 +5,8 @@
 //   boxes：[s0, s1] ガレージ（ピットボックス）の並ぶ範囲
 //   dIn が WALL_MIN 以上の所はコースとピットロードの間にピットウォール
 export const PIT_WALL_MIN = 1.2;
+// ピットウォール（壁）を置くのは、ピットロードがコースの端から PIT_WALL_NOSE m 以上離れた所だけ（壁の先端がコースの端に近すぎると、端を走った車が見えにくい壁の角に当たるため）
+export const PIT_WALL_NOSE = 2.5;
 export const PIT_LIMIT_KMH = 60;
 // ピット作業時間：停止・発進[s]、タイヤ4本[s]、給油[L/s]
 export const PIT_TIME = { base: 4, tires: 9, fuelLps: 2.5 };
