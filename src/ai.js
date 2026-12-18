@@ -2,6 +2,7 @@
 import { steerLimit, BRAKE_SYSTEM, STEER } from './physics/vehicle.js';
 import { NODES, townRoadBetween, laneOffset, roadPolyline } from './data/map.js';
 import { NRING_LEARN } from './data/nring_learn.js';
+import { planProfile } from './aiplan.js';
 
 const polyCache = new Map();
 function cachedPoly(r) { if (!polyCache.has(r)) polyCache.set(r, roadPolyline(r)); return polyCache.get(r); }
@@ -67,6 +68,21 @@ export function minCurvatureOffsets(path, edge = PRO_EDGE, closed = !path.open, 
     }
   }
   return off;
+}
+// 最小曲率の線は、最後の段（2点おき）で偶数番目と奇数番目の点が別々に動き、隣どうしで ±0.4m ほどジグザグに残る
+// （先読み点へ向けて切るハンドルでは目立たないが、ラインの向きから切るハンドル（ultraSteer）では1点ごとに左右へ振れる）。隣の点と平均してならす
+function smoothOffsets(path, off, passes = 3) {
+  const n = path.n, closed = !path.open, out = Float64Array.from(off), tmp = new Float64Array(n);
+  const fixed = (i) => (path.forceOff && !Number.isNaN(path.forceOff[i])) || (!closed && (i === 0 || i === n - 1));
+  for (let k = 0; k < passes; k++) {
+    for (let i = 0; i < n; i++) {
+      if (fixed(i)) { tmp[i] = out[i]; continue; }
+      const a = closed ? (i - 1 + n) % n : Math.max(0, i - 1), b = closed ? (i + 1) % n : Math.min(n - 1, i + 1);
+      tmp[i] = (out[a] + 2 * out[i] + out[b]) / 4;
+    }
+    out.set(tmp);
+  }
+  return out;
 }
 const proPaths = new WeakMap();
 // 上級のラインを使える経路か：サーキット（コースの外がランオフ）だけ。首都高・街・峠（両側が壁・ガードレールで道幅が狭い）は中級と同じ走り
@@ -163,7 +179,7 @@ export function proPath(path) {
   if (!p) {
     p = Object.create(path);
     // 求めた線を「決まった線」として渡し、ライン上の距離・曲率・目標速度の元を引き直す
-    p.forceOff = Float32Array.from(minCurvatureOffsets(path));
+    p.forceOff = Float32Array.from(smoothOffsets(path, minCurvatureOffsets(path)));
     p.frictionCircle = true; // 曲がりながらのブレーキは横に使う分だけ減速度を落とす
     p.buildRacingLine();
     proPaths.set(path, p);
@@ -220,6 +236,10 @@ export class RaceAI {
     // 初級はブレーキを AI_EASY.brake までしか踏まないので、その分だけ早めにブレーキを始める目標速度にする
     this.profile = this.level === 'easy' ? path.speedProfile({ ...car.spec, brakeTorque: car.spec.brakeTorque * AI_EASY.brake }, skill * AI_EASY.skill) : path.speedProfile(car.spec, skill);
     if (this.ultra) { const k = ULTRA_V_K[this.level]; for (let i = 0; i < this.profile.length; i++) this.profile[i] *= k; }
+    // サーキットの中級・上級：車の限界（横G・減速G を物理で測ったもの）からコーナーの速さとブレーキポイントを計算し、少し余裕を持たせた目標速度（aiplan.js）。
+    // ペダルはブレーキポイントで要る減速度から踏む量を決め、ハンドルはラインの曲がりから前もって切る（ultraSteer）
+    this.planned = !this.ultra && this.level !== 'easy' && opts.plan !== false && (globalThis.__aiPlan ?? true) && !!path.circuit && !path.C?.highway;
+    if (this.planned) { const P = planProfile(path, car.spec, skill, this.level); this.profile = P.v; this.lim = P.L; this.mrg = P.M; car.sportShift = true; }
     // 超級：ライバルごとに学習した目標速度（opts.rid：ライバルの id。学習していない車はそのまま）
     if (this.level === 'super' && opts.rid && opts.learn !== false) { const f = learnedFactors(path.C.id, opts.rid); if (f) { this.profile = applyFactors(this.profile, path, f); this.learned = true; } }
     // 段階4：追い抜き（ライン候補・それぞれの目標速度・ライン上の累積時間）
@@ -444,7 +464,7 @@ export class RaceAI {
     const tx = path.lx[ti] + rx * extra, tz = path.lz[ti] + rz * extra;
     // laneK：車線の中央の線（LP）をたどる。先読みの点へ向けて切るだけだと、C1 の S 字で 2m 前後ずれて壁に当たった
     const LP = this.laneK != null && !line ? lanePath(path, this.laneK) : null;
-    let steer = LP ? this.ultraSteer(pr, clamp(path.lineOff[pr.i] + this.offTarget, -(hwNow - W / 2 - 0.3), hwNow - W / 2 - 0.3) - LP.lineOff[pr.i], dt, LP) : this.ultra ? (line ? this.ultraSteer(pr, extra - (line.lineOff[pr.i] - path.lineOff[pr.i]), dt, line) : this.ultraSteer(pr, extra, dt)) : steerToward(car, tx, tz);
+    let steer = LP ? this.ultraSteer(pr, clamp(path.lineOff[pr.i] + this.offTarget, -(hwNow - W / 2 - 0.3), hwNow - W / 2 - 0.3) - LP.lineOff[pr.i], dt, LP) : this.ultra || (this.planned && this.level === 'pro') ? (line ? this.ultraSteer(pr, extra - (line.lineOff[pr.i] - path.lineOff[pr.i]), dt, line) : this.ultraSteer(pr, extra, dt)) : steerToward(car, tx, tz);
     // 小さなコーナーでイン側の縁に寄りすぎたら切り増しを抑える（先読み点への直線がインを削るため）
     {
       const k = path.curv[pr.i];
@@ -462,6 +482,7 @@ export class RaceAI {
     for (let k = 1, d = 0; d < 8; k++) { const j = path.open ? Math.min(n - 1, pr.i + k) : (pr.i + k) % n; vt = Math.min(vt, prof ? prof[j] : Math.min(this.profile[j], this.cProf[this.plan.c][j])); d += path.lseg[j]; if (path.open && j === n - 1) break; }
     // タイヤの摩耗と温度（レーシングタイヤ）：グリップが落ちた分だけ曲がれる速さ・ブレーキを下げる（√グリップ。目標速度全体を縮めるのでブレーキの距離もグリップに合う）。
     // 冷えたタイヤ（スタート直後・ピットアウト直後の新品）は温まるまで抑えて走る（1周目の最初のコーナーで軒並みコースアウトしていた）。減りはじめの 1% は無視
+    const vt0 = vt;
     if (car.rt && this.wearSlow !== false) {
       const rt = car.rt, gw = Math.min(1, 0.01 + Math.min(...rt.life.map((l) => rt.wearGrip(l)))), gt = Math.min(1, Math.min(...rt.T.map((T) => rt.tempGrip(T))) / COLD_REF);
       vt *= Math.sqrt(gw) * Math.pow(gt, COLD_EXP);
@@ -478,7 +499,7 @@ export class RaceAI {
       lift = Math.max(lift * clamp((v / Math.max(vt, 1) - 0.85) / 0.1, 0, 1), out > 1.2 && v > 14 ? clamp(1.5 - room, 0, 1) : 0);
       // はらんだ分だけイン側へ切り増す（先読みだけでは戻りきらない）。ブレーキ中・リアが滑っているときは切り増さない（スピンする）
       const beta = Math.atan2(car.vv, Math.max(Math.abs(car.vu), 3));
-      if (!this.ultra && out > 1 && v > 14 && !(car.input && car.input.brake > 0) && Math.abs(beta) < 0.05) steer = clamp(steer + Math.sign(k) * clamp((out - 1) * 0.15, 0, 0.4), -1, 1);
+      if (!this.ultra && !this.planned && out > 1 && v > 14 && !(car.input && car.input.brake > 0) && Math.abs(beta) < 0.05) steer = clamp(steer + Math.sign(k) * clamp((out - 1) * 0.15, 0, 0.4), -1, 1);
     }
     // ---- ミス（オーバーラン・立ち上がりでアクセルを開けすぎる）----
     {
@@ -503,10 +524,12 @@ export class RaceAI {
     const err = vt - v;
     let throttle = clamp(0.35 + err * 0.35, 0, 1);
     let brake = clamp(-err * 0.22 - 0.05, 0, 1);
+    if (this.planned) brake = this.planBrake(pr, v, vt, vt0, brake);
     if (vCap < 1e8 && v > vCap) { throttle = 0; brake = Math.max(brake, clamp((v - vCap) * 0.45, 0, 1)); } // 前の車に追突しない
     if (brake > 0) throttle = 0;
     throttle *= 1 - lift;
-    if ((this.level === 'pro' || this.ultra) && brake > 0 && car.slip > 1.0) brake *= clamp(1.6 - car.slip * 0.6, 0.3, 1); // 上級：タイヤが滑り始めたらブレーキを抜く（スピンしない）
+    if (this.planned) { if (brake > 0 && car.slip > 1.8) brake *= clamp(2.2 - car.slip * 0.4, 0.5, 1); } // 計画どおりの減速を守る（縦の滑りは ABS に任せ、大きく滑ったときだけ抜く）
+    else if ((this.level === 'pro' || this.ultra) && brake > 0 && car.slip > 1.0) brake *= clamp(1.6 - car.slip * 0.6, 0.3, 1); // 上級：タイヤが滑り始めたらブレーキを抜く（スピンしない）
     // スライド時のカウンターステア（車体スリップ角の方向へ当て舵）とアクセルオフ
     {
       const beta = Math.atan2(car.vv, Math.max(Math.abs(car.vu), 3));
@@ -552,8 +575,31 @@ export class RaceAI {
     }
     if (car.gear < 1) car.gear = 1;
     if (this.level === 'easy') { throttle = Math.min(throttle, AI_EASY.throttle); brake = Math.min(brake, AI_EASY.brake); }
-    car.input = { throttle, brake: brake / BRAKE_SYSTEM, steer }; // AI のペダル量は BRAKE_SYSTEM 導入前の効き（目標速度・ペダルの調整はその効きで合わせてある）
+    car.input = { throttle, brake: this.planned ? brake : brake / BRAKE_SYSTEM, steer }; // AI のペダル量は BRAKE_SYSTEM 導入前の効き（目標速度・ペダルの調整はその効きで合わせてある）
     this.started = true;
+  }
+
+  // 計画した目標速度（planned）のブレーキ：この先の各点の目標速度まで、今の速さから減速するのに要る減速度の最大（＝ブレーキポイントに来たか）。
+  // 計画の減速度の 0.9 倍を越えたらブレーキを始め、要る減速度に見合う量を踏む（ブレーキ装置の効き：踏み切りで brakeTorque×BRAKE_SYSTEM／(質量×3.4) G。空気抵抗の分は引く）。
+  // 戻り値：ペダル（0〜1。BRAKE_SYSTEM で割らない）。oldBrake：目標速度との差だけで踏む従来の量（P 制御）
+  planBrake(pr, v, vt, vt0, oldBrake) {
+    const car = this.car, path = this.path, n = path.n, prof = this.profile, sc = vt0 > 0 ? vt / vt0 : 1, L = this.lim, M = this.mrg;
+    const aPlan = M.brk * L.aBrk(v);
+    let req = 0;
+    const D = (v * v) / (2 * Math.max(2, aPlan)) + 20;
+    for (let k = 1, d = path.lseg[pr.i] || 2; d < D; k++) {
+      const j = path.open ? Math.min(n - 1, pr.i + k) : (pr.i + k) % n;
+      const tj = prof[j] * Math.min(1, sc);
+      if (tj < v) req = Math.max(req, (v * v - tj * tj) / (2 * d));
+      d += path.lseg[j] || 2;
+      if (path.open && j === n - 1) break;
+    }
+    const s = car.spec, drag = (0.5 * 1.2 * s.cd * s.area * v * v) / s.mass;
+    const aPedal = (9.81 * s.brakeTorque * BRAKE_SYSTEM) / (s.mass * 3.4); // 踏み切ったときのブレーキだけの減速度（タイヤの限界は超えうる：ABS）
+    let b = 0;
+    if (req > 0.9 * aPlan || v > vt + 0.5) b = clamp((req - drag) / aPedal + 0.08 * (v - vt), 0, 1);
+    this.req = req;
+    return Math.max(b, (oldBrake * 0.5) / BRAKE_SYSTEM);
   }
 
   // 特級・超級のハンドル：ラインの曲がりから必要な舵角を前もって切り（フィードフォワード）、ラインからの横のずれ・向きのずれ・ヨーレートの偏差を打ち消す（フィードバック）。

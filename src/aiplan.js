@@ -1,0 +1,72 @@
+// AI の目標速度（サーキット）：車の限界（physics/limits.js で測った横G・減速G）から
+//  1) コーナーの速さ：ラインの曲率 κ で、横G a_lat(v)（ダウンフォースで速いほど増える）が釣り合う速さ v²κ = a_lat(v)
+//     （縦断の凸（クレスト）では荷重が抜けて横Gが減る・カルッセルのバンクでは増える）
+//  2) ブレーキポイント：コーナーの速さから後ろ向きに、そこで出せる減速度で減速した速さ（最適なブレーキの始まり）。
+//     曲がりながらのブレーキは、横に使う分だけ減速度が減る（摩擦円）。下り坂では重力の分だけ減る
+//  3) 余裕：横は lat 倍・ブレーキは brk 倍の限界で計画する（腕前が高いほど限界に近い）
+import { carLimits } from './physics/limits.js';
+import { dishDy } from './physics/circuit.js';
+
+const G = 9.81, VMAX = 95;
+
+// 腕前（skill 0.8〜0.97）と AI レベルから余裕（限界に対する割合）
+export function planMargins(skill, level = 'mid') {
+  const s = Math.max(0, Math.min(1, (skill - 0.8) / 0.17));
+  const lat = 0.9 + 0.055 * s + (level === 'pro' ? 0.01 : 0); // 0.90〜0.955（上級 +0.01）
+  const brk = 0.84 + 0.08 * s + (level === 'pro' ? 0.01 : 0); // 0.84〜0.92
+  return { lat, brk };
+}
+
+// 前後 R m で平均した曲率（2m ごとの点から求めた曲率は細かく揺れる）
+function smoothCurv(path, R = 5) {
+  const n = path.n, out = new Float32Array(n), open = path.open;
+  for (let i = 0; i < n; i++) {
+    let sum = path.curv[i] * (path.lseg[i] || 2), w = path.lseg[i] || 2;
+    for (let k = i + 1, d = 0; d < R; k++) { const j = open ? Math.min(n - 1, k) : k % n; const l = path.lseg[j] || 2; sum += path.curv[j] * l; w += l; d += l; if (open && j === n - 1) break; }
+    for (let k = i - 1, d = 0; d < R; k--) { const j = open ? Math.max(0, k) : ((k % n) + n) % n; const l = path.lseg[j] || 2; sum += path.curv[j] * l; w += l; d += l; if (open && j === 0) break; }
+    out[i] = sum / w;
+  }
+  return out;
+}
+
+// 目標速度の配列（ライン上の点ごと [m/s]）と、計画に使った限界・余裕
+export function planProfile(path, spec, skill, level = 'mid', extra = {}) {
+  const L = carLimits(spec), M = { ...planMargins(skill, level), ...(extra.margins || {}) };
+  const n = path.n, open = path.open, v = new Float32Array(n);
+  const k = smoothCurv(path);
+  const wrap = (i) => (open ? Math.max(0, Math.min(n - 1, i)) : ((i % n) + n) % n);
+  const aLat = (vv) => M.lat * L.aLat(vv), aBrk = (vv) => M.brk * L.aBrk(vv);
+  for (let i = 0; i < n; i++) {
+    // 縦断曲率（凸で負）：有効な重力 g + v²κv
+    const a = wrap(i - 10), b = wrap(i + 10);
+    let ds1 = path.s[i] - path.s[a], ds2 = path.s[b] - path.s[i];
+    if (!open) { if (ds1 <= 0) ds1 += path.length; if (ds2 <= 0) ds2 += path.length; }
+    const kv = ds1 > 1 && ds2 > 1 ? ((path.y[b] - path.y[i]) / ds2 - (path.y[i] - path.y[a]) / ds1) / ((ds1 + ds2) / 2) : 0;
+    const kk = Math.abs(k[i]);
+    // v²κ = (a0 + c·v²)·(1 + v²κv/g)（横G は荷重に比例）→ v² = a0 / (κ − c − a0·κv/g)（κv の項は凸のときだけ）
+    const a0 = M.lat * L.a0, c = M.lat * L.c;
+    const den = kk - c - (kv < 0 ? (a0 * kv) / G : 0);
+    v[i] = den <= 1e-6 ? VMAX : Math.min(VMAX, Math.sqrt(a0 / den));
+    // カルッセル：バンクの傾き t の分だけ速く回れる（控えめに）
+    if (path.C?.dish && path.C.dish[i] > 0) {
+      const lat = path.lineOff[i], tw = 0.9;
+      const t = Math.abs(dishDy(path.C, i, lat - tw) - dishDy(path.C, i, lat + tw)) / (2 * tw);
+      if (t > 0 && kk > 1e-4) v[i] = Math.max(v[i], Math.min(VMAX, Math.sqrt((G / kk) * (a0 / G + 0.8 * t))));
+    }
+  }
+  if (open) v[n - 1] = 0;
+  // ブレーキポイント：後ろ向きに、その点で出せる減速度（摩擦円・坂）で減速した速さを上限にする
+  for (let pass = 0; pass < (open ? 1 : 2); pass++) {
+    for (let q = n - 1; q >= 0; q--) {
+      const i = q, j = open ? i + 1 : (i + 1) % n;
+      if (open && j >= n) continue;
+      const ds = path.lseg[i] || 2, vj = v[j];
+      const grade = (path.y[j] - path.y[i]) / ds; // 上りで正（上りはよく止まる）
+      const use = (vj * vj * Math.abs(k[i])) / Math.max(0.1, aLat(vj)); // 横に使っている割合
+      const ab = Math.max(1.5, aBrk(vj) * Math.sqrt(Math.max(0.2, 1 - use * use)) + G * grade);
+      const vb = Math.sqrt(vj * vj + 2 * ab * ds);
+      if (vb < v[i]) v[i] = vb;
+    }
+  }
+  return { v, L, M };
+}

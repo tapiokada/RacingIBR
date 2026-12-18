@@ -288,7 +288,7 @@ export class Vehicle {
     if (wr > upRpm && rpm > upRpm * 0.85 && this.gear < s.gears.length) { this.shiftUp(); this.shiftCool = 1.0; return; }
     // 軽いアクセルで巡航しているときは早めにシフトアップ（燃費）。踏み込めばキックダウン
     this.thrAvg = (this.thrAvg || 0) + (inp.throttle - (this.thrAvg || 0)) * Math.min(1, dt * 2);
-    const eco = this.thrAvg < 0.3 && inp.throttle < 0.45 && inp.brake < 0.05;
+    const eco = !this.sportShift && this.thrAvg < 0.3 && inp.throttle < 0.45 && inp.brake < 0.05; // sportShift：サーキットの AI（コーナーの途中でアクセルを緩めても上げない）
     if (eco && this.gear < s.gears.length && this.shiftCool <= 0) {
       const next = (rpm * s.gears[this.gear]) / s.gears[this.gear - 1];
       if (rpm > 2600 && next > 1700) { this.shiftUp(); this.shiftCool = 1.0; return; }
