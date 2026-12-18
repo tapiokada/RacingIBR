@@ -2,7 +2,8 @@
 // 実在の制度をモチーフにしたゲーム独自の試験。実際の資格取得条件を再現したものではない。
 // 段階（STAGES）ごとに試験（TESTS）があり、全試験をブロンズ以上で合格するとその段階のライセンスを取得。
 // STEP1〜8（国内B → … → NLS参戦 → ニュル24h出場）を実装。
-// ゴールドの基準：AI で走る試験は、ニュル24h の超級と同じ運転（ultraAny）がノーマル GR86 で同じ条件で走った記録（tools/license_cal.mjs）。
+// ゴールドの基準：AI で走る試験は、超級（車の限界から曲がれる速度とブレーキポイントを計算した走り。ultraAny）が試験の車で同じ条件で走った記録（tools/license_cal.mjs）。
+// 燃料・タイヤ・ペースの管理の試験（demoPlan: false）は、以前の超級の走り（計算した目標速度を使わない）で決めた記録。
 // 決めた経路をなぞる試験（停止・スラローム・ジムカーナ・ピット）は、経路のお手本の攻め具合（demo）を合格できる限界まで上げた記録（tools/license_route_opt.mjs）。
 
 import { CARS } from './cars.js';
@@ -65,10 +66,10 @@ const NR = 'nring_24h'; // ニュルの試験の会場：24時間耐久コース
 const NT = (g) => T(g, +(g * 1.03).toFixed(1), +(g * 1.07).toFixed(1));
 // DMSB Permit の試験（ゴールド＝超級のお手本・シルバー＋4%・ブロンズ＋10%）
 const DT = (g) => T(g, +(g * 1.04).toFixed(1), +(g * 1.1).toFixed(1));
-const DPT = { 'DPN-02': DT(85.97), 'DPN-03': DT(56.87), 'DPN-04': DT(230.44), 'DPN-05': DT(65.08), 'DPN-06': NT(537.61), 'DPN-07': NT(552.07), 'DPN-08': DT(226.71), 'DPN-09': DT(160.21), 'DPN-10': DT(719.47) };
+const DPT = { 'DPN-02': DT(85.97), 'DPN-03': DT(56.67), 'DPN-04': DT(230.37), 'DPN-05': DT(55.97), 'DPN-06': NT(519.23), 'DPN-07': NT(528.74), 'DPN-08': DT(218.21), 'DPN-09': DT(160.21), 'DPN-10': DT(710.7) };
 // 耐久適性（つくば・GR86 レース仕様）：ゴールド＝お手本（超級）・シルバー＋2%・ブロンズ＋5%
 const EZ = (g) => T(g, +(g * 1.02).toFixed(2), +(g * 1.05).toFixed(2));
-const ET = { 'E-01': EZ(68.82), 'E-02': EZ(68.9), 'E-03': EZ(68.88), 'E-04': EZ(72.04), 'E-05': EZ(71.92), 'E-06': EZ(72.57), 'E-07': EZ(458.55), 'E-08': EZ(368.58), 'E-09': EZ(507.19) }; // 超級のお手本（tools/license_cal.mjs）
+const ET = { 'E-01': EZ(66.74), 'E-02': EZ(68.9), 'E-03': EZ(68.88), 'E-04': EZ(72.04), 'E-05': EZ(69.03), 'E-06': EZ(68.88), 'E-07': EZ(443.62), 'E-08': EZ(362.05), 'E-09': EZ(507.18) }; // 超級のお手本（tools/license_cal.mjs）
 const EFUEL = 4.3; // E-04 の燃料 [L]（全開で8周に足りない量。tools/license_cal.mjs で確かめた値）
 // NLS（24時間耐久コース）：start は控えの列（コントロールラインの手前 1.5km）。グリッド 26台（自分のクラス）＋混走 34台
 const NLS_L = 25251;
@@ -90,12 +91,12 @@ function NLS_RACE(id, name, o, pass, brief) {
     blueMax: 8, blueHold: true, faultContact: true, lapped: 'hold', ghost: 'none',
     demoZones: NR_DEMO_ZONES, demoClose: true, // demoClose：レース用パーツ4点でブレーキが遅くなり、1.6km 付近で前の GT3 に追突した（遠くから減速する）
     weather: o.weather, demoPit: o.demoPit || [{ lap: 2, liters: 16, change: 1, compound: 'medium' }],
-    medal: { type: 'pos', gold: 8, silver: o.silver, bronze: o.bronze }, // ゴールド：超級のお手本（クラス 10・12位）より上
+    medal: { type: 'pos', gold: 8, silver: o.silver, bronze: o.bronze }, // ゴールド：超級のお手本（クラス 14・11位。計算した走りにしたあと）より上
   };
 }
 // ニュル24h（STEP8）：予選（Top-Qualifying 風の1周アタック）と決勝（24時間を10周に短縮）
 // 決勝のスタートは 15:30、1周 2.4時間（10周で 24時間）。夜は 21:30〜05:00 ごろ（3〜6周目）。夜中に雨（5周目の途中から7周目の初めまで）
-const H24Q = 641.97; // 予選のゴールド：超級のお手本の1周（tools/license_cal.mjs）
+const H24Q = 627.54; // 予選のゴールド：超級のお手本の1周（tools/license_cal.mjs）
 export const H24 = { classN: 16, start: 15.5, perLap: 2.4 };
 // 予選のタイム → 決勝のクラスのグリッド：ほかのクラスの車の予選タイムを「お手本（ゴールド）の 1.004 倍から 0.6% 刻み」とみなし、その中の順位
 export function h24Grid(qual, gold) {
@@ -111,7 +112,7 @@ const ERADIO = [
   { lap: 7, type: 'steady', tol: 0.5, text: 'ペースを一定に。前の周との差を {tol}秒以内に' },
 ];
 // ニュル走行適性試験のゴールド：ルーカスの BMW（E30 24時間仕様）でお手本が走った記録（tools/license_cal.mjs）。GR86 のときは N-01 45.12・N-11 586.58
-const NSEC = { 'N-01': NT(35.91), 'N-02': NT(32.37), 'N-03': NT(22.53), 'N-04': NT(27.2), 'N-05': NT(20.87), 'N-06': NT(30.52), 'N-07': NT(20.96), 'N-08': NT(27.65), 'N-09': NT(23.57), 'N-10': NT(56.47), 'N-11': NT(485.57) };
+const NSEC = { 'N-01': NT(35.17), 'N-02': NT(31.7), 'N-03': NT(22.18), 'N-04': NT(26.86), 'N-05': NT(20.88), 'N-06': NT(30.45), 'N-07': NT(20.62), 'N-08': NT(26.88), 'N-09': NT(22.35), 'N-10': NT(56.03), 'N-11': NT(474.42) };
 
 export const TESTS = [
   // ---------------- 国内B ----------------
@@ -131,7 +132,7 @@ export const TESTS = [
     brief: '荷重移動のリズムを体で覚える。パイロンに触れたら失格だ。' },
   { id: 'B-05', stage: 'B', name: 'コーナリング基礎', kind: 'section', pass: 'コースアウトせずに区間を走る（タイムでメダル）',
     start: { s: 1990, lat: 'line', v: 80 }, from: 2010, to: 2124 + 560, noOff: true,
-    medal: T(25.81, 27.5, 30), ghost: 'ai',
+    medal: T(24.19, 27.5, 30), ghost: 'ai',
     brief: '1コーナーから S 字まで。白線の内側に車を収めたまま走りきること。' },
   { id: 'B-06', stage: 'B', name: 'ジムカーナ', kind: 'gymkhana', pass: 'スラローム → パイロン周り360°（左回り）→ 停止枠。規定タイム以内（パイロンタッチ1本 +5秒）',
     start: { s: 1975, lat: 0, v: 0 }, pylons: { s1: 2000, d: 14, n: 4, side0: -1 }, turn: { s: 2078, lat: 0, r: 5.5, dir: 1 }, box: { s: 2124 + 72, lat: 0, len: 6, wid: 4 },
@@ -143,78 +144,78 @@ export const TESTS = [
     medal: { type: 'err', gold: 0.1, silver: 2, bronze: 3 }, ghost: 'route', demo: { aLat: 7.2, aDec: 6.5, aStop: 8.5 },
     brief: 'ホームストレートの全開から、決めた場所にぴたりと止める。ブレーキの踏み始めと抜き方がすべて。' },
   { id: 'A-02', stage: 'A', name: 'ヘアピン攻略', kind: 'section', pass: '第2ヘアピンの区間タイム',
-    start: { s: 1000, lat: 'line', v: 105 }, from: 1120, to: 1320, noOff: true, medal: T(10.42, 11.1, 11.6), ghost: 'ai',
+    start: { s: 1000, lat: 'line', v: 105 }, from: 1120, to: 1320, noOff: true, medal: T(9.98, 11.1, 11.6), ghost: 'ai',
     brief: '第2ヘアピンは立ち上がりがバックストレートにつながる。入口で欲張ると出口で全部失う。' },
   { id: 'A-03', stage: 'A', name: 'S字コーナー攻略', kind: 'section', pass: 'S字の区間タイム',
-    start: { s: 280, lat: 'line', v: 85 }, from: 360, to: 560, noOff: true, medal: T(7.29, 7.65, 8.05), ghost: 'ai',
+    start: { s: 280, lat: 'line', v: 85 }, from: 360, to: 560, noOff: true, medal: T(6.54, 7.65, 8.05), ghost: 'ai',
     brief: '切り返しで車を落ち着かせられるか。ひとつ目の向きが、ふたつ目の速さを決める。' },
   { id: 'A-04', stage: 'A', name: '高速コーナリング', kind: 'section', pass: 'コースアウトなしで最終コーナーを抜ける（タイムでメダル）',
-    start: { s: 1600, lat: 'line', v: 135 }, from: 1680, to: 2040, noOff: true, medal: T(13.14, 13.5, 14.1), ghost: 'ai',
+    start: { s: 1600, lat: 'line', v: 135 }, from: 1680, to: 2040, noOff: true, medal: T(11.98, 13.5, 14.1), ghost: 'ai',
     brief: '速度が高いほど、小さなミスが大きな事故になる。白線の内側で、一番速く。' },
   { id: 'A-05', stage: 'A', name: 'レーシングライン', kind: 'line', pass: '1周の走行評価 80点以上（ラインからのずれ 60%・ペース 40%）',
-    start: { s: 1700, lat: 'line', v: 110 }, refLap: 82.6, medal: { type: 'score', gold: 96.8, silver: 90, bronze: 80 }, ghost: 'ai',
+    start: { s: 1700, lat: 'line', v: 110 }, refLap: 77.5, medal: { type: 'score', gold: 98.9, silver: 90, bronze: 80 }, ghost: 'ai',
     brief: '路面に示したラインをなぞりながら1周。ラインは速さのためだけでなく、周りから予想される走りでもある。' },
   { id: 'A-06', stage: 'A', name: 'ピットイン・アウト', kind: 'pit', pass: 'ピットロード 60km/h 以下・ピット出口の白線を越えない・ピットボックスで停止（2秒）',
     start: { s: 1640, lat: 0, v: 110 }, limit: 60, stopT: 2, finish: { s: 2124 + 300 }, medal: T(49.72, 55, 62), ghost: 'route', demo: { aLat: 9.6, aDec: 8.5, aStop: 8.5 },
     brief: 'ピットは時間を失う場所であり、人が働く場所でもある。速度制限と白線は絶対だ。リミッターは付いていない。' },
   { id: 'A-07', stage: 'A', name: '黄旗・赤旗への対応', kind: 'flags', pass: '黄旗区間で減速・追い越し禁止、赤旗で減速（80km/h 以下）しピット入口まで',
     start: { s: 1900, lat: 'line', v: 90 }, yellow: { from: 2124 + 340, to: 2124 + 580, k: 0.85 }, red: { at: 2124 + 1400, limit: 80, within: 4, end: 2124 + 1800 },
-    slowCar: { s: 2124 + 150, vmax: 55 }, wreck: { s: 2124 + 470, lat: 8.6 }, medal: T(77.67, 81, 86), ghost: 'ai',
+    slowCar: { s: 2124 + 150, vmax: 55 }, wreck: { s: 2124 + 470, lat: 8.6 }, medal: T(76.42, 81, 86), demoClose: true, ghost: 'ai',
     brief: '黄旗の先には止まった車がいる。赤旗は「レースを止める」合図だ。速さを競う場面ではない。' },
   { id: 'A-08', stage: 'A', name: '先行車の追い越し', kind: 'overtake', pass: '接触なしで3台を抜く（3周以内）',
     start: { s: 1990, lat: -2, v: 100 }, cars: [{ s: 2124 + 40, lat: 2 }, { s: 2124 + 120, lat: -2 }, { s: 2124 + 240, lat: 2 }], laps: 3,
-    medal: T(150.93, 170, 195), ghost: 'ai',
+    medal: T(150.62, 170, 195), demoMargin: 1.4, ghost: 'ai',
     brief: '抜くのは速さではなく判断だ。並んだら相手の居場所を残すこと。触れたら失格。' },
   { id: 'A-09', stage: 'A', name: 'サーキット全周走行', kind: 'laps', laps: 1, pass: '1周のタイム（重大なコースアウトは無効）',
-    start: { s: 1700, lat: 'line', v: 110 }, medal: T(82.18, 85.6, 89), ghost: 'ai', exemptBy: 'circuitLap',
+    start: { s: 1700, lat: 'line', v: 110 }, medal: T(77.14, 85.6, 89), ghost: 'ai', exemptBy: 'circuitLap',
     brief: 'ローリングスタートからコントロールラインを越えた1周を計測する。' },
   { id: 'A-10', stage: 'A', name: '連続周回試験（最終試験）', kind: 'laps', laps: 5, pass: '5周の平均タイム（接触・重大なコースアウト・旗信号違反は失格）',
-    start: { s: 1700, lat: 'line', v: 110 }, medal: T(82.18, 86.1, 89.5), ghost: 'ai', final: true,
+    start: { s: 1700, lat: 'line', v: 110 }, medal: T(77.12, 86.1, 89.5), ghost: 'ai', final: true,
     brief: 'つくば5周連続アタック。1周の速さではなく、5周続けられる速さを見る。' },
   // ---------------- 国際C-C（鈴鹿・GR86 レース仕様。相手は上級 AI） ----------------
   { id: 'IC-01', stage: 'IC', name: 'スタンディングスタート', kind: 'start', layout: SZ, car: 'race', pass: 'フライングなし・1コーナーを抜けて順位を維持（5番グリッド。タイムでメダル）',
     grid: { n: 8, me: 5, s0: -14, row: 16, lat: 2.8, level: 'pro', skill: 0.95, car: 'race' }, start: { grid: true, v: 0 }, lights: { wait: 1.2 }, check: { s: 900 },
-    medal: T(31.69, 33.95, 36.41), ghost: 'ai',
+    medal: T(31.7, 33.95, 36.41), ghost: 'ai',
     brief: '5つの赤ランプが消えた瞬間がスタート。動き出しが早ければフライング、遅ければ後ろに飲み込まれる。' },
   { id: 'IC-02', stage: 'IC', name: 'ローリングスタート', kind: 'rolling', layout: SZ, car: 'race', pass: '隊列を守り（80km/h 前後・前と 60m 以内）、コントロールラインまで追い越さない',
     grid: { n: 8, me: 5, s0: 5300, row: 16, lat: 2.8, v: 80, level: 'pro', skill: 0.95, car: 'race' }, start: { grid: true, v: 80 },
     formation: { v: 80, green: 5632, line: 5782 }, check: { s: 5782 + 900 },
-    medal: T(34.44, 35.74, 37.34), ghost: 'ai',
+    medal: T(35.31, 35.74, 37.34), ghost: 'ai',
     brief: 'グリーンが出ても、コントロールラインを越えるまでは追い越し禁止。隊列のリズムを崩さないこと。' },
   { id: 'IC-03', stage: 'IC', name: 'サイドバイサイド', kind: 'section', layout: SZ, car: 'race', pass: '並走したまま接触せずに S字を抜ける（タイムでメダル）',
     start: { s: 760, lat: -2.8, v: 125 }, cars: [{ s: 760, lat: 2.8, v: 125, level: 'pro', skill: 0.95, vmax: 400, car: 'race', margin: 2.6 }], from: 800, to: 1300, noOff: true, demoMargin: 3.8,
-    medal: T(15.96, 16.82, 17.83), ghost: 'ai',
+    medal: T(15.76, 16.82, 17.83), ghost: 'ai',
     brief: '隣に車がいるとき、自分のラインは半分しかない。相手の居場所を残して S字を抜ける。' },
   { id: 'IC-04', stage: 'IC', name: 'ブレーキングでの追い越し', kind: 'overtake', layout: SZ, car: 'race', pass: '接触なしで3台を抜く（3周以内）',
     start: { s: 3950, lat: 'line', v: 140 }, cars: [4080, 4200, 4320].map((s, k) => ({ s, lat: k % 2 ? -2 : 2, v: 140, level: 'pro', skill: 0.88, boost: 0.9, vmax: 400, car: 'race' })), laps: 3, clean: true, demoBold: true, demoMargin: 1.2,
-    medal: T(312.8, 335, 370.2), ghost: 'ai',
+    medal: T(82.18, 335, 370.2), ghost: 'ai',
     brief: 'バックストレートからシケインへ。抜くならブレーキングで、並んだら相手のラインを残すこと。' },
   { id: 'IC-05', stage: 'IC', name: 'ディフェンス', kind: 'defend', layout: SZ, car: 'race', pass: '1周、抜かれずに走る（すぐ後ろに車がいる間、同じ直線でコースの左右を移るのは1回まで）',
     start: { s: 3950, lat: 'line', v: 140 }, cars: [{ s: 3930, lat: 2.5, v: 142, level: 'pro', skill: 0.97, vmax: 400, car: 'race' }, { s: 3905, lat: -2.5, v: 142, level: 'pro', skill: 0.97, vmax: 400, car: 'race' }], finishS: 3950 + 5782,
-    medal: T(155.65, 161.56, 169.44), ghost: 'ai',
+    medal: T(150.45, 161.56, 169.44), ghost: 'ai',
     brief: '守るのは「位置」であって「進路をふさぐこと」ではない。ラインを変えるのは一度だけだ。' },
   { id: 'IC-06', stage: 'IC', name: '周回遅れの処理', kind: 'overtake', layout: SZ, car: 'race', pass: '接触せずに周回遅れ4台を抜く（2周以内。タイムでメダル）',
     start: { s: 5600, lat: 'line', v: 150 }, cars: [{ s: 5760 }, { s: 6080 }, { s: 6450 }, { s: 6800 }].map((c) => ({ ...c, lat: 0, v: 100, level: 'pro', skill: 0.9, boost: 0.72, margin: 1.2, vmax: 125, car: 'race' })), laps: 2, lapped: true, demoOvt: false,
-    medal: T(180.9, 188.9, 198.1), ghost: 'ai',
+    medal: T(140.43, 188.9, 198.1), ghost: 'ai',
     brief: '周回遅れの車はこちらを待ってはくれない。どこで抜くかを先に決めて、時間を失わずに抜く。' },
   { id: 'IC-07', stage: 'IC', name: '上位クラス車両への対応', kind: 'blue', layout: SZ, car: 'race', pass: '青旗が出たら進路を譲り（直線ですぐ後ろに付かれたまま 6秒以上ふさがない）、上位クラス5台を先に行かせる',
     start: { s: 3950, lat: 'line', v: 140 }, cars: [60, 140, 230, 330, 430].map((d) => ({ s: 3950 - d, lat: 0, v: 150, level: 'pro', skill: 0.95, vmax: 400, car: 'fast', role: 'fast' })), finishS: 3950 + 5782, blueMax: 6, demoOvt: false, demoSkill: 0.95,
-    medal: T(189.15, 197.3, 206.8), ghost: 'ai',
+    medal: T(166.48, 197.3, 206.8), ghost: 'ai',
     brief: '上位クラスの車は直線で一気に来る。ラインを外して、抜かせる場所を相手に分かるように示す。' },
   { id: 'IC-08', stage: 'IC', name: 'ウェットコンディション', kind: 'laps', layout: SZ, car: 'race', wet: 0.7, laps: 3, pass: '雨の鈴鹿を3周連続で走る（平均タイム）',
-    start: { s: 5400, lat: 'line', v: 100 }, medal: T(170.28, 176.7, 185.4), ghost: 'ai',
+    start: { s: 5400, lat: 'line', v: 100 }, medal: T(161.13, 176.7, 185.4), ghost: 'ai',
     brief: 'タイヤのグリップは晴れの7割。ブレーキを早く、アクセルはゆっくり。3周続けて走りきること。' },
   { id: 'IC-09', stage: 'IC', name: 'タイヤマネジメント', kind: 'laps', layout: SZ, car: 'race_s', laps: 5, tireMin: 0.5, pass: 'ソフトタイヤで5周（平均 2:49 以内）。メダルはタイヤの残り（いちばん減った輪）：GOLD 74%・SILVER 62%・BRONZE 50% 以上',
-    start: { s: 5400, lat: 'line', v: 100 }, medal: { type: 'tire', gold: 0.64, silver: 0.54, bronze: 0.42, time: 169 }, ghost: 'ai', // 平均タイムは 169 秒（旧 BRONZE）以内で合格
+    start: { s: 5400, lat: 'line', v: 100 }, medal: { type: 'tire', gold: 0.62, silver: 0.54, bronze: 0.42, time: 169 }, ghost: 'ai', // 平均タイムは 169 秒（旧 BRONZE）以内で合格
     brief: 'ソフトタイヤは速いが減りが速い。滑らせない走りで、5周走ってもタイヤを残す。' },
   { id: 'IC-10', stage: 'IC', name: '燃費マネジメント', kind: 'laps', layout: SZ, car: 'race', laps: 5, fuel: 7.5, pass: '決められた燃料で5周を走りきる（平均タイム）',
-    start: { s: 5400, lat: 'line', v: 100 }, medal: T(159.26, 165.2, 172.7), ghost: 'ai', demoVmax: 165,
+    start: { s: 5400, lat: 'line', v: 100 }, medal: T(159.25, 165.2, 172.7), ghost: 'ai', demoPlan: false, demoVmax: 165,
     brief: '全開で走ると足りない量だけ積んである。どこでアクセルを戻すかが勝負だ。' },
   { id: 'IC-11', stage: 'IC', name: 'セーフティカー対応', kind: 'sc', layout: SZ, car: 'race', pass: 'SC 中は追い越さない。SC が出てから45秒以内に前の車まで60m以内に追いつき、リスタートのコントロールラインまでその差を保つ。タイムはグリーンから規定の地点（コントロールラインの900m先）まで',
     grid: { n: 8, me: 5, s0: 300, row: 100, lat: 1.5, v: 140, level: 'pro', skill: 0.95, car: 'race' }, start: { grid: true, v: 140 },
     sc: { at: 1350, v: 90, pitIn: 5782 - 505, green: 5782, catchT: 45 }, finishS: 5782 + 900, timeLimit: 420, demoOvt: false, demoSkill: 0.96,
     short: 'SC 中は追い越し禁止。45秒以内に前の車まで60m以内に追いつき、リスタートまで保つ',
-    medal: T(28.51, 30.32, 32.73), ghost: 'ai',
+    medal: T(27.68, 30.32, 32.73), ghost: 'ai',
     brief: 'SC ボードが出たら追い越し禁止。45秒以内に前の車まで60m以内に追いつき（右上に前の車までの距離と残り時間）、リスタートまで離れないこと。SC がピットに入ったらリスタートに備える。' },
   { id: 'IC-12', stage: 'IC', name: '20周模擬レース（最終試験）', kind: 'race', layout: SZ, car: 'race', laps: 20, field: 12, grid: 10, pass: '6位以内・ペナルティなし（ペナルティが付いた時点で失格）。燃料は20Lでスタート（20周には約30L 必要＝給油が1回以上必要）。タイヤは減るほどグリップが落ちる（ライバルも遅くなる）。給油の量・タイヤ交換・ピットの周は自由',
     short: '6位以内・ペナルティなし（付いた時点で失格）。燃料20Lでスタート＝給油が必要',
@@ -295,13 +296,13 @@ export const TESTS = [
     start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-01'], ghost: 'ai',
     brief: '耐久では、一番速い1周より、同じ速さの10周に価値がある。毎周同じブレーキポイント、同じラインで。' },
   { id: 'E-02', stage: 'E', name: '連続30周走行', kind: 'endu', car: 'race', laps: 30, fuel: 12, pits: true, tireMin: 0.3, pass: '30周（平均ラップ）。燃料は30周分は積んでいない。ゴールでタイヤの残り30%以上',
-    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-02'], ghost: 'ai', demoPit: [{ lap: 15, liters: 10 }],
+    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-02'], ghost: 'ai', demoPlan: false, demoPit: [{ lap: 15, liters: 10 }],
     brief: '燃料は足りない。いつ、何リットル入れるか。タイヤも最後まで持たせる。速さは、管理の上に乗せるものだ。' },
   { id: 'E-03', stage: 'E', name: '連続50周走行', kind: 'endu', car: 'race', laps: 50, fuel: 25, pits: true, sdMax: 0.5, tireMin: 0.15, pass: '50周（平均ラップ）。ばらつき（標準偏差）0.5秒以内・ノーミス（コースアウト・接触なし）・タイヤの残り15%以上',
-    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-03'], ghost: 'ai', demoPit: [{ lap: 25, liters: 10, compound: 'medium' }],
+    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-03'], ghost: 'ai', demoPlan: false, demoPit: [{ lap: 25, liters: 10, compound: 'medium' }],
     brief: '1分07秒を一度出すことより、50周維持することが大事だ。ピットの周はばらつきに数えない。' },
   { id: 'E-04', stage: 'E', name: '燃料残量僅少', kind: 'endu', car: 'race', laps: 8, fuel: EFUEL, noPit: true, pass: '給油せずに8周を走りきる（平均ラップ）',
-    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-04'], ghost: 'ai', demoVmax: 125,
+    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-04'], ghost: 'ai', demoPlan: false, demoVmax: 125,
     brief: 'ピットから「給油はできない」と言われた。全開では足りない。どこで燃料を残すかを考えて、最後まで走れ。' },
   { id: 'E-05', stage: 'E', name: '摩耗したタイヤでの走行', kind: 'endu', car: 'race', laps: 3, fuel: 30, noPit: true, tireLife0: 0.27, pass: '残り27%のタイヤのまま3周（平均ラップ）。コースアウトなし',
     start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-05'], ghost: 'ai', demoBoost: 0.93,
@@ -322,7 +323,7 @@ export const TESTS = [
   { id: 'E-09', stage: 'E', name: '無線指示への対応', kind: 'endu', car: 'race', laps: 7, fuel: 40, pits: true, score: 'total',
     radio: ERADIO, demoPit: [{ lap: 4 }], demoSaveV: 130,
     pass: '7周の合計タイム。無線の指示（プッシュ・燃料セーブ・ピットイン・ペース一定）をすべて守る',
-    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-09'], ghost: 'ai',
+    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-09'], ghost: 'ai', demoPlan: false,
     brief: 'ピットからの無線は、レース全体を見ている者の声だ。自分の考えより先に、まず指示を守れ。' },
   { id: 'E-10', stage: 'E', name: '国内耐久レース（最終試験）', kind: 'race', layout: 'fuji_gp', car: 'race', endurance: 24, field: 12, grid: 8, minStops: 1, final: true,
     pass: '24分耐久（12台・8番グリッド）でクラス3位以内。ピットストップ1回以上（必須）・ペナルティなし',

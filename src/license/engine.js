@@ -164,7 +164,8 @@ export function makeDemoDriver(test, path, car, skill = 0.97) {
     const E = globalThis.process?.env || {}, D = test.demo || {};
     return new RouteDriver(car, r.pts, { stop: r.stop, holdAt: r.holdAt >= 0 ? r.holdAt : null, hold: r.hold || 0, aStop: +(E.RD_STOP || D.aStop || 6.5), aLat: +(E.RD_LAT || D.aLat || 7.2), aDec: +(E.RD_DEC || D.aDec || 6.5) });
   }
-  const ai = new RaceAI(car, path, skill, { level: 'super', ultraAny: true, mistakes: false });
+  // お手本は超級の計算した走り（車の限界から曲がれる速度とブレーキポイント）。test.demoPlan === false の試験（燃料・タイヤ・ペースの管理など）は以前の超級の走り
+  const ai = new RaceAI(car, path, skill, { level: 'super', ultraAny: true, mistakes: false, plan: test.demoPlan !== false });
   ai.wearSlow = false; // お手本はタイヤの減りで遅くしない（メダルの基準タイムはこの走りで決めてある） // ゴールドの基準：ニュル24h の超級と同じ運転（ライン・目標速度を抑えない・追い抜き）
   if (test.demoBoost) ai.boost = test.demoBoost; // 燃費の試験：お手本も目標速度を少し抑えて燃料を残す
   if (test.demoVmax) ai.vmax = test.demoVmax / KMH; // 燃費の試験：直線の最高速度を抑える（早めにアクセルを戻す）
@@ -238,7 +239,7 @@ export class LicenseRun {
 
   // 黄旗区間の速度の上限 [km/h]：上級 AI の目標速度 × k（＋3）
   yellowLimit(i, k = this.test.yellow.k) {
-    if (!this.yProf) { const P = proPath(this.path); this.yProf = P.speedProfile(this.spec, 0.97); }
+    if (!this.yProf) { const P = proPath(this.path, false); this.yProf = P.speedProfile(this.spec, 0.97); }
     return this.yProf[i] * KMH * k + 3;
   }
   // 区間の規制の速度の上限 [km/h]
@@ -301,7 +302,7 @@ export class LicenseRun {
   // 配置（スタート・パイロン・ほかの車）
   layout() {
     const T = this.test, st = T.start;
-    const lat = st.lat === 'line' ? proPath(this.path).lineOff[this.path.posAt(st.s).i] : T.grid && st.grid ? (T.grid.me % 2 ? -T.grid.lat : T.grid.lat) : st.lat;
+    const lat = st.lat === 'line' ? proPath(this.path, false).lineOff[this.path.posAt(st.s).i] : T.grid && st.grid ? (T.grid.me % 2 ? -T.grid.lat : T.grid.lat) : st.lat;
     let s0 = st.s;
     if (T.grid && st.grid) { const G = T.grid, row = Math.floor((G.me - 1) / 2); s0 = G.s0 - row * G.row - (G.me % 2 ? 0 : G.row / 2); this.sAbs = s0; }
     const p = this.path.posAt(s0, lat);
@@ -628,7 +629,7 @@ export class LicenseRun {
     const T = this.test, os = (ctx.others || []).filter((o) => o.active !== false), fast = os.filter((o) => o.role === 'fast');
     const behind = fast.some((o) => sAbs - o.sAbs > 0 && sAbs - o.sAbs < 70);
     let stuck = curvAt(this.path, this.hint) < 0.004 && fast.some((o) => sAbs - o.sAbs > 0 && sAbs - o.sAbs < 15);
-    if (stuck) { if (!this.lineP) this.lineP = proPath(this.path); if (car.input.throttle < 0.6 || Math.abs(this.lat - this.lineP.lineOff[this.hint]) > 1.4) stuck = false; }
+    if (stuck) { if (!this.lineP) this.lineP = proPath(this.path, false); if (car.input.throttle < 0.6 || Math.abs(this.lat - this.lineP.lineOff[this.hint]) > 1.4) stuck = false; }
     this.flag = behind ? 'blue' : null;
     this.blueT = stuck ? this.blueT + dt : Math.max(0, this.blueT - dt * 2);
     if (T.blueMax && this.blueT > T.blueMax) { this.fail(`青旗に従わなかった（${T.blueMax}秒以上ふさいだ）`); return true; }
@@ -698,7 +699,7 @@ export class LicenseRun {
 
   step_line(dt, car, ctx, { sAbs, lat, i }) {
     const T = this.test, L = this.L;
-    if (this.t0 == null && sAbs >= L) { this.t0 = this.t; this.lineP = proPath(this.path); }
+    if (this.t0 == null && sAbs >= L) { this.t0 = this.t; this.lineP = proPath(this.path, false); }
     if (this.t0 != null) {
       const P = this.lineP, q = P.project(car.x, car.z, this.lineHint ?? -1); this.lineHint = q.i;
       const dev = q.lat - P.lineOff[q.i];
@@ -1022,7 +1023,7 @@ export class LicenseRun {
     const behind = fast.some((o) => sAbs - o.sAbs > 0 && sAbs - o.sAbs < 70);
     let stuck = curvAt(this.path, this.hint) < 0.004 && fast.some((o) => sAbs - o.sAbs > 0 && sAbs - o.sAbs < 15);
     // blueYield（北コース）：アクセルを戻している（6割未満）か、ラインから 1.4m 以上外して走っていれば、譲っているとみなす
-    if (stuck && T.blueYield) { if (!this.lineP) this.lineP = proPath(this.path); this.yielding = car.input.throttle < 0.6 || Math.abs(this.lat - this.lineP.lineOff[this.hint]) > 1.4; if (this.yielding) stuck = false; }
+    if (stuck && T.blueYield) { if (!this.lineP) this.lineP = proPath(this.path, false); this.yielding = car.input.throttle < 0.6 || Math.abs(this.lat - this.lineP.lineOff[this.hint]) > 1.4; if (this.yielding) stuck = false; }
     this.flag = behind ? 'blue' : null;
     this.blueT = stuck ? this.blueT + dt : Math.max(0, this.blueT - dt * 2);
     if (this.blueT > T.blueMax) return this.fail(`青旗に従わなかった（${T.blueMax}秒以上ふさいだ）`);
@@ -1041,7 +1042,7 @@ export class LicenseRun {
     const fast = os.filter((o) => o.role === 'fast');
     const behind = fast.some((o) => sAbs - o.sAbs > 0 && sAbs - o.sAbs < 70);
     let stuck = curvAt(this.path, this.hint) < 0.004 && fast.some((o) => sAbs - o.sAbs > 0 && sAbs - o.sAbs < 15);
-    if (stuck) { if (!this.lineP) this.lineP = proPath(this.path); if (car.input.throttle < 0.6 || Math.abs(this.lat - this.lineP.lineOff[this.hint]) > 1.4) stuck = false; }
+    if (stuck) { if (!this.lineP) this.lineP = proPath(this.path, false); if (car.input.throttle < 0.6 || Math.abs(this.lat - this.lineP.lineOff[this.hint]) > 1.4) stuck = false; }
     this.flag = behind ? 'blue' : null;
     this.blueT = stuck ? this.blueT + dt : Math.max(0, this.blueT - dt * 2);
     if (this.blueT > T.blueMax) return this.fail(`青旗に従わなかった（${T.blueMax}秒以上ふさいだ）`);
@@ -1175,8 +1176,8 @@ export function mkLicenseCar(ground, def, test, { fuel = null, me = false } = {}
   const car = new Vehicle(licenseSpec(def, test), { auto: true, ground, fuel: fuel != null ? { liters: fuel, tank: CARS[def.carId].tank || 50 } : null });
   return prepLicenseCar(car, test, { wet: false, me });
 }
-// ほかの車の AI（layout の others の 1台）
-export function otherAI(o, car, path) { return o.type === 'ai' ? Object.assign(new RaceAI(car, path, o.skill, { level: o.level, mistakes: false, vmax: o.vmax / KMH, margin: o.margin }), o.boost ? { boost: o.boost } : {}, o.bold ? { bold: true } : {}) : null; }
+// ほかの車の AI（layout の others の 1台）。試験の他車（混走・追い越し・NLS・24h の車）は試験を作ったときの走り（計算した目標速度を使わない：plan: false）。お手本と青旗の試験の上位クラス役（role: 'fast'・lod なし。お手本より速くないと試験にならない）は超級の計算した走り。大人数のレース（NLS・24h など）の他車は以前の走り
+export function otherAI(o, car, path) { return o.type === 'ai' ? Object.assign(new RaceAI(car, path, o.skill, { level: o.level, mistakes: false, vmax: o.vmax / KMH, margin: o.margin, plan: o.role === 'fast' && !o.lod }), o.boost ? { boost: o.boost } : {}, o.bold ? { bold: true } : {}) : null; }
 export class DemoSim {
   constructor(test, path, ground, { skill = 0.97 } = {}) {
     this.test = test;

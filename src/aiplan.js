@@ -10,12 +10,20 @@ import { dishDy } from './physics/circuit.js';
 const G = 9.81, VMAX = 95;
 
 // 腕前（skill 0.8〜0.97）と AI レベルから余裕（限界に対する割合）
+export const PLAN_EASY = { lat: +(globalThis.process?.env?.EASY_LAT || 0.7), brk: +(globalThis.process?.env?.EASY_BRK || 0.6) };
 export function planMargins(skill, level = 'mid') {
   const s = Math.max(0, Math.min(1, (skill - 0.8) / 0.17));
+  if (level === 'easy') return { ...PLAN_EASY }; // 初級：中級より 1 周で 1 割ほど遅い
+  if (level === 'super') return { lat: 0.97 + 0.015 * s, brk: 0.91 + 0.03 * s }; // 超級：限界の 0.97〜0.985・0.91〜0.94
+  if (level === 'special') return { lat: 0.96 + 0.015 * s, brk: 0.9 + 0.03 * s }; // 特級
   const lat = 0.9 + 0.055 * s + (level === 'pro' ? 0.01 : 0); // 0.90〜0.955（上級 +0.01）
   const brk = 0.84 + 0.08 * s + (level === 'pro' ? 0.01 : 0); // 0.84〜0.92
   return { lat, brk };
 }
+
+// 曲がりながら減速するときに使える減速の割合（横に use だけ使っているとき）。摩擦円 √(1−use²) より控えめ
+// （曲がりながら強く踏むと荷重が前へ移って後ろが流れる：つくばの第1ヘアピン手前の長い右）
+export const brakeShare = (use) => Math.max(0.15, 1 - Math.min(1, use) ** 2);
 
 // 前後 R m で平均した曲率（2m ごとの点から求めた曲率は細かく揺れる）
 function smoothCurv(path, R = 5) {
@@ -63,10 +71,10 @@ export function planProfile(path, spec, skill, level = 'mid', extra = {}) {
       const ds = path.lseg[i] || 2, vj = v[j];
       const grade = (path.y[j] - path.y[i]) / ds; // 上りで正（上りはよく止まる）
       const use = (vj * vj * Math.abs(k[i])) / Math.max(0.1, aLat(vj)); // 横に使っている割合
-      const ab = Math.max(1.5, aBrk(vj) * Math.sqrt(Math.max(0.2, 1 - use * use)) + G * grade);
+      const ab = Math.max(1.5, aBrk(vj) * brakeShare(use) + G * grade);
       const vb = Math.sqrt(vj * vj + 2 * ab * ds);
       if (vb < v[i]) v[i] = vb;
     }
   }
-  return { v, L, M };
+  return { v, L, M, k };
 }

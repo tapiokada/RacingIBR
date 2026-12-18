@@ -215,7 +215,7 @@ export function openLicenseCenter(g, ctx) {
       if (ghostPick === 'best' && !hasBest) ghostPick = 'ai';
       const opts = hasBest ? ['ai', 'best', 'none'] : ['ai', 'none'];
       const gItem = {
-        label: `ゴースト：${GHOST_NAMES[ghostPick]}　◀▶`, sub: hasBest ? 'お手本（上級AIの走り）／自己ベストの走り／なし' : 'お手本（上級AIの走り）／なし（合格すると自己ベストのゴーストを選べます）',
+        label: `ゴースト：${GHOST_NAMES[ghostPick]}　◀▶`, sub: hasBest ? 'お手本（超級AIの走り）／自己ベストの走り／なし' : 'お手本（上級AIの走り）／なし（合格すると自己ベストのゴーストを選べます）',
         adjust: (d) => { const i = opts.indexOf(ghostPick); ghostPick = opts[(i + d + opts.length) % opts.length]; gItem.label = `ゴースト：${GHOST_NAMES[ghostPick]}　◀▶`; },
       };
       items.push({ label: '試験を始める', sub: `${KIND_NAME[t.kind]}　${t.medal.type === 'tire' ? `GOLD ${fmtMedalValue(t, t.medal.gold)} 以上（平均 ${fmtTime(t.medal.time)} 以内）` : `お手本のタイム ${fmtMedalValue(t, t.medal.gold)}（ゴールド）`}${SUSPENDABLE[t.kind] ? '。ポーズメニューから中断セーブできます' : ''}`, action: () => launch(t, ghostPick) });

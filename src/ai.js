@@ -2,7 +2,7 @@
 import { steerLimit, BRAKE_SYSTEM, STEER } from './physics/vehicle.js';
 import { NODES, townRoadBetween, laneOffset, roadPolyline } from './data/map.js';
 import { NRING_LEARN } from './data/nring_learn.js';
-import { planProfile } from './aiplan.js';
+import { planProfile, brakeShare } from './aiplan.js';
 
 const polyCache = new Map();
 function cachedPoly(r) { if (!polyCache.has(r)) polyCache.set(r, roadPolyline(r)); return polyCache.get(r); }
@@ -84,7 +84,7 @@ function smoothOffsets(path, off, passes = 3) {
   }
   return out;
 }
-const proPaths = new WeakMap();
+const proPaths = new WeakMap(), proPathsRaw = new WeakMap(); // Raw：ならさない線（計算した目標速度を使わない AI：ライセンス試験の他車など、試験を作ったときの線）
 // 上級のラインを使える経路か：サーキット（コースの外がランオフ）だけ。首都高・街・峠（両側が壁・ガードレールで道幅が狭い）は中級と同じ走り
 // 北コース（ガードレールに囲まれた狭い区間 zone=1 を含むコース）は首都高・峠と同じ扱い：道幅いっぱいのラインは壁に当たる
 export function proCapable(path) { return !!(path.circuit && path.C && !path.C.highway && !(path.C.zone && path.C.zone.some((z) => z === 1)) && path.buildRacingLine && path.lineOff); }
@@ -96,16 +96,18 @@ export function ultraCapable(path) { return !!(path.C && /^nring_24h/.test(path.
 // 特級の目標速度の倍率（ライン追従と広いラインだけで中級より約 9〜10% 速くなるので、狙いの「上級（ニュル24h では中級）より約 5% 速い」に抑える）
 const ULTRA_EDGE_NS = 1.45; // 段階1 では 2.5m。新しいハンドル操作ではラインからのずれが平均 0.2m なので、GP 区間と同じ 1.45m まで使っても壁に当たらない（1周 −2.1%）
 export const ULTRA_V_K = { special: +(globalThis.process?.env?.ULTRA_K || 0.91), super: 1.0 };
-const ultraPaths = new WeakMap();
-export function ultraPath(path) {
-  let p = ultraPaths.get(path);
+const ultraPaths = new WeakMap(), ultraPathsRaw = new WeakMap();
+export function ultraPath(path, smooth = true) {
+  const M = smooth ? ultraPaths : ultraPathsRaw;
+  let p = M.get(path);
   if (!p) {
     p = Object.create(path);
     const Z = path.C.zone;
-    p.forceOff = Float32Array.from(minCurvatureOffsets(path, PRO_EDGE, !path.open, (i) => (Z && Z[i] === 1 ? ULTRA_EDGE_NS : PRO_EDGE)));
+    const off = minCurvatureOffsets(path, PRO_EDGE, !path.open, (i) => (Z && Z[i] === 1 ? ULTRA_EDGE_NS : PRO_EDGE));
+    p.forceOff = Float32Array.from(smooth ? smoothOffsets(path, off) : off);
     p.frictionCircle = true;
     p.buildRacingLine();
-    ultraPaths.set(path, p);
+    M.set(path, p);
   }
   return p;
 }
@@ -173,16 +175,18 @@ function oppTimes(path, spec) {
   }
   return r;
 }
-export function proPath(path) {
+export function proPath(path, smooth = true) {
   if (!proCapable(path)) return path;
-  let p = proPaths.get(path);
+  const M = smooth ? proPaths : proPathsRaw;
+  let p = M.get(path);
   if (!p) {
     p = Object.create(path);
     // 求めた線を「決まった線」として渡し、ライン上の距離・曲率・目標速度の元を引き直す
-    p.forceOff = Float32Array.from(smoothOffsets(path, minCurvatureOffsets(path)));
+    const off = minCurvatureOffsets(path);
+    p.forceOff = Float32Array.from(smooth ? smoothOffsets(path, off) : off);
     p.frictionCircle = true; // 曲がりながらのブレーキは横に使う分だけ減速度を落とす
     p.buildRacingLine();
-    proPaths.set(path, p);
+    M.set(path, p);
   }
   return p;
 }
@@ -228,9 +232,10 @@ export class RaceAI {
     this.level = opts.level || aiLevel;
     if (this.level === 'ultra') this.level = 'special';
     if (ULTRA_LEVELS.includes(this.level) && !ultraCapable(path) && !(opts.ultraAny && proCapable(path))) this.level = 'pro'; // 特級・超級はまずニュル24h だけ。ほかのコースでは上級（ultraAny：ライセンス試験のお手本はつくばでも超級）
-    if (this.level === 'pro') { if (proCapable(path)) path = proPath(path); else this.level = 'mid'; }
+    const canPlan = opts.plan !== false && (globalThis.__aiPlan ?? true) && !!path.circuit && !path.C?.highway; // 計算した目標速度で走る（下）
+    if (this.level === 'pro') { if (proCapable(path)) path = proPath(path, canPlan); else this.level = 'mid'; }
     this.ultra = ULTRA_LEVELS.includes(this.level);
-    if (this.ultra) path = ultraPath(path);
+    if (this.ultra) path = ultraPath(path, canPlan);
     this.lastSt = 0;
     this.car = car; this.path = path; this.skill = skill;
     // 初級はブレーキを AI_EASY.brake までしか踏まないので、その分だけ早めにブレーキを始める目標速度にする
@@ -238,16 +243,17 @@ export class RaceAI {
     if (this.ultra) { const k = ULTRA_V_K[this.level]; for (let i = 0; i < this.profile.length; i++) this.profile[i] *= k; }
     // サーキットの中級・上級：車の限界（横G・減速G を物理で測ったもの）からコーナーの速さとブレーキポイントを計算し、少し余裕を持たせた目標速度（aiplan.js）。
     // ペダルはブレーキポイントで要る減速度から踏む量を決め、ハンドルはラインの曲がりから前もって切る（ultraSteer）
-    this.planned = !this.ultra && this.level !== 'easy' && opts.plan !== false && (globalThis.__aiPlan ?? true) && !!path.circuit && !path.C?.highway;
-    if (this.planned) { const P = planProfile(path, car.spec, skill, this.level); this.profile = P.v; this.lim = P.L; this.mrg = P.M; car.sportShift = true; }
-    // 超級：ライバルごとに学習した目標速度（opts.rid：ライバルの id。学習していない車はそのまま）
-    if (this.level === 'super' && opts.rid && opts.learn !== false) { const f = learnedFactors(path.C.id, opts.rid); if (f) { this.profile = applyFactors(this.profile, path, f); this.learned = true; } }
+    // 初級は限界から大きく余裕（1 周で中級より 1 割ほど遅い）、特級・超級は限界のすぐ手前まで（planMargins）
+    this.planned = canPlan;
+    if (this.planned) { const P = planProfile(path, car.spec, skill, this.level); this.profile = P.v; this.lim = P.L; this.mrg = P.M; this.kS = P.k; car.sportShift = true; }
+    // 超級：ライバルごとに学習した目標速度（opts.rid：ライバルの id。学習していない車はそのまま。計算した目標速度で走るときは使わない）
+    if (this.level === 'super' && !this.planned && opts.rid && opts.learn !== false) { const f = learnedFactors(path.C.id, opts.rid); if (f) { this.profile = applyFactors(this.profile, path, f); this.learned = true; } }
     // 段階4：追い抜き（ライン候補・それぞれの目標速度・ライン上の累積時間）
     this.ovtOn = this.ultra && (opts.overtake ?? OVERTAKE_ON);
     if (this.ovtOn) {
       this.cands = overtakeLines(path);
       const k = ULTRA_V_K[this.level];
-      this.cProf = this.cands.map((p) => { const v = p.speedProfile(car.spec, skill); for (let i = 0; i < v.length; i++) v[i] *= k; return v; });
+      this.cProf = this.cands.map((p) => { if (this.planned) return planProfile(p, car.spec, skill, this.level).v; const v = p.speedProfile(car.spec, skill); for (let i = 0; i < v.length; i++) v[i] *= k; return v; });
       const cum = (v, p) => { const T = new Float64Array(p.n + 1); for (let i = 0; i < p.n; i++) T[i + 1] = T[i] + (p.lseg[i] || 2) / Math.max(3, v[i]); return T; };
       this.T1 = cum(this.profile, path); this.Tc = this.cProf.map((v, j) => cum(v, this.cands[j]));
       this.plan = null; this.planT = 0; this.retreat = null;
@@ -483,8 +489,8 @@ export class RaceAI {
     // タイヤの摩耗と温度（レーシングタイヤ）：グリップが落ちた分だけ曲がれる速さ・ブレーキを下げる（√グリップ。目標速度全体を縮めるのでブレーキの距離もグリップに合う）。
     // 冷えたタイヤ（スタート直後・ピットアウト直後の新品）は温まるまで抑えて走る（1周目の最初のコーナーで軒並みコースアウトしていた）。減りはじめの 1% は無視
     const vt0 = vt;
-    if (car.rt && this.wearSlow !== false) {
-      const rt = car.rt, gw = Math.min(1, 0.01 + Math.min(...rt.life.map((l) => rt.wearGrip(l)))), gt = Math.min(1, Math.min(...rt.T.map((T) => rt.tempGrip(T))) / COLD_REF);
+    if (car.rt && (this.wearSlow !== false || this.planned)) { // 計算した目標速度で走るお手本（wearSlow=false）も、冷えたタイヤの分は落とす（減りの分は落とさない）
+      const rt = car.rt, gw = this.wearSlow === false ? 1 : Math.min(1, 0.01 + Math.min(...rt.life.map((l) => rt.wearGrip(l)))), gt = Math.min(1, Math.min(...rt.T.map((T) => rt.tempGrip(T))) / COLD_REF);
       vt *= Math.sqrt(gw) * Math.pow(gt, COLD_EXP);
     }
     vt = Math.min(vt * this.boost, this.vmax);
@@ -528,7 +534,10 @@ export class RaceAI {
     if (vCap < 1e8 && v > vCap) { throttle = 0; brake = Math.max(brake, clamp((v - vCap) * 0.45, 0, 1)); } // 前の車に追突しない
     if (brake > 0) throttle = 0;
     throttle *= 1 - lift;
-    if (this.planned) { if (brake > 0 && car.slip > 1.8) brake *= clamp(2.2 - car.slip * 0.4, 0.5, 1); } // 計画どおりの減速を守る（縦の滑りは ABS に任せ、大きく滑ったときだけ抜く）
+    if (this.planned) {
+      const s0 = this.ultra ? 1.3 : 1.8, bt = Math.abs(Math.atan2(car.vv, Math.max(Math.abs(car.vu), 3)));
+      if (brake > 0 && car.slip > s0) brake *= clamp(1 - (car.slip - s0) * 0.4, 0.5, 1);
+    } // 計画どおりの減速を守る（縦の滑りは ABS に任せ、大きく滑ったときだけ抜く）
     else if ((this.level === 'pro' || this.ultra) && brake > 0 && car.slip > 1.0) brake *= clamp(1.6 - car.slip * 0.6, 0.3, 1); // 上級：タイヤが滑り始めたらブレーキを抜く（スピンしない）
     // スライド時のカウンターステア（車体スリップ角の方向へ当て舵）とアクセルオフ
     {
@@ -574,7 +583,8 @@ export class RaceAI {
       return;
     }
     if (car.gear < 1) car.gear = 1;
-    if (this.level === 'easy') { throttle = Math.min(throttle, AI_EASY.throttle); brake = Math.min(brake, AI_EASY.brake); }
+    if (this.level === 'easy' && !this.planned) { throttle = Math.min(throttle, AI_EASY.throttle); brake = Math.min(brake, AI_EASY.brake); }
+    if (this.planned) { brake = Math.min(brake, (this.lastBrk || 0) + 4 * dt); this.lastBrk = brake; } // 踏み始めは 0.25 秒かけて踏み込む（急に踏むと荷重が前へ抜けて後ろが流れる）
     car.input = { throttle, brake: this.planned ? brake : brake / BRAKE_SYSTEM, steer }; // AI のペダル量は BRAKE_SYSTEM 導入前の効き（目標速度・ペダルの調整はその効きで合わせてある）
     this.started = true;
   }
@@ -598,6 +608,8 @@ export class RaceAI {
     const aPedal = (9.81 * s.brakeTorque * BRAKE_SYSTEM) / (s.mass * 3.4); // 踏み切ったときのブレーキだけの減速度（タイヤの限界は超えうる：ABS）
     let b = 0;
     if (req > 0.9 * aPlan || v > vt + 0.5) b = clamp((req - drag) / aPedal + 0.08 * (v - vt), 0, 1);
+    const use = (v * v * Math.abs(this.kS[pr.i])) / Math.max(0.1, M.lat * L.aLat(v)); // 今、横に使っている割合：その分だけ踏む量を抑える
+    b = Math.min(b, Math.max(0, (aPlan * brakeShare(use) * 1.1 - drag) / aPedal));
     this.req = req;
     return Math.max(b, (oldBrake * 0.5) / BRAKE_SYSTEM);
   }

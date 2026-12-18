@@ -180,7 +180,7 @@ export class RaceWeekendMode {
       e.id = id;
       const p = placeFn(k);
       e.car.place(p.x, p.z, p.h, 0);
-      e.ai = new RaceAI(e.car, this.path, f.skill, { level: 'pro', margin: 0.8 });
+      e.ai = new RaceAI(e.car, this.path, f.skill, { level: 'pro', margin: 0.8, plan: false });
       e.aiOverride = () => { if (this.state !== 'grid') return false; e.car.input = { throttle: 0, brake: 1, steer: 0 }; return true; };
       this.cars.push(e);
     });
