@@ -471,12 +471,12 @@ export class CircuitPath {
       if (t <= 0 || k < 1e-4) continue;
       v[i] = Math.max(v[i], Math.min(90, Math.sqrt((9.81 / k) * (mu + 0.8 * t)))); // 控えめに（理論上は (μ+t)/(1−μt)。ハンドルの切れ角の制限もある）
     }
-    // 制動距離：下り坂では重力の分だけ減速度が落ちる（ニュルの下りのコーナーで止まりきれずに外へはらむのを防ぐ）
+    // 制動距離：坂の重力の分だけ減速度が変わる（下りは落ちる：ニュルの下りのコーナーで止まりきれずに外へはらむのを防ぐ。上りは増える。増える分は 3 割まで）
     const brakeA = mu * 9.81 * (0.62 + 0.25 * skill) * Math.min(1.25, (spec.brakeTorque * CIRCUIT_BRAKE_K) / (spec.mass * 3.4));
     for (let pass = 0; pass < 2; pass++) for (let k = n - 1; k >= 0; k--) {
       const j = (k + 1) % n, ds = this.lseg[k] || 2;
       const gr = (this.y[j] - this.y[k]) / ds;
-      let a = Math.max(0.4 * brakeA, brakeA + 9.81 * Math.min(0, gr));
+      let a = Math.max(0.4 * brakeA, Math.min(1.3 * brakeA, brakeA + 9.81 * gr));
       // 下りでコーナーに向かって曲がりながらのブレーキは、横グリップに使う分だけ減速度を落とす（摩擦円。後輪が軽くなって巻き込むのを防ぐ）
       // 上級 AI のライン（frictionCircle）は全区間で：コーナーの手前から曲がりながら減速する区間が長いので
       if (gr < -0.03 || this.frictionCircle) { const u = Math.min(0.9, (v[j] * v[j] * Math.abs(this.curv[k])) / (mu * 9.81)); a *= this.frictionCircle ? 1 - u : Math.sqrt(1 - u * u); }

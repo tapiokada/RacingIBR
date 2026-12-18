@@ -8,6 +8,7 @@ const polyCache = new Map();
 function cachedPoly(r) { if (!polyCache.has(r)) polyCache.set(r, roadPolyline(r)); return polyCache.get(r); }
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const G_ACC = 9.81;
 
 export function steerToward(car, tx, tz) {
   const dx = tx - car.x, dz = tz - car.z;
@@ -599,11 +600,14 @@ export class RaceAI {
     const car = this.car, path = this.path, n = path.n, prof = this.profile, sc = vt0 > 0 ? vt / vt0 : 1, L = this.lim, M = this.mrg;
     const aPlan = M.brk * L.aBrk(v);
     let req = 0;
-    const D = (v * v) / (2 * Math.max(2, aPlan)) + 20;
+    // 坂：その点までの高さの差の分だけ、ブレーキで取る減速が増える（下り）・減る（上り）。
+    // ½v² + g·y0 = ½vj² + g·yj + （ブレーキ・抵抗の仕事）→ 要るブレーキの減速度 = (v²−vj²)/(2d) + g·(y0−yj)/d
+    const Y = path.y, y0 = Y ? Y[pr.i] : 0;
+    const D = (v * v) / (2 * Math.max(2, aPlan * 0.8)) + 25; // 下りの分だけ遠くまで見る
     for (let k = 1, d = path.lseg[pr.i] || 2; d < D; k++) {
       const j = path.open ? Math.min(n - 1, pr.i + k) : (pr.i + k) % n;
       const tj = prof[j] * Math.min(1, sc);
-      if (tj < v) req = Math.max(req, (v * v - tj * tj) / (2 * d));
+      if (tj < v) req = Math.max(req, (v * v - tj * tj) / (2 * d) + (Y ? (G_ACC * (y0 - Y[j])) / d : 0));
       d += path.lseg[j] || 2;
       if (path.open && j === n - 1) break;
     }
@@ -611,7 +615,9 @@ export class RaceAI {
     const aPedal = (9.81 * s.brakeTorque * BRAKE_SYSTEM) / (s.mass * 3.4); // 踏み切ったときのブレーキだけの減速度（タイヤの限界は超えうる：ABS）
     let b = 0;
     if (req > 0.9 * aPlan || v > vt + 0.5) b = clamp((req - drag) / aPedal + 0.08 * (v - vt), 0, 1);
-    const use = (v * v * Math.abs(this.kS[pr.i])) / Math.max(0.1, M.lat * L.aLat(v)); // 今、横に使っている割合：その分だけ踏む量を抑える
+    // 横に使っている割合：その分だけ踏む量を抑える。計画の速さ（目標速度）で見る：今の速さで見ると、計画より速くコーナーへ入ったとき
+    // 横に使う割合が大きく見えてブレーキを弱め、さらに速いまま入ってしまう（鈴鹿のヘアピンへ 20m はみ出していた）
+    const vu = Math.min(v, vt), use = (vu * vu * Math.abs(this.kS[pr.i])) / Math.max(0.1, M.lat * L.aLat(v));
     b = Math.min(b, Math.max(0, (aPlan * brakeShare(use) * 1.1 - drag) / aPedal));
     this.req = req;
     return Math.max(b, (oldBrake * 0.5) / BRAKE_SYSTEM);
