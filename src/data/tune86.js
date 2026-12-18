@@ -5,6 +5,7 @@
 //   安定性重視：タイムは縮まない代わりに、挙動が落ち着き（後ろのダウンフォース・トーイン・ブレーキ前寄り）、
 //     壊れにくく（ぶつけたときの損傷・24時間のトラブル）、燃費が良く、ドライバーの体力の減りが遅い
 // 効くのは、レース仕様の 86（公式レース・鈴鹿・ニュルのフリー走行）と、NLS・24時間（ライセンスセンターの決勝）
+import { refreshSpecStats } from '../physics/spec.js';
 export const TUNE_DIRS = [
   { id: 'power', name: 'パワー重視', desc: 'エンジン（ECU・吸排気）を詰める。ストレートが速くなる（回を重ねるほど上がり幅は小さい）' },
   { id: 'corner', name: 'コーナリング重視', desc: '足回り・ブレーキを詰める。コーナーとブレーキングが速くなる' },
@@ -53,7 +54,7 @@ export function applyTune86(spec, t) {
   spec.fatigueK = Math.max(0.3, 1 - STABLE_K.fatigue * s); // 体力の減り（car86.js）
   spec.troubleK = Math.max(0.2, 1 - STABLE_K.trouble * s); // 24時間のトラブル（license/engine.js）
   spec.tune86 = { ...t };
-  return spec;
+  return refreshSpecStats(spec); // 表示の出力（PS）・戦闘力もチューン後の値に
 }
 // レース仕様の 86 の諸元に効かせる specFn（チューンがなければ null）
 export const tuneSpecFn = (st) => { const t = tuneOf(st); return tuneSteps(t) ? (sp) => applyTune86(sp, t) : null; };

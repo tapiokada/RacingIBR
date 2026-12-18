@@ -10,6 +10,7 @@ import { activeCar } from '../save.js';
 import { raceCar, raceLivery, RACE_CAR_NAME, RACE_TIRES } from '../data/racecar.js';
 import { openCircuitRanking } from '../ui/ranking.js';
 import { openSetup } from '../ui/setup.js';
+import { tuneSpecFn } from '../data/tune86.js';
 import { openLicenseCenter } from './license.js';
 import { powerGraph } from '../ui/graph.js';
 import { canvasTex } from '../render/world.js';
@@ -84,7 +85,8 @@ export class GarageMode {
     if (this.model) this.scene.remove(this.model);
     if (this.helpers) this.scene.remove(this.helpers);
     const def = CARS[car.carId];
-    this.spec = buildSpec(car.carId, car.equipped, car.setup || null);
+    const tf = this.isRace() ? tuneSpecFn(st) : null; // レーシングマシンはカルマのチューン後の諸元
+    this.spec = tf ? tf(buildSpec(car.carId, car.equipped, car.setup || null)) : buildSpec(car.carId, car.equipped, car.setup || null);
     const sp = this.spec;
     const m = buildCarModel(def, car.color, { aero: car.equipped.aero, tirewidth: car.equipped.tirewidth, wheel: car.equipped.wheel, wing: aeroWing(car.equipped.aero), livery: this.isRace() ? raceLivery(st) : null });
     const L = sp.wheelbase, b = L * sp.frontWeight, a = L - b;
@@ -149,7 +151,7 @@ export class GarageMode {
     // 別枠：レーシングマシン（正式なレース用）
     const rc = raceCar(st);
     if (rc) {
-      const i = st.garage.length, s2 = i === this.idx ? sp : buildSpec(rc.carId, rc.equipped, rc.setup || null);
+      const i = st.garage.length, s2 = i === this.idx ? sp : ((f) => (f ? f(buildSpec(rc.carId, rc.equipped, rc.setup || null)) : buildSpec(rc.carId, rc.equipped, rc.setup || null)))(tuneSpecFn(st));
       list.appendChild(el('div', { class: 'key-sep' }, 'レーシングマシン（正式なレース用）'));
       list.appendChild(el('div', { class: 'garage-row race' + (i === this.idx ? ' sel' : ''), onclick: () => { this.idx = i; this.showCar(); } },
         el('b', {}, RACE_CAR_NAME), el('span', { class: 'tag race' }, 'RACE'),
@@ -222,7 +224,7 @@ export class GarageMode {
           this.busy = true;
           this.root.style.display = 'none';
           openSetup(g, {
-            carId: car.carId, equipped: car.equipped, setup: car.setup,
+            carId: car.carId, equipped: car.equipped, setup: car.setup, specFn: this.isRace() ? tuneSpecFn(g.story) : null,
             onChange: (S) => { car.setup = S; },
             onClose: () => { g.input.pressed.clear(); this.busy = false; this.root.style.display = ''; this.showCar(); },
           });

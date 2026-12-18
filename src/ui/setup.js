@@ -40,7 +40,7 @@ export function openSetup(game, opts) {
     const scroll = prevList ? prevList.scrollTop : 0; // 再描画してもスクロール位置を保つ
     wrap.innerHTML = '';
     rows = [];
-    const spec = buildSpec(carId, equipped, S);
+    const spec = opts.specFn ? opts.specFn(buildSpec(carId, equipped, S)) : buildSpec(carId, equipped, S); // specFn：レーシングマシンのカルマのチューン
     const list = el('div', { class: 'key-list setup-list' });
     const sep = (t) => list.appendChild(el('div', { class: 'key-sep' }, t));
     // 数値行：key, 表示名, min, max, step, 小数桁, 単位

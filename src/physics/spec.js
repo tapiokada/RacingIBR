@@ -162,7 +162,12 @@ export function buildSpec(carId, equipped, setup = null) {
   };
   spec.effBoost = (b) => (b <= knock ? b : knock + (b - knock) * KNOCK_SLOPE);
   spec.fullTorque = (rpm, boost) => spec.naTorque(rpm) * (1 + spec.effBoost(boost) * icEff);
-  // 定常状態の最大トルク/出力（表示用）
+  return refreshSpecStats(spec);
+}
+
+// 定常状態の最大トルク/出力・パワーウェイトレシオ・戦闘力（表示用）。諸元を後から書き換えたとき（カルマのチューン）も呼ぶ
+export function refreshSpecStats(spec) {
+  const redline = spec.redline, mass = spec.mass;
   let maxT = 0, maxTrpm = 0, maxP = 0, maxPrpm = 0;
   for (let rpm = 1000; rpm <= redline; rpm += 50) {
     const t = spec.fullTorque(rpm, spec.boostTarget(rpm));
