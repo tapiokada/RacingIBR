@@ -5,7 +5,7 @@ import { teamState, FUND_GOAL } from '../src/data/team.js';
 let fails = 0;
 const SC_CAR = (await import('../src/data/cars.js')).CARS['86-GR'].stock;
 const ok = (c, m) => { if (!c) { fails++; console.log('NG', m); } else console.log('ok', m); };
-const mk = (fund) => { const st = { team: { fund, open: true } }; teamState(st); licState(st); return st; };
+const mk = (fund, ic = true) => { const st = { team: { fund, open: true } }; teamState(st); licState(st); if (ic) licState(st).granted.IC = 'x'; return st; }; // 国際C-C は取ってある（期日のテストは下で別に）
 let rs = 1; const rand = () => { rs = (rs * 16807) % 2147483647; return rs / 2147483647; };
 
 let st = mk(FUND_GOAL);
@@ -124,4 +124,17 @@ ok(!r.fail && st.sched.twoClass === false, 'エボが間に合わなければ2�
   ok(cmp.power.ps > cmp.now.ps && cmp.corner.muI > cmp.now.muI && cmp.stable.fuel < cmp.now.fuel, '比較表：それぞれ選んだあとのスペック');
   ok(t._bore > b._bore && t.fuelK < 1 && t.dmgK < 1 && t.fatigueK < 1 && t.troubleK < 1 && t.mu === b.mu, '諸元：パワーは排気量、安定性は燃費・損傷・体力・トラブル');
 }
+// 目的と期日：国際C-C は2月第1週の終わり（2回目のドイツ行きの前）、DMSB Permit は2月末
+{
+  const s = mk(FUND_GOAL * 3, false); SC.startSchedule(s);
+  ok(SC.GOALS.map((g) => g.by).join() === [SC.IC_WEEK, SC.DPN_WEEK, SC.NLS1_WEEK, SC.NLS2_WEEK, SC.H24_WEEK].join() && SC.weekLabel(SC.IC_WEEK) === '2月第1週' && SC.weekLabel(SC.DPN_WEEK) === '2月第4週', '目的の期日：国際C-C 2月第1週・DMSB 2月第4週・NLS・24時間');
+  ok(SC.goalStatus(s)[0].next && SC.goalStatus(s)[0].left === SC.IC_WEEK, '最初の目的は国際C-C（あと8週）');
+  let f = null;
+  while (s.sched.state === 'season' && !f) { if (s.sched.week === SC.IC_WEEK) ok(/国際C-C/.test(SC.deadlineWarn(s) || ''), '2月第1週：国際C-C の期日の警告'); f = SC.advanceWeek(s, rand).fail; }
+  ok(f && /国際C-C/.test(f) && s.sched.state === 'funding' && s.sched.year === 2, '国際C-C が無いまま2月第1週を終えるとシーズン終了（翌年に持ち越し）');
+  const s2 = mk(FUND_GOAL * 3); SC.startSchedule(s2);
+  while (s2.sched.week <= SC.IC_WEEK) SC.advanceWeek(s2, rand);
+  ok(s2.sched.state === 'season' && SC.goalStatus(s2)[0].done && SC.goalStatus(s2)[1].next, '国際C-C があれば2回目のドイツへ。次の目的は DMSB Permit');
+}
+
 if (fails) { console.log(fails, 'failed'); process.exit(1); }

@@ -383,3 +383,10 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .tune-table td:first-child { text-align: left; }
 .tune-table td.tune-up { color: #5fe08a; font-weight: bold; }
 .tune-table td.tune-down { color: #ff7a7a; }
+/* スケジュール：目的と期日 */
+.goals .goal { margin: 3px 0; color: #9aa4b0; }
+.goals .goal.done { color: #7fd38a; }
+.goals .goal.next { color: #fff; font-weight: bold; }
+.goals .goal-due { font-weight: normal; color: #b8c2cc; font-size: 0.92em; }
+.goals .goal.next .goal-due { color: #ffb15a; }
+.goals .goal-note { font-weight: normal; font-size: 0.85em; color: #8f99a5; margin-left: 1.3em; }

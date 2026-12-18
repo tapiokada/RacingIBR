@@ -38,6 +38,9 @@ export const TRIPS = [
 export const tripAt = (w) => TRIPS.find((t) => w >= t.from && w <= t.to) || null;
 export const PAY_WEEK = 9; // ノアの第二次クラウドファンディングを締める（2回目のドイツ行きの出発）
 export const NLS1_WEEK = 14, NLS2_WEEK = 17, H24_WEEK = 23;
+// 資格の期日（この週の終わりまで。取れなければシーズン終了＝翌年に持ち越し）
+//   国際C-C：2回目のドイツ行きの出発（2月第2週）の前＝2月第1週の終わり。DMSB Permit：2月末（2月第4週の終わり。取れなければ NLS に出られない）
+export const IC_WEEK = 8, DPN_WEEK = 11;
 // 参戦資金の使い道（86）
 export const FIN = { car: 5000000, miscJp: 1000000, miscDe: 2000000, lucas: 10000000, lucasWeek: 14 };
 export const EVO_DECIDE_WEEK = 11; // この週の終わりに、エボの参戦を決める（2月第4週）
@@ -404,18 +407,36 @@ export function evoRace(S, rand = Math.random, classN = 12, hours = 4) {
 // この週の終わりに資格が足りないとシーズン終了になるとき、その理由（週の画面で警告する）
 export function deadlineWarn(st) {
   const w = st.sched.week;
-  if (w === 11 && !hasLicense(st, 'DPN')) return 'この週の終わりまでに DMSB Permit（Permit A）が要る（取れなければシーズン終了）';
+  if (w === IC_WEEK && !hasLicense(st, 'IC')) return 'この週の終わりまでに国際C-Cライセンスが要る（2回目のドイツ行きの前。取れなければシーズン終了）';
+  if (w === DPN_WEEK && !hasLicense(st, 'DPN')) return 'この週の終わりまでに DMSB Permit（Permit A）が要る（取れなければ NLS に出られず、シーズン終了）';
   if (w === NLS1_WEEK && !testPassed(st, 'NLS-01')) return 'この週のうちに NLS 第1戦を完走しないと、シーズン終了';
   if (w === NLS2_WEEK && !testPassed(st, 'NLS-02')) return 'この週のうちに NLS 第2戦でクラス上位50%に入らないと、シーズン終了';
   if (w === H24_WEEK && !hasLicense(st, '24H')) return 'ニュル24時間の予選・決勝';
   return null;
+}
+// 12月からの目的と期日（スケジュールの画面に出す）。by：この週の終わりまで。done：達成したか
+export const GOALS = [
+  { id: 'ic', by: IC_WEEK, name: '国際C-Cライセンス', when: '2回目のドイツ行きまで', note: 'ニュルの試験（走行適性・DMSB Permit）を受ける条件', done: (st) => hasLicense(st, 'IC') },
+  { id: 'dpn', by: DPN_WEEK, name: 'ニュル走行適性試験 → DMSB Permit', when: '2月末まで', note: '取れなければ NLS に出られない。2回目のドイツ行きの3週で、ほとんど一発で', done: (st) => hasLicense(st, 'DPN') },
+  { id: 'nls1', by: NLS1_WEEK, name: 'NLS 第1戦を完走', when: '3月20日（土）', note: '24時間の出場資格の走行実績', done: (st) => testPassed(st, 'NLS-01') },
+  { id: 'nls2', by: NLS2_WEEK, name: 'NLS 第2戦でクラス上位50%', when: '4月第2週', note: '24時間の出場資格', done: (st) => testPassed(st, 'NLS-02') },
+  { id: 'h24', by: H24_WEEK, name: 'ニュル24時間を走りきる', when: '5月第4週', note: '目標はクラス優勝', done: (st) => hasLicense(st, '24H') },
+];
+// 目的ごとの今の状態：{ g, done, left（期日の週まであと何週。0＝今週）, next（いちばん近い未達成） }
+export function goalStatus(st) {
+  const w = st.sched.week;
+  const rows = GOALS.map((g) => ({ g, done: g.done(st), left: g.by - w }));
+  const nx = rows.find((r) => !r.done);
+  if (nx) nx.next = true;
+  return rows;
 }
 // 週を進める。戻り値：{ lines, fail, done, from, to }（to/from：'jp'|'de'。場所が変わったら移動する）
 export function advanceWeek(st, rand = Math.random) {
   const S = st.sched, T = teamState(st), w = S.week, lines = [];
   const from = whereAt(w);
   let fail = null;
-  if (w === 11 && !hasLicense(st, 'DPN')) fail = 'DMSB Permit（Permit A）が取れず、NLS にエントリーできなかった';
+  if (w === IC_WEEK && !hasLicense(st, 'IC')) fail = '2回目のドイツ行きまでに国際C-Cライセンスが取れず、ニュルの試験（走行適性・DMSB Permit）を受けられなかった';
+  if (w === DPN_WEEK && !hasLicense(st, 'DPN')) fail = 'DMSB Permit（Permit A）が取れず、NLS にエントリーできなかった';
   if (w === NLS1_WEEK && !testPassed(st, 'NLS-01')) fail = 'NLS 第1戦を完走できなかった（24時間の出場資格の走行実績が足りない）';
   if (w === NLS2_WEEK && !testPassed(st, 'NLS-02')) fail = 'NLS 第2戦でクラス上位50%に入れなかった（24時間の出場資格が取れない）';
   if (w === NLS2_WEEK && !fail && S.twoClass && S.evoOnly24) lines.push('エボは NLS 第2戦を見送り（24時間に向けて準備）');
