@@ -245,7 +245,7 @@ export class RaceAI {
     // サーキットの中級・上級：車の限界（横G・減速G を物理で測ったもの）からコーナーの速さとブレーキポイントを計算し、少し余裕を持たせた目標速度（aiplan.js）。
     // ペダルはブレーキポイントで要る減速度から踏む量を決め、ハンドルはラインの曲がりから前もって切る（ultraSteer）
     // 初級は限界から大きく余裕（1 周で中級より 1 割ほど遅い）、特級・超級は限界のすぐ手前まで（planMargins）
-    this.planned = canPlan;
+    this.planned = canPlan; this.fullBrake = opts.fullBrake !== false;
     if (this.planned) { const P = planProfile(path, car.spec, skill, this.level); this.profile = P.v; this.lim = P.L; this.mrg = P.M; this.kS = P.k; car.sportShift = true; }
     // 超級：ライバルごとに学習した目標速度（opts.rid：ライバルの id。学習していない車はそのまま。計算した目標速度で走るときは使わない）
     if (this.level === 'super' && !this.planned && opts.rid && opts.learn !== false) { const f = learnedFactors(path.C.id, opts.rid); if (f) { this.profile = applyFactors(this.profile, path, f); this.learned = true; } }
@@ -599,7 +599,7 @@ export class RaceAI {
   planBrake(pr, v, vt, vt0, oldBrake) {
     const car = this.car, path = this.path, n = path.n, prof = this.profile, sc = vt0 > 0 ? vt / vt0 : 1, L = this.lim, M = this.mrg;
     const aPlan = M.brk * L.aBrk(v);
-    let req = 0;
+    let req = 0, req0 = 0; // req0：前の車に合わせて落とした分を入れない（コースの計画だけの）要る減速度
     // 坂：その点までの高さの差の分だけ、ブレーキで取る減速が増える（下り）・減る（上り）。
     // ½v² + g·y0 = ½vj² + g·yj + （ブレーキ・抵抗の仕事）→ 要るブレーキの減速度 = (v²−vj²)/(2d) + g·(y0−yj)/d
     const Y = path.y, y0 = Y ? Y[pr.i] : 0;
@@ -607,7 +607,9 @@ export class RaceAI {
     for (let k = 1, d = path.lseg[pr.i] || 2; d < D; k++) {
       const j = path.open ? Math.min(n - 1, pr.i + k) : (pr.i + k) % n;
       const tj = prof[j] * Math.min(1, sc);
-      if (tj < v) req = Math.max(req, (v * v - tj * tj) / (2 * d) + (Y ? (G_ACC * (y0 - Y[j])) / d : 0));
+      const gy = Y ? (G_ACC * (y0 - Y[j])) / d : 0;
+      if (tj < v) req = Math.max(req, (v * v - tj * tj) / (2 * d) + gy);
+      if (prof[j] < v) req0 = Math.max(req0, (v * v - prof[j] * prof[j]) / (2 * d) + gy);
       d += path.lseg[j] || 2;
       if (path.open && j === n - 1) break;
     }
@@ -619,6 +621,11 @@ export class RaceAI {
     // 横に使う割合が大きく見えてブレーキを弱め、さらに速いまま入ってしまう（鈴鹿のヘアピンへ 20m はみ出していた）
     const vu = Math.min(v, vt), use = (vu * vu * Math.abs(this.kS[pr.i])) / Math.max(0.1, M.lat * L.aLat(v));
     b = Math.min(b, Math.max(0, (aPlan * brakeShare(use) * 1.1 - drag) / aPedal));
+    // コースの計画よりずっと遅れている（計画だけで見た要る減速度が計画の 1.5 倍を越えた）ときは踏み切る（ABS に任せる）。横の割合や横滑りで踏む量を
+    // 抑えたままヘアピンへ着くと、曲がり切れずにコースの外へ出る（ニュル GP の 1 コーナーで GT-R・スープラが 10 秒以上失っていた）。
+    // 前の車に合わせて目標速度を落とした分（sc）では踏み切らない（混走で急に踏み切ると後ろの車とぶつかった）
+    // ライセンス試験（お手本・他車）では使わない（fullBrake: false。ゴールドはこれを入れる前の走りで測ってあり、混走の展開が変わって接触した）
+    if (req0 > 1.5 * aPlan && this.fullBrake) b = 1;
     this.req = req;
     return Math.max(b, (oldBrake * 0.5) / BRAKE_SYSTEM);
   }

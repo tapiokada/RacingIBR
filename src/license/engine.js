@@ -165,7 +165,7 @@ export function makeDemoDriver(test, path, car, skill = 0.97) {
     return new RouteDriver(car, r.pts, { stop: r.stop, holdAt: r.holdAt >= 0 ? r.holdAt : null, hold: r.hold || 0, aStop: +(E.RD_STOP || D.aStop || 6.5), aLat: +(E.RD_LAT || D.aLat || 7.2), aDec: +(E.RD_DEC || D.aDec || 6.5) });
   }
   // お手本は超級の計算した走り（車の限界から曲がれる速度とブレーキポイント）。test.demoPlan === false の試験（燃料・タイヤ・ペースの管理など）は以前の超級の走り
-  const ai = new RaceAI(car, path, skill, { level: 'super', ultraAny: true, mistakes: false, plan: test.demoPlan !== false });
+  const ai = new RaceAI(car, path, skill, { level: 'super', ultraAny: true, mistakes: false, plan: test.demoPlan !== false, fullBrake: false });
   ai.wearSlow = false; // お手本はタイヤの減りで遅くしない（メダルの基準タイムはこの走りで決めてある） // ゴールドの基準：ニュル24h の超級と同じ運転（ライン・目標速度を抑えない・追い抜き）
   if (test.demoBoost) ai.boost = test.demoBoost; // 燃費の試験：お手本も目標速度を少し抑えて燃料を残す
   if (test.demoVmax) ai.vmax = test.demoVmax / KMH; // 燃費の試験：直線の最高速度を抑える（早めにアクセルを戻す）
@@ -1177,7 +1177,7 @@ export function mkLicenseCar(ground, def, test, { fuel = null, me = false } = {}
   return prepLicenseCar(car, test, { wet: false, me });
 }
 // ほかの車の AI（layout の others の 1台）。試験の他車（混走・追い越し・NLS・24h の車）は試験を作ったときの走り（計算した目標速度を使わない：plan: false）。お手本と青旗の試験の上位クラス役（role: 'fast'・lod なし。お手本より速くないと試験にならない）は超級の計算した走り。大人数のレース（NLS・24h など）の他車は以前の走り
-export function otherAI(o, car, path) { return o.type === 'ai' ? Object.assign(new RaceAI(car, path, o.skill, { level: o.level, mistakes: false, vmax: o.vmax / KMH, margin: o.margin, plan: o.role === 'fast' && !o.lod }), o.boost ? { boost: o.boost } : {}, o.bold ? { bold: true } : {}) : null; }
+export function otherAI(o, car, path) { return o.type === 'ai' ? Object.assign(new RaceAI(car, path, o.skill, { level: o.level, mistakes: false, vmax: o.vmax / KMH, margin: o.margin, plan: o.role === 'fast' && !o.lod, fullBrake: false }), o.boost ? { boost: o.boost } : {}, o.bold ? { bold: true } : {}) : null; }
 export class DemoSim {
   constructor(test, path, ground, { skill = 0.97 } = {}) {
     this.test = test;
