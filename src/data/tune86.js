@@ -14,8 +14,9 @@ export const TUNE_DIRS = [
 export const TUNE_BY_ID = Object.fromEntries(TUNE_DIRS.map((d) => [d.id, d]));
 export const TUNE_COST = 1000000;
 export const TUNE_WEEKS = [3, 7, 11, 15, 19]; // 12月〜4月の第4週（月末）
-// 効き（1回あたり。tools/tune86_cal.mjs で、レース仕様の 86 のラップが約2%縮むように合わせた）
-export const TUNE_K = { corner: 0.04, cornerDf: 0 }; // cornerDf：ダウンフォースを足すと空気抵抗で富士のような長いストレートで遅くなるので 0
+// 効き（1回あたり。tools/tune86_cal.mjs）。コーナリング：グリップ・ブレーキ +7%（定常円旋回の横G 1.43G → 1回 約1.50G）。
+// 0.04 では AI のラップがほとんど縮まなかった（AI は増えたグリップを使い切らない）ので 0.07 に。AI のラップは1回 0〜1.7%・3回 1〜2% 縮む
+export const TUNE_K = { corner: 0.07, cornerDf: 0 }; // cornerDf：ダウンフォースを足すと空気抵抗で富士のような長いストレートで遅くなるので 0
 // パワー重視：1回ごとの上がり幅（元のエンジンの出力に対して）。回を重ねるほど少なくなる（詰められるところが減っていく）
 // レース仕様の 86（262.8PS）：1回 289PS → 2回 306PS → 3回 318PS → 4回 325PS → 5回 330PS
 export const POWER_STEPS = [0.1, 0.066, 0.043, 0.028, 0.018];
