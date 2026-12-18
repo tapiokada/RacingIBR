@@ -1,5 +1,5 @@
 // AIドライバー（レース用 / 街流し用）
-import { steerLimit, BRAKE_SYSTEM, STEER } from './physics/vehicle.js';
+import { steerLimit, BRAKE_SYSTEM, STEER, compK } from './physics/vehicle.js';
 import { NODES, townRoadBetween, laneOffset, roadPolyline } from './data/map.js';
 import { NRING_LEARN } from './data/nring_learn.js';
 import { planProfile, brakeShare } from './aiplan.js';
@@ -379,7 +379,10 @@ export class RaceAI {
         const o = this.plan.o, po = path.project(o.x, o.z, pr.i);
         let ds = po.s - pr.s; if (ds < -path.length / 2) ds += path.length; if (ds > path.length / 2) ds -= path.length;
         if (Math.abs(ds) < CL + 6) {
-          const sg = Math.sign(want) || 1, oRel = po.lat - path.lineOff[pr.i];
+          const sg = Math.sign(want) || 1;
+          // 相手がこちらへ寄ってきている（ラインから外れていて戻る途中など）ときは、0.6 秒先の位置から離れる
+          const oLatV = Math.max(0, o.vu) * Math.sin(Math.atan2(path.tx[po.i], path.tz[po.i]) - o.h);
+          const oRel = po.lat - path.lineOff[pr.i] + (sg * oLatV > 0 ? clamp(oLatV, -4, 4) * 0.6 : 0);
           const edge = path.hw[pr.i] - car.spec.car.width / 2 - 0.4;
           const need = clamp(oRel + sg * OVT_G, -edge - path.lineOff[pr.i], edge - path.lineOff[pr.i]);
           if (sg * need > sg * want) want = need;
@@ -535,9 +538,9 @@ export class RaceAI {
     if (brake > 0) throttle = 0;
     throttle *= 1 - lift;
     if (this.planned) {
-      const s0 = this.ultra ? 1.3 : 1.8, bt = Math.abs(Math.atan2(car.vv, Math.max(Math.abs(car.vu), 3)));
-      if (brake > 0 && car.slip > s0) brake *= clamp(1 - (car.slip - s0) * 0.4, 0.5, 1);
-    } // 計画どおりの減速を守る（縦の滑りは ABS に任せ、大きく滑ったときだけ抜く）
+      let sl = 0; for (let i = 0; i < 4; i++) sl = Math.max(sl, Math.abs(car.wheelSy[i])); // 横の滑り（ピーク角に対する比）
+      if (brake > 0 && sl > 1.8) brake *= clamp(1 - (sl - 1.8) * 0.4, 0.5, 1);
+    } // 計画どおりの減速を守る（縦の滑り・ロックは ABS に任せ、横に大きく滑ったときだけ抜く。シフトダウンで後輪が一瞬滑ったのでブレーキを抜くと、ヘアピンへ突っ込んでいた）
     else if ((this.level === 'pro' || this.ultra) && brake > 0 && car.slip > 1.0) brake *= clamp(1.6 - car.slip * 0.6, 0.3, 1); // 上級：タイヤが滑り始めたらブレーキを抜く（スピンしない）
     // スライド時のカウンターステア（車体スリップ角の方向へ当て舵）とアクセルオフ
     {
@@ -709,7 +712,7 @@ export class RaceAI {
     const kap = kn ? ks / kn : path.curvS[i];
     // 必要な舵角：幾何（L·κ）＋コンプライアンスステア（横Gで切れ角が減る分）
     const ay = v * v * kap;
-    const ff = Math.atan(car.L * kap) + ((STEER.cf + STEER.cr) * Math.PI / 180) * clamp(ay / 9.81, -1.3, 1.3);
+    const ff = Math.atan(car.L * kap) + ((STEER.cf + STEER.cr) * compK(car.spec) * Math.PI / 180) * clamp(ay / 9.81, -1.3, 1.3);
     // フィードバック：横のずれ（速度で割って高速ほど穏やかに）・向きのずれ・ヨーレート（w＞0＝右へ回る）
     const E = globalThis.process?.env || {}, KHE = +(E.KHE || 0.9), KHV = +(E.KHV || 30), KYAW = +(E.KYAW || 0.1); // 向きの補正は高速（30m/s〜）ほど弱く、ヨーレートの偏差で揺れを抑える（強すぎると 180km/h からのブレーキでハンドルが振れてスピン）
     const fb = -Math.atan((0.9 * e) / (v * 0.55 + 4)) + he * KHE * (KHV ? clamp(KHV / v, 0.3, 1) : 1) - KYAW * (car.w - v * path.curvS[i]);

@@ -33,10 +33,15 @@ export const STEER = { kLow: 1.25, kHigh: 0.3, v0: 60, v1: 160, tLow: 0.08, tHig
   // コンプライアンスステア[deg/g]：横力でステアリング系がたわみ前輪の切れ角が減る（cf）、後輪は横力で旋回方向へトーが付く（cr）。
   // どちらも弱アンダーステア側。高速で舵に対する回頭の反応が過大にならず、ヨーの揺れが収まりやすくなる
   cf: 1.5, cr: 1.0 };
+// コンプライアンスステアの量の倍率（ピーク角/μ が 0.08 以上＝量産・ハイグリップ・S タイヤは 1）。グリップが高く滑り角の小さいレース用タイヤでは
+// たわみ（横G あたりの角度）がタイヤの滑り角に比べて大きくなりすぎ、前後の横力が 1 ステップごとに反転する振動（直線で車が揺れて失速）が
+// 起きていたので、その割合が 0.08 になるまで減らす（レース用の足回りはブッシュが硬い・ピロボール。レースタイヤ 0.63〜0.71）。
+// 0.1 まで減らすと S タイヤも 0.82 になり、後ろのたわみ（トーイン）が減った分 GT3 がブレーキしながらの旋回で滑りやすくなった
+export const compK = (s) => Math.min(1, (s.peakAngle / s.mu) / 0.08);
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 export function steerLimit(spec, L, speed) {
   const kmh = speed * 3.6, k = STEER.kLow + (STEER.kHigh - STEER.kLow) * clamp01((kmh - STEER.v0) / (STEER.v1 - STEER.v0));
-  return Math.max(0.06, Math.min(spec.steerLock, (L * spec.mu * G) / Math.max(speed * speed, 1) + (STEER.cf + STEER.cr) * (Math.PI / 180) * spec.mu + (spec.steerRef || spec.peakAngle) * k));
+  return Math.max(0.06, Math.min(spec.steerLock, (L * spec.mu * G) / Math.max(speed * speed, 1) + (STEER.cf + STEER.cr) * compK(spec) * (Math.PI / 180) * spec.mu + (spec.steerRef || spec.peakAngle) * k));
 }
 const TIRE_B = 2.08, TIRE_C = 1.4; // s=1でピーク、滑走域でピークの約80%
 
@@ -280,7 +285,7 @@ export class Vehicle {
     if (this.gear < 1 || this.shiftTimer > 0) return;
     const wr = this.wheelRpm();
     if (this.manualHold > 0) { if (this.limiterHit <= 0 && Math.max(wr, this.rpm) < s.limiter - 30) return; this.manualHold = 0; } // レブリミット（リミッター）に当たったら自動に戻す
-    const rpm = Math.min(wr, Math.abs((this.vu / s.tireRadius) * this.ratio() * 60 / (2 * Math.PI)) * 1.12);
+    const rpm = Math.min(wr, Math.abs((this.vu / s.tireRadius) * this.ratio() * 60 / (2 * Math.PI)) * 1.12), rpmW = rpm;
     // シフトアップする回転：全開（85%以上）はレッドライン手前、部分開度では開度に応じて早め（40%で約72%）。
     // 部分開度ではエンジンがレッドラインまで回り切らないので、レッドラインだけを基準にすると低いギアに張り付く。
     // アクセルを離している（減速中）ときはレッドラインだけ（エンジンブレーキ・次の加速のために低いギアを保つ）
@@ -294,6 +299,11 @@ export class Vehicle {
       if (rpm > 2600 && next > 1700) { this.shiftUp(); this.shiftCool = 1.0; return; }
     }
     if (this.gear > 1 && this.shiftCool <= 0) {
+      // シフトダウンの回転：車輪の回転から（ABS の滑りの分だけ早めに落ちる）。ただし車速の 7 割より低くは見ない
+      // （ブレーキで後輪がロックしかけると、車輪の回転では遅く見えて 100km/h で 1速まで落とし、エンジンブレーキで後輪がロックしていた。
+      // 車速だけで決めるとシフトダウンが遅れてコーナーの途中で落ち、旋回中のフルブレーキで GT3・NSX がスピンした）
+      const rpmV = Math.abs((this.vu / s.tireRadius) * this.ratio() * 60 / (2 * Math.PI));
+      const rpm = Math.max(rpmW, 0.7 * rpmV);
       const lower = (rpm * s.gears[this.gear - 2]) / s.gears[this.gear - 1];
       const thr = inp.brake > 0.2 ? 0.72 : 0.5;
       if (eco ? rpm < 1300 : rpm < s.redline * thr && lower < Math.min(s.redline - 700, upRpm - 500)) this.shiftDown(); // 落とした直後にまた上げない
@@ -528,8 +538,9 @@ export class Vehicle {
     let slipMax = 0, slipLong = 0, FuT = 0, FvT = 0;
     // コンプライアンスステア（前のステップの前後軸の横力から。軸荷重比[g]×係数）
     const fyAx = this.fyAx, DEG = Math.PI / 180;
-    const compF = STEER.cf * DEG * fyAx[0] / (this.m * G * this.b / this.L);
-    const compR = STEER.cr * DEG * fyAx[1] / (this.m * G * this.a / this.L);
+    const cK = compK(s);
+    const compF = STEER.cf * cK * DEG * fyAx[0] / (this.m * G * this.b / this.L);
+    const compR = STEER.cr * cK * DEG * fyAx[1] / (this.m * G * this.a / this.L);
     let fyF = 0, fyR = 0;
     const kp = s.peakRatio, ap = s.peakAngle;
     // 路面に対するロール角（右下がり正）→キャンバー変化

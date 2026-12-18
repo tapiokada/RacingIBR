@@ -1,5 +1,5 @@
 // カルマのチューン（data/tune86.js）1回あたりの効き：レース仕様の 86 のラップの比
-// usage: node tools/tune86_cal.mjs   （LAYOUTS=tsukuba_2000,suzuka_gp,fuji_gp  STEPS='[{"power":1}]'）
+// usage: node tools/tune86_cal.mjs   （LAYOUTS=tsukuba_2000,suzuka_gp,fuji_gp  STEPS='[{"power":1}]'  LEVEL=mid|pro|super  SK=0.97）
 import { LAYOUTS } from '../src/data/map.js';
 import { getCoursePath, resolveWalls } from '../src/physics/track.js';
 import { CircuitGround, CIRCUITS } from '../src/physics/circuit.js';
@@ -16,7 +16,8 @@ function lap(L, t) {
   const path = getCoursePath(L), g = new CircuitGround(CIRCUITS[L.course.circuit]);
   const car = new Vehicle(applyTune86(buildSpec('86-GR', EQ, null), t), { auto: true, ground: g });
   const p = path.posAt(-150, 0); car.place(p.x, p.z, p.h, 0);
-  const ai = new RaceAI(car, path, 0.97, { mistakes: false });
+  const LV = process.env.LEVEL || 'mid'; // LEVEL=mid|pro|super（super はライセンスのお手本と同じ ultraAny）
+  const ai = new RaceAI(car, path, +(process.env.SK || 0.97), { mistakes: false, level: LV, ultraAny: LV === 'super' });
   let tt = 0, dist = -150, hint = -1, prevS = null, t1 = null;
   while (tt < 900) {
     ai.update(dt); car.step(dt); resolveWalls(car, path.corridor); tt += dt;
