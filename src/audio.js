@@ -2,6 +2,7 @@
 const BGM = {
   town: 'assets/audio/town_midnight_bliss.mp3',
   battle: 'assets/audio/battle.mp3',
+  license: 'assets/audio/license_stand_up.mp3', // ライセンスセンター・ライセンス試験
 };
 
 export class AudioSys {

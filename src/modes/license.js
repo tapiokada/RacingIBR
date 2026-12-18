@@ -104,6 +104,8 @@ export function openLicenseCenter(g, ctx) {
   const stockPwr = buildSpec(LICENSE_CAR, { ...CARS[LICENSE_CAR].stock }, null).pwr;
   const ex = checkExempt(st, stockPwr);
   let cur = null;
+  const prevBgm = g.audio.current; // 閉じたら元の BGM へ戻す
+  g.audio.playBgm('license');
   const show = (title, body, items, onBack, opts = {}) => {
     if (cur) cur();
     const box = panel(title, ...body);
@@ -113,7 +115,7 @@ export function openLicenseCenter(g, ctx) {
     g.ui.appendChild(dlg);
     cur = () => { menu.destroy(); dlg.remove(); cur = null; };
   };
-  const close = () => { if (cur) cur(); g.input.pressed.clear(); ctx.onClose && ctx.onClose(); };
+  const close = () => { if (cur) cur(); g.input.pressed.clear(); g.audio.playBgm(prevBgm); ctx.onClose && ctx.onClose(); };
 
   const main = (sel) => {
     const L = licState(st);
@@ -329,7 +331,7 @@ export class LicenseTestMode {
     const path = (this.path = coursePath(layout));
     this.area = areaOfLayout(layout);
     g.setArea(this.area);
-    g.audio.playBgm(null);
+    g.audio.playBgm('license');
     g.world.setCourse(path);
     g.rig.setGallerySpots(path);
     this.session = new DriveSession(g, { corridor: path.corridor, path });
