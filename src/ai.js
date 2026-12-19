@@ -275,6 +275,9 @@ export class RaceAI {
     this.mistake = null; // { type: 'late'|'throttle', until, apex }
     this.cornerSeen = -1;
     this.rand = opts.rand || Math.random;
+    // チームメイト（交代したときのゼロたち）：評価のスピード → 目標速度の倍率（paceK）。ミスは時間を失う形（mistakeLoss：コースをはみ出して減速する）
+    if (opts.paceK && opts.paceK !== 1) for (let i = 0; i < this.profile.length; i++) this.profile[i] *= opts.paceK;
+    this.mistakeLoss = !!opts.mistakeLoss;
   }
 
   update(dt, others = []) {
@@ -518,16 +521,17 @@ export class RaceAI {
       const corner = vMin < v * 0.82 ? jMin : -1; // この先で大きく減速するコーナー
       if (corner >= 0 && Math.abs(corner - this.cornerSeen) > 20 && !this.mistake) {
         this.cornerSeen = corner;
-        if (!conflict && this.rand() < this.mistakeRate) this.mistake = { type: this.rand() < 0.55 ? 'late' : 'throttle', apex: corner, t: 0 };
+        if (!conflict && this.rand() < this.mistakeRate) this.mistake = this.mistakeLoss ? { type: 'wide', apex: corner, t: 0, hold: 3 + 3 * this.rand(), w: 0 } : { type: this.rand() < 0.55 ? 'late' : 'throttle', apex: corner, t: 0 };
       }
       const m = this.mistake;
       if (m) {
         m.t += dt;
         const past = ((pr.i - m.apex + n) % n) < n / 2 && ((pr.i - m.apex + n) % n) < 60;
         if (conflict) this.mistake = null; // 他車と競り合っている間はミスを引きずらない（ぶつけない）
+        else if (m.type === 'wide') { const toApex = (m.apex - pr.i + n) % n; if (past || toApex <= 15) { m.w += dt; vt = Math.min(vt, 5); if (m.w >= m.hold) this.mistake = null; } } // コースをはみ出して立て直す（アクセルを戻して減速）
         else if (m.type === 'late') { const toApex = (m.apex - pr.i + n) % n; if (!past && toApex > 12) vt *= 1.08; else this.mistake = null; } // ブレーキが遅れて突っ込み、アウトへはらむ // ブレーキが遅れて突っ込む
         else if (past) { m.exit = (m.exit || 0) + dt; if (m.exit > 0.8) this.mistake = null; } // 立ち上がりで開けすぎ
-        if (m.t > 8) this.mistake = null;
+        if (m.t > 12) this.mistake = null;
       }
     }
     vt = Math.min(vt, vCap);

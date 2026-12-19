@@ -33,6 +33,12 @@ const TEAMMATE_K = 0.97;
 export const RATED_STAGES = new Set(['NLS', '24H']);
 export const TEAMMATE_FIXED = { k: 0.97, sd: 0, misPerKm: 0, use: 1 };
 export const TEAMMATE_BASE = { speed: 97, battle: 82, stable: 74, manage: 50, safety: 66 }; // ゼロの初めの評価
+// サーキットレースで交代したチームメイトの AI（RaceAI）の設定：スピード → 目標速度の倍率（1 あたり 0.16%。直線は車の速さで決まるので、ラップでは早送りと同じ約 0.1%。ゼロの初め 97 で 1）、
+// バトル → 他車との横の余裕、安定性と安全性 → コーナーでのミス（はみ出して数秒のロス）
+export function teammateAIOpts(R = TEAMMATE_BASE) {
+  return { level: 'pro', paceK: 1 + (R.speed - 97) * 0.0016, margin: Math.max(0.6, 1.3 - R.battle * 0.005), mistakeLoss: true };
+}
+export const teammateMistakeRate = (R = TEAMMATE_BASE) => (100 - (R.stable + R.safety) / 2) * 0.0006; // コーナー1つあたり（ゼロの初めで約 1.8%）
 export function teammateDrive(R = TEAMMATE_BASE) {
   return {
     k: TEAMMATE_K + (R.speed - 97) * 0.001,
