@@ -346,7 +346,7 @@ export function openLicenseCenter(g, ctx) {
       el('table', { class: 'lic-ratings' }, ...rows),
       el('div', { class: 'hint' }, TR.map((m) => `${m.name}：${m.note}`).join('　／　')),
       st.teamGrow ? el('div', { class: 'hint' }, `チームメイトの伸び（第五部のスケジュール）：${SKILLS.filter(([k]) => st.teamGrow[k]).map(([k, n]) => `${n} +${st.teamGrow[k]}`).join('・')}（ライセンス：安定性・管理能力／公式レース：バトル・安定性／練習走行：スピード）`) : null,
-      el('div', { class: 'hint' }, 'チームメイトの走り（ドライバー交代のあとの周回）：スピード → ペース／安定性 → 周ごとのばらつき／安定性・安全性 → ミス（コースアウトで数秒のロス）／管理能力 → 燃料・タイヤの使い方／バトル → 混走での他車との間隔'),
+      el('div', { class: 'hint' }, 'チームメイトの走り（NLS・ニュル24時間・耐久レースでドライバー交代したあと。ライセンス試験の交代ではミスなし・ペース一定）：スピード → ペース／安定性 → 周ごとのばらつき／安定性・安全性 → ミス（コースアウトで数秒のロス）／管理能力 → 燃料・タイヤの使い方／バトル → 混走での他車との間隔'),
     ], [{ label: '戻る', action: back }], back, { wide: true });
   };
 

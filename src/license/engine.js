@@ -29,6 +29,9 @@ const TEAMMATE_K = 0.97;
 // ・安定性：周ごとのペースのばらつき（標準偏差 (100-安定性)×0.03%。ゼロの初め 74 で約 0.8%）
 // ・安定性と安全性：ミス（コースアウト・スピン。1km あたり (100-平均)×0.04%。ゼロの初めで約 1.2%/km。3〜8秒のロス）
 // ・管理能力：燃料・タイヤの使い方（ゼロの初め 50 で自分と同じ。1 あたり 0.2%）
+// 評価どおりに走るのは実戦（NLS・ニュル24時間）だけ。ライセンス試験の交代は以前と同じ TEAMMATE_FIXED
+export const RATED_STAGES = new Set(['NLS', '24H']);
+export const TEAMMATE_FIXED = { k: 0.97, sd: 0, misPerKm: 0, use: 1 };
 export const TEAMMATE_BASE = { speed: 97, battle: 82, stable: 74, manage: 50, safety: 66 }; // ゼロの初めの評価
 export function teammateDrive(R = TEAMMATE_BASE) {
   return {
@@ -519,7 +522,8 @@ export class LicenseRun {
   // チームメイトの周回（簡易計算）：いまのピットボックスから laps 周走って、同じピットボックスに戻って交代する
   startStint(laps, car, ordered = false) {
     if (!this.tmProf) { const mu = car.mu0 ?? car.spec.mu; this.tmProf = this.path.speedProfile({ ...car.spec, mu }, 0.95); }
-    const D = teammateDrive(this.stintR || TEAMMATE_BASE);
+    // NLS・ニュル24時間：評価どおり（ミス・ばらつきあり）。ライセンス試験（耐久レース模擬訓練など）：以前と同じ（ミスなし・ばらつきなし・ペース一定）
+    const D = RATED_STAGES.has(this.test.stage) ? teammateDrive(this.stintR || TEAMMATE_BASE) : TEAMMATE_FIXED;
     this.stint = { laps, target: this.sAbs + laps * this.L, v: 0, wait: null, lapN0: this.lapN, trouble: this.rollTrouble(laps, car), ordered, D, lapK: this.tmLapK(D), mis: this.rollMistake(D) };
     this.msgs.push(`ドライバー交代：${this.stintWho || 'ゼロ'}が ${laps}周`);
   }
