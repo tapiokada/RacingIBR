@@ -26,7 +26,7 @@ import { buildSpec } from '../physics/spec.js';
 import {
   STAGES, STAGE_TEST_COUNT, TOTAL_TESTS, HIDDEN_TITLE, INSTRUCTOR, LICENSE_CAR, LICENSE_LAYOUT, TEST_BY_ID, stageTests, testLocked, grantInfo,
   MEDALS, MEDAL_NAME, MEDAL_COLOR, medalOf, higherBetter, fmtMedalValue, licState, testRec, hasLicense, stageOpen, testPassed,
-  recordResult, checkExempt, SKILLS, driverRatings, TEAM_RATINGS, makeQuiz, FLAGS, testCar, carDef, licenseChassis, testLayoutKey, h24Grid,
+  recordResult, checkExempt, SKILLS, driverRatings, teamRatings, makeQuiz, FLAGS, testCar, carDef, licenseChassis, testLayoutKey, h24Grid,
 } from '../data/licenses.js';
 import { LicenseRun, DemoSim, carsOverlap, pitBoxPose, makeDemoDriver, prepLicenseCar, fuelOf, otherAI, LodTraffic, suspendState, restoreState, SC_GAP } from '../license/engine.js';
 import { saveGame } from '../save.js';
@@ -333,12 +333,14 @@ export function openLicenseCenter(g, ctx) {
     const bar = (v) => el('div', { class: 'lic-bar' }, el('i', { style: { width: `${v ?? 0}%` } }), el('span', {}, v == null ? '—' : String(Math.round(v))));
     const rows = [el('tr', {}, el('th', {}, ''), ...SKILLS.map(([, n]) => el('th', {}, n)))];
     rows.push(el('tr', { class: 'me' }, el('td', {}, PLAYER.name), ...SKILLS.map(([k]) => el('td', {}, bar(R[k])))));
-    for (const m of TEAM_RATINGS) rows.push(el('tr', {}, el('td', { title: m.note }, m.name), ...SKILLS.map(([k]) => el('td', {}, bar(m.v[k])))));
+    const TR = teamRatings(st);
+    for (const m of TR) rows.push(el('tr', {}, el('td', { title: m.note }, m.name), ...SKILLS.map(([k]) => el('td', {}, bar(m.v[k])))));
     const back = () => main('ドライバー評価（5項目）');
     show('ドライバー評価', [
       el('div', { class: 'hint' }, 'ライセンス試験の記録から計算（未挑戦の項目は —）。スピード：区間・周回タイム／バトル：追い越し／安定性：ラップのばらつき・ライン／管理能力：停止精度・ピット／安全性：接触・コースアウト・違反の少なさ'),
       el('table', { class: 'lic-ratings' }, ...rows),
-      el('div', { class: 'hint' }, TEAM_RATINGS.map((m) => `${m.name}：${m.note}`).join('　／　')),
+      el('div', { class: 'hint' }, TR.map((m) => `${m.name}：${m.note}`).join('　／　')),
+      st.teamGrow ? el('div', { class: 'hint' }, `チームメイトの伸び（第五部のスケジュール）：${SKILLS.filter(([k]) => st.teamGrow[k]).map(([k, n]) => `${n} +${st.teamGrow[k]}`).join('・')}（ライセンス：安定性・管理能力／公式レース：バトル・安定性／練習走行：スピード）`) : null,
     ], [{ label: '戻る', action: back }], back, { wide: true });
   };
 

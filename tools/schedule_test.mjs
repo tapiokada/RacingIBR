@@ -149,4 +149,20 @@ ok(!r.fail && st.sched.twoClass === false, 'エボが間に合わなければ2�
   ok(!recordCircuitAvg(s3, 'tsukuba_2000', [68, 68, 68], { carId: 'gr86' }) && s3.circuitAvg.tsukuba_2000.avg === 66.975, '遅い平均では更新しない');
 }
 
+// チームのドライバーの伸び（週の行動）。カケルの評価はライセンスの記録のまま
+{
+  const { teamRatings, driverRatings } = await import('../src/data/licenses.js');
+  const s4 = mk(30000000); SC.startSchedule(s4); const me0 = JSON.stringify(driverRatings(s4));
+  const z0 = teamRatings(s4).find((m) => m.name === 'ゼロ').v;
+  s4.sched.cur = { action: 'license', done: true }; const l1 = SC.finishDrive(s4);
+  s4.sched.cur = { action: 'race', done: true }; SC.finishDrive(s4); // レースを走っていない週は伸びない
+  s4.sched.cur = { action: 'race', done: true, lines: ['レース 3位'] }; SC.finishDrive(s4);
+  s4.sched.cur = { action: 'practice', done: true }; SC.finishDrive(s4);
+  s4.sched.cur = { action: 'sales', done: true }; SC.finishDrive(s4);
+  const g = s4.teamGrow, z = teamRatings(s4).find((m) => m.name === 'ゼロ').v;
+  ok(g.stable === 2 && g.manage === 1 && g.battle === 1 && g.speed === 2 && !g.safety, 'ライセンス：安定性+1・管理能力+1／レース：バトル+1・安定性+1（走った週だけ）／練習：スピード+2');
+  ok(z.manage === z0.manage + 1 && z.battle === z0.battle + 1 && z.speed === Math.min(100, z0.speed + 2) && l1.some((l) => /安定性 \+1・管理能力 \+1/.test(l)), 'ゼロの評価に足される（100まで）・週の結果に出る');
+  ok(JSON.stringify(driverRatings(s4)) === me0, 'カケルの評価は変わらない（ライセンスの記録から）');
+}
+
 if (fails) { console.log(fails, 'failed'); process.exit(1); }

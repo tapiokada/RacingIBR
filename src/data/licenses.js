@@ -501,13 +501,20 @@ export function driverRatings(st) {
   out.safety = L.stats.attempts >= 3 ? Math.round(clamp(100 - (L.stats.incidents / L.stats.attempts) * 80, 0, 100)) : null;
   return out;
 }
-// チームメイト（ゲーム内の想定値。試験の結果ではなく、ストーリー上のそれぞれの持ち味）
+// チームメイト（ゲーム内の想定値。試験の結果ではなく、ストーリー上のそれぞれの持ち味）。
+// 第五部のスケジュールの行動で伸びる（st.teamGrow：全員に同じだけ足す。100 まで。schedule.js の TEAM_GROW）
 export const TEAM_RATINGS = [
   { name: 'ゼロ', note: 'ストリート最速。レースの管理は苦手', v: { speed: 97, battle: 82, stable: 74, manage: 50, safety: 66 } },
   { name: 'ノア', note: '安定して速い。夜間・長いスティント向き', v: { speed: 88, battle: 72, stable: 92, manage: 84, safety: 90 } },
   { name: 'カナタ', note: '峠仕込みのバトル。熱くなりやすい', v: { speed: 93, battle: 94, stable: 68, manage: 55, safety: 62 } },
   { name: '辻本アキラ', note: '機械に強い。トラブル時の判断役', v: { speed: 80, battle: 70, stable: 86, manage: 95, safety: 88 } },
 ];
+
+// 伸びを足したチームメイトの評価
+export function teamRatings(st) {
+  const g = st?.teamGrow || {};
+  return TEAM_RATINGS.map((m) => ({ ...m, base: m.v, v: Object.fromEntries(SKILLS.map(([k]) => [k, Math.min(100, m.v[k] + (g[k] || 0))])) }));
+}
 
 // ---------------- 筆記試験 ----------------
 // [問題, 正解, 不正解…]

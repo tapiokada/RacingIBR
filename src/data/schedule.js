@@ -22,7 +22,7 @@
 //     レース出場（エボ・自動計算）／スポンサー探し／クラウドファンディングの活動／エボのチューニング（製作・熟成）／練習。
 //     クラウドファンディングは、ノアが活動した週に多く集まる（カケルの「広報」の週は上乗せ）。エボの製作（カケルの行動）も、この話のあとから
 import { teamState, FUND_GOAL, SPONSOR_BY_ID, refreshOffers, startCF, finishCF, CF_ROUNDS } from './team.js';
-import { licState, hasLicense, testPassed } from './licenses.js';
+import { licState, hasLicense, testPassed, SKILLS } from './licenses.js';
 
 export const SEASON_WEEKS = 24;
 export const MONTHS = ['12月', '1月', '2月', '3月', '4月', '5月'];
@@ -90,10 +90,10 @@ export const FIXED = {
 };
 // 選べる行動。where：jp（日本）/ de（ドイツ）。drive：実際に走る（週を終えるのは自分で。race は1戦で終わる）
 export const ACTIONS = [
-  { id: 'race', where: ['jp'], drive: true, name: '公式レースに出る', sub: 'サーキットレース・耐久レースに1戦（レース仕様の 86）。スポンサーの支援金・クラウドファンディングの支援者・賞金。レースが終わると週が終わる' },
-  { id: 'license', where: ['jp'], drive: true, name: 'ライセンス試験（国内）', sub: '国際C-C・耐久レース模擬訓練（国内）の試験をこの週のあいだ何度でも。ポーズメニューの「スケジュール」で週を終える', stages: ['B', 'A', 'IC', 'E'] },
-  { id: 'license_de', where: ['de'], drive: true, name: 'ライセンス試験（ニュル）', sub: 'ニュル走行適性試験・DMSB Permit の試験をこの週のあいだ何度でも', stages: ['N', 'DPN'] },
-  { id: 'practice', where: ['de'], drive: true, name: '北コースで練習走行', sub: 'ツーリステンファーテンで北コースを流す（ドイツ人ドライバーと SP バトル）。ノアも一緒に走る（ノアの練習 +0.5）' },
+  { id: 'race', where: ['jp'], drive: true, name: '公式レースに出る', sub: 'サーキットレース・耐久レースに1戦（レース仕様の 86）。スポンサーの支援金・クラウドファンディングの支援者・賞金。レースが終わると週が終わる（チームのドライバー：バトル +1・安定性 +1）' },
+  { id: 'license', where: ['jp'], drive: true, name: 'ライセンス試験（国内）', sub: '国際C-C・耐久レース模擬訓練（国内）の試験をこの週のあいだ何度でも。ポーズメニューの「スケジュール」で週を終える（チームのドライバー：安定性 +1・管理能力 +1）', stages: ['B', 'A', 'IC', 'E'] },
+  { id: 'license_de', where: ['de'], drive: true, name: 'ライセンス試験（ニュル）', sub: 'ニュル走行適性試験・DMSB Permit の試験をこの週のあいだ何度でも（チームのドライバー：安定性 +1・管理能力 +1）', stages: ['N', 'DPN'] },
+  { id: 'practice', where: ['de'], drive: true, name: '北コースで練習走行', sub: 'ツーリステンファーテンで北コースを流す（ドイツ人ドライバーと SP バトル）。ノアも一緒に走る（ノアの練習 +0.5）（チームのドライバー：スピード +2）' },
   { id: 'sales', where: ['jp'], name: 'スポンサー営業', sub: '契約中のスポンサーを回ってイベント出演（1社ごとに1戦ぶんの支援金）。新しいオファーが来ることも' },
   { id: 'cf', where: ['jp', 'de'], name: 'クラウドファンディングの広報', sub: '動画・SNS・イベントで支援を募る（ドイツからの現地レポートは反響が大きい）。4週ぶん広報すると、その弾を締めて参戦資金へ' },
   { id: 'evo', where: ['jp', 'de'], name: 'エボの製作（カルマ）', sub: `ノアのランエボを SP3T 仕様に（${EVO_WEEKS}週・1週 ${EVO_COST / 10000}万円）。終わった後は熟成（${EVO_TUNE_MAX}週まで・1週 ${EVO_TUNE_COST / 10000}万円）` },
@@ -386,8 +386,22 @@ export function autoAction(st, id, rand = Math.random, hasLic = () => false) {
   return out;
 }
 // 走る行動の終わり（週を終える）。練習走行はノアも一緒に
+// 週の行動で伸びるチームのドライバー（ゼロ・ノア・カナタ・辻本アキラ）の評価。カケルの評価はライセンス試験の記録から（licenses.js の driverRatings）
+export const TEAM_GROW = {
+  license: { stable: 1, manage: 1 }, license_de: { stable: 1, manage: 1 }, // ライセンス：試験と同じ走りを繰り返す
+  race: { battle: 1, stable: 1 }, // 公式レース：実戦（レースを走った週だけ）
+  practice: { speed: 2 }, // 北コースの練習走行
+};
+export function growTeam(st, id) {
+  const G = TEAM_GROW[id];
+  if (!G) return null;
+  const g = (st.teamGrow ||= {});
+  for (const [k, v] of Object.entries(G)) g[k] = (g[k] || 0) + v;
+  return `チームのドライバー（ゼロ・ノア・カナタ・辻本アキラ）：${Object.entries(G).map(([k, v]) => `${SKILLS.find((x) => x[0] === k)[1]} +${v}`).join('・')}`;
+}
 export function finishDrive(st) {
   const S = st.sched, id = S.cur?.action, out = [];
+  if (id !== 'race' || S.cur.lines?.length) { const l = growTeam(st, id); if (l) out.push(l); } // レースは走った週だけ
   if (id === 'practice') { S.noa = Math.min(NOA_MAX, S.noa + 0.5); out.push(`ノアも一緒に北コースを走った（練習 ${S.noa}/${NOA_MAX}）`); }
   if (id === 'scout') out.push(`${PARTNER}と契約した。ここが TEAM OVERTAKE のニュルの拠点になる`);
   if (id === 'suzuka' && !S.results.suzuka) out.push('鈴鹿の1時間耐久には出なかった');
