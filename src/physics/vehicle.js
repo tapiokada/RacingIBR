@@ -353,6 +353,7 @@ export class Vehicle {
   step(dt) {
     const s = this.spec;
     const R = s.tireRadius;
+    if (this.hazardT > 0) this.hazardT -= dt; // 止まった車のために減速している印（RaceAI の hazardOn。運転が AI から外れても消える）
     if (this.auto) this.autoShift(dt);
     else if ((this.input.reverse || 0) > 0.5 && this.gear !== -1 && this.speed < 2.5 && !this.held) { this.gear = -1; this.shiftTimer = 0.1; }
     let { throttle, brake } = this.effectiveInputs();

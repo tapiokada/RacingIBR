@@ -165,7 +165,7 @@ export class RaceWeekendMode {
       e.id = id;
       const p = placeFn(k);
       e.car.place(p.x, p.z, p.h, 0);
-      e.ai = new RaceAI(e.car, this.path, r.skill, { margin: r.margin, rid: r.id });
+      e.ai = new RaceAI(e.car, this.path, r.skill, { margin: r.margin, rid: r.id, hazard: true });
       this.cars.push(e);
     });
   }
@@ -392,7 +392,7 @@ export class RaceWeekendMode {
     // 国内の耐久レース：ピットでセカンドドライバーのゼロと交代できる（第一部でゼロに勝ってから。ARCADE・ライセンス試験は除く）
     if (this.endu && !wk.license && !wk.arcade && g.story && zeroDefeated(g.story) && path.C.pit) this.setupZeroChange();
     // ノアのレースの観戦：ノア（AI）が走る
-    if (wk.spectate) { this.P.ai = new RaceAI(this.P.car, path, wk.spectate.skill, { margin: 0.9, rid: 'noa' }); this.P.car.auto = true; this.ff = 1; } // AI はシフトを操作しないので AT（共通設定が MT だと1速のままだった）
+    if (wk.spectate) { this.P.ai = new RaceAI(this.P.car, path, wk.spectate.skill, { margin: 0.9, rid: 'noa', hazard: true }); this.P.car.auto = true; this.ff = 1; } // AI はシフトを操作しないので AT（共通設定が MT だと1速のままだった）
     this.session.frozen = true; this.session.controlsEnabled = false;
     if (wk.license) {
       this.session.frozen = false; this.session.controlsEnabled = true; this.pen = new RacePenalty(this);
@@ -588,7 +588,7 @@ export class RaceWeekendMode {
     this.stintAuto = P.car.auto; P.car.auto = true; // ゼロは自動で変速する（共通設定が MT でも）
     // ゼロの評価（スケジュールの行動で伸びる）：スピード → 目標速度、バトル → 他車との横の余裕、安定性・安全性 → コーナーでのミス
     const R = teamRatings(this.game.story).find((m) => m.name === 'ゼロ').v;
-    P.ai = new RaceAI(P.car, this.path, 0.97, teammateAIOpts(R));
+    P.ai = new RaceAI(P.car, this.path, 0.97, { ...teammateAIOpts(R), hazard: true });
     P.ai.mistakeRate = teammateMistakeRate(R);
     P.pit = pit; P.aiOverride = (dt, others) => pit.update(dt, others);
     this.stint = { target: o.tr.lap + laps, toEnd: laps >= 9999, due: false };
@@ -637,7 +637,7 @@ export class RaceWeekendMode {
     // ゴール後はAIでクールダウン走行
     this.session.controlsEnabled = false;
     if (this.wk.spectate) this.ff = Math.max(this.ff, 3); // ノアのゴール後は、残りの車のゴールまで早送り
-    this.P.ai = new RaceAI(this.P.car, this.path, 0.8, { level: 'mid' }); // プレイヤーの車は AI レベルの設定に関係なく標準
+    this.P.ai = new RaceAI(this.P.car, this.path, 0.8, { level: 'mid', hazard: true }); // プレイヤーの車は AI レベルの設定に関係なく標準
     this.P.ai.boost = 0.75;
   }
 
