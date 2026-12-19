@@ -10,6 +10,7 @@ import { TEST_BY_ID, carDef, testLayoutKey, licState } from '../data/licenses.js
 import { carsOverlap } from '../physics/vehicle.js';
 import { RaceTires } from '../physics/racetire.js';
 import { ENDURANCE } from '../data/races.js';
+import { PIT_WALL_MIN } from '../data/pits.js';
 
 // 相手（架空の名前。skill：上級 AI の腕。前のグリッドほど速い）
 export const LICENSE_FIELD = [
@@ -43,6 +44,15 @@ export function makeLicenseWk(test, { returnPos, townMode }) {
   };
 }
 
+// ピットロードの上か（右側・ピットロードの外側の端まで）
+export function inPitLane(path, i, lat) {
+  const P = path.C.pit;
+  if (!P || lat <= 0 || P.dIn[i] < 0) return false;
+  const d = P.dIn[i], hw = path.hw[i];
+  // ピットウォールのある所は、壁の向こう（ピットロード）だけ。コースと壁の間の帯は走路外のまま
+  return lat <= hw + d + P.w[i] + 1 && (d < PIT_WALL_MIN || lat >= hw + d - 1);
+}
+
 // ペナルティの判定（自分の車だけ）
 export class RacePenalty {
   constructor(m) { this.m = m; this.list = []; this.warn = 0; this.offNow = false; this.hitT = 0; this.start0 = null; }
@@ -56,9 +66,10 @@ export class RacePenalty {
       if (!this.jumped && Math.hypot(car.x - this.start0.x, car.z - this.start0.z) > 1) { this.jumped = true; this.add('フライング（シグナル消灯前にスタート）'); }
       return;
     }
-    // 走路外走行：4輪とも白線の外（ピットロードは除く）
+    // 走路外走行：4輪とも白線の外。ピットロード（入口の分かれる所から出口の合流する所まで。右側）は除く
+    // 以前はピット作業の状態（PitStop.state）で見ていたので、出口の白線の手前（富士の 470〜520m など）で PIT LANE の表示が消えた所が走路外になった
     const i = tr.hint, lat = tr.lat ?? 0, W = car.spec.car.width;
-    const inPit = m.pitStop && m.pitStop.state !== 'none';
+    const inPit = (m.pitStop && m.pitStop.state !== 'none') || (i >= 0 && inPitLane(path, i, lat));
     const off = !inPit && i >= 0 && Math.abs(lat) > path.hw[i] + W / 2 - 0.1;
     if (off && !this.offNow) {
       this.warn++;

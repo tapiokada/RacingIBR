@@ -343,6 +343,9 @@ export class CircuitWorld {
       const lane = (i) => C.pit.dIn[i] >= 0.3;
       const inner = (i) => C.hw[i] + Math.max(0, C.pit.dIn[i]);
       S.add(band((i) => inner(i) + 0.05, (i) => inner(i) + 0.25, 0.03, new THREE.MeshBasicMaterial({ color: 0xdedede }), { mask: lane }));
+      // 入口・出口の分かれる所／合流する所（ピットウォールのない所）：コースの端に黄色の破線。右はピットロード（走路外の判定の外）
+      const taper = (i) => C.pit.dIn[i] >= 0 && C.pit.dIn[i] < PIT_WALL_NOSE && Math.floor(C.s[i] / 3) % 2 === 0;
+      S.add(band((i) => C.hw[i] + 0.3, (i) => C.hw[i] + 0.55, 0.035, new THREE.MeshBasicMaterial({ color: 0xffd400 }), { mask: taper }));
       const work = (i) => C.hw[i] + C.runR[i] - 3.6;
       S.add(band(work, (i) => work(i) + 0.2, 0.03, new THREE.MeshBasicMaterial({ color: 0xdedede }), { mask: (i) => has(i) && inRange(C.s[i], (C.pit.boxes[0] + L) % L, (C.pit.boxes[1] + L) % L) }));
     }

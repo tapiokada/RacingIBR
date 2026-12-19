@@ -24,7 +24,7 @@ export class PitStop {
     this.hint = -1;
     if (!this.pit) return;
     const L = this.C.length, P = this.pit;
-    this.entryEnd = P.pts[1][0]; this.exitStart = P.pts[P.pts.length - 2][0];
+    this.entryEnd = P.pts[1][0]; this.exitStart = P.pts[P.pts.length - 2][0]; this.exitEnd = P.pts[P.pts.length - 1][0]; // exitStart〜exitEnd：出口の合流（制限速度なし。まだピットロードの上）
     this.boxS = P.boxes[0] + (P.boxes[1] - P.boxes[0]) * 0.55; // 自分のピットボックス（ガレージの列の中ほど）
     // ピットボックスの印（黄色い枠）
     const i = this.idx(this.boxS), out = this.C.hw[i] + this.C.runR[i];
@@ -90,7 +90,12 @@ export class PitStop {
         break;
       case 'exit':
         prompt.textContent = `PIT LANE　${PIT_LIMIT_KMH}km/h　出口まで ${Math.max(0, this.exitStart - rel).toFixed(0)}m`;
-        if (rel > this.exitStart || (!inLane && rel > this.boxS + 10)) { this.state = 'none'; prompt.textContent = ''; m.hud.flash('PIT OUT', 1.0); }
+        if (rel > this.exitStart) { this.state = 'merge'; m.hud.flash('PIT OUT', 1.0, '制限速度 解除'); }
+        else if (!inLane && rel > this.boxS + 10) { this.state = 'none'; prompt.textContent = ''; m.hud.flash('PIT OUT', 1.0); }
+        break;
+      case 'merge': // 出口の合流：黄色の破線（ピットロードとコースの境）の右側はまだピットロード。コースに入るか、合流の所の先で終わり
+        prompt.textContent = `PIT EXIT　合流まで ${Math.max(0, this.exitEnd - rel).toFixed(0)}m（黄色の破線の右はピットロード。走路外にならない）`;
+        if (rel > this.exitEnd || q.lat < C.hw[q.i] - 0.5 || rel < this.exitStart - 5) { this.state = 'none'; prompt.textContent = ''; }
         break;
     }
   }
