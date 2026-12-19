@@ -74,6 +74,39 @@ function carText(t) {
 }
 const ROLE_COLOR = { wreck: 0x8a1a1a, slow: 0xe8c020, fast: 0xff7a00, sc: 0xf4f4f4 };
 const ROLE_MAP = { wreck: '#ff3030', slow: '#ffd400', fast: '#ff8a00', sc: '#ffffff' };
+// 車の上から見た図（右上）：4輪のタイヤの残り[%]（色：緑 → 黄 → 赤）と、傷んだ箇所（test.damage.grip が 1 未満の輪）の損傷[%]
+// 並び：0 左前・1 右前・2 左後・3 右後（vehicle.js の輪の順）
+const WHEEL_NAME = ['左前', '右前', '左後', '右後'];
+const lifeCol = (l) => (l >= 0.6 ? '#3ddc6a' : l >= 0.35 ? '#ffd23f' : '#ff4d5e');
+function carDiagram(car, T, run) {
+  const rt = car.rt, D = T.damage, bad = D ? D.grip.map((g, i) => (g < 1 ? i : -1)).filter((i) => i >= 0) : [];
+  const W = 190, H = 150, cx = W / 2, bodyW = 54, bodyH = 104, by = 22;
+  const wx = [cx - bodyW / 2 - 4, cx + bodyW / 2 + 4], wy = [by + 18, by + bodyH - 18]; // 輪の中心
+  let g = `<rect x="${cx - bodyW / 2}" y="${by}" width="${bodyW}" height="${bodyH}" rx="16" fill="#26313f" stroke="#c9d4e2" stroke-width="2"/>`
+    + `<path d="M${cx - 18} ${by + 30} L${cx + 18} ${by + 30} L${cx + 14} ${by + 46} L${cx - 14} ${by + 46} Z" fill="#5b6b80"/>` // 前の窓
+    + `<text x="${cx}" y="${by - 6}" fill="#e8eef6" font-size="11" text-anchor="middle">▲ 前</text>`;
+  for (let i = 0; i < 4; i++) {
+    const x = wx[i % 2], y = wy[i >> 1], l = rt ? rt.life[i] : null, isBad = bad.includes(i), left = i % 2 === 0;
+    const tw = 12, th = 26, col = l == null ? '#8a96a8' : lifeCol(l);
+    g += `<rect x="${x - tw / 2}" y="${y - th / 2}" width="${tw}" height="${th}" rx="3" fill="#111" stroke="${isBad ? '#ff4d5e' : col}" stroke-width="${isBad ? 3 : 2}"${isBad ? ` stroke-opacity="${(0.55 + 0.45 * Math.sin(performance.now() / 120)).toFixed(2)}"` : ''}/>`; // 右上は毎フレーム書き直すので、点滅は時刻から
+    if (l != null) g += `<rect x="${x - tw / 2 + 2}" y="${y - th / 2 + 2 + (th - 4) * (1 - l)}" width="${tw - 4}" height="${(th - 4) * l}" rx="1" fill="${col}"/>`;
+    if (l != null) g += `<text x="${left ? x - 11 : x + 11}" y="${y + 5}" fill="${col}" font-size="14" font-weight="800" text-anchor="${left ? 'end' : 'start'}">${Math.round(l * 100)}%</text>`;
+    if (isBad) g += `<circle cx="${x + (left ? 14 : -14)}" cy="${y}" r="7" fill="#ff4d5e"/><text x="${x + (left ? 14 : -14)}" y="${y + 4}" fill="#fff" font-size="11" font-weight="900" text-anchor="middle">!</text>`;
+  }
+  if (D && bad.length) { // 車体の中に、傷んだ箇所と損傷[%]（赤）
+    const k = Math.min(1, run.dmg / D.max), c = k >= 0.85 ? '#ff4d5e' : k >= 0.7 ? '#ffb15a' : '#ffd23f';
+    g += `<text x="${cx}" y="${by + 66}" fill="${c}" font-size="10" font-weight="700" text-anchor="middle">${bad.map((i) => WHEEL_NAME[i]).join('・')}サス</text>`
+      + `<text x="${cx}" y="${by + 84}" fill="${c}" font-size="17" font-weight="900" text-anchor="middle">${Math.round(run.dmg * 100)}%</text>`;
+  }
+  let html = `<div class="lic-car"><div class="lic-car-t">タイヤの残り${T.tireMin != null ? `<small>（${Math.round(T.tireMin * 100)}% 以上）</small>` : ''}</div><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${g}</svg>`;
+  if (D) {
+    const k = Math.min(1, run.dmg / D.max), c = k >= 0.85 ? '#ff4d5e' : k >= 0.7 ? '#ffb15a' : '#ffd23f';
+    html += `<div class="lic-dmg${run.dmgNow ? ' now' : ''}"><div class="lic-dmg-t">損傷：${bad.map((i) => `${WHEEL_NAME[i]}のサスペンション`).join('・') || '車体'}　<b style="color:${c}">${Math.round(run.dmg * 100)}%</b><small> / 限界 ${Math.round(D.max * 100)}%</small></div>`
+      + `<div class="lic-dmg-bar"><i style="width:${(k * 100).toFixed(1)}%;background:${c}"></i></div>`
+      + `<div class="lic-dmg-h">${run.dmgNow ? '悪化中！ 横Gを抑えて・縁石に乗らない' : '横Gのかけすぎ・縁石で悪化する'}</div></div>`;
+  }
+  return html + '</div>';
+}
 
 function medalBadge(m, exempt) {
   if (exempt) return el('span', { class: 'lic-medal exempt' }, '免除');
@@ -637,8 +670,7 @@ export class LicenseTestMode {
         + (R ? `<div class="lic-radio">📻 ${radioText(R)}</div>` : '')
         + (T.weather ? `<div class="lbl">路面 <b class="${run.wetNow ? 'neg' : ''}">${run.wetNow ? 'WET' : 'DRY'}</b>　タイヤ ${car.rt ? COMPOUNDS[car.rt.compound].name : '--'}</div>` : '')
         + (car.fuel ? `<div class="lbl">燃料 ${car.fuel.liters.toFixed(1)}L${run.use && run.use.d > 500 ? `（1周 約${(run.use.f / run.use.d * this.path.length).toFixed(2)}L）` : ''}</div>` : '')
-        + (car.rt ? `<div class="lbl">タイヤの残り ${car.rt.life.map((x) => Math.round(x * 100)).join('/')}%${T.tireMin != null ? `（${Math.round(T.tireMin * 100)}% 以上）` : ''}</div>` : '')
-        + (T.damage ? `<div class="lbl">損傷 <b class="${run.dmgNow ? 'neg' : ''}">${Math.round(run.dmg * 100)}%</b>（${Math.round(T.damage.max * 100)}% 未満）</div>` : '')
+        + (car.rt || T.damage ? carDiagram(car, T, run) : '')
         + (T.raceRules ? `<div class="lbl">警告 ${run.warnN}/${T.warnMax ?? 4}</div>` : '')
         + `<div class="laps">${run.laps.slice(-6).map((l, i, a) => { const k = run.laps.length - a.length + i, f = run.lapInfo[k] || {}; return `<div>L${k + 1} ${fmtTime(l)}${f.tm ? '（交代）' : f.pit ? '（PIT）' : ''}</div>`; }).join('')}</div>`;
       if (run.stint) info = `<div class="lic-hudflag f-blue">${this.stintWho || 'ゼロ'}走行中</div><div class="lbl">早送り中。交代まで ${run.stint.wait != null ? `${Math.max(0, run.stint.wait).toFixed(0)}秒` : `${Math.max(0, (run.stint.target - run.sAbs) / 1000).toFixed(1)}km`}</div>` + info;
@@ -656,10 +688,10 @@ export class LicenseTestMode {
     if (T.rainZones) info = `<div class="lbl">路面</div><div class="big ${run.wetNow ? 'neg' : ''}">${run.wetNow ? 'WET' : 'DRY'}</div>` + info;
     if (T.puncture && run.punctT != null) info = `<div class="lic-hudflag f-red">PUNCTURE</div><div class="lbl">${T.puncture.limit}km/h 以下でピットへ</div>` + info;
     if (car.fuel && T.fuel != null && T.kind !== 'endu' && T.kind !== 'nls') info += `<div class="lbl">燃料 ${car.fuel.liters.toFixed(1)}L</div>`;
-    if (car.rt && T.tireMin != null) info += `<div class="lbl">タイヤの残り ${(Math.min(...car.rt.life) * 100).toFixed(0)}%（${(T.tireMin * 100).toFixed(0)}% 以上）</div>`;
+    if (car.rt && T.tireMin != null && T.kind !== 'endu' && T.kind !== 'nls') info += carDiagram(car, T, run);
     if (T.kind === 'laps' && (car.fuel || car.rt)) info += `<div class="laps">${run.laps.map((l, i) => `<div>L${i + 1} ${fmtTime(l)}</div>`).join('')}</div>`;
     if (run.cond) info += `<div class="lbl">${condText(run.cond)}</div>`;
-    hud.tr.innerHTML = info;
+    hud.tr.innerHTML = info ? `<div class="lic-tr">${info}</div>` : ''; // 暗い下地の上に（空・建物の明るい背景でも読める）
     const gh = this.ghostKind !== 'none' ? `　ゴースト：${GHOST_NAMES[this.ghostKind]}` : '';
     hud.tl.innerHTML = `<div class="who">ライセンス試験　<span>${this.def.name}${T.wet ? '・雨' : T.rainZones ? '・ところにより雨' : ''}${T.night || run.nightK > 0.5 ? '・夜' : ''}</span></div><div>${T.short || T.pass}</div><div class="hint">Escでメニュー（やり直し）　リセット・接触・コースアウトは失格${gh}</div>`;
     const cars = this.others.filter((o) => !o.parkedNow).map((o) => { if (o.active === false) { const p = this.path.posAt(o.sAbs); return { x: p.x, z: p.z, h: p.h, color: ROLE_MAP[o.role] || '#4aa3ff' }; } return { x: o.car.x, z: o.car.z, h: o.car.h, color: ROLE_MAP[o.role] || '#4aa3ff' }; });

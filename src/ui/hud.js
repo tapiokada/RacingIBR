@@ -140,7 +140,7 @@ export class Hud {
   // レーシングタイヤ（回転計の左）：4輪の温度（色）と残り（枠の中の高さ）、コンパウンド
   drawTires(c, rt) {
     const cp = rt.c, x0 = 6, y0 = 70, bw = 15, bh = 26, gx = 21, gy = 32;
-    c.textAlign = 'left'; c.font = 'bold 11px sans-serif'; c.fillStyle = '#9ab';
+    c.textAlign = 'left'; c.font = 'bold 11px sans-serif'; c.fillStyle = '#dde6f0';
     c.fillText('TIRE', x0, y0 - 4);
     c.fillStyle = cp.color; c.beginPath(); c.arc(x0 + 40, y0 - 8, 7, 0, Math.PI * 2); c.fill();
     c.fillStyle = '#111'; c.textAlign = 'center'; c.font = 'bold 10px sans-serif'; c.fillText(cp.key, x0 + 40, y0 - 4);
@@ -156,7 +156,7 @@ export class Hud {
     }
     const avg = rt.avgLife(), worst = Math.min(...rt.life);
     c.textAlign = 'left'; c.font = 'bold 11px sans-serif'; c.fillStyle = worst < 0.3 ? '#ff2d55' : '#dde';
-    c.fillText(`${Math.round(avg * 100)}%`, x0, y0 + gy + bh + 14);
+    c.fillText(`残り ${Math.round(avg * 100)}%`, x0, y0 + gy + bh + 14); // 4輪の平均の残り（枠の中の高さが各輪の残り）
   }
 
   // ミニマップ

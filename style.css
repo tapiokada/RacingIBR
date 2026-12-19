@@ -390,3 +390,22 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .goals .goal-due { font-weight: normal; color: #b8c2cc; font-size: 0.92em; }
 .goals .goal.next .goal-due { color: #ffb15a; }
 .goals .goal-note { font-weight: normal; font-size: 0.85em; color: #8f99a5; margin-left: 1.3em; }
+/* ライセンス試験の右上：暗い下地・明るい文字（空や建物の背景と同化しない） */
+.lic-tr { display: inline-block; text-align: right; background: rgba(8,12,22,.78); border: 1px solid rgba(255,255,255,.14); border-radius: 10px; padding: 10px 14px; color: #f2f6fb; }
+.lic-tr .lbl { color: #e3eaf3; font-size: 14px; letter-spacing: .05em; margin: 2px 0; }
+.lic-tr .lbl b { color: #fff; }
+.lic-tr .neg { color: #ff6b7a !important; }
+.lic-tr .laps { color: #f2f6fb; font-size: 14px; }
+.lic-car { text-align: center; margin-top: 6px; }
+.lic-car-t { font-size: 14px; font-weight: 700; color: #f2f6fb; }
+.lic-car-t small, .lic-dmg small { color: #c3cedb; font-weight: 400; font-size: 12px; }
+.lic-car svg { display: block; margin: 2px auto 0; }
+.lic-dmg { text-align: left; margin-top: 4px; width: 230px; }
+.lic-dmg-t { font-size: 14px; font-weight: 700; color: #f2f6fb; }
+.lic-dmg-t b { font-size: 20px; }
+.lic-dmg-bar { height: 10px; background: rgba(255,255,255,.18); border-radius: 5px; overflow: hidden; margin: 4px 0 2px; }
+.lic-dmg-bar i { display: block; height: 100%; }
+.lic-dmg-h { font-size: 12px; color: #d5dde8; }
+.lic-dmg.now .lic-dmg-h { color: #ff8a95; font-weight: 700; }
+/* 左上のヒント・回転計の TIRE の文字も明るく */
+.hud-tl .hint { color: #c9d4e2; }
