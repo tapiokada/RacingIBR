@@ -22,8 +22,22 @@ export function nightOf(hour) {
 }
 export const NIGHT_AI_K = 0.03; // 夜の AI のペースの低下（3%）
 export function weatherK(compound, wet) { return wet ? (compound === 'wet' ? 0.9 : 0.62) : compound === 'wet' ? 0.85 : 1; }
-// チームメイト（ドライバー交代のあとを簡易計算で走る）：目標速度の profile × この値
+// チームメイト（ドライバー交代のあとを簡易計算で走る）：目標速度の profile × この値（ゼロの初めの評価のとき）
 const TEAMMATE_K = 0.97;
+// チームメイトの評価（licenses.js の teamRatings。スケジュールの行動で伸びる）から走りを決める。R：{ speed, battle, stable, manage, safety }
+// ・スピード：ペース（ゼロの初め 97 で TEAMMATE_K。1 あたり 0.1%）
+// ・安定性：周ごとのペースのばらつき（標準偏差 (100-安定性)×0.03%。ゼロの初め 74 で約 0.8%）
+// ・安定性と安全性：ミス（コースアウト・スピン。1km あたり (100-平均)×0.04%。ゼロの初めで約 1.2%/km。3〜8秒のロス）
+// ・管理能力：燃料・タイヤの使い方（ゼロの初め 50 で自分と同じ。1 あたり 0.2%）
+export const TEAMMATE_BASE = { speed: 97, battle: 82, stable: 74, manage: 50, safety: 66 }; // ゼロの初めの評価
+export function teammateDrive(R = TEAMMATE_BASE) {
+  return {
+    k: TEAMMATE_K + (R.speed - 97) * 0.001,
+    sd: (100 - R.stable) * 0.0003,
+    misPerKm: (100 - (R.stable + R.safety) / 2) * 0.0004,
+    use: 1 + (50 - R.manage) * 0.002,
+  };
+}
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const CL0 = (car) => car.spec.car.length;
@@ -505,7 +519,8 @@ export class LicenseRun {
   // チームメイトの周回（簡易計算）：いまのピットボックスから laps 周走って、同じピットボックスに戻って交代する
   startStint(laps, car, ordered = false) {
     if (!this.tmProf) { const mu = car.mu0 ?? car.spec.mu; this.tmProf = this.path.speedProfile({ ...car.spec, mu }, 0.95); }
-    this.stint = { laps, target: this.sAbs + laps * this.L, v: 0, wait: null, lapN0: this.lapN, trouble: this.rollTrouble(laps, car), ordered };
+    const D = teammateDrive(this.stintR || TEAMMATE_BASE);
+    this.stint = { laps, target: this.sAbs + laps * this.L, v: 0, wait: null, lapN0: this.lapN, trouble: this.rollTrouble(laps, car), ordered, D, lapK: this.tmLapK(D), mis: this.rollMistake(D) };
     this.msgs.push(`ドライバー交代：${this.stintWho || 'ゼロ'}が ${laps}周`);
   }
   // ピットイン指示：チームメイトを予定より早く、次にピットへ戻す（ピットロードの手前 700m を過ぎていれば次の周）。
@@ -521,6 +536,10 @@ export class LicenseRun {
     this.msgs.push(`ピットイン指示：${this.stintWho || 'ゼロ'}が次にピットへ戻る`);
     return true;
   }
+  // チームメイトの周ごとのペース（ばらつき）
+  tmLapK(D) { const rnd = this.rnd || Math.random; const g = (rnd() + rnd() + rnd() - 1.5) * 2; return 1 + g * D.sd; }
+  // 次のミスの位置（1km あたり D.misPerKm の確率。指数分布）
+  rollMistake(D) { const rnd = this.rnd || Math.random; return D.misPerKm > 0 ? { at: this.sAbs + (-Math.log(1 - rnd() * 0.999) / D.misPerKm) * 1000, loss: 3 + 5 * rnd(), hold: 0 } : null; }
   // 24時間：チームメイトの周回中の車両トラブル（1周あたり TROUBLE.p。安定性重視のチューンで減る：spec.troubleK）。戻り値：{ at, loss, name } か null
   rollTrouble(laps, car) {
     if (this.test.stage !== '24H') return null;
@@ -544,8 +563,16 @@ export class LicenseRun {
       if (Tr.hold >= Tr.loss) Tr.done = true;
       return;
     }
+    // ミス（コースアウト・スピン）：そのぶん時間を失う
+    const M = S.mis;
+    if (M && this.sAbs >= M.at && this.sAbs < S.target - 300) {
+      if (!M.hold) { this.msgs.push(`${this.stintWho || 'ゼロ'}：ミス（コースアウト。約${M.loss.toFixed(0)}秒のロス）`); (this.tmMis ||= []).push({ who: this.stintWho || 'ゼロ', loss: +M.loss.toFixed(1), lap: this.lapN + 1 }); }
+      M.hold += dt; S.v = Math.min(S.v, 12);
+      if (M.hold >= M.loss) S.mis = this.rollMistake(S.D);
+      return;
+    }
     const i = this.path.posAt(this.sAbs).i, rel = this.sAbs - L * Math.round(this.sAbs / L);
-    let vt = this.tmProf[i] * TEAMMATE_K * Math.sqrt(weatherK(car.rt?.compound, this.wet)) * (1 - NIGHT_AI_K * (this.nightK || 0));
+    let vt = this.tmProf[i] * (S.D ? S.D.k * S.lapK : TEAMMATE_K) * Math.sqrt(weatherK(car.rt?.compound, this.wet)) * (1 - NIGHT_AI_K * (this.nightK || 0));
     if (this.zones.length) vt = Math.min(vt, this.zoneCap(this.sAbs, i));
     const toGo = S.target - this.sAbs;
     if (P && toGo < 600 && rel >= P.pts[1][0] - 5) vt = Math.min(vt, (PIT_LIMIT_KMH - 3) / KMH); // ピットロード
@@ -556,8 +583,9 @@ export class LicenseRun {
     S.lapsDone = this.lapN - S.lapN0;
     // 燃料・タイヤ：自分の走りの 1m あたりの消費（測れていなければ目安）
     const u = this.use && this.use.d > 500 ? this.use : null;
-    if (car.fuel) car.fuel.liters -= ds * (u ? u.f / u.d : 0.00025);
-    if (car.rt) { const w = ds * (u ? u.l / u.d : 0.00001) * (car.rt.c.wearDry && !this.wet ? car.rt.c.wearDry : 1); car.rt.life = car.rt.life.map((x) => Math.max(0, x - w)); car.rt.update(); }
+    const uk = S.D ? S.D.use : 1; // 管理能力：燃料・タイヤの使い方
+    if (car.fuel) car.fuel.liters -= ds * (u ? u.f / u.d : 0.00025) * uk;
+    if (car.rt) { const w = ds * (u ? u.l / u.d : 0.00001) * uk * (car.rt.c.wearDry && !this.wet ? car.rt.c.wearDry : 1); car.rt.life = car.rt.life.map((x) => Math.max(0, x - w)); car.rt.update(); }
     if (car.fuel && car.fuel.liters <= 0) { car.fuel.liters = 0; return this.fail('チームメイトの周回中にガス欠（燃料が足りなかった）', false); }
     this.lapPit = true; this.lapTm = true;
     this.lapTick(car, ctx);
@@ -573,6 +601,7 @@ export class LicenseRun {
     this.lapInfo.push({ pit: !!this.lapPit, tm: !!this.lapTm, fuel: this.lapF0 != null && car.fuel ? +(this.lapF0 - car.fuel.liters).toFixed(3) : null, wet: this.wet });
     this.lapPit = !!this.pitNext; this.pitNext = false; this.lapTm = !!this.stint;
     this.lapStart = this.t; this.lapN++; this.lapF0 = car.fuel?.liters ?? null;
+    if (this.stint?.D) this.stint.lapK = this.tmLapK(this.stint.D); // チームメイト：周ごとのペース
     this.msgs.push(`LAP ${this.lapN}`);
     if (T.radio && this.checkRadio(car)) return;
     if (T.wetBy != null && this.rainProg != null && this.prog >= this.rainProg + T.wetBy && car.rt?.compound !== 'wet' && this.wet) return this.fail(`雨が降り始めてから ${T.wetBy}周以内にウェットタイヤに替えなかった`, false);
@@ -1261,7 +1290,7 @@ export const TROUBLE = { p: 0.05, list: [
 ] };
 const RUN_SKIP = new Set(['test', 'path', 'L', 'msgs', 'pylons', 'zones', 'lineP', 'refProf', 'yProf', 'spec', 'result', 'zoneNow', 'zIn', 'done']);
 // 中断セーブに入れる、数値の配列でない値（JSON にできる記録）
-const RUN_KEEP = new Set(['segs', 'pitStops', 'lapInfo', 'use', 'radioOk', 'laps', 'cond', 'troubles']); // cond：ドライバーの体力・損傷（physics/driver.js）
+const RUN_KEEP = new Set(['segs', 'pitStops', 'lapInfo', 'use', 'radioOk', 'laps', 'cond', 'troubles', 'tmMis']); // cond：ドライバーの体力・損傷（physics/driver.js）
 const isPlain = (v) => v == null || typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean' || (Array.isArray(v) && v.every((x) => typeof x === 'number'));
 const poseOf = (c) => ({ x: c.x, z: c.z, h: c.h, vu: c.vu, vv: c.vv, w: c.w, gear: c.gear, fuel: c.fuel ? c.fuel.liters : null, rt: c.rt ? { compound: c.rt.compound, life: [...c.rt.life], T: [...c.rt.T] } : null });
 function setPose(c, s) {

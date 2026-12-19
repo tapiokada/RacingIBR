@@ -31,8 +31,8 @@ import { logTeamEvent } from './teamui.js';
 import { tuneSpecFn } from '../data/tune86.js';
 import { newCond, drainStamina, restStamina, fatigueFilter, hitDamage, repairDamage, condText } from '../physics/driver.js';
 import { raceCar, raceLivery, RACE_CAR_NAME, RIVAL_RACE_KIT, RIVAL_RACE_K } from '../data/racecar.js';
-import { recordRaceFinish, grantInfo, recordResult, testRec, MEDAL_NAME, HIDDEN_TITLE } from '../data/licenses.js';
-import { prepLicenseCar } from '../license/engine.js';
+import { recordRaceFinish, grantInfo, recordResult, testRec, MEDAL_NAME, HIDDEN_TITLE, teamRatings } from '../data/licenses.js';
+import { prepLicenseCar, teammateDrive } from '../license/engine.js';
 import { FIELD_BY_ID, fieldColor, RacePenalty, suspendRace, restoreRace, clearSuspend, licenseTest } from '../license/race.js';
 
 const PHASE_NAME = { practice: 'プラクティス', qualify: '予選', race: '決勝' };
@@ -586,7 +586,10 @@ export class RaceWeekendMode {
     // ゼロが戻ってきてピットボックスに止まったら、そこでカケルに交代（作業はカケルのピットメニューで選ぶ）
     pit.onArrive = () => { if (!this.stint?.due) return false; this.endZeroStint(); return true; };
     this.stintAuto = P.car.auto; P.car.auto = true; // ゼロは自動で変速する（共通設定が MT でも）
-    P.ai = new RaceAI(P.car, this.path, 0.97, { level: 'pro', margin: 0.9 });
+    // ゼロの評価（スケジュールの行動で伸びる）：スピード → 目標速度、バトル → 他車との横の余裕、安定性・安全性 → コーナーでのミス
+    const R = teamRatings(this.game.story).find((m) => m.name === 'ゼロ').v, D = teammateDrive(R);
+    P.ai = new RaceAI(P.car, this.path, D.k, { level: 'pro', margin: Math.max(0.6, 1.3 - R.battle * 0.005) });
+    P.ai.mistakeRate = (100 - (R.stable + R.safety) / 2) * 0.0006; // コーナー1つあたり（ゼロの初めで約 1.8%）
     P.pit = pit; P.aiOverride = (dt, others) => pit.update(dt, others);
     this.stint = { target: o.tr.lap + laps, toEnd: laps >= 9999, due: false };
     this.pitStop.off = true; this.pitStop.state = 'none'; this.hud.prompt.textContent = '';

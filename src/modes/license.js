@@ -53,6 +53,11 @@ const scGapTxt = (run, T) => {
 const radioText = (R) => R.text.replace('{time}', fmtTime(R.time ?? 0)).replace('{liters}', String(R.liters)).replace('{tol}', String(R.tol));
 const SUSPENDABLE = { mixed: true, endu: true, nls: true };
 // 試験の知らせ。「警告 1/3：理由」は大きい文字を「警告 1/3」だけにして、理由は下の小さい文字に（長いと画面からはみ出す）
+// チームメイトの評価（スケジュールの行動で伸びた分を足した値）。名前は交代のメニューの表記（白鷺ノア → ノア）
+function mateRating(st, who) {
+  const name = who === '白鷺ノア' ? 'ノア' : who;
+  return teamRatings(st).find((m) => m.name === name)?.v || null;
+}
 function flashMsg(hud, m) {
   const k = m.indexOf('：');
   if (/^警告/.test(m) && k > 0) hud.flash(m.slice(0, k), 1.8, m.slice(k + 1)); else hud.flash(m, 1.2);
@@ -341,6 +346,7 @@ export function openLicenseCenter(g, ctx) {
       el('table', { class: 'lic-ratings' }, ...rows),
       el('div', { class: 'hint' }, TR.map((m) => `${m.name}：${m.note}`).join('　／　')),
       st.teamGrow ? el('div', { class: 'hint' }, `チームメイトの伸び（第五部のスケジュール）：${SKILLS.filter(([k]) => st.teamGrow[k]).map(([k, n]) => `${n} +${st.teamGrow[k]}`).join('・')}（ライセンス：安定性・管理能力／公式レース：バトル・安定性／練習走行：スピード）`) : null,
+      el('div', { class: 'hint' }, 'チームメイトの走り（ドライバー交代のあとの周回）：スピード → ペース／安定性 → 周ごとのばらつき／安定性・安全性 → ミス（コースアウトで数秒のロス）／管理能力 → 燃料・タイヤの使い方／バトル → 混走での他車との間隔'),
     ], [{ label: '戻る', action: back }], back, { wide: true });
   };
 
@@ -508,7 +514,7 @@ export class LicenseTestMode {
         return out;
       };
     }
-    this.onPitService = (job) => { if (job.change) { run.stintWho = this.stintWho || 'ゼロ'; run.lastWho = run.stintWho; } run.service(job, this.P.car); };
+    this.onPitService = (job) => { if (job.change) { run.stintWho = this.stintWho || 'ゼロ'; run.lastWho = run.stintWho; run.stintR = mateRating(this.game.story, run.stintWho); } run.service(job, this.P.car); };
     // NLS・24時間：カケルの体力とぶつけたときの損傷（physics/driver.js。run.cond は中断セーブに入る）
     if (tuneTest(T) && T.laps > 1) {
       run.cond = newCond();
