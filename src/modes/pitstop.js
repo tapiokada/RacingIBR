@@ -5,7 +5,7 @@
 // ・作業が終わるとピットロードを出口まで走ってコースへ合流
 import * as THREE from 'three';
 import { el, Menu, panel } from '../ui/ui.js';
-import { PIT_LIMIT_KMH, PIT_WALL_MIN, pitWorkTime } from '../data/pits.js';
+import { PIT_LIMIT_KMH, PIT_WALL_MIN, pitWorkTime, PIT_TIME, DRIVER_CHANGE_T } from '../data/pits.js';
 import { PARTS, PART_BY_ID } from '../data/parts.js';
 import { FUEL_PRICE } from '../data/cars.js';
 import { COMPOUNDS, RaceTires, AMBIENT } from '../physics/racetire.js';
@@ -53,7 +53,15 @@ export class PitStop {
   get active() { return this.state !== 'none'; }
 
   update(dt) {
-    if (!this.pit || this.off) return; // off：ゼロ（AI）が走っている間（ピットは AIPit が受け持つ）
+    if (!this.pit || this.off) return;
+    this.step(dt);
+    // 案内（ピットロード・作業）は文字があるときだけ出す（.hud-prompt は既定で非表示）
+    const pr = this.m.hud.prompt;
+    pr.style.display = pr.textContent ? 'block' : 'none';
+    pr.classList.toggle('pit-work', this.state === 'service');
+  }
+
+  step(dt) { // off：ゼロ（AI）が走っている間（ピットは AIPit が受け持つ）
     const m = this.m, s = m.session, car = m.P.car, C = this.C, P = this.pit;
     const q = m.path.project(car.x, car.z, this.hint); this.hint = q.i;
     const rel = q.s > this.L / 2 ? q.s - this.L : q.s;
@@ -77,7 +85,7 @@ export class PitStop {
         break;
       case 'service':
         this.work -= dt;
-        prompt.textContent = `ピット作業中　${Math.max(0, this.work).toFixed(1)}秒　${this.workText}`;
+        this.renderWork(prompt);
         if (this.work <= 0) this.finishService();
         break;
       case 'exit':
@@ -165,10 +173,31 @@ export class PitStop {
     const swap = change > 0 || !!this.zeroIn; // zeroIn：ゼロが戻ってきてカケルに交代したところ
     this.zeroIn = false;
     this.work = pitWorkTime(!!tire, liters, swap);
+    // 作業の順（pitWorkTime の内訳）：停止・ジャッキアップ → タイヤ交換 → 給油 → ドライバー交代
+    const cn = tire ? COMPOUNDS[tire.compound || PART_BY_ID[tire.id].race].name : '';
+    this.tasks = !tire && !(liters > 0) && !swap ? [{ name: '停止・確認', t: this.work }]
+      : [{ name: '停止・ジャッキアップ', t: PIT_TIME.base }, tire ? { name: `タイヤ交換（${cn}）`, t: PIT_TIME.tires } : null,
+        liters > 0 ? { name: `給油 ${liters.toFixed(liters % 1 ? 1 : 0)}L`, t: liters / PIT_TIME.fuelLps, fuel: liters } : null, swap ? { name: 'ドライバー交代', t: DRIVER_CHANGE_T } : null].filter(Boolean);
+    this.workTotal = this.work;
     const cname = tire ? COMPOUNDS[tire.compound || PART_BY_ID[tire.id].race].name : '';
     this.workText = [tire ? `${cname}に交換` : '', liters > 0 ? `給油 ${liters.toFixed(liters % 1 ? 1 : 0)}L` : '', swap ? 'ドライバー交代' : ''].filter(Boolean).join('・') || '作業なし';
     this.state = 'service';
     m.game.audio.beep(700, 0.1, 0.12);
+  }
+
+  // 作業中の表示：残り秒・進み具合のバー・作業ごとの状態（済 ✓／作業中 ▶ と残り秒／これから）
+  renderWork(el0) {
+    const T = this.workTotal || 1, done = Math.min(T, T - this.work);
+    let acc = 0;
+    const rows = this.tasks.map((k) => {
+      const a = acc; acc += k.t;
+      const st = done >= acc ? 'done' : done >= a ? 'now' : 'todo';
+      const left = Math.max(0, acc - done);
+      const extra = st === 'now' && k.fuel ? `　${((done - a) * PIT_TIME.fuelLps).toFixed(1)} / ${k.fuel.toFixed(k.fuel % 1 ? 1 : 0)}L` : '';
+      return `<div class="pw-row ${st}">${st === 'done' ? '✓' : st === 'now' ? '▶' : '・'} ${k.name}<span>${st === 'done' ? '済' : st === 'now' ? `あと ${left.toFixed(1)}秒${extra}` : `${k.t.toFixed(1)}秒`}</span></div>`;
+    }).join('');
+    el0.innerHTML = `<div class="pw-head">PIT WORK<b>${Math.max(0, this.work).toFixed(1)}</b><small>秒</small></div>`
+      + `<div class="pw-bar"><i style="width:${((done / T) * 100).toFixed(1)}%"></i></div>${rows}`;
   }
 
   finishService() {
@@ -190,6 +219,8 @@ export class PitStop {
     }
     s.controlsEnabled = true; s.coastBrake = this.coast;
     this.state = 'exit';
+    // 作業の表示を消す（ドライバー交代のあとはチームメイトの周回の早送りで update が呼ばれないので、ここで）
+    const pr = m.hud.prompt; pr.textContent = ''; pr.style.display = 'none'; pr.classList.remove('pit-work');
     if (m.onPitRepair) m.onPitRepair(); // ぶつけた損傷を直す（physics/driver.js）
     if (m.onPitService) m.onPitService({ compound: tire ? tire.compound || PART_BY_ID[tire.id].race : null, liters, change: change || 0 });
     m.hud.flash(change ? 'DRIVER CHANGE' : 'GO!', 0.8, this.workText);

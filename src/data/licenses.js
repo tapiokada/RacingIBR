@@ -47,7 +47,7 @@ export const STAGES = [
   { id: 'DPN', name: 'DMSB Permit Nordschleife', theme: 'ニュルでの競技走行・実績', ready: true, need: 'N', unlock: 'Permit A：NLS（SP3・SP4 クラス）への参戦資格', venue: 'ニュルブルクリンク 24時間耐久コース（GR86 レース仕様）',
     // 段階で昇格：DPN-01〜05 で Permit C、DPN-06〜09 で Permit B、DPN-10 で Permit A（＝この段階の取得）
     tiers: [{ id: 'C', n: 5, name: 'Permit C', unlock: '夜間・ウェット・部分的な降雨・車両トラブルの試験（DPN-06〜09）' }, { id: 'B', n: 9, name: 'Permit B', unlock: '最終試験 DPN-10 ニュルブルクリンク混走試験' }] },
-  { id: 'E', name: '国内耐久レース適性試験（TEAM OVERTAKE）', theme: '耐久の管理能力', ready: true, need: 'A', unlock: 'TEAM OVERTAKE のニュル遠征メンバーの選考基準', venue: 'つくば・富士（GR86 レース仕様）' },
+  { id: 'E', name: '耐久レース模擬訓練（国内）', theme: '耐久の管理能力', ready: true, need: 'A', unlock: 'TEAM OVERTAKE のニュル遠征メンバーの選考基準', venue: 'つくば・富士（GR86 レース仕様）' },
   { id: 'NLS', name: 'NLS参戦', theme: '実戦での耐久レース能力証明', ready: true, need: 'DPN', unlock: 'ニュル24h 出場資格（STEP8）', venue: 'ニュルブルクリンク 24時間耐久コース（GR86 レース仕様・SP3 クラス）' },
   { id: '24H', name: 'ニュル24h出場', theme: '最終目標', ready: true, need: 'NLS', unlock: 'TEAM OVERTAKE の目標達成（エンディング）', venue: 'ニュルブルクリンク 24時間耐久コース（GR86 レース仕様・SP3 クラス）' },
 ];
@@ -69,7 +69,7 @@ const DT = (g) => T(g, +(g * 1.04).toFixed(1), +(g * 1.1).toFixed(1));
 const DPT = { 'DPN-02': DT(85.54), 'DPN-03': DT(56.64), 'DPN-04': DT(298.55), 'DPN-05': DT(49.24), 'DPN-06': NT(502.88), 'DPN-07': NT(528), 'DPN-08': DT(216.2), 'DPN-09': DT(159.52), 'DPN-10': DT(677.48) };
 // 耐久適性（つくば・GR86 レース仕様）：ゴールド＝お手本（超級）・シルバー＋2%・ブロンズ＋5%
 const EZ = (g) => T(g, +(g * 1.02).toFixed(2), +(g * 1.05).toFixed(2));
-const ET = { 'E-01': EZ(65.74), 'E-02': EZ(68.65), 'E-03': EZ(68.66), 'E-04': EZ(71.98), 'E-05': EZ(68.52), 'E-06': EZ(68.34), 'E-07': EZ(442.85), 'E-08': EZ(359.91), 'E-09': EZ(505.64) }; // 超級のお手本（tools/license_cal.mjs）
+const ET = { 'E-01': EZ(65.74), 'E-02': EZ(68.64), 'E-03': EZ(68.65), 'E-04': EZ(71.98), 'E-05': EZ(68.52), 'E-06': EZ(68.34), 'E-07': EZ(442.85), 'E-08': EZ(359.91), 'E-09': EZ(505.64) }; // 超級のお手本（tools/license_cal.mjs）
 const EFUEL = 4.3; // E-04 の燃料 [L]（全開で8周に足りない量。tools/license_cal.mjs で確かめた値）
 // NLS（24時間耐久コース）：start は控えの列（コントロールラインの手前 1.5km）。グリッド 26台（自分のクラス）＋混走 34台
 const NLS_L = 25251;
@@ -290,18 +290,19 @@ export const TESTS = [
     blueMax: 8, blueHold: true, spreadMax: 15, faultContact: true, lapped: 'hold', ghost: 'none', demoZones: NR_DEMO_ZONES,
     medal: DPT['DPN-10'],
     brief: '24時間レースと同じ、速さの違う60台が同じコースを走る。GT3 には抜かせ、遅い車は安全に抜き、Code 60 と黄旗を守って3周。試されるのは速さではなく、共存する力だ。' },
-  // ---------------- 国内耐久レース適性試験（TEAM OVERTAKE 独自。つくば・GR86 レース仕様） ----------------
+  // ---------------- 耐久レース模擬訓練（国内）（TEAM OVERTAKE 独自。つくば・GR86 レース仕様） ----------------
+  // offWarn：コースアウト（4輪とも白線の外）は offWarn 回まで警告（超えると失格）。壁・接触は失格
   // kind 'endu'：コントロールラインから laps 周。燃料・タイヤの摩耗あり。pits：ピットイン（給油・タイヤ・ドライバー交代）ができる。
   // メダル：score 'avg'＝ピット・チームメイトの周を除いた平均ラップ、'total'＝合計タイム
   { id: 'E-01', stage: 'E', name: '連続10周走行', kind: 'endu', car: 'race', laps: 10, fuel: 50, sdMax: 0.5, pass: '10周（平均ラップ）。ラップのばらつき（標準偏差）0.5秒以内・コースアウト・接触なし',
     start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-01'], ghost: 'ai',
     brief: '耐久では、一番速い1周より、同じ速さの10周に価値がある。毎周同じブレーキポイント、同じラインで。' },
-  { id: 'E-02', stage: 'E', name: '連続30周走行', kind: 'endu', car: 'race', laps: 30, fuel: 12, pits: true, tireMin: 0.3, pass: '30周（平均ラップ）。燃料は30周分は積んでいない。ゴールでタイヤの残り30%以上',
-    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-02'], ghost: 'ai', demoPlan: false, demoPit: [{ lap: 15, liters: 10 }],
+  { id: 'E-02', stage: 'E', name: '連続20周走行', kind: 'endu', car: 'race', laps: 20, fuel: 8, pits: true, tireMin: 0.3, offWarn: 3, pass: '20周（平均ラップ）。燃料は20周分は積んでいない。ゴールでタイヤの残り30%以上。コースアウトは3回まで警告',
+    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-02'], ghost: 'ai', demoPlan: false, demoPit: [{ lap: 10, liters: 8 }],
     brief: '燃料は足りない。いつ、何リットル入れるか。タイヤも最後まで持たせる。速さは、管理の上に乗せるものだ。' },
-  { id: 'E-03', stage: 'E', name: '連続50周走行', kind: 'endu', car: 'race', laps: 50, fuel: 25, pits: true, sdMax: 0.5, tireMin: 0.15, pass: '50周（平均ラップ）。ばらつき（標準偏差）0.5秒以内・ノーミス（コースアウト・接触なし）・タイヤの残り15%以上',
-    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-03'], ghost: 'ai', demoPlan: false, demoPit: [{ lap: 25, liters: 10, compound: 'medium' }],
-    brief: '1分07秒を一度出すことより、50周維持することが大事だ。ピットの周はばらつきに数えない。' },
+  { id: 'E-03', stage: 'E', name: '連続30周走行', kind: 'endu', car: 'race', laps: 30, fuel: 12, pits: true, sdMax: 1.0, offWarn: 3, tireMin: 0.15, pass: '30周（平均ラップ）。ばらつき（標準偏差）1秒以内・接触なし・タイヤの残り15%以上。コースアウトは3回まで警告',
+    start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-03'], ghost: 'ai', demoPlan: false, demoPit: [{ lap: 15, liters: 10 }],
+    brief: '1分07秒を一度出すことより、30周維持することが大事だ。ピットの周はばらつきに数えない。' },
   { id: 'E-04', stage: 'E', name: '燃料残量僅少', kind: 'endu', car: 'race', laps: 8, fuel: EFUEL, noPit: true, pass: '給油せずに8周を走りきる（平均ラップ）',
     start: { s: 1700, lat: 'line', v: 110 }, medal: ET['E-04'], ghost: 'ai', demoPlan: false, demoVmax: 125,
     brief: 'ピットから「給油はできない」と言われた。全開では足りない。どこで燃料を残すかを考えて、最後まで走れ。' },

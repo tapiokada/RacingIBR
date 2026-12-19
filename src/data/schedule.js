@@ -91,7 +91,7 @@ export const FIXED = {
 // 選べる行動。where：jp（日本）/ de（ドイツ）。drive：実際に走る（週を終えるのは自分で。race は1戦で終わる）
 export const ACTIONS = [
   { id: 'race', where: ['jp'], drive: true, name: '公式レースに出る', sub: 'サーキットレース・耐久レースに1戦（レース仕様の 86）。スポンサーの支援金・クラウドファンディングの支援者・賞金。レースが終わると週が終わる' },
-  { id: 'license', where: ['jp'], drive: true, name: 'ライセンス試験（国内）', sub: '国際C-C・国内耐久適性の試験をこの週のあいだ何度でも。ポーズメニューの「スケジュール」で週を終える', stages: ['B', 'A', 'IC', 'E'] },
+  { id: 'license', where: ['jp'], drive: true, name: 'ライセンス試験（国内）', sub: '国際C-C・耐久レース模擬訓練（国内）の試験をこの週のあいだ何度でも。ポーズメニューの「スケジュール」で週を終える', stages: ['B', 'A', 'IC', 'E'] },
   { id: 'license_de', where: ['de'], drive: true, name: 'ライセンス試験（ニュル）', sub: 'ニュル走行適性試験・DMSB Permit の試験をこの週のあいだ何度でも', stages: ['N', 'DPN'] },
   { id: 'practice', where: ['de'], drive: true, name: '北コースで練習走行', sub: 'ツーリステンファーテンで北コースを流す（ドイツ人ドライバーと SP バトル）。ノアも一緒に走る（ノアの練習 +0.5）' },
   { id: 'sales', where: ['jp'], name: 'スポンサー営業', sub: '契約中のスポンサーを回ってイベント出演（1社ごとに1戦ぶんの支援金）。新しいオファーが来ることも' },
@@ -429,6 +429,21 @@ export function goalStatus(st) {
   const nx = rows.find((r) => !r.done);
   if (nx) nx.next = true;
   return rows;
+}
+// 目的②：ドライバーの腕とチューニングでタイムを上げる。クラス優勝車の平均ラップ（ニュル24時間コース 10分30秒）に届く目安の平均ラップ
+// 自分の記録は save.js の circuitAvg（走行の平均ラップ。ベストの107%以内の周）と circuitLaps（ベストラップ）
+export const PACE_GOAL = { key: 'nring_24h', name: 'ニュル24時間コース', target: 630 };
+export const PACE_TARGETS = [
+  { key: 'tsukuba_2000', name: '筑波', target: 67 },
+  { key: 'fuji_gp', name: '富士', target: 128 },
+  { key: 'suzuka_gp', name: '鈴鹿', target: 153 },
+];
+// 戻り値：[{ t, avg, best, done, gap }]（avg・best は記録がなければ null。gap：平均と目安の差 [s]）
+export function paceStatus(st) {
+  return PACE_TARGETS.map((t) => {
+    const avg = st.circuitAvg?.[t.key]?.avg ?? null, best = st.circuitLaps?.[t.key]?.time ?? null;
+    return { t, avg, best, done: avg != null && avg <= t.target, gap: avg != null ? avg - t.target : null };
+  });
 }
 // 週を進める。戻り値：{ lines, fail, done, from, to }（to/from：'jp'|'de'。場所が変わったら移動する）
 export function advanceWeek(st, rand = Math.random) {

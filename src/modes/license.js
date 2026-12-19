@@ -52,6 +52,11 @@ const scGapTxt = (run, T) => {
 };
 const radioText = (R) => R.text.replace('{time}', fmtTime(R.time ?? 0)).replace('{liters}', String(R.liters)).replace('{tol}', String(R.tol));
 const SUSPENDABLE = { mixed: true, endu: true, nls: true };
+// 試験の知らせ。「警告 1/3：理由」は大きい文字を「警告 1/3」だけにして、理由は下の小さい文字に（長いと画面からはみ出す）
+function flashMsg(hud, m) {
+  const k = m.indexOf('：');
+  if (/^警告/.test(m) && k > 0) hud.flash(m.slice(0, k), 1.8, m.slice(k + 1)); else hud.flash(m, 1.2);
+}
 const KIND_NAME = { quiz: '筆記', stop: '制動・停止', slalom: 'スラローム', section: '区間タイム', gymkhana: 'ジムカーナ', line: 'ライン評価', pit: 'ピット', flags: 'フラッグ', overtake: '追い越し', laps: '周回', start: 'スタート', rolling: 'ローリングスタート', defend: 'ディフェンス', blue: '青旗', sc: 'セーフティカー', race: '模擬レース', mixed: '混走・連続周回', endu: '耐久', nls: 'NLS 決勝' };
 
 // ニュル24h の決勝：予選（gridFrom）の自己ベストからクラスのグリッド（予選の記録がなければ test.grid.me）
@@ -553,7 +558,7 @@ export class LicenseTestMode {
       if (run.cond && !run.done) this.condStep(dt);
       this.P.impactDv = 0;
       this.rec.sample(dt, this.P.car);
-      while (run.msgs.length) this.hud.flash(run.msgs.shift(), 1.2);
+      while (run.msgs.length) flashMsg(this.hud, run.msgs.shift());
       if (run.done) this.finish();
     }
     // ゴースト
@@ -595,7 +600,7 @@ export class LicenseTestMode {
     this.t = run.t;
     if (this.night && this.test.clock) this.night.set(run.nightK || 0, !!run.wetNow);
     if (this.rain && this.test.weather) this.rain.setActive(!!run.wetNow);
-    while (run.msgs.length) this.hud.flash(run.msgs.shift(), 1.2);
+    while (run.msgs.length) flashMsg(this.hud, run.msgs.shift());
     if (run.done) this.finish();
   }
 
@@ -672,6 +677,7 @@ export class LicenseTestMode {
         + (car.fuel ? `<div class="lbl">燃料 ${car.fuel.liters.toFixed(1)}L${run.use && run.use.d > 500 ? `（1周 約${(run.use.f / run.use.d * this.path.length).toFixed(2)}L）` : ''}</div>` : '')
         + (car.rt || T.damage ? carDiagram(car, T, run) : '')
         + (T.raceRules ? `<div class="lbl">警告 ${run.warnN}/${T.warnMax ?? 4}</div>` : '')
+        + (T.offWarn != null ? `<div class="lbl">コースアウト警告 <b class="${run.offN ? 'neg' : ''}">${run.offN || 0}/${T.offWarn}</b></div>` : '')
         + `<div class="laps">${run.laps.slice(-6).map((l, i, a) => { const k = run.laps.length - a.length + i, f = run.lapInfo[k] || {}; return `<div>L${k + 1} ${fmtTime(l)}${f.tm ? '（交代）' : f.pit ? '（PIT）' : ''}</div>`; }).join('')}</div>`;
       if (run.stint) info = `<div class="lic-hudflag f-blue">${this.stintWho || 'ゼロ'}走行中</div><div class="lbl">早送り中。交代まで ${run.stint.wait != null ? `${Math.max(0, run.stint.wait).toFixed(0)}秒` : `${Math.max(0, (run.stint.target - run.sAbs) / 1000).toFixed(1)}km`}</div>` + info;
     } else if (T.kind === 'mixed') {
@@ -693,7 +699,7 @@ export class LicenseTestMode {
     if (run.cond) info += `<div class="lbl">${condText(run.cond)}</div>`;
     hud.tr.innerHTML = info ? `<div class="lic-tr">${info}</div>` : ''; // 暗い下地の上に（空・建物の明るい背景でも読める）
     const gh = this.ghostKind !== 'none' ? `　ゴースト：${GHOST_NAMES[this.ghostKind]}` : '';
-    hud.tl.innerHTML = `<div class="who">ライセンス試験　<span>${this.def.name}${T.wet ? '・雨' : T.rainZones ? '・ところにより雨' : ''}${T.night || run.nightK > 0.5 ? '・夜' : ''}</span></div><div>${T.short || T.pass}</div><div class="hint">Escでメニュー（やり直し）　リセット・接触・コースアウトは失格${gh}</div>`;
+    hud.tl.innerHTML = `<div class="who">ライセンス試験　<span>${this.def.name}${T.wet ? '・雨' : T.rainZones ? '・ところにより雨' : ''}${T.night || run.nightK > 0.5 ? '・夜' : ''}</span></div><div>${T.short || T.pass}</div><div class="hint">Escでメニュー（やり直し）　リセット・接触${T.offWarn != null ? `は失格・コースアウトは ${T.offWarn} 回まで警告` : '・コースアウトは失格'}${gh}</div>`;
     const cars = this.others.filter((o) => !o.parkedNow).map((o) => { if (o.active === false) { const p = this.path.posAt(o.sAbs); return { x: p.x, z: p.z, h: p.h, color: ROLE_MAP[o.role] || '#4aa3ff' }; } return { x: o.car.x, z: o.car.z, h: o.car.h, color: ROLE_MAP[o.role] || '#4aa3ff' }; });
     if (this.ghostModel && this.ghostModel.visible) { const gc = this.demo ? this.demo.car : this.ghostCar; if (gc) cars.push({ x: gc.x, z: gc.z, h: gc.h, color: 'rgba(255,255,255,0.6)' }); }
     cars.push({ x: car.x, z: car.z, h: car.h, self: true });

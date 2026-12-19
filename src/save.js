@@ -174,3 +174,16 @@ export function recordCircuitLap(st, key, time, car, src, pwr) {
   st.circuitLaps[key] = { time: +time.toFixed(3), carId: car.carId, pwr: pwr != null ? +pwr.toFixed(2) : null, src, date: new Date().toISOString() };
   return true;
 }
+// サーキットの平均ラップ（スケジュールの目的②の目安と比べる）。laps：その走行（走行会・プラクティス・予選・決勝）の周回の一覧
+// ピットや渋滞の周を除くため、その走行のベストの 107% 以内の周だけを平均する（3周以上）。いちばん速い平均を残す
+export function recordCircuitAvg(st, key, laps, car) {
+  if (!laps || laps.length < 3) return false;
+  const best = Math.min(...laps), ok = laps.filter((t) => t <= best * 1.07);
+  if (ok.length < 3) return false;
+  const avg = ok.reduce((a, b) => a + b, 0) / ok.length;
+  st.circuitAvg ||= {};
+  const prev = st.circuitAvg[key];
+  if (prev && prev.avg <= avg) return false;
+  st.circuitAvg[key] = { avg: +avg.toFixed(3), n: ok.length, carId: car.carId, date: new Date().toISOString() };
+  return true;
+}

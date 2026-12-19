@@ -137,4 +137,16 @@ ok(!r.fail && st.sched.twoClass === false, 'エボが間に合わなければ2�
   ok(s2.sched.state === 'season' && SC.goalStatus(s2)[0].done && SC.goalStatus(s2)[1].next, '国際C-C があれば2回目のドイツへ。次の目的は DMSB Permit');
 }
 
+// 目的②：平均ラップの目安（記録 save.js の recordCircuitAvg）
+{
+  const { recordCircuitAvg } = await import('../src/save.js');
+  const s3 = {};
+  ok(SC.paceStatus(s3).every((r) => r.avg == null && !r.done) && SC.PACE_GOAL.target === 630, '目的②：記録がなければ未達成。ニュルの目安 10分30秒');
+  ok(!recordCircuitAvg(s3, 'tsukuba_2000', [67.5, 66.9], { carId: 'gr86' }), '平均は3周から');
+  recordCircuitAvg(s3, 'tsukuba_2000', [67.2, 66.8, 90.0, 66.9, 67.0], { carId: 'gr86' }); // 90 秒（ピットの周）は除く
+  const r = SC.paceStatus(s3)[0];
+  ok(Math.abs(r.avg - 66.975) < 1e-6 && r.done && r.gap < 0, '筑波の平均 1:06.975 は目安 1:07 を達成（ピットの周は除く）');
+  ok(!recordCircuitAvg(s3, 'tsukuba_2000', [68, 68, 68], { carId: 'gr86' }) && s3.circuitAvg.tsukuba_2000.avg === 66.975, '遅い平均では更新しない');
+}
+
 if (fails) { console.log(fails, 'failed'); process.exit(1); }

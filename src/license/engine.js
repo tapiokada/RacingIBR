@@ -394,7 +394,10 @@ export class LicenseRun {
         if (!this.hitMsgT || this.t - this.hitMsgT > 3) { this.hitMsgT = this.t; this.msgs.push('接触（相手の責任）'); }
       }
       if (ctx.wall) return this.fail('壁に接触');
-      if (off) return this.fail('コースアウト（4輪とも白線の外）');
+      if (off && T.offWarn != null) { // 耐久の模擬訓練：offWarn 回までは警告（コースに戻れば続行）
+        if (!this.offWas) { this.offN = (this.offN || 0) + 1; if (this.offN > T.offWarn) return this.fail(`コースアウトが ${T.offWarn} 回を超えた`); this.msgs.push(`警告 ${this.offN}/${T.offWarn}：コースアウト（4輪とも白線の外）`); }
+      } else if (off) return this.fail('コースアウト（4輪とも白線の外）');
+      this.offWas = off;
     }
     if (T.damage && this.checkDamage(dt, car)) return;
     if (T.laps && !inPitArea) this.trackUse(car);

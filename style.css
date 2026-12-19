@@ -409,3 +409,14 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .lic-dmg.now .lic-dmg-h { color: #ff8a95; font-weight: 700; }
 /* 左上のヒント・回転計の TIRE の文字も明るく */
 .hud-tl .hint { color: #c9d4e2; }
+/* ピット作業中の表示（PitStop.renderWork） */
+.hud-prompt.pit-work { border-radius: 12px; padding: 12px 20px; min-width: 320px; text-align: left; border-color: #ffd400; }
+.pit-work .pw-head { font-size: 15px; font-weight: 800; letter-spacing: .1em; color: #ffd400; }
+.pit-work .pw-head b { font-size: 34px; margin-left: 14px; color: #fff; font-variant-numeric: tabular-nums; }
+.pit-work .pw-head small { font-size: 14px; color: #fff; margin-left: 4px; }
+.pit-work .pw-bar { height: 8px; background: rgba(255,255,255,.18); border-radius: 4px; overflow: hidden; margin: 6px 0 8px; }
+.pit-work .pw-bar i { display: block; height: 100%; background: #ffd400; }
+.pit-work .pw-row { display: flex; justify-content: space-between; gap: 18px; font-size: 15px; color: #c9d4e2; margin: 2px 0; }
+.pit-work .pw-row.done { color: #7fd38a; }
+.pit-work .pw-row.now { color: #fff; font-weight: 700; }
+.pit-work .pw-row span { font-variant-numeric: tabular-nums; }

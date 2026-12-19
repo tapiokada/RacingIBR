@@ -2,7 +2,7 @@
 // host：TownMode か NringFreeMode（kind = 'town' | 'nring'）。どちらも paused・dialog・session・hud を持つ
 import { el, Menu, panel } from '../ui/ui.js';
 import { portraitStage } from '../ui/portrait.js';
-import { fmtMoney, saveGame } from '../save.js';
+import { fmtMoney, fmtTime, saveGame } from '../save.js';
 import { hasLicense, testPassed } from '../data/licenses.js';
 import { storyPart, zeroDefeated } from '../data/storyparts.js';
 import { teamState, FUND_GOAL } from '../data/team.js';
@@ -10,7 +10,7 @@ import {
   startSchedule, seasonOn, whereNow, deadlineWarn, weekLabel, weeksLeft, fixedAt, tripAt, weekActions, chooseAction, finishDrive, advanceWeek, checkRefund,
   ACTION_BY_ID, FIXED, TRIPS, PAY_WEEK, NLS2_WEEK, H24_WEEK, EVO_WEEKS, EVO_TUNE_MAX, NOA_MAX, PARTNER, twoClassNeed, evoRace, debtOf, cost86Left, EVO_DECIDE_WEEK, EVO_FULL, EVO_24H, FIN,
   weekYear, SUZUKA_WEEK, SUZUKA_RACE, SUZUKA_BONUS, NOA_CF, noaJoined,
-  GOALS, goalStatus, IC_WEEK, DPN_WEEK,
+  GOALS, goalStatus, IC_WEEK, DPN_WEEK, PACE_GOAL, paceStatus,
   NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, noaActs, noaDefault, NOA_ENG, startNoaEng, hasEngineer, noaPop, NOA_DRIVE, noaDriveDue, noaWatchDue, noaRaceTrack, noaSkill, noaPrize, NOA_RACE_LAYOUT, tripNo,
 } from '../data/schedule.js';
 import { BMW_NAME } from './nrcars.js';
@@ -30,27 +30,38 @@ const kindOf = (host) => (host instanceof M.NringFreeMode ? 'nring' : 'town');
 const dateText = (S, w = S.week) => `${weekYear(S.year, w)}年${weekLabel(w)}`;
 const fixedName = (S, F) => `${F.name}${F.date && S.year === 1 ? `（${F.date}）` : ''}`;
 
-// 目的と期日の一覧（スケジュールの画面・シーズンの始まり）。達成 ✓、いちばん近い未達成 ▶（期日まであと何週）
-const PARALLEL = '並行して：車両の熟成（月末のチューン・エボの製作）と、ドライバーの習熟（公式レース・北コースの練習）';
+// 主な目的は2つ（スケジュールの画面・シーズンの始まり）
+// ① ライセンス：達成 ✓、いちばん近い未達成 ▶（期日まであと何週と説明）、その先は名前と期日だけ
 function goalsBlock(st) {
   const S = st.sched;
   const rows = goalStatus(st).map(({ g, done, left, next }) => el('div', { class: 'goal' + (done ? ' done' : next ? ' next' : '') },
     `${done ? '✓' : next ? '▶' : '・'} ${g.name}`,
-    el('span', { class: 'goal-due' }, `　期日 ${dateText(S, g.by)}の終わり${g.when.includes('週') ? '' : `（${g.when}）`}${done ? '' : left <= 0 ? '　— 今週まで' : `　あと ${left} 週`}`),
-    !done ? el('div', { class: 'goal-note' }, g.note + (g.by <= DPN_WEEK ? '。取れなければシーズン終了' : '')) : null));
-  return el('div', { class: 'team-note goals' }, el('b', {}, '目的と期日'), ...rows, el('div', { class: 'hint' }, PARALLEL));
+    done ? null : el('span', { class: 'goal-due' }, next ? `　${dateText(S, g.by)}の終わりまで${left <= 0 ? '（今週まで）' : `（あと ${left} 週）`}` : `　${weekLabel(g.by)}`),
+    next ? el('div', { class: 'goal-note' }, g.note + (g.by <= DPN_WEEK ? '。取れなければシーズン終了' : '')) : null));
+  return el('div', { class: 'team-note goals' }, el('b', {}, '目的① ニュル24時間に出るためのライセンス'), ...rows);
+}
+// ② タイム：クラス優勝車の平均ラップ（ニュル 10分30秒）と、そこへ届く目安（筑波・富士・鈴鹿の平均ラップ）
+const lapS = (t) => (t >= 60 ? fmtTime(t).replace(/\.000$/, '') : t.toFixed(3));
+function paceBlock(st) {
+  const rows = paceStatus(st).map(({ t, avg, best, done, gap }) => el('div', { class: 'goal pace' + (done ? ' done' : '') },
+    `${done ? '✓' : '・'} ${t.name} ${lapS(t.target)}`,
+    el('span', { class: 'goal-due' }, avg == null ? `　平均 —${best != null ? `（ベスト ${fmtTime(best)}）` : '（走行会・サーキットレースで3周以上）'}`
+      : `　平均 ${fmtTime(avg)}（${gap <= 0 ? '達成' : `あと ${gap.toFixed(3)} 秒`}）${best != null ? `　ベスト ${fmtTime(best)}` : ''}`)));
+  return el('div', { class: 'team-note goals' }, el('b', {}, `目的② タイム：${PACE_GOAL.name} 1周 ${lapS(PACE_GOAL.target)}（クラス優勝車の平均）`),
+    el('div', { class: 'hint' }, 'ドライバーの腕とチューニングで。目安の平均ラップ：'), ...rows);
 }
 // 12月からの目的（シーズンの初めに一度。前のセーブは次にスケジュールを開いたとき）
 const GOALS_TEXT = [
-  '2回目のドイツまでに国際Cライセンス。2月末までに DMSB を取得しないと、NLS には出場できない。その時点で、今年の挑戦は終わりだ。特に DMSB は、ほとんど一発で取得しなければいけない。',
-  '初参戦のオレたちにとって、取得しないことにはニュル24時間は走れない。ある意味、一番シビアにドライバーとしての腕を試されるわけだが、クラス優勝を目指すなら、こんなところで躓いてはいられない。',
+  '主な目的は2つだ。',
+  '① ニュル24時間に出るためのライセンス。2回目のドイツまでに国際C。2月末までに DMSB を取得しないと、NLS には出場できない。その時点で、今年の挑戦は終わりだ。特に DMSB は、ほとんど一発で取得しなければいけない。',
+  '② ドライバーの腕とチューニングで、タイムを上げること。クラス優勝車の平均ラップは、ニュル24時間コース1周10分30秒。そこへ届く目安として、平均で筑波1分7秒、富士2分8秒、鈴鹿2分33秒のペースを目指す。',
   '資金はめどがついたとはいえ、車両の熟成、ドライバーの習熟も並行して進めていかなければいけない。',
 ];
 function goalsScene(g, host, next) {
   const st = g.story; st.sched.goalsSeen = true; saveGame(st);
-  return notice(g, host, '12月からの目的と期日', [
+  return notice(g, host, '12月からの目的', [
     ...GOALS_TEXT.map((t) => el('div', { class: 'enc-line' }, t)),
-    goalsBlock(st),
+    goalsBlock(st), paceBlock(st),
     el('div', { class: 'hint' }, 'ポーズメニューの「スケジュール」に、いつでも出ています'),
   ], ['kakeru', 'b'], next);
 }
@@ -263,16 +274,22 @@ export function openWeek(g, host) {
   const need = twoClassNeed(S), need24 = twoClassNeed(S, '24h');
   const two = S.twoClass == null ? `2クラス出場：${weekLabel(EVO_DECIDE_WEEK)}の終わりに ${fmtMoney(need)}（あと ${fmtMoney(Math.max(0, need - T.fund))}。24時間だけなら ${fmtMoney(need24)}）`
     : S.twoClass ? `2クラス出場（86・エボ${S.evoOnly24 ? '・エボは24時間だけ' : ''}）　エボ：${S.evo.build >= EVO_WEEKS ? `完成・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}` : `製作 ${S.evo.build}/${EVO_WEEKS}（期限 ${weekLabel(NLS2_WEEK)}）`}` : '1クラス出場（86）';
+  // 主な目的2つを上に。チームの細かい状況（資金・エボ・ノア・チューン・予定）は「チームの状況と予定」へ（未払い・期限の警告はこの画面に）
+  const team = [
+    el('div', { class: 'hint' }, `参戦資金 ${fmtMoney(T.fund)}（86 のこれからの費用 ${fmtMoney(cost86Left(S, S.week + 1))}）`),
+    el('div', { class: 'hint' }, two),
+    el('div', { class: 'hint' }, noaJoined(S) ? `エボの製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}　ノアの練習 ${S.noa}/${NOA_MAX}` : 'エボ・ノアの練習：鈴鹿のあとから'),
+    S.noaCF ? el('div', { class: 'hint' }, `ノアの${NOA_CF.title}：${S.noaCF.backers}人 ${fmtMoney(S.noaCF.raised)} / ${fmtMoney(NOA_CF.target)}${S.noaCF.closed ? '（終了）' : `（${weekLabel(PAY_WEEK)}の出発前に締める。広報の週は手伝える）`}`) : null,
+    el('div', { class: 'hint' }, `86 のチューン：${tuneText(tuneOf(st))}（月末に方向を選ぶ）`),
+    upcoming.length ? el('div', { class: 'team-note' }, el('b', {}, 'これからの予定'), ...upcoming.map((u) => el('div', { class: 'hint' }, u))) : null,
+    el('div', { class: 'hint' }, '並行して：車両の熟成（月末のチューン・エボの製作）と、ドライバーの習熟（公式レース・北コースの練習）'),
+  ];
   const body = [
     el('div', { class: 'reward' }, `${dateText(S)}　${whereNow(st) === 'de' ? 'ドイツ・ニュルブルク' : '日本'}　本戦まで あと ${weeksLeft(st)} 週`),
     goalsBlock(st),
-    el('div', { class: 'team-note' },
-      el('div', { class: 'hint' }, `参戦資金 ${fmtMoney(T.fund)}（86 のこれからの費用 ${fmtMoney(cost86Left(S, S.week + 1))}）　${two}`),
-      debtOf(S) ? el('div', { class: 'hint warn' }, `⚠ 未払い ${fmtMoney(debtOf(S))}（${S.debt.map((d) => d.name).join('・')}）：払い終わるまで、週の行動は資金集め（公式レース・スポンサー営業・クラウドファンディング）だけ`) : null,
-      el('div', { class: 'hint' }, noaJoined(S) ? `エボの製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}　ノアの練習 ${S.noa}/${NOA_MAX}` : 'エボ・ノアの練習：鈴鹿のあとから'),
-      S.noaCF ? el('div', { class: 'hint' }, `ノアの${NOA_CF.title}：${S.noaCF.backers}人 ${fmtMoney(S.noaCF.raised)} / ${fmtMoney(NOA_CF.target)}${S.noaCF.closed ? '（終了）' : `（${weekLabel(PAY_WEEK)}の出発前に締める。広報の週は手伝える）`}`) : null,
-      el('div', { class: 'hint' }, `86 のチューン：${tuneText(tuneOf(st))}（月末に方向を選ぶ）`),
-      upcoming.length ? el('div', { class: 'hint' }, `予定：${upcoming.join('／')}`) : null),
+    paceBlock(st),
+    el('div', { class: 'hint' }, `参戦資金 ${fmtMoney(T.fund)}${upcoming.length ? `　次の予定：${upcoming[0]}` : ''}`),
+    debtOf(S) ? el('div', { class: 'hint warn' }, `⚠ 未払い ${fmtMoney(debtOf(S))}（${S.debt.map((d) => d.name).join('・')}）：払い終わるまで、週の行動は資金集め（公式レース・スポンサー営業・クラウドファンディング）だけ`) : null,
     deadlineWarn(st) ? el('div', { class: 'hint warn' }, `⚠ ${deadlineWarn(st)}`) : null,
   ];
   const items = [];
@@ -316,6 +333,7 @@ export function openWeek(g, host) {
       });
     }
   }
+  items.push({ label: 'チームの状況と予定', sub: '資金・2クラス出場・エボ・ノア・86 のチューン・これからの予定', action: () => { back(); notice(g, host, `チームの状況と予定（${dateText(S)}）`, team, ['karma', 'a'], () => openWeek(g, host)); } });
   items.push({ label: '戻る', action: back });
   const adv = weekAdvice(st);
   body.push(line('カルマ', adv.text));

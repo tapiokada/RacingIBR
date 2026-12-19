@@ -7,7 +7,7 @@ import { el, Menu, panel } from '../ui/ui.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { tuneSpecFn } from '../data/tune86.js';
 import { raceCar, raceLivery, RACE_CAR_NAME } from '../data/racecar.js';
-import { activeCar, fuelState, fmtMoney, fmtTime, recordCircuitLap } from '../save.js';
+import { activeCar, fuelState, fmtMoney, fmtTime, recordCircuitLap, recordCircuitAvg } from '../save.js';
 import { openSetup } from '../ui/setup.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { LapTracker, pauseMenu } from './common.js';
@@ -107,6 +107,7 @@ export class TrackDayMode {
         this.game.story.trackday[this.opts.layout.key] = { best: ev.time, carId: this.mine.carId, date: new Date().toISOString() };
       }
       recordCircuitLap(this.game.story, this.opts.layout.key, ev.time, this.mine, 'trackday', this.P.car.spec.pwr);
+      recordCircuitAvg(this.game.story, this.opts.layout.key, tr.laps, this.mine);
       if (this.state === 'checker') this.finish();
     }
   }
