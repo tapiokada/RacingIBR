@@ -295,7 +295,7 @@ export class RaceAI {
     const W = car.spec.car.width, CL = car.spec.car.length;
     const G = W + this.margin; // 中心間で確保したい横の間隔
     const hwNow = path.hw[pr.i];
-    let want = 0, conflict = false, vCap = 1e9, hazCap = false;
+    let want = 0, conflict = false, vCap = 1e9, hazCap = false, passing = false;
     if (this.started) this.runT += dt;
     const creep = new Set(); // 止まった車の横をゆっくり抜けている相手
     // 他車のコース上の位置（この更新の間だけ覚えておく。回避する側を選ぶとき、ほかの車がそこにいないかも見る）
@@ -319,11 +319,13 @@ export class RaceAI {
       const dh = o.h - (sw ? car.h : Math.atan2(path.tx[po.i], path.tz[po.i])), vAlong = o.vu * Math.cos(dh);
       // odd（hazardOn：サーキットのレースウィークエンドのライバルなど）：止まった・スピンした・その車自身の目標速度の 55% 未満で走っている車。スタート直後（5 秒）は除く
       // hazardT：その車が前の止まった車のために減速している（後ろの車へ伝わる。局所的な黄旗に近い）。ニュル（nrCull）は今までどおり別の扱い
-      const odd = this.hazardOn && this.runT > 5 && !NR_CULL(path) && (vAlong < 4 || Math.cos(dh) < 0.5 || vAlong < 0.55 * (o.aiProf ?? this.profile)[po.i] || (o.hazardT > 0 && vAlong < v));
+      // stopC：本当に止まった・スピンした・異常に遅い車（自分の速さとその車の目標速度の半分未満。直線の目標速度は上限なので、それだけと比べると加速中の車まで遅いと見た）。横をすり抜ける相手。odd はそれに加えて、止まった車のために減速している車（早めに減速するだけ。抜きにはいかない）
+      const stopC = this.hazardOn && this.runT > 5 && !NR_CULL(path) && (vAlong < 4 || Math.cos(dh) < 0.5 || vAlong < 0.5 * Math.min(v, (o.aiProf ?? this.profile)[po.i]));
+      const odd = stopC || (this.hazardOn && this.runT > 5 && !NR_CULL(path) && o.hazardT > 0 && vAlong < v);
       const extU = Math.abs(Math.cos(dh)) * (o.spec?.car?.length || CL) / 2 + Math.abs(Math.sin(dh)) * (o.spec?.car?.width || W) / 2; // 前後方向の半分
       // 横から見た相手の幅の半分（横を向いた車は車長の分だけ道をふさぐ）
       const ext = Math.abs(Math.sin(dh)) * (o.spec?.car?.length || CL) / 2 + Math.abs(Math.cos(dh)) * (o.spec?.car?.width || W) / 2;
-      r = { po, ds, u, w, xs, sw, vAlong, odd, ext, extU }; pc.set(o, r); return r;
+      r = { po, ds, u, w, xs, sw, vAlong, odd, stopC, ext, extU }; pc.set(o, r); return r;
     };
     const nrCull = NR_CULL(path);
     const far = (o) => Math.abs((o.y || 0) - (car.y || 0)) > 2 || (nrCull && (Math.abs(o.x - car.x) > 160 || Math.abs(o.z - car.z) > 160)); // 遠い車は見ない（全体を探す射影が重い：ニュルの混走）。立体交差の上下の道の車も見ない
@@ -332,18 +334,38 @@ export class RaceAI {
       if (o2 === self || far(o2)) return false;
       const q = projOf(o2);
       if (q.xs) return false;
-      if (Math.abs(q.po.lat - x) >= G - 0.3 || q.ds <= -(CL + 3) || q.ds >= CL + 8) return false;
-      // 少し前でも同じ速さ以上で離れていく車・少し後ろでも遅くて近づいてこない車はふさがない（追い越しに出られなかった）
-      if (q.ds > CL + 2 && o2.vu >= v - 1) return false;
+      if (Math.abs(q.po.lat - x) >= (q.stopC ? Math.max(G, W / 2 + q.ext + this.margin) : G) - 0.3 || q.ds <= -(CL + 3) || q.ds >= (q.stopC ? 30 : CL + 8)) return false;
+      // 少し前でも同じ速さ以上で離れていく車・少し後ろでも遅くて近づいてこない車はふさがない（追い越しに出られなかった）。止まった車（stopC）はふさぐ（自分も遅いと「離れていく」と見ていた）
+      if (q.ds > CL + 2 && o2.vu >= v - 1 && !q.stopC) return false;
       if (q.ds < -(CL + 1) && o2.vu <= v + 1) return false;
       return true;
     });
+    // 止まった車の横を抜ける位置（passX）：この先 40m までの止まった車（stopC）それぞれの幅＋余裕をふさいだ残りの、通れるすき間のうち、
+    // 今の位置（前に選んだ位置）に近い所。2台が並んで止まっていても、その外側を通る（1台ずつ側を選ぶと、もう1台の方へ寄っていた）
+    let passTgt = null;
+    if (this.hazardOn) {
+      const st = [];
+      for (const o of others) { if (far(o)) continue; const q = projOf(o); if (q.xs || !q.stopC || q.ds < -CL / 2 || q.ds > 40) continue; const r = W / 2 + q.ext + this.margin; st.push([q.po.lat - r, q.po.lat + r]); }
+      if (st.length) {
+        const lim = hwNow - W / 2 - 0.3, gaps = [];
+        st.sort((a, b) => a[0] - b[0]);
+        let x0 = -lim;
+        for (const [a, b] of st) { if (a > x0) gaps.push([x0, a]); x0 = Math.max(x0, b); }
+        if (x0 < lim) gaps.push([x0, lim]);
+        const ref = this.passX ?? pr.lat;
+        let bd = 1e9;
+        for (const [a, b] of gaps) { const m = Math.min(0.3, (b - a) / 2), x = clamp(ref, a + m, b - m), d = Math.abs(x - pr.lat) + Math.abs(x - ref) * 0.5; if (d < bd) { bd = d; passTgt = x; } }
+      }
+    }
+    this.passX = passTgt;
     for (const o of others) {
       if (far(o)) continue;
-      const { po, u, w, xs, sw, vAlong, odd, ext } = projOf(o);
+      const { po, u, w, xs, sw, vAlong, odd, stopC, ext, extU } = projOf(o);
       if (xs) continue;
       let ds = projOf(o).ds;
       const dlat = !sw && Math.abs(ds - u) < 6 ? po.lat - pr.lat : w;
+      // 止まった車の横のすき間（passTgt）を、先に動いている車が通っている：1台ずつ、その車の後ろについて通る（2台が同じすき間へ並んで入って接触していた）
+      if (passTgt != null && !stopC && ds > -1 && ds < CL + 12 && Math.abs(po.lat - passTgt) < G) vCap = Math.min(vCap, Math.max(0, vAlong) + Math.max(-3, ds - (CL + 1.5 + v * 0.1)) * 0.9);
       const closing = v - Math.max(0, vAlong);
       // ずっと遅い車（止まりかけ・ピットへ入る車）：ニュルは 29km/h 以上遅い車すべて。ほかのサーキットは止まった・スピンした・異常に遅い車（odd）だけ
       // （普通にコーナーへ減速している前の車で早くからブレーキを踏まない。鈴鹿のヘアピンでスピンして止まった車に後続が次々追突していた）
@@ -367,11 +389,13 @@ export class RaceAI {
       // 前に選んだ側がまだ使えるなら続ける（並んだ車の位置で毎回選び直すと、左右へ大きく振れて姿勢を崩した）
       const prevSide = this.avoidSide.get(o), keep = prevSide === -1 ? lo : prevSide === 1 ? hi : null;
       let tgt = keep != null && sides.includes(keep) ? keep : sides.includes(pref) ? pref : sides.length ? sides[0] : null;
+      if (stopC) tgt = passTgt; // 止まった車は、全部の止まった車を見て選んだすき間（passX。無ければ後ろで止まる）
       if (tgt != null) this.avoidSide.set(o, tgt === lo ? -1 : 1);
       if (Math.abs(ds) < CL + 1) {
         // 並走中：反対側へ横切らない。今の側で端いっぱいまで離れ、それでも間隔が足りなければアクセルを戻して後ろへ下がる
         const away = dlat > 0 ? -1 : 1;
-        tgt = clamp(po.lat + away * G, -lim, lim);
+        // 止まった車（stopC）は、選んだ側を続ける（横を向いた車はその幅の分 Gs だけ離れる。G に戻すと近すぎて止まった）
+        if (!(stopC && tgt != null)) tgt = clamp(po.lat + away * (stopC ? Gs : G), -lim, lim);
         // 下がるのは相手が横か前にいる車だけ（真後ろの車にまで下がっていて、止まった車の団子で前後の2台が互いに待ち続けた）。
         // ほぼ真横（0.5m 以内）は、決まった順（aiNo の大きい方）だけが下がる（両方が下がると並んだまま止まる）
         // 一度決めた順は 1.5m 離れるまで続ける（0.5m の境目で入れ替わらない）
@@ -384,6 +408,18 @@ export class RaceAI {
       if (tgt != null) {
         want = tgt - path.lineOff[pr.i];
       }
+      // 止まった車（stopC）の横を抜ける：通れる側（tgt）があれば止まらずにそちらへ寄り、横へずれきるのが間に合う速さ（横へ約 2.2m/s）まで落として抜ける。
+      // 横に並んだら黄旗の区間のように目標速度の 70%（ヘアピンでは約 35km/h）で通る。通れる側が無いときだけ後ろで止まる（下）
+      if (stopC && tgt != null && ds > -CL / 2 && ds < 40) {
+        const need = Math.max(0, Math.min(Math.abs(tgt - pr.lat), Gs - 0.2 - Math.abs(dlat))); // あと横へずれる量
+        const room = Math.max(0, u - CL / 2 - extU - 0.5); // 相手の後端までの距離
+        let cap = Math.max(9, 0.7 * this.profile[pr.i]);
+        if (need > 0.05 && ds > 0) cap = Math.min(cap, Math.max(2.5, room / (need / 1.6 + 0.4))); // 横へ約 1.6m/s（ハンドルの遅れ 0.4 秒）で、相手の後端までにずれきれる速さ
+        if (cap < v - 1) { car.hazardT = 1.2; if (cap < vCap) hazCap = true; }
+        vCap = Math.min(vCap, cap);
+        creep.add(o); passing = true;
+        continue;
+      }
       // 横に並べない／まだ横にずれきっていないときは後ろで待つ（追突しない）
       if (ds > 0 && (tgt == null || Math.abs(dlat) < Gs - 0.2)) {
         const vo = Math.max(0, vAlong);
@@ -391,18 +427,17 @@ export class RaceAI {
         // 間隔が詰まっていれば比例で、離れていても止まれる速さ（減速 6m/s²）まで
         let cap = Math.min(vo + Math.max(-3, gap) * 0.9, gap > 0 && crawl ? Math.sqrt(vo * vo + 12 * gap) : 1e9);
         if (odd && crawl && cap < v - 1) { car.hazardT = 1.2; if (cap < vCap) hazCap = true; } // hazardT は Vehicle.step で減る // 止まった車のために減速している（後ろの車にも早めに減速させる）
-        // 止まった車（odd）の横に通れる側があれば、止まって待たずに歩く速さで横へ出る（止まったままでは横へ動けない）
-        if (odd && tgt != null && vo < 3 && v < 4) { cap = Math.max(cap, 1.8); creep.add(o); }
         vCap = Math.min(vCap, cap);
       }
     }
+    if (passing) want = passTgt - path.lineOff[pr.i]; // 止まった車を抜けている間は、選んだすき間へ（ほかの車の回避で上書きしない）
     // 最終安全策：実際の位置で前方近くに相手がいて横の間隔が足りなければ減速（追突防止）
     for (const o of others) {
       const f0 = Math.sin(car.h), f1 = Math.cos(car.h);
       const rx0 = o.x - car.x, rz0 = o.z - car.z;
       const u = rx0 * f0 + rz0 * f1, w = rx0 * -f1 + rz0 * f0;
-      const q = creep.size || this.hazardOn ? projOf(o) : null, wo = q?.odd ? W / 2 + q.ext + 0.35 : W + 0.35; // 横を向いた車はその幅で見る
-      const cr = creep.has(o) && (u - CL / 2 - q.extU > 0.8 || Math.abs(w) >= W / 2 + q.ext + 0.2); // 横へ抜けている途中（前に余地がある・もう横にずれている）
+      const q = creep.size || this.hazardOn ? projOf(o) : null, wo = q?.odd ? W / 2 + q.ext + (v < 4 ? 0.12 : 0.35) : W + 0.35; // 横を向いた車はその幅で見る（歩く速さで横をすり抜けるときは 0.12m の間隔でよい）
+      const cr = creep.has(o) && (Math.abs(w) >= W / 2 + q.ext + 0.1 || (v < 2.5 && u - CL / 2 - q.extU > 0.8)); // 横へ抜けている途中（もう横にずれている・前に余地があって歩く速さ）
       if (!cr && u > 0 && u < CL + 4 + v * 0.3 && Math.abs(w) < wo) vCap = Math.min(vCap, Math.max(0, o.vu * Math.cos(o.h - car.h)) + Math.max(-3, u - CL - 1.2) * 0.8);
       // closeBrake（ライセンス試験のお手本・ニュルの混走）：ずっと遅い車へ速く近づいているときは、遠くから止まれる速さ（減速 6.5m/s²）に抑える。
       // 横の間隔は広めに見る（コーナーの手前で相手がラインへ寄ってくる）。追い抜きの計画中は除く
@@ -456,7 +491,7 @@ export class RaceAI {
     const hold = this.laneK != null ? laneLat(hwNow, this.laneK) : this.holdLat;
     if (hold != null && !conflict) want = clamp(hold, -(hwNow - W / 2 - 0.4), hwNow - W / 2 - 0.4) - path.lineOff[pr.i];
     {
-      let d = (want - this.offTarget) * Math.min(1, dt * (conflict ? 3 : 1.2));
+      let d = (want - this.offTarget) * Math.min(1, dt * (passing ? 6 : conflict ? 3 : 1.2)); // 止まった車を避けるときは早く寄せる
       // 特級・超級：横へ動く速さを速度に応じて制限する（高速の S 字で左右へ大きく振ると姿勢を崩す。170km/h で約 1.4m/s）
       if (this.ultra) { const r = clamp(65 / Math.max(v, 1), 1.2, 4) * dt; d = clamp(d, -r, r); }
       this.offTarget += d;
@@ -472,6 +507,8 @@ export class RaceAI {
       // （ラインへ戻るときも同じ。後ろから並びかけてきた車へ寄って当てていた）
       // laneK：offTarget は今の点のライン基準。先読みの点でも車線の中央になるように、ラインの横の位置の違い（lsh）を足す
       lsh = this.laneK != null ? (laneLat(path.hw[ti], this.laneK) - path.lineOff[ti]) - (laneLat(hwNow, this.laneK) - path.lineOff[pr.i]) : 0;
+      // 止まった車の横を抜けている間（passing）：横の位置をコースの中心から測って保つ（ラインに沿うと、ヘアピンではラインがイン側へ寄るので止まった車へ向かっていった）
+      if (passing && this.laneK == null) lsh = path.lineOff[pr.i] - path.lineOff[ti];
       let tgt = path.lineOff[ti] + this.offTarget + lsh;
       const mv = tgt - pr.lat;
       this.sideHeld = false;
@@ -515,7 +552,7 @@ export class RaceAI {
     const tx = path.lx[ti] + rx * extra, tz = path.lz[ti] + rz * extra;
     // laneK：車線の中央の線（LP）をたどる。先読みの点へ向けて切るだけだと、C1 の S 字で 2m 前後ずれて壁に当たった
     const LP = this.laneK != null && !line ? lanePath(path, this.laneK) : null;
-    let steer = LP ? this.ultraSteer(pr, clamp(path.lineOff[pr.i] + this.offTarget, -(hwNow - W / 2 - 0.3), hwNow - W / 2 - 0.3) - LP.lineOff[pr.i], dt, LP) : this.ultra || (this.planned && this.level === 'pro') ? (line ? this.ultraSteer(pr, extra - (line.lineOff[pr.i] - path.lineOff[pr.i]), dt, line) : this.ultraSteer(pr, extra, dt)) : steerToward(car, tx, tz);
+    let steer = LP ? this.ultraSteer(pr, clamp(path.lineOff[pr.i] + this.offTarget, -(hwNow - W / 2 - 0.3), hwNow - W / 2 - 0.3) - LP.lineOff[pr.i], dt, LP) : !passing && (this.ultra || (this.planned && this.level === 'pro')) ? (line ? this.ultraSteer(pr, extra - (line.lineOff[pr.i] - path.lineOff[pr.i]), dt, line) : this.ultraSteer(pr, extra, dt)) : steerToward(car, tx, tz);
     // 小さなコーナーでイン側の縁に寄りすぎたら切り増しを抑える（先読み点への直線がインを削るため）
     {
       const k = path.curv[pr.i];
