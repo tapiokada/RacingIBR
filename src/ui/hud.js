@@ -102,7 +102,7 @@ export class Hud {
       c.fillText(`BOOST ${car.boost.toFixed(2)}bar`, cx - 110, cy - 2);
     }
     // 燃料計（ストーリーのみ）
-    if (car.fuel) {
+    if (car.fuel && (!this.noFuel || car.fuel.liters / car.fuel.tank < 0.25)) { // noFuel：スプリントのレース（少なくなったときだけ出す）
       const f = car.fuel, r = Math.max(0, Math.min(1, f.liters / f.tank));
       const x0 = 8, y0 = 18, bw = 70, bh = 8; // 回転計の弧より上（キャンバス左上）
       const low = r < 0.15;
@@ -133,6 +133,14 @@ export class Hud {
       c.fillStyle = '#3ddc6a'; c.fillRect(x0, y0 + 5, 80 * k, 5);
     }
     if (car.rt) this.drawTires(c, car.rt);
+    // 入力量（アクセル 緑・ブレーキ 赤）：速度の数字の右の縦のバー
+    if (car.input) {
+      const bx = W - 22, by = cy - 104, bh = 74;
+      [[car.input.brake || 0, '#ff4d6d', 0], [car.input.throttle || 0, '#3ddc6a', 10]].forEach(([v, col, dx]) => {
+        c.fillStyle = 'rgba(255,255,255,0.14)'; c.fillRect(bx + dx, by, 7, bh);
+        c.fillStyle = col; c.fillRect(bx + dx, by + bh * (1 - Math.min(1, v)), 7, bh * Math.min(1, v));
+      });
+    }
     c.font = 'bold 11px sans-serif'; c.textAlign = 'left';
     tags.forEach(([t, col], i) => { c.fillStyle = col; c.fillText(t, cx - 110 + i * 46, cy - 64); });
   }

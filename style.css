@@ -427,3 +427,8 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .key-btn.key2 { opacity: .85; min-width: 64px; }
 .key-row.sel .key-btn.col { outline: 2px solid var(--yellow); }
 .credits-list .credits-head { color: var(--cyan); margin-top: 12px; font-weight: 600; }
+.hud-tr .standings .skip { color: var(--dim); line-height: .9; }
+.hud-tr .pos.gain { animation: posgain .6s ease-out 2; text-shadow: 0 0 18px #3ddc6a; }
+.hud-tr .pos.lose { animation: posgain .6s ease-out 2; text-shadow: 0 0 18px #ff4d6d; }
+@keyframes posgain { from { transform: scale(1.25); } to { transform: scale(1); } }
+.hud-msg.best { color: #b9ffcf; text-shadow: 0 0 24px #3ddc6a, 0 4px 0 rgba(0,0,0,.5); }

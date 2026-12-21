@@ -351,6 +351,8 @@ export class RaceWeekendMode {
     g.audio.playBgm('battle');
     this.endu = wk.endurance || null;
     this.dur = this.endu ? this.endu.min * 60 : 0;
+    // 燃料計：耐久・ピット作業のある試験だけ常に。スプリントでは残りが少ないときだけ（A14）
+    { const T = wk.license ? licenseTest(wk) : null; this.fuelHud = !!(this.endu || T?.minStops || T?.aiPit || T?.raceFuel != null); this.hud.noFuel = !this.fuelHud; }
     this.flag = false; // 耐久：チェッカーが出た
     this.laps = this.endu ? 9999 : wk.laps || RACE_FORMAT[wk.layout.course.circuit].laps;
     // 耐久：カケルの体力とぶつけたときの損傷（physics/driver.js）。観戦・ARCADE は無し
@@ -455,7 +457,7 @@ export class RaceWeekendMode {
           o.finLaps = o.tr.lap;
           if (e === this.P) this.playerFinished();
           else if (e.ai) e.ai.boost = 0.75; // クールダウン
-        } else if (e === this.P && o.finish == null) this.hud.flash(fmtTime(ev.time), 1.6, this.endu ? (this.raceT >= this.dur ? 'FINAL LAP' : `LAP ${o.tr.lap + 1}　残り ${fmtMS(this.dur - this.raceT)}`) : o.tr.lap === this.laps - 1 ? 'FINAL LAP' : `LAP ${o.tr.lap + 1}/${this.laps}`);
+        } else if (e === this.P && o.finish == null) this.lapFlash(o, ev.time, this.endu ? (this.raceT >= this.dur ? 'FINAL LAP' : `LAP ${o.tr.lap + 1}　残り ${fmtMS(this.dur - this.raceT)}`) : o.tr.lap === this.laps - 1 ? 'FINAL LAP' : `LAP ${o.tr.lap + 1}/${this.laps}`);
       }
     }
     if (this.state === 'finish') {
@@ -474,21 +476,40 @@ export class RaceWeekendMode {
     } else this.hud.tc.innerHTML = `<div class="lap">LAP <b>${this.state === 'grid' ? 1 : lap}</b>/${this.laps}</div><div class="time">${fmtTime(this.raceT)}</div>${this.lapTimesHtml(po)}`;
     const myD = po.tr.dist;
     // タイム差：前の車がいまの後ろの車の位置を通過してからの経過時間（自車の速さで変わらない実際の差）。
-    // 記録がまだない（スタート直後でグリッドの前の位置をまだ誰も通っていない）ときは距離の差 [m]
+    // 記録がまだない（スタート直後でグリッドの前の位置をまだ誰も通っていない）ときは距離の差から見込んだ秒（表の単位は秒にそろえる）
     const gapOf = (x) => {
       if (x.o.finish != null && po.finish != null) return `${(x.o.finish - po.finish >= 0 ? '+' : '−')}${Math.abs(x.o.finish - po.finish).toFixed(1)}s`;
       const d = x.o.tr.dist - myD, ahead = d >= 0;
       if (this.endu && Math.abs(d) >= this.path.length) { const n = Math.floor(Math.abs(d) / this.path.length); return `${ahead ? '−' : '+'}${n}Lap`; }
       const t = ahead ? passTime(x.o.hist, myD) : passTime(po.hist, x.o.tr.dist);
-      if (t == null) return `${ahead ? '−' : '+'}${Math.abs(d).toFixed(0)}m`;
+      if (t == null) return `${ahead ? '−' : '+'}${(Math.abs(d) / Math.max(8, Math.abs(this.P.car.vu))).toFixed(1)}s`; // 記録がまだない（スタート直後）：距離÷自分の速さの見込み
       return `${ahead ? '−' : '+'}${Math.max(0, this.raceT - t).toFixed(1)}s`;
     };
-    this.hud.tr.innerHTML = `<div class="pos ${pi === 0 ? 'p1' : 'p2'}">P${pi + 1}<small>/${this.cars.length}</small></div><div class="laps standings">${rank.map((x, i) => `<div class="${x.e === this.P ? 'best' : ''}">${i + 1}. ${this.nameOf(x.e.id)}${x.e.pit?.active ? ' <span class="behind">PIT</span>' : ''}${x.e === this.P ? '' : ((g) => ` <span class="${g[0] === '+' ? 'behind' : 'ahead'}">${g}</span>`)(gapOf(x))}${x.o.finish != null ? ' 🏁' : ''}</div>`).join('')}</div>`;
+    // 順位の変化（スタートから3秒以降）：光と音で知らせる
+    if (this.state === 'race' && this.raceT > 3 && this.lastPi != null && pi !== this.lastPi) { this.posFx = { t: 1.2, up: pi < this.lastPi }; this.game.audio.beep(pi < this.lastPi ? 1180 : 330, 0.12, 0.12); }
+    this.lastPi = pi;
+    if (this.posFx) { this.posFx.t -= dt; if (this.posFx.t <= 0) this.posFx = null; }
+    // 順位表：トップと自分の前後2台だけ（台数が少なければ全部）。間は「…」
+    const show = rank.map((x, i) => i === 0 || Math.abs(i - pi) <= 2 || rank.length <= 6);
+    const rows = [];
+    rank.forEach((x, i) => {
+      if (!show[i]) { if (show[i - 1]) rows.push('<div class="skip">…</div>'); return; }
+      rows.push(`<div class="${x.e === this.P ? 'best' : ''}">${i + 1}. ${this.nameOf(x.e.id)}${x.e.pit?.active ? ' <span class="behind">PIT</span>' : ''}${x.e === this.P ? '' : ((g) => ` <span class="${g[0] === '+' ? 'behind' : 'ahead'}">${g}</span>`)(gapOf(x))}${x.o.finish != null ? ' 🏁' : ''}</div>`);
+    });
+    this.hud.tr.innerHTML = `<div class="pos ${pi === 0 ? 'p1' : 'p2'}${this.posFx ? (this.posFx.up ? ' gain' : ' lose') : ''}">P${pi + 1}<small>/${this.cars.length}</small></div><div class="laps standings">${rows.join('')}</div>`;
     if (wk.license) {
       const T = licenseTest(wk), rt = this.P.car.rt;
-      this.hud.tl.innerHTML = `<div class="who">${T.id} ${T.name}　<span>${wk.license.name}</span></div><div>${T.short || T.pass}</div><div class="hint">燃料 ${this.P.car.fuel ? this.P.car.fuel.liters.toFixed(1) : '--'}L　タイヤ ${rt ? `${(Math.min(...rt.life) * 100).toFixed(0)}%` : '--'}　走路外 警告 ${Math.min(3, this.pen.warn)}/3　ペナルティ ${this.pen.list.length}${T.minStops ? `　ピット ${this.myStops || 0}/${T.minStops}` : ''}${this.endu ? `　残り ${fmtMS(Math.max(0, this.dur - this.raceT))}` : ''}</div>${this.cond ? `<div class="hint">${condText(this.cond)}</div>` : ''}<div class="hint">Esc：ポーズ（中断セーブ／リタイア）</div>`;
+      this.hud.tl.innerHTML = `<div class="who">${T.id} ${T.name}　<span>${wk.license.name}</span></div><div>${T.short || T.pass}</div><div class="hint">${this.fuelHud ? `燃料 ${this.P.car.fuel ? this.P.car.fuel.liters.toFixed(1) : '--'}L　` : ''}タイヤ ${rt ? `${(Math.min(...rt.life) * 100).toFixed(0)}%` : '--'}　走路外 警告 ${Math.min(3, this.pen.warn)}/3　ペナルティ ${this.pen.list.length}${T.minStops ? `　ピット ${this.myStops || 0}/${T.minStops}` : ''}${this.endu ? `　残り ${fmtMS(Math.max(0, this.dur - this.raceT))}` : ''}</div>${this.cond ? `<div class="hint">${condText(this.cond)}</div>` : ''}<div class="hint">Esc：ポーズ（中断セーブ／リタイア）</div>`;
     } else if (wk.spectate) this.hud.tl.innerHTML = `<div class="who">${this.wk.layout.name}　決勝</div><div class="lic-hudflag f-blue">観戦中：${wk.spectate.name}（${wk.spectate.carName}）${this.ff > 1 ? `　早送り ×${this.ff}` : ''}</div><div class="hint">F：早送り（×1・×3・×6）　Esc：ポーズ／結果までスキップ</div>`;
     else this.hud.tl.innerHTML = `<div class="who">${this.wk.layout.name}　${this.endu ? enduName(wk) : '決勝'}</div>${this.stint ? `<div class="lic-hudflag f-blue">ゼロ走行中${['none', 'wait'].includes(this.P.pit?.state) ? '（早送り）' : '（ピット）'}</div>` : ''}<div class="hint">Esc：ポーズ／${this.stint ? 'ピットイン指示' : 'リタイア'}${this.endu ? `　燃料 ${this.P.car.fuel ? this.P.car.fuel.liters.toFixed(1) : '--'}L` : ''}</div>${this.cond ? `<div class="hint">${condText(this.cond)}</div>` : ''}`;
+  }
+
+  // 周のタイムの表示。自己ベスト（このレースの中）を更新したら BEST LAP と音
+  lapFlash(o, time, sub) {
+    const best = o.laps.length > 1 && time <= Math.min(...o.laps.slice(0, -1));
+    if (best) this.game.audio.beep(1320, 0.18, 0.12);
+    this.hud.flash(fmtTime(time), 1.6, best ? `BEST LAP　${sub}` : sub);
+    if (best) this.hud.msg.classList.add('best'); else this.hud.msg.classList.remove('best');
   }
 
   // 順位：ゴールした車はゴール順、走行中は走行距離順
