@@ -2,7 +2,7 @@
 // 座標: x=東, z=南。heading h の前方ベクトル f=(sin h, cos h), 右ベクトル r=(-cos h, sin h)
 // yawRate w: 右旋回(上から見て時計回り)を正。dh/dt = -w
 
-import { RaceTires } from './racetire.js';
+import { RaceTires, StreetWear } from './racetire.js';
 const G = 9.81;
 export const FUEL_RATE = 2; // 燃料の減り方（実燃費の何倍で減るか）
 // ブレーキ装置の容量：車種データの brakeTorque（≒ ブレーキだけで出せる減速度[G]×質量×3.4）に掛ける倍率。
@@ -88,6 +88,8 @@ export class Vehicle {
     // レーシングタイヤ：温度と摩耗（opts.tireLife：各輪の残りの配列。ストーリーではガレージの車に保存）
     this.rt = spec.tire && spec.tire.race ? new RaceTires(spec.tire.race, opts.tireLife || null) : null;
     this.tireP = [0, 0, 0, 0];
+    this.tireWearK = 1; // 摩耗の倍率（ARCADE の「タイヤの摩耗 OFF」で 0）
+    this.sw = null; // ストリートタイヤの摩耗（StreetWear。ARCADE の「タイヤの摩耗 ON」だけ）
     this.tireE = [0, 0, 0, 0]; // タイヤマネジメント Easy の摩耗の仕事率（力から決める。すべりすぎは数えない）
     this.tireMode = 'hard'; // タイヤの減り方（プレイヤーの車は共通設定 tireMgmt）
     this.limiterHit = 0;
@@ -563,7 +565,7 @@ export class Vehicle {
       // キャンバー：ネガティブ量（ロールで外輪は減る）。横グリップは2.5°付近が最大、縦グリップは静的キャンバーで低下
       const e = wh.camber - wh.side * relRollDeg * 0.35;
       const latMul = 1 + 0.024 * e - 0.0048 * e * e;
-      const mu = s.mu * Math.max(0.6, 1 - 0.08 * (Fz / fz0 - 1)) * offMul * this.surfMu[i] * (this.rt ? this.rt.grip[i] : 1) * (this.wheelGrip ? this.wheelGrip[i] : 1) * (this.dmgGrip ?? 1); // dmgGrip：ぶつけたときの損傷（physics/driver.js） // wheelGrip：パンクした輪のグリップ（ライセンス試験）
+      const mu = s.mu * Math.max(0.6, 1 - 0.08 * (Fz / fz0 - 1)) * offMul * this.surfMu[i] * (this.rt ? this.rt.grip[i] : this.sw ? this.sw.grip[i] : 1) * (this.wheelGrip ? this.wheelGrip[i] : 1) * (this.dmgGrip ?? 1); // dmgGrip：ぶつけたときの損傷（physics/driver.js） // wheelGrip：パンクした輪のグリップ（ライセンス試験）
       const sx = kappa / kp, sy = alpha / ap;
       const sm = Math.hypot(sx, sy);
       let fx = 0, fy = 0, slope = 0;
@@ -581,7 +583,7 @@ export class Vehicle {
         }
       }
       this.wheelSlip[i] = sm; this.wheelSy[i] = sy;
-      if (this.rt) {
+      if (this.rt || this.sw) { // sw：ARCADE のストリートタイヤの摩耗
         this.tireP[i] = Math.abs(fx * (om * R - vl)) + Math.abs(fy * vt); // すべりの仕事率（タイヤの発熱・摩耗）
         // Easy：実際に出ている力から「グリップの範囲で滑ったとき」のすべりの仕事率を見積もる（力の使用率 u ×ピーク角ぶん滑ったとみなす）。
         // 切りすぎ・空転・ロックで余計に滑っても力は増えないので、減りは増えない
@@ -596,7 +598,8 @@ export class Vehicle {
       Tz += wh.pu * fv - wh.pv * fu;
     }
     fyAx[0] = fyF; fyAx[1] = fyR;
-    if (this.rt) this.rt.step(dt, this.tireP, loads, this.vu, this.fz0, this.tireMode, this.tireE);
+    if (this.rt) this.rt.step(dt, this.tireP, loads, this.vu, this.fz0, this.tireMode, this.tireE, this.tireWearK);
+    else if (this.sw) this.sw.step(dt, this.tireP, this.fz0, this.tireWearK);
     FuT = Fu; FvT = Fv;
     this.slip = slipMax;
     this.slipLong = slipLong;

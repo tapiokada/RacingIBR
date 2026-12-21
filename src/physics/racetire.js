@@ -64,7 +64,8 @@ export class RaceTires {
   update() { for (let i = 0; i < 4; i++) this.grip[i] = this.tempGrip(this.T[i]) * this.wearGrip(this.life[i]); }
 
   // P：各輪のすべりの仕事率 [W]、Fz：荷重 [N]、v：車速 [m/s]、fz0：各輪の静的荷重 [N]（タイヤの大きさの基準）
-  step(dt, P, Fz, v, fz0 = null, mode = 'hard', E = null) {
+  // wearK：摩耗の倍率（ARCADE の「タイヤの摩耗 OFF」で 0。省略で 1）
+  step(dt, P, Fz, v, fz0 = null, mode = 'hard', E = null, wearK = 1) {
     const easy = mode === 'easy' && E;
     const c = this.c;
     const h0 = 6 + 1.0 * Math.abs(v); // 冷却 [W/°C]（基準の大きさのタイヤ）
@@ -80,13 +81,35 @@ export class RaceTires {
       // 摩耗：温まっているほど（60°C〜適温の下限で増え、上限を超えるとさらに増える）
       const hot = smooth((T - 60) / (c.lo - 60)) * (T > c.hi && !easy ? 1 + 0.02 * (T - c.hi) : 1);
       const W = easy ? E[i] * EASY_K : P[i] * (mode === 'normal' && i < 2 ? NORMAL_FRONT : 1);
-      if (hot > 0 && W > 0) this.life[i] = Math.max(0, this.life[i] - W * WEAR_K * c.wear * (c.wearDry && this.dry ? c.wearDry : 1) * hot * Math.pow(k, WEAR_LOAD - 1) * dt);
+      if (hot > 0 && W > 0 && wearK > 0) this.life[i] = Math.max(0, this.life[i] - W * WEAR_K * c.wear * (c.wearDry && this.dry ? c.wearDry : 1) * hot * Math.pow(k, WEAR_LOAD - 1) * wearK * dt);
     }
     this.update();
   }
 
   // ピットで履き替えた新品：タイヤウォーマーで温めてある（適温の下限の 10°C 下）
   warm() { this.T.fill(this.c.lo - 10); this.update(); return this; }
+
+  avgLife() { return (this.life[0] + this.life[1] + this.life[2] + this.life[3]) / 4; }
+}
+
+// ARCADE の「タイヤの摩耗 ON」でストリートタイヤ（温度の計算をしないタイヤ）も減らす。
+// レーシングタイヤと同じすべりの仕事に比例した減り方（温まり具合は考えない。ミディアムと同じくらいの減り）と、同じグリップの落ち方
+export class StreetWear {
+  constructor() {
+    this.street = true;
+    this.c = { key: 'N', name: 'ストリート', color: '#cfd6e0', lo: -1e9, hi: 1e9 };
+    this.life = [1, 1, 1, 1];
+    this.T = [AMBIENT, AMBIENT, AMBIENT, AMBIENT];
+    this.grip = [1, 1, 1, 1];
+  }
+
+  step(dt, P, fz0 = null, wearK = 1) {
+    for (let i = 0; i < 4; i++) {
+      const k = fz0 ? Math.max(0.5, fz0[i] / FZ_REF) : 1;
+      if (P[i] > 0 && wearK > 0) this.life[i] = Math.max(0, this.life[i] - P[i] * WEAR_K * COMPOUNDS.medium.wear * Math.pow(k, WEAR_LOAD - 1) * wearK * dt);
+      this.grip[i] = RaceTires.prototype.wearGrip(this.life[i]);
+    }
+  }
 
   avgLife() { return (this.life[0] + this.life[1] + this.life[2] + this.life[3]) / 4; }
 }

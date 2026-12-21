@@ -135,7 +135,7 @@ export class Hud {
       c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(x0, y0 + 5, 80, 5);
       c.fillStyle = '#3ddc6a'; c.fillRect(x0, y0 + 5, 80 * k, 5);
     }
-    if (car.rt) this.drawTires(c, car.rt);
+    if (car.rt || car.sw) this.drawTires(c, car.rt || car.sw);
     // 入力量（アクセル 緑・ブレーキ 赤）：速度の数字の右の縦のバー
     if (car.input) {
       const bx = W - 22, by = cy - 104, bh = 74;
@@ -163,7 +163,7 @@ export class Hud {
       c.fillStyle = k; c.globalAlpha = 0.85; c.fillRect(x, y + bh * (1 - l), bw, bh * l); c.globalAlpha = 1;
       c.lineWidth = 2; c.strokeStyle = l < 0.3 && blink ? '#ff2d55' : k; c.strokeRect(x, y, bw, bh);
       c.fillStyle = '#fff'; c.font = 'bold 9px sans-serif'; c.textAlign = 'center';
-      c.fillText(String(Math.round(T)), x + bw / 2, y + bh / 2 + 3);
+      if (!rt.street) c.fillText(String(Math.round(T)), x + bw / 2, y + bh / 2 + 3); // ストリートタイヤ（ARCADE の摩耗）は温度なし
     }
     const avg = rt.avgLife(), worst = Math.min(...rt.life);
     c.textAlign = 'left'; c.font = 'bold 11px sans-serif'; c.fillStyle = worst < 0.3 ? '#ff2d55' : '#dde';

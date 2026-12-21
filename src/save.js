@@ -162,6 +162,25 @@ export function addRecord(layoutKey, rec) {
   return list.indexOf(rec);
 }
 
+// ---------------- ARCADE の記録（メダル） ----------------
+// ストーリーのセーブとは別のキー。{ cup: { [カップid]: { [Lv]: { pos, pts, car, date } } }, course: { [レイアウト key]: { [Lv]: { pos, car, date } } } }
+// pos はいちばん良い順位（1＝金・2＝銀・3＝銅）
+const ARCADE_KEY = 'ibr.arcade.v1';
+export function loadArcadeRecords() {
+  try { const r = JSON.parse(localStorage.getItem(ARCADE_KEY) || '{}'); return { cup: r.cup || {}, course: r.course || {} }; } catch (e) { return { cup: {}, course: {} }; }
+}
+// kind：'cup' | 'course'。前より良い順位のときだけ書き換える。戻り値：更新したか
+export function recordArcade(kind, key, lv, pos, extra = {}) {
+  if (!pos) return false;
+  const all = loadArcadeRecords();
+  const byKey = (all[kind][key] ||= {});
+  const prev = byKey[lv];
+  if (prev && prev.pos <= pos) return false;
+  byKey[lv] = { pos, ...extra, date: Date.now() };
+  try { localStorage.setItem(ARCADE_KEY, JSON.stringify(all)); } catch (e) { /* */ }
+  return true;
+}
+
 // ---------------- リプレイ（IndexedDB） ----------------
 let dbp = null;
 function db() {

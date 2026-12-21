@@ -33,4 +33,12 @@ ok(S.importSaves(txt) === 3 && S.loadSlot(2).money === 700 && S.loadSlot(1).mone
 let threw = false; try { S.importSaves('{"a":1}'); } catch (e) { threw = true; }
 ok(threw, '違う形式のファイルは断る');
 
+// ARCADE のメダル（B12）：別のキーに保存。良い順位のときだけ更新し、セーブ枠には影響しない
+const before = JSON.stringify([S.loadSlot(1), S.loadSlot(2), S.loadSlot(3)]);
+ok(S.recordArcade('cup', 'kanto', 5, 2, { pts: 24 }) && S.loadArcadeRecords().cup.kanto[5].pos === 2, 'カップの記録（2位＝銀）');
+ok(!S.recordArcade('cup', 'kanto', 5, 3) && S.loadArcadeRecords().cup.kanto[5].pos === 2, '悪い順位では書き換えない');
+ok(S.recordArcade('cup', 'kanto', 5, 1) && S.loadArcadeRecords().cup.kanto[5].pos === 1, '良い順位で更新（金）');
+ok(S.recordArcade('course', 'suzuka_gp', 7, 3) && S.loadArcadeRecords().course.suzuka_gp[7].pos === 3 && !S.recordArcade('course', 'suzuka_gp', 7, null), 'コースの記録・リタイアは記録しない');
+ok(JSON.stringify([S.loadSlot(1), S.loadSlot(2), S.loadSlot(3)]) === before && mem.has('ibr.arcade.v1'), 'セーブ枠は変わらない（ibr.arcade.v1 に保存）');
+
 if (fails) { console.log(`${fails} 件失敗`); process.exit(1); }

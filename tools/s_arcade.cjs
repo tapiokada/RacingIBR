@@ -1,4 +1,4 @@
-// ARCADE と PRACTICE のフルチューンの確認：タイトル → ARCADE → フルチューン（車種を選ぶ）→ パーツ → セッティング → コース → レース設定 → レース
+// ARCADE と PRACTICE のフルチューンの確認：タイトル → ARCADE → シングルレース → フルチューン（車種を選ぶ）→ パーツ → セッティング → コース → レース設定 → レース
 // usage: SCRIPT=tools/s_arcade.cjs OUT=<dir> node tools/smoke.cjs（COURSE=コースの名前の一部・既定は横浜GP）
 module.exports = async (pg, OUT) => {
   const key = async (k, n = 1, wait = 120) => { for (let i = 0; i < n; i++) { await pg.keyboard.press(k); await pg.waitForTimeout(wait); } };
@@ -10,8 +10,12 @@ module.exports = async (pg, OUT) => {
   };
   await pg.evaluate(() => { try { localStorage.removeItem('ibr.fullTune.v1'); } catch (e) { /* */ } });
   console.log(await pick('ARCADE'));
+  console.log(await pick('シングルレース'));
   console.log(await pick('フルチューン'));
-  console.log(await pick('R34-GTR'));
+  // 車種選択（28車種のグリッド）：→ で R34-GTR まで進めて Enter
+  await pg.waitForTimeout(800);
+  const ci = await pg.evaluate(() => [...document.querySelectorAll('.cs-card .cs-name')].findIndex((e) => e.textContent.includes('R34-GTR')));
+  await key('ArrowRight', ci, 60); await key('Enter', 1, 400);
   await pg.waitForTimeout(500);
   // パーツ画面：最初の項目を ▶ で 2 つ送る、ターボ・軽量化も変える
   const shopTitle = await pg.evaluate(() => document.querySelector('.panel-title')?.textContent);
