@@ -7,7 +7,7 @@ import { hasLicense, testPassed } from '../data/licenses.js';
 import { storyPart, zeroDefeated } from '../data/storyparts.js';
 import { teamState, FUND_GOAL } from '../data/team.js';
 import {
-  startSchedule, seasonOn, whereNow, deadlineWarn, weekLabel, weeksLeft, fixedAt, tripAt, weekActions, chooseAction, finishDrive, advanceWeek, checkRefund,
+  startSchedule, seasonOn, cfInfo, whereNow, deadlineWarn, weekLabel, weeksLeft, fixedAt, tripAt, weekActions, chooseAction, finishDrive, advanceWeek, checkRefund,
   ACTION_BY_ID, FIXED, TRIPS, PAY_WEEK, NLS2_WEEK, H24_WEEK, EVO_WEEKS, EVO_TUNE_MAX, NOA_MAX, PARTNER, twoClassNeed, evoRace, debtOf, cost86Left, EVO_DECIDE_WEEK, EVO_FULL, EVO_24H, FIN,
   weekYear, SUZUKA_WEEK, SUZUKA_RACE, SUZUKA_BONUS, NOA_CF, noaJoined,
   GOALS, goalStatus, IC_WEEK, DPN_WEEK, PACE_GOAL, paceStatus,
@@ -184,6 +184,16 @@ function endWeek(g, host, next = () => {}) {
   const r = advanceWeek(st);
   saveGame(st);
   const T = teamState(st), noaLines = r.noa?.lines || [], rest = r.lines.filter((l) => !noaLines.includes(l));
+  if (r.fail && r.stage) {
+    return notice(g, host, `${weekLabel(w)}　シーズン終了 → 翌年へ`, [
+      el('div', { class: 'lic-result ng' }, `${r.stage.name}で止まった`),
+      el('div', { class: 'hint warn' }, r.fail),
+      line('カルマ', `悔しいですね。……でも、全部やり直しじゃありません。来年、${weekLabel(r.stage.from)}から、${r.stage.name}にもう一度行きましょう`),
+      ...r.lines.map((l) => el('div', { class: 'hint' + (l.startsWith('⚠') ? ' warn' : '') }, l)),
+      el('div', { class: 'hint' }, `難易度 スタンダード：ライセンス・エボ・ノアの練習・前の段階の記録は残る（再エントリー費 ${fmtMoney(r.stage.entry)}）`),
+      el('div', { class: 'reward' }, `参戦資金 ${fmtMoney(T.fund)}`),
+    ], ['karma', 'b'], () => { if (!moveIfNeeded(g, host, `${S.year}年目　${weekLabel(S.week)}`)) { if (!scheduleNotices(g, host, next)) next(); } });
+  }
   if (r.fail) {
     return notice(g, host, `${weekLabel(w)}　シーズン終了`, [
       el('div', { class: 'lic-result ng' }, 'ニュル24時間に届かなかった'),
@@ -291,7 +301,7 @@ export function openWeek(g, host) {
   const team = [
     el('div', { class: 'hint' }, `参戦資金 ${fmtMoney(T.fund)}（86 のこれからの費用 ${fmtMoney(cost86Left(S, S.week + 1))}）`),
     el('div', { class: 'hint' }, two),
-    S.noaCF ? el('div', { class: 'hint' }, `ノアの${NOA_CF.title}：${S.noaCF.backers}人 ${fmtMoney(S.noaCF.raised)} / ${fmtMoney(NOA_CF.target)}${S.noaCF.closed ? '（終了）' : `（${weekLabel(PAY_WEEK)}の出発前に締める。広報の週は手伝える）`}`) : null,
+    S.noaCF ? el('div', { class: 'hint' }, `ノアの${cfInfo(S).title}：${S.noaCF.backers}人 ${fmtMoney(S.noaCF.raised)} / ${fmtMoney(cfInfo(S).target)}${S.noaCF.closed ? '（終了）' : `（${weekLabel(PAY_WEEK)}の出発前に締める。広報の週は手伝える）`}`) : null,
     el('div', { class: 'hint' }, `86 のチューン：${tuneText(tuneOf(st))}（月末に方向を選ぶ）`),
     upcoming.length ? el('div', { class: 'team-note' }, el('b', {}, 'これからの予定'), ...upcoming.map((u) => el('div', { class: 'hint' }, u))) : null,
     paceBlock(st),
@@ -476,7 +486,7 @@ async function noaEntryScene(g, host, next) {
   const { seasonScene } = await import('./story.js');
   const release = holdHost(g, host);
   host.dialog = seasonScene(g, NOA_ENTRY, {
-    info: [`${dateText(S, SUZUKA_WEEK)}の終わり`, `${NOA_CF.title}　目標 ${fmtMoney(NOA_CF.target)}`,
+    info: [`${dateText(S, SUZUKA_WEEK)}の終わり`, `${cfInfo(S).title}　目標 ${fmtMoney(cfInfo(S).target)}`,
       `支援は毎週、参戦資金へ（ノアが活動した週に多い。${weekLabel(PAY_WEEK)}の出発前に締める）`, 'カケルが「クラウドファンディングの広報」を選んだ週は、手伝って上乗せ', 'これから毎週、ノアの行動も1つ選べる（レース・スポンサー探し・クラウドファンディング・エボのチューニング・練習。選ばなければノアが自分で決める）'],
     items: [{ label: '次へ', action: () => { release(); noaEngineerScene(g, host, next); } }],
     onBack: () => { release(); noaEngineerScene(g, host, next); },
@@ -503,7 +513,7 @@ async function noaDriveScene(g, host, next) {
   const { seasonScene } = await import('./story.js');
   const release = holdHost(g, host);
   host.dialog = seasonScene(g, NOA_DRIVE_SCENE, {
-    info: [`${NOA_CF.title}：${C.backers}人 ${fmtMoney(C.raised)} / ${fmtMoney(NOA_CF.target)}`, `ノアの人気 ${Math.round(noaPop(S))}（宣伝部長・ランサーズのリーダー。支援者とスポンサー探しに効く）`,
+    info: [`${cfInfo(S).title}：${C.backers}人 ${fmtMoney(C.raised)} / ${fmtMoney(cfInfo(S).target)}`, `ノアの人気 ${Math.round(noaPop(S))}（宣伝部長・ランサーズのリーダー。支援者とスポンサー探しに効く）`,
       `鬼気迫るノア：これからクラウドファンディングの活動 ×${NOA_DRIVE.cf}、スポンサー探し +${NOA_DRIVE.sponsor * 100}%、エボのレースも少し強く`],
     items: [{ label: '次へ', action: () => { release(); next(); } }],
     onBack: () => { release(); next(); },
@@ -617,7 +627,7 @@ function openNoaWeek(g, host) {
   const box = panel(`ノアの行動 — ${dateText(S)}`,
     el('div', { class: 'team-note' },
       el('div', { class: 'hint' }, `エボ：製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}・耐久テスト ${S.evo.rel || 0}/${EVO_REL_MAX}　練習 ${S.noa}/${NOA_MAX}　人気 ${Math.round(noaPop(S))}${S.noaDrive ? '（鬼気迫る）' : ''}　スポンサー ${(S.noaSp || []).length}社　エンジニア ${hasEngineer(S) ? NOA_ENG.name : S.noaEng ? `探し中（${S.noaEng.tries}回）` : '—'}`),
-      C ? el('div', { class: 'hint' }, `${NOA_CF.title}：${C.backers}人 ${fmtMoney(C.raised)} / ${fmtMoney(NOA_CF.target)}${C.closed ? '（終了）' : ''}`) : null),
+      C ? el('div', { class: 'hint' }, `${cfInfo(S).title}：${C.backers}人 ${fmtMoney(C.raised)} / ${fmtMoney(cfInfo(S).target)}${C.closed ? '（終了）' : ''}`) : null),
     line('ノア', S.noaAct ? '決めたわ。……あとは結果を待ってて' : C && !C.closed ? '今週、私は何をすればいい？ ……決めないなら、勝手に支援を集めてくるけど' : '今週、私は何をすればいい？'));
   const dlg = el('div', { class: 'screen dialog result eq-scene' }, portraitStage('noa', 'a'), box);
   const menu = new Menu(g, items, { onBack: reopen });

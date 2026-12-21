@@ -62,6 +62,23 @@ ok(SC.whereNow(st) === 'de' && SC.weekActions(st).some((x) => x.a.id === 'licens
 SC.chooseAction(st, 'cf', rand);
 ok(teamState(st).cf && teamState(st).cf.backers > 0, 'クラウドファンディングの広報');
 SC.advanceWeek(st, rand); SC.advanceWeek(st, rand);
+// A9：難易度ごとの失敗の重さ（DMSB Permit なしで2月第4週を終える）
+{
+  const b = structuredClone(st); b.diff = 'beginner'; const f0 = teamState(b).fund, w0 = b.sched.week;
+  const rb = SC.advanceWeek(b, rand);
+  ok(!rb.fail && rb.retry && b.sched.week === w0 && b.sched.year === 1 && teamState(b).fund === f0 - SC.FAIL_STAGES[w0].fee, `ビギナー：同じ週をやり直し（費用 ${SC.FAIL_STAGES[w0].fee / 10000}万円）`);
+  const sd = structuredClone(st); sd.diff = 'standard'; const f1 = teamState(sd).fund;
+  const rs = SC.advanceWeek(sd, rand);
+  ok(rs.fail && rs.stage && sd.sched.state === 'season' && sd.sched.year === 2 && sd.sched.week === SC.FAIL_STAGES[w0].from && licState(sd).granted.IC && sd.sched.twoClass == null, 'スタンダード：翌年、その段階（2回目のドイツ行き）から。ライセンスは残る・エボの参戦は決め直し');
+  ok(teamState(sd).fund < f1 && rs.lines.some((l) => l.includes('再エントリー費')), 'スタンダード：再エントリー費を払う');
+  // 週の挑戦回数（リアル：3回）
+  const rl = structuredClone(sd); rl.diff = 'real'; SC.chooseAction(rl, 'license_de', rand); const T = TEST_BY_ID['DPN-02'] || Object.values(TEST_BY_ID).find((t) => t.stage === 'DPN' && t.kind !== 'quiz');
+  ok(!SC.scheduleTestLock(rl, T), 'リアル：最初は受けられる');
+  const rec = (licState(rl).tests[T.id] ||= { tries: 0, passes: 0 }); rec.tries += 3;
+  ok(/3回まで/.test(SC.scheduleTestLock(rl, T) || ''), 'リアル：同じ週に同じ試験は3回まで');
+  const bb = structuredClone(rl); bb.diff = 'beginner'; ok(!SC.scheduleTestLock(bb, T), 'ビギナー：同じ週に何度でも');
+}
+st.diff = 'real';
 r = SC.advanceWeek(st, rand);
 ok(r.fail && st.sched.state === 'funding' && st.sched.year === 2, 'DMSB Permit が取れなければ翌年に持ち越し');
 ok(SC.scheduleTestLock(st, TEST_BY_ID['NLS-01']) && !SC.scheduleTestLock(st, TEST_BY_ID['IC-01']), '集め直しのあいだ');
@@ -134,7 +151,7 @@ ok(!r.fail && st.sched.twoClass === true && st.sched.evoOnly24, 'エボが NLS �
 }
 // 目的と期日：国際C-C は2月第1週の終わり（2回目のドイツ行きの前）、DMSB Permit は2月末
 {
-  const s = mk(FUND_GOAL * 3, false); SC.startSchedule(s);
+  const s = mk(FUND_GOAL * 3, false); s.diff = 'real'; SC.startSchedule(s);
   ok(SC.GOALS.map((g) => g.by).join() === [SC.IC_WEEK, SC.DPN_WEEK, SC.NLS1_WEEK, SC.NLS2_WEEK, SC.H24_WEEK].join() && SC.weekLabel(SC.IC_WEEK) === '2月第1週' && SC.weekLabel(SC.DPN_WEEK) === '2月第4週', '目的の期日：国際C-C 2月第1週・DMSB 2月第4週・NLS・24時間');
   ok(SC.goalStatus(s)[0].next && SC.goalStatus(s)[0].left === SC.IC_WEEK, '最初の目的は国際C-C（あと8週）');
   let f = null;

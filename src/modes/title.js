@@ -4,8 +4,11 @@ import { el, Menu, panel } from '../ui/ui.js';
 import { openSettings } from '../ui/settings.js';
 import { hasSave, loadGame, newGameState, fmtMoney, loadRecords, fmtTime, loadPracticeSetup, listSlots, exportSaves, importSaves } from '../save.js';
 // セーブ枠の説明（所持金・勝利数・保存日時）
-const slotDesc = (st) => `${st.autoAt ? '［オート］' : `［スロット ${st.slot || 1}］`}${fmtMoney(st.money)}　${st.wins}勝　${st.savedAt ? new Date(st.savedAt).toLocaleString('ja-JP') : ''}`;
+const slotDesc = (st) => `${st.autoAt ? '［オート］' : `［スロット ${st.slot || 1}］`}［${diffOf(st).name}］${fmtMoney(st.money)}　${st.wins}勝　${st.savedAt ? new Date(st.savedAt).toLocaleString('ja-JP') : ''}`;
 import { LAYOUTS, AREAS, PRACTICE_GROUPS, groupOfLayout } from '../data/map.js';
+import { DIFFS, DIFF_IDS, diffOf, applyDiff } from '../data/difficulty.js';
+import { saveSettings } from '../input.js';
+import { setAiLevel } from '../ai.js';
 
 // FREE RUN：エリアの全道路
 const TOWN_SUB = {
@@ -136,7 +139,7 @@ export class TitleMode {
         disabled: kind === 'load' && !st,
         action: () => {
           if (kind === 'load') { this.startStory(st); return; }
-          const go = () => { const ns = newGameState(); ns.slot = n; this.startStory(ns); };
+          const go = () => this.pickDiff(n, () => this.pickSlot(kind));
           if (!st) { go(); return; }
           this.setMenu([
             { label: `はい（スロット ${n} で最初から）`, sub: 'この枠のデータは、次にこの枠へ保存したときに上書きされます', action: go },
@@ -146,6 +149,20 @@ export class TitleMode {
       })),
       { label: '戻る', action: back },
     ], back, kind === 'load' ? 'LOAD' : 'NEW GAME — セーブする枠');
+  }
+
+  // 難易度を選んで始める（A9）。設定（アシスト・AI・レース規則・タイヤ）にまとめて入り、失敗の重さ・週の挑戦回数はこのセーブに残る
+  pickDiff(n, back) {
+    this.setMenu([
+      ...DIFF_IDS.map((id) => ({
+        label: DIFFS[id].name + (id === 'standard' ? '（おすすめ）' : ''), sub: DIFFS[id].sub,
+        action: () => {
+          applyDiff(this.game.settings, id); saveSettings(this.game.settings); setAiLevel(this.game.settings.aiLevel);
+          const ns = newGameState(); ns.slot = n; ns.diff = id; this.startStory(ns);
+        },
+      })),
+      { label: '戻る', action: back },
+    ], back, `NEW GAME — 難易度（スロット ${n}）　アシスト・AI・レース規則はあとから設定で1つずつ変えられます`, DIFF_IDS.indexOf('standard'));
   }
 
   saveIO() {

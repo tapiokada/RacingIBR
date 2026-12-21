@@ -4,6 +4,7 @@ import { el, panel } from './ui.js';
 import { ACTIONS, DEFAULT_SETTINGS, keyLabel, saveSettings } from '../input.js';
 import { AI_LEVELS, AI_LEVEL_NAME, setAiLevel } from '../ai.js';
 import { setMapUp } from './hud.js';
+import { DIFFS, DIFF_IDS, applyDiff, diffOf } from '../data/difficulty.js';
 
 export function openSettings(game, onClose) {
   const s = game.settings;
@@ -85,6 +86,12 @@ export function openSettings(game, onClose) {
     list.appendChild(el('div', { class: 'hint' }, 'レーシングタイヤの減り方（自分の車だけ。ライバルの AI は常に Hard）。Hard（リアル）：タイヤが滑った分だけ減る（ハンドルの切りすぎ・ホイールスピン・ロックで大きく減る）。Normal（標準）：Hard の前輪の減りを 15% 減らす（キー操作ではハンドルを切りすぎやすいため）。Easy（簡易）：曲がる・加速する・止まる力の大きさだけで減り、切りすぎ・空転・ロックでは余計に減らない。ライセンス試験の判定にもこの設定が使われます。'));
     opt('キーのハンドル', () => ((s.keySteer ?? 'smooth') === 'smooth' ? 'なめらか' : 'すばやい'), () => { s.keySteer = (s.keySteer ?? 'smooth') === 'smooth' ? 'quick' : 'smooth'; });
     list.appendChild(el('div', { class: 'hint' }, 'なめらか（標準）：キーを押している間に少しずつ切れていき（0.2秒で上限）、離すと戻ります。短く押す・押す長さで切れ角を調整でき、前輪が滑りにくくタイヤが長持ちします。すばやい：押すとすぐ上限まで切れます（切る・戻すをくり返すと前輪が滑ってタイヤが減りやすい）。'));
+    {
+      // 難易度のプリセット（A9）：アシスト・AI・レース規則・タイヤをまとめて入れる（第五部の失敗の重さ・週の挑戦回数はセーブごと。NEW GAME で選ぶ）
+      const same = (id) => Object.entries(DIFFS[id].set).every(([k, v]) => s[k] === v);
+      opt('難易度のプリセット（まとめて入れる）', () => { const id = DIFF_IDS.find(same); return id ? DIFFS[id].name : 'カスタム'; }, () => { const cur = DIFF_IDS.findIndex(same); applyDiff(s, DIFF_IDS[(cur + 1) % DIFF_IDS.length]); setAiLevel(s.aiLevel); saveSettings(s); setTimeout(build, 0); });
+      list.appendChild(el('div', { class: 'hint' }, `ビギナー：${DIFFS.beginner.sub}。スタンダード：${DIFFS.standard.sub}。リアル：${DIFFS.real.sub}。※第五部の失敗の重さと週の挑戦回数は、NEW GAME で選んだ難易度（セーブごと）。${game.story ? `いまのセーブ：${diffOf(game.story).name}` : ''}`));
+    }
     list.appendChild(el('div', { class: 'key-sep' }, 'AI（ライバル）'));
     opt('レース規則（本編のレース）', () => ({ off: 'オフ', std: '標準（走路外4回目・接触 +5秒）', strict: '厳格（走路外2回目から・接触 +10秒）' })[s.raceRules ?? 'std'], () => { const L = ['off', 'std', 'strict']; s.raceRules = L[(L.indexOf(s.raceRules ?? 'std') + 1) % 3]; });
     opt('AIレベル', () => AI_LEVEL_NAME[s.aiLevel || 'mid'], () => { s.aiLevel = AI_LEVELS[(AI_LEVELS.indexOf(s.aiLevel || 'mid') + 1) % AI_LEVELS.length]; setAiLevel(s.aiLevel); });
