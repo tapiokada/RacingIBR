@@ -1,4 +1,5 @@
 // エンカウントバトル
+import { rematchReward } from '../data/rivalmeta.js';
 import { DriveSession } from '../session.js';
 import { Hud, rivalMapColor } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
@@ -227,7 +228,7 @@ export class BattleMode {
     this.session.frozen = true;
     let unlockMsg = '';
     if (win) {
-      st.wins++; st.money += r.reward; st.defeated[r.id] = (st.defeated[r.id] || 0) + 1;
+      this.prize = rematchReward(st, r); st.wins++; st.money += this.prize; st.defeated[r.id] = (st.defeated[r.id] || 0) + 1;
       if (r.id === 'zero' && st.defeated.zero === 1) unlockMsg = '第一部 了 — 本編 TEAM OVERTAKE が始まった！　榛名山エリアも解放（ポーズメニューから移動）';
       if (this.opts.quest) { markQuestDone(st, this.opts.quest); unlockMsg ||= `依頼達成：${this.opts.quest.title}`; }
     }
@@ -245,7 +246,7 @@ export class BattleMode {
       g.transition(() => g.setMode(this.opts.backMode ? this.opts.backMode(this.endPos(), msg) : new TownMode(g, { returnPos: this.endPos(), message: msg })));
     };
     if (win) {
-      box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(r.reward)} 獲得！`));
+      box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(this.prize)} 獲得！${this.prize < r.reward ? '（再戦）' : ''}`));
       box.appendChild(el('div', { class: 'hint' }, '戦利品：ライバルのマシンからパーツを1つ選んで持ち帰れます'));
       const parts = Object.entries(r.parts).filter(([, id]) => id).map(([cat, id]) => ({ cat, p: PART_BY_ID[id] }));
       const menu = new Menu(g, parts.map(({ cat, p }) => ({

@@ -1,5 +1,6 @@
 // Practice FREE RUN：南横浜タウン。山下・元町・山手・新山下・本牧ふ頭・本牧の幅員5.5m以上の道路（山手の丘の高低差あり）を自由に走行。
 // 新山下の入口（SYI）から首都高 新環状（CCW：K1横羽線・東京方面）へ、新環状の新山下出口（SYO）からこの街へ
+import { rivalInfo, rematchReward } from '../data/rivalmeta.js';
 import { DriveSession } from '../session.js';
 import { Hud, rivalMapColor } from '../ui/hud.js';
 import { VIEW_NAMES } from '../render/cameras.js';
@@ -113,6 +114,7 @@ export class YokoFreeMode {
     const box = panel(null,
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-car' }, `${CARS[r.car].name}　（${CARS[r.car].ref}）`),
+      el('div', { class: 'hint' }, rivalInfo(this.game.story, r)), // 強さの★と賞金（B6）
       el('div', { class: 'enc-line' }, `「${r.lines.meet}」`),
       el('div', { class: 'enc-vs' },
         el('div', {}, el('small', {}, 'YOU'), el('b', {}, String(this.P.car.spec.rating))),

@@ -219,4 +219,12 @@ ok(!r.fail && st.sched.twoClass === true && st.sched.evoOnly24, 'エボが NLS �
   ok(close.includes('接戦の決着') && snap.includes('ちぎり勝ち') && !plain.includes('ちぎり勝ち') && !plain.includes('接戦の決着'), 'BUG-3：SP バトルにも接戦・ちぎり勝ちが付く');
 }
 
+// B6：首都高・南横浜を開いた直後に出てくる相手は、勝利数に関係なく5人以下。再戦の賞金は 100%→50%→25%
+{
+  const SP = await import('../src/data/storyparts.js'), { ALL_RIVALS } = await import('../src/data/rivals.js'), RM = await import('../src/data/rivalmeta.js');
+  const ns = [12, 21, 40].map((wins) => { const s = { wins, defeated: {}, prog: { v: 2, clues: {}, legacy: { haruna: true, shuto: true }, seenPart: 0 } }; return ALL_RIVALS.filter((r) => SP.SHUTO_GROUP.includes(r.area) && r.minWins <= SP.rivalWins(s, r.area)).length; });
+  ok(ns.every((n) => n > 0 && n <= 5), `B6：首都高を開いた直後の相手 ${ns.join('・')}人（12・21・40勝）`);
+  const r = ALL_RIVALS.find((x) => x.reward >= 100000);
+  ok(RM.rematchReward({ defeated: {} }, r) === r.reward && RM.rematchReward({ defeated: { [r.id]: 1 } }, r) === Math.round(r.reward * 0.5 / 1000) * 1000 && RM.rematchReward({ defeated: { [r.id]: 5 } }, r) === Math.round(r.reward * 0.25 / 1000) * 1000, 'B6：再戦の賞金');
+}
 if (fails) { console.log(fails, 'failed'); process.exit(1); }

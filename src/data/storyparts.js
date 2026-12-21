@@ -9,6 +9,7 @@
 //   第四部 マシン製作編     ：本編 EQ019〜034（ノアの再対決を除く）と、参戦資金 3000万円（スポンサー・クラウドファンディング。src/data/team.js）
 //   第五部〜第八部          ：国際C-C → ニュル走行適性 → NLS → ニュル24h（ライセンスセンターの段階）
 import { hasLicense } from './licenses.js';
+import { ALL_RIVALS } from './rivals.js';
 import { teamState, FUND_GOAL } from './team.js';
 import { NOA_REMARKS } from './story_extra.js';
 
@@ -136,10 +137,14 @@ export function areaOpen(st, area) {
 }
 export const areaLockText = (area) => (area === 'haruna' ? '不知火ゼロに勝つと解放（第二部）' : '国内Bライセンスで解放（第三部）');
 // ライバルの出現に使う勝利数：関門で開いたエリアは、以前の解放勝利数まで足して数える（勝利数が少なくても峠・首都高に相手がいる）
+// B6：関門で開いたエリア（榛名山・首都高と南横浜）は、全体の勝利数ではなく「そのエリアで倒した相手の数」で次の相手が出てくる
+//   （以前は全体の勝利数を使ったので、勝ち進んでから開くと、一度に十数人〜41人全員が出ていた）
+export const SHUTO_GROUP = ['c1', 'shinkan', 'yokohama'];
+export function areaBeaten(st, areas) { return ALL_RIVALS.filter((r) => areas.includes(r.area) && (st.defeated?.[r.id] || 0) > 0).length; }
 export function rivalWins(st, area) {
   const w = st.wins || 0;
-  if (area === 'haruna' && harunaOpen(st)) return Math.max(w, 10);
-  if (['c1', 'shinkan', 'yokohama'].includes(area) && shutoOpen(st)) return Math.max(w, 12);
+  if (area === 'haruna' && harunaOpen(st)) return 10 + areaBeaten(st, ['haruna']);
+  if (SHUTO_GROUP.includes(area) && shutoOpen(st)) return 12 + areaBeaten(st, SHUTO_GROUP);
   return w;
 }
 

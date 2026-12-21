@@ -1,4 +1,5 @@
 // Story：街を流す（エンカウントバトル）
+import { rivalInfo, rematchReward } from '../data/rivalmeta.js';
 import { nringAreaItem } from './nringfree.js';
 import { keysOf, openKeyList } from '../ui/guide.js';
 import * as THREE from 'three';
@@ -367,6 +368,7 @@ export class TownMode {
     const box = panel(null,
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-car' }, `${CARS[r.car].name}　（${CARS[r.car].ref}）`),
+      el('div', { class: 'hint' }, rivalInfo(this.game.story, r)), // 強さの★と賞金（B6）
       el('div', { class: 'enc-line' }, `「${r.lines.meet}」`),
       el('div', { class: 'enc-vs' },
         el('div', {}, el('small', {}, 'YOU'), el('b', {}, String(mySpec.rating))),

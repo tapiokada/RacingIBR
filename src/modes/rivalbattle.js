@@ -11,6 +11,7 @@
 //   autoV             … パッシング後の自動走行の速度（省略時 AUTO_V）
 //   cruiseRange       … ライバルの巡航速度[km/h]（省略時 CRUISE）
 //   laneCruise        … （省略可）true：ライバルは車線の中央を流す（首都高。バトル中の相手だけライン取りどおり）
+import { rivalInfo, rematchReward } from '../data/rivalmeta.js';
 import { rivalWins } from '../data/storyparts.js';
 import { isBoss } from '../data/rivals.js';
 import { logTeamEvent } from './teamui.js';
@@ -133,6 +134,7 @@ export const RIVAL_METHODS = {
     const box = panel(null,
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-car' }, `${CARS[r.car].name}　（${CARS[r.car].ref}）`),
+      el('div', { class: 'hint' }, rivalInfo(this.game.story, r)), // 強さの★と賞金（B6）
       el('div', { class: 'enc-line' }, `「${r.lines.meet}」`),
       el('div', { class: 'enc-vs' },
         el('div', {}, el('small', {}, 'YOU'), el('b', {}, String(this.P.car.spec.rating))),
@@ -218,7 +220,7 @@ export const RIVAL_METHODS = {
     g.audio.beep(win ? 1320 : 330, 0.5, 0.3);
     this.hud.flash(win ? 'YOU WIN!' : 'YOU LOSE…', 2.2, win ? 'ライバルのSPがゼロになった！' : 'SPがゼロになった…');
     this.autoOn(); // 結果のウィンドウの間は自動走行
-    if (win) { st.wins++; st.money += r.reward; st.defeated[r.id] = (st.defeated[r.id] || 0) + 1; } else { st.losses++; st.lostTo = st.lostTo || {}; st.lostTo[r.id] = (st.lostTo[r.id] || 0) + 1; }
+    if (win) { this.prize = rematchReward(st, r); st.wins++; st.money += this.prize; st.defeated[r.id] = (st.defeated[r.id] || 0) + 1; } else { st.losses++; st.lostTo = st.lostTo || {}; st.lostTo[r.id] = (st.lostTo[r.id] || 0) + 1; }
     logTeamEvent(g, { kind: 'battle', win, how: 'sp', gap: Math.abs(bt.spP - bt.spR) < 15 ? 0 : 99, spLeft: Math.round(win ? bt.spP : bt.spR), skill: r.skill, boss: isBoss(r.id), pen: bt.penN || 0, rival: r.name });
     const box = panel(win ? 'BATTLE WIN' : 'BATTLE LOSE',
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
@@ -228,7 +230,7 @@ export const RIVAL_METHODS = {
     const close = (msg) => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; this.bt = null; this.autoOff(); if (msg) this.hud.flash(msg, 1.6); };
     let menu;
     if (win) {
-      box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(r.reward)} 獲得！`));
+      box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(this.prize)} 獲得！${this.prize < r.reward ? '（再戦）' : ''}`));
       box.appendChild(el('div', { class: 'hint' }, '戦利品：ライバルのマシンからパーツを1つ選んで持ち帰れます'));
       const parts = Object.entries(r.parts).filter(([, id]) => id).map(([cat, id]) => ({ cat, p: PART_BY_ID[id] }));
       menu = new Menu(g, parts.map(({ cat, p }) => ({

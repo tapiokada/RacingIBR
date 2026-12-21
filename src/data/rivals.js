@@ -201,7 +201,7 @@ export const C1_OUTER_RIVALS = [
 export const C1_INNER_RIVALS = [
   R('c1i_mako', '真壁マコ', '霞が関ランナーズ', 'R32-GTR', 0xeaeaea, 12, 0.88, 320000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_sport', brake: 'brk_pad' }, null,
     { meet: '内回りの霞が関トンネル、知ってる？', win: 'トンネルの出口で…並ばれた。', lose: '暗いところでブレーキを残すのがコツ。' }),
-  R('c1i_jun', '若林ジュン', '霞が関ランナーズ', 'RX7-FC', 0xb3121b, 12, 0.88, 300000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_straight', turbo: 'tb_large', intercooler: 'ic_large', aero: 'aero_lip' }, null,
+  R('c1i_jun', '若林ジュン', '霞が関ランナーズ', 'RX7-FC', 0xb3121b, 13, 0.88, 300000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_straight', turbo: 'tb_large', intercooler: 'ic_large', aero: 'aero_lip' }, null,
     { meet: 'FCだって、まだまだ現役だ。', win: '…時代、か。', lose: '古いクルマほど、乗り手が出るんだよ。' }),
   R('c1i_kaname', '要カナメ', '三宅坂レイダース', 'EVO-IX', 0x6b7178, 13, 0.9, 400000, { ...FULL, turbo: 'tb_twin', intercooler: 'ic_front', muffler: 'muf_sport' }, { lsdAccF: 20, lsdAccR: 40 },
     { meet: '三宅坂の下り、エボで突っ込む。', win: '…立ち上がりで、離された。', lose: 'ランエボは、首都高のために生まれたんだ。' }),
