@@ -1,5 +1,6 @@
 // レース共通：周回・セクター計測、カウントダウン、ポーズ
 import { el, Menu, panel } from '../ui/ui.js';
+import { openKeyList } from '../ui/guide.js';
 import { openSettings } from '../ui/settings.js';
 
 export class LapTracker {
@@ -95,7 +96,7 @@ export function pauseMenu(game, title, items, onResume, opts = {}) {
     const reopen = (label) => pauseMenu(game, title, items, onResume, { ...opts, select: label });
     items = [...items];
     const at = items.findLastIndex((it) => /タイトルへ|リタイア|やめる|終了|戻る/.test(it.label));
-    items.splice(at > 0 ? at : items.length, 0, settingsItem(game, reopen));
+    items.splice(at > 0 ? at : items.length, 0, settingsItem(game, reopen), { label: '操作一覧', sub: '全部の操作と、割り当てたキー', action: () => openKeyList(game, () => reopen('操作一覧')) });
   }
   const box = panel(title);
   const dlg = el('div', { class: 'screen dialog' }, box);

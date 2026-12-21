@@ -1,5 +1,6 @@
 // ゲーム本体：レンダラ・ループ・モード切替
 import { setAiLevel } from './ai.js';
+import { setGuideSettings } from './ui/guide.js';
 import * as THREE from 'three';
 import { World } from './render/world.js';
 import { HarunaWorld } from './render/haruna.js';
@@ -18,6 +19,7 @@ export class Game {
   constructor(container) {
     this.container = container;
     this.settings = loadSettings();
+    setGuideSettings(this.settings);
     if (this.settings.aiLevel === 'ultra') this.settings.aiLevel = 'special'; // 以前の「超上級」＝特級
     setAiLevel(this.settings.aiLevel);
     setMapZoomLevel(this.settings.mapZoomLv || 0);

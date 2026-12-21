@@ -1,5 +1,6 @@
 // Story：街を流す（エンカウントバトル）
 import { nringAreaItem } from './nringfree.js';
+import { keysOf, openKeyList } from '../ui/guide.js';
 import * as THREE from 'three';
 import { DriveSession } from '../session.js';
 import { Hud, MAP_COLORS, rivalMapColor } from '../ui/hud.js';
@@ -44,6 +45,16 @@ export function coursePath(layout) {
 const MAX_RIVALS = 4;
 const v3 = new THREE.Vector3();
 
+// 初回チュートリアル（NEW GAME から。以前のセーブには無い）：[やること, キーの説明]
+const TUT = [
+  ['アクセルで走り出す（40km/h まで）', () => `アクセル <b>${keysOf('throttle')}</b>　ハンドル <b>${keysOf('left')}</b>・<b>${keysOf('right')}</b>`],
+  ['ブレーキで止まる', () => `ブレーキ <b>${keysOf('brake')}</b>（止まってから押し続けるとバック。バックのキーは <b>${keysOf('reverse')}</b>）`],
+  ['交差点を曲がる', () => `減速してからハンドル <b>${keysOf('left')}</b>・<b>${keysOf('right')}</b>。左下のマップで道を確かめよう`],
+  ['パッシングをしてみる', () => `パッシング <b>${keysOf('flash')}</b>：走り屋（マップの青い印）の後ろで押すとバトルを申し込める`],
+  ['GS に入ってセーブする', () => `マップの GS の印へ。前で止まって <b>${keysOf('interact')}</b>`],
+];
+const tutActive = (st) => !!st?.tut && st.tut.step < TUT.length;
+
 export class TownMode {
   constructor(game, opts = {}) { this.game = game; this.opts = opts; }
 
@@ -71,6 +82,7 @@ export class TownMode {
     g.rig.reset();
     this.hud = new Hud(g.ui);
     this.hud.setMapCourse(null, area);
+    if (tutActive(st)) { this.tutBox = el('div', { class: 'tut-box' }); this.hud.left.appendChild(this.tutBox); this.tutT = 0; this.tutDrawn = -1; }
     this.labels = el('div', { class: 'labels' });
     g.ui.appendChild(this.labels);
     this.dialog = null;
@@ -259,6 +271,7 @@ export class TownMode {
     // HUD
     this.hud.update(dt);
     this.hud.drawTach(P.car);
+    if (this.tutBox) this.tutTick(dt, P.car);
     this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[P.carId].name}</span></div><div>エリア <b>${AREAS[this.area].name}</b></div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>戦績 <b>${st.wins}</b>勝 ${st.losses}敗</div>`;
     // マップ：自車＝赤、ライバル＝まだ戦っていない青・倒した濃い緑・倒しておらず負けたことがあるオレンジ（hud.js の rivalMapColor）
     const cars = s.entries.map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, self: e.isPlayer, color: e.rival ? rivalMapColor(st, e.rival.id) : MAP_COLORS.fresh }));
@@ -417,7 +430,7 @@ export class TownMode {
     s.controlsEnabled = false; s.frozen = true;
     const box = panel('GS — 給油・セーブ', el('div', { class: 'hint' }, `${m.poi.name}`), el('div', {}, '現在の進行状況をセーブしますか？'));
     const dlg = el('div', { class: 'screen dialog' }, box);
-    const close = (msg) => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; s.controlsEnabled = true; s.frozen = false; this.poiCool = 1; if (msg) this.hud.flash(msg, 1.6); };
+    const close = (msg) => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; s.controlsEnabled = true; s.frozen = false; this.poiCool = 1; if (msg) this.hud.flash(msg, 1.6); if (msg && /セーブしました/.test(msg) && tutActive(g.story) && g.story.tut.step === TUT.length - 1) this.tutNext(); };
     const menu = new Menu(g, [
       {
         label: `セーブする（スロット ${g.story.slot || 1}）`, sub: '今の進行を、いま遊んでいる枠に保存', action: () => {
@@ -478,6 +491,32 @@ export class TownMode {
     ];
   }
 
+  // 初回チュートリアル（A1）：走る → 止まる → 曲がる → パッシング → GS でセーブ。各段階を満たすと次へ
+  tutTick(dt, car) {
+    const st = this.game.story, T = st.tut, inp = this.game.input;
+    if (!tutActive(st)) { this.tutBox.remove(); this.tutBox = null; return; }
+    const v = Math.abs(car.vu) * 3.6;
+    if (T.step === 0 && v >= 40) this.tutNext();
+    else if (T.step === 1) { if (v > 25) this.tutFast = true; if (this.tutFast && v < 3) this.tutNext(); }
+    else if (T.step === 2) {
+      if (v > 12 && this.tutH != null) { let d = car.h - this.tutH; d = Math.atan2(Math.sin(d), Math.cos(d)); this.tutTurn = (this.tutTurn || 0) + Math.abs(d); }
+      this.tutH = car.h;
+      if ((this.tutTurn || 0) > 1.2) this.tutNext(); // 70°くらい
+    } else if (T.step === 3 && inp.hit('flash')) this.tutNext();
+    if (this.tutDrawn !== T.step) {
+      this.tutDrawn = T.step;
+      const [title, how] = TUT[T.step];
+      this.tutBox.innerHTML = `<div class="tut-h">はじめての操作 ${T.step + 1}/${TUT.length}</div><div class="tut-t">${title}</div><div class="tut-k">${how()}</div><div class="tut-s">Esc：ポーズ →「チュートリアルを飛ばす」</div>`;
+    }
+  }
+  tutNext() {
+    const st = this.game.story;
+    st.tut.step++;
+    this.game.audio.beep(1180, 0.1, 0.12);
+    if (st.tut.step >= TUT.length) { this.hud.flash('操作の練習 完了', 2.5, 'パッシングで走り屋にバトルを申し込もう（ポーズメニューの「操作一覧」でいつでも確認できます）'); this.tutBox?.remove(); this.tutBox = null; }
+    else this.hud.flash('OK!', 0.8, TUT[st.tut.step][0]);
+  }
+
   pause(select) {
     const g = this.game;
     this.paused = true;
@@ -517,6 +556,8 @@ export class TownMode {
       ...(this.quest ? [] : [{ label: 'ライセンスセンター', sub: 'ライセンス試験（国内B・国内A …）：筆記・実技（ノーマル GR86・つくば）、取得状況・メダル・ドライバー評価', action: () => { menu.destroy(); dlg.remove(); this.openLicense({}); } }]),
       { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整（★5フルカスタマイズパーツ）とパワー/トルク曲線', action: () => { menu.destroy(); dlg.remove(); this.openSetting(); } },
       { ...settingsItem(g, reopen), action: () => { closeMain(); settingsItem(g, reopen).action(); } },
+      { label: '操作一覧', sub: '全部の操作と、割り当てたキー', action: () => { closeMain(); openKeyList(g, () => reopen('操作一覧')); } },
+      ...(tutActive(st) ? [{ label: 'チュートリアルを飛ばす', sub: '操作の練習（走る・止まる・曲がる・パッシング・セーブ）を終わりにする', action: () => { st.tut.step = TUT.length; this.tutBox?.remove(); resume(); } }] : []),
       subMenuItem(g, {
         label: 'エリア切り替え', sub: '東池袋・榛名山・首都高（C1・新環状 大黒PA）・南横浜・ニュルブルクリンクなどへ移動', reopen, beforeOpen: closeMain,
         items: [

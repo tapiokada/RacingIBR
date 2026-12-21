@@ -432,3 +432,14 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .hud-tr .pos.lose { animation: posgain .6s ease-out 2; text-shadow: 0 0 18px #ff4d6d; }
 @keyframes posgain { from { transform: scale(1.25); } to { transform: scale(1); } }
 .hud-msg.best { color: #b9ffcf; text-shadow: 0 0 24px #3ddc6a, 0 4px 0 rgba(0,0,0,.5); }
+.hud-guide { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: none; grid-template-columns: repeat(4, auto); gap: 4px 18px; padding: 8px 16px; border-radius: 10px;
+  background: rgba(5,10,20,.62); border: 1px solid rgba(51,225,255,.35); font-size: 12px; color: #cfe; pointer-events: none; max-width: calc(100vw - 2 * 340px * var(--hud, 1.3)); }
+.hud-guide.show { display: grid; }
+.hud-guide b { color: var(--yellow); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.hud-guide .g-foot { grid-column: 1 / -1; color: var(--dim); text-align: center; }
+@media (max-width: 1100px) { .hud-guide { grid-template-columns: repeat(2, auto); max-width: 46vw; } }
+.tut-box { background: rgba(5,10,20,.7); border: 1px solid var(--cyan); border-left: 3px solid var(--cyan); border-radius: 8px; padding: 6px 14px 8px; max-width: 360px; }
+.tut-box .tut-h { font-size: 11px; color: var(--cyan); letter-spacing: .1em; }
+.tut-box .tut-t { font-size: 17px; font-weight: 700; margin: 2px 0; }
+.tut-box .tut-k { font-size: 12px; color: #cfe; } .tut-box .tut-k b { color: var(--yellow); }
+.tut-box .tut-s { font-size: 10px; color: var(--dim); margin-top: 4px; }

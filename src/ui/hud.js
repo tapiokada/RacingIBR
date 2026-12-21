@@ -1,5 +1,6 @@
 // 走行中HUD（速度・タコメーター・ギア・ラップ・ミニマップ）
 import { el } from './ui.js';
+import { KeyGuide } from './guide.js';
 import { NODES, AREAS } from '../data/map.js';
 
 // 左下のマップの拡大率（全モード共通）
@@ -37,6 +38,7 @@ export class Hud {
     this.left = el('div', { class: 'hud-left' }, this.tl, this.tc);
     this.root.append(this.left, this.tr, this.msg, this.sub, this.prompt, this.tach, this.map, this.mirrorFrame, this.viewLabel);
     parent.appendChild(this.root);
+    this.guide = new KeyGuide(this.root);
     this.msgT = 0;
     this.mapBounds = null;
   }
@@ -59,6 +61,7 @@ export class Hud {
   }
 
   drawTach(car) {
+    this.guide.update(car);
     const c = this.tach.getContext('2d');
     const W = 320, H = 200;
     c.setTransform(2, 0, 0, 2, 0, 0);

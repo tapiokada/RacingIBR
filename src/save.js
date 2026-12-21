@@ -21,6 +21,7 @@ export function newGameState() {
     area: 'west', // 現在のエリア
     pos: null, // null = GS前（{x,z,h,area}）
     playtime: 0,
+    tut: { step: 0 }, // 初回チュートリアル（town.js の TUT）。以前のセーブには無い（出さない）
     savedAt: null,
   };
 }
