@@ -16,7 +16,8 @@ import { speakersOf, portraitSrc, CHARS } from '../data/portraits.js';
 import { portraitStage } from '../ui/portrait.js';
 import { raceCarOpen, raceCar, RACE_CAR_NAME } from '../data/racecar.js';
 import { activeCar, fmtMoney, fmtTime, saveGame } from '../save.js';
-import { EQ_ORDER, EQ_PART, EQ_NEED, EQ_VISITS, LIC_NAME, PARTS, CLUES, CLUE_NEED, prog, storyPart, partLabel, partOf, partGates, eqDone, syncClues, clueCount, zeroDefeated } from '../data/storyparts.js';
+import { EQ_ORDER, EQ_PART, EQ_NEED, EQ_VISITS, LIC_NAME, PARTS, CLUES, CLUE_NEED, prog, storyPart, partLabel, partOf, partGates, eqDone, syncClues, clueCount, zeroDefeated, clueGroup } from '../data/storyparts.js';
+import { QUEST_BY_ID } from '../data/quests.js';
 import { hasLicense } from '../data/licenses.js';
 import { teamNotices } from './teamui.js';
 import { scheduleNotices } from './scheduleui.js';
@@ -300,6 +301,7 @@ function partsDialog(g, town) {
   const clueBox = zeroDefeated(st) ? null : el('div', { class: 'part-clues' },
     el('b', {}, `不知火ゼロの手がかり ${Math.min(got.length, CLUE_NEED)}/${CLUE_NEED}${got.length >= CLUE_NEED ? '　— ゼロが西池袋に現れた' : ''}`),
     ...got.map((c) => el('div', { class: 'hint' }, `${c.who}：${c.text}`)),
+    ...(got.length >= CLUE_NEED ? [] : CLUES.filter((c) => !prog(st).clues[c.id]).map((c) => { const Q = c.quest && QUEST_BY_ID[c.quest]; return el('div', { class: 'hint' }, `？？？（${clueGroup(c)}）の誰か — ${Q ? `依頼「${Q.title}」（${Q.area === 'east' ? '東池袋' : '西池袋'}）を達成する` : '街のバトルで勝つ（マップの黄色い輪が噂の相手）'}`); })),
     el('div', { class: 'hint' }, got.length >= CLUE_NEED ? '西池袋を流している黒い86（不知火ゼロ）の後ろでパッシングしてバトル' : `まだ ${CLUES.length - got.length} 人が何かを知っている。西池袋・東池袋の走り屋に勝つ／依頼を達成すると話が聞ける`));
   const box = panel('ストーリー — 全八部', ...rows, clueBox);
   const dlg = el('div', { class: 'screen dialog story-parts' }, box);

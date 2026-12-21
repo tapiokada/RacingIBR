@@ -50,6 +50,10 @@ export const CLUES = [
   { id: 'c_hibiki', rival: 'hibiki', who: '神楽ヒビキ（無所属）', text: '「ゼロに会いたいなら、もっと名前を売ることね。あの人は、噂になった相手のところにしか現れない」' },
 ];
 export const CLUE_BY_ID = Object.fromEntries(CLUES.map((c) => [c.id, c]));
+// 噂（B7）：まだ手がかりを聞いていない相手（ゼロに勝つまで）。マップに印を付ける
+export const rumorRival = (st, id) => !zeroDefeated(st) && CLUES.some((c) => c.rival === id && !prog(st).clues[c.id]);
+// まだ聞いていない手がかりの影：「（西口ナイツ）の誰か」と、どうすれば聞けるか
+export const clueGroup = (c) => (c.who.match(/（(.+)）/) || [])[1] || '無所属';
 
 // ---------------- 記録 ----------------
 // st.prog = { v, clues: {id: 日時}, legacy: {haruna, shuto}, seenPart }

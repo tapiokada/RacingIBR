@@ -260,6 +260,7 @@ export class Hud {
     // 自車（self）は最後に、大きく白い縁取りで
     for (const car of [...cars.filter((k) => !k.self), ...cars.filter((k) => k.self)]) {
       const [x, y] = P(car.x, car.z);
+      if (car.rumor) { c.strokeStyle = '#ffd54a'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 9, 0, Math.PI * 2); c.stroke(); } // 噂（手がかりを持つ相手。B7）
       c.save(); c.translate(x, y); c.rotate(-car.h + Math.PI + rot);
       const k = car.self ? 1.6 : 1;
       c.fillStyle = car.self ? MAP_COLORS.self : car.color; c.beginPath(); c.moveTo(0, -7 * k); c.lineTo(5 * k, 5 * k); c.lineTo(0, 2.5 * k); c.lineTo(-5 * k, 5 * k); c.closePath(); c.fill();

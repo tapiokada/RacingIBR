@@ -33,6 +33,7 @@ export function openShop(game, state, area, onClose, opts = {}) {
   const shopId = area || 'west';
   const wrap = el('div', { class: 'screen shop' });
   let tab = opts.tab || 'equip';
+  let carSort = 'none'; // 中古車の並べ替え（B18。S キー）：none 入荷順 / rating 戦闘力 / value 戦闘力あたりの価格
   let index = 0;
   let rows = [];
   const car = activeCar(state);
@@ -107,8 +108,13 @@ export function openShop(game, state, area, onClose, opts = {}) {
       // 中古車店：入店時期（バトル2回ごと）で在庫・色・走行距離が入れ替わる。スペシャルカーは別枠
       const stock = dealerStock(shopId, state);
       const swatch = (c) => { const i = el('i', { class: 'swatch' }); i.style.background = `#${c.toString(16).padStart(6, '0')}`; return i; };
+      // 戦闘力と、戦闘力あたりの価格（B18）。並んだ車の中央値の2倍を超えると「コレクター価格」
+      const all = [stock.special, ...stock.cars].filter(Boolean);
+      for (const L of all) { L.rating = buildSpec(L.carId, L.equipped).rating; L.per = L.price / Math.max(1, L.rating); }
+      const pers = all.map((L) => L.per).sort((a, b) => a - b), medPer = pers[Math.floor(pers.length / 2)] || 1;
       const row = (L) => {
         const c = CARS[L.carId];
+        const collector = L.per > medPer * 2;
         const can = state.money >= L.price && L.left > 0;
         const buy = () => {
           if (L.left <= 0 || state.money < L.price) { game.audio.beep(220, 0.12, 0.1); return; }
@@ -123,7 +129,7 @@ export function openShop(game, state, area, onClose, opts = {}) {
         const extra = L.special ? `　★${L.special}：${L.extras.map((pid) => PART_BY_ID[pid].name).join('・')}（パーツ定価 ${fmtMoney(L.partsValue)}相当）` : '';
         const r = el('div', { class: 'part-row car-row' + (can ? '' : ' dim') + (L.special ? ' special' : '') },
           el('span', { class: 'cat' }, swatch(L.color), ` ${L.colorName}`),
-          el('span', { class: 'pname' }, `${c.name}　${L.year}年式　${L.km.toLocaleString('ja-JP')}km`, el('small', {}, `　${c.ref}　${sp.maxPowerPS.toFixed(0)}PS・${c.driveName || c.drive}・${sp.mass.toFixed(0)}kg${extra}`)),
+          el('span', { class: 'pname' }, `${c.name}　${L.year}年式　${L.km.toLocaleString('ja-JP')}km`, collector ? el('b', { class: 'collector' }, '　コレクター価格') : null, el('small', {}, `　${c.ref}　${sp.maxPowerPS.toFixed(0)}PS・${c.driveName || c.drive}・${sp.mass.toFixed(0)}kg　戦闘力 ${L.rating}（戦闘力1あたり ${(L.per / 10000).toFixed(1)}万円）${collector ? '　※性能に比べて値段が高い（人気・希少さの値段）' : ''}${extra}`)),
           el('span', { class: 'cnt' }, L.left > 0 ? `在庫 ${L.left}台` : 'SOLD OUT'),
           el('button', { class: 'buy', onclick: buy }, fmtMoney(L.price)));
         rows.push({ row: r, act: buy, preview: L });
@@ -135,8 +141,11 @@ export function openShop(game, state, area, onClose, opts = {}) {
         list.appendChild(el('div', { class: 'key-sep special-sep' }, 'SPECIAL CAR — チューニングパーツ付きの特選車'));
         list.appendChild(row(stock.special));
       }
-      list.appendChild(el('div', { class: 'key-sep' }, '在庫車（純正）'));
-      for (const L of stock.cars) list.appendChild(row(L));
+      const SORT_NAME = { none: '入荷順', rating: '戦闘力の高い順', value: '戦闘力あたりの安い順' };
+      list.appendChild(el('div', { class: 'key-sep' }, `在庫車（純正）　並べ替え：${SORT_NAME[carSort]}（S キーで切り替え）`));
+      const cars = [...stock.cars];
+      if (carSort === 'rating') cars.sort((a, b) => b.rating - a.rating); else if (carSort === 'value') cars.sort((a, b) => a.per - b.per);
+      for (const L of cars) list.appendChild(row(L));
       list.appendChild(el('div', { class: 'hint' }, '価格は実際の中古車相場（年式・走行距離で変動）を参考にしています。購入した車はパーツ付きでガレージに入り、乗り換えはポーズメニューの「ガレージ」から。'));
     } else {
       const sellable = PARTS.filter((p) => !p.free && freeCount(state, p.id) > 0);
@@ -192,6 +201,7 @@ export function openShop(game, state, area, onClose, opts = {}) {
     else if (e.code === 'ArrowLeft') rows[index]?.left?.();
     else if (e.code === 'ArrowRight') rows[index]?.right?.();
     else if (e.code === 'Enter') rows[index]?.act?.();
+    else if (e.code === 'KeyS' && tab === 'car') { const L = ['none', 'rating', 'value']; carSort = L[(L.indexOf(carSort) + 1) % 3]; index = 0; build(); }
     else if (e.code === 'Escape') done();
   });
 

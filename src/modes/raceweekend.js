@@ -570,7 +570,11 @@ export class RaceWeekendMode {
     // 残り時間を走りきるのに足りなければ、残り 1.6 周分を切ったところで次の周にピットイン（ピットロードの入口はコントロールラインの手前）
     const lapsLeft = Math.max(0, this.dur - this.raceT) / Math.max(20, lapTime) + 1;
     const need = lapsLeft * o.perLap * 1.05;
-    if (f.liters < need && f.liters < o.perLap * 1.6 + 1) pit.request(Math.min(f.tank - f.liters, need - f.liters + o.perLap * 0.5));
+    // タイヤ（B9）：給油のときに替える（5台に1台は替えない作戦）。減りが大きければタイヤのためだけにも入る
+    const k = Math.max(0, this.wk.entrants.indexOf(e.id)), rt = e.car.rt;
+    const tires = rt && k % 5 !== 4 ? { compound: rt.compound } : null;
+    if (f.liters < need && f.liters < o.perLap * 1.6 + 1) pit.request(Math.min(f.tank - f.liters, need - f.liters + o.perLap * 0.5), tires);
+    else if (rt && lapsLeft > 4 && Math.min(...rt.life) < 0.35) pit.request(Math.max(2, Math.min(f.tank - f.liters, need - f.liters + o.perLap * 0.5)), { compound: rt.compound });
   }
 
   // 耐久：体力（カケルが運転中は減る・ゼロが走っている間は戻る）と、壁に当たったときの損傷
