@@ -37,7 +37,45 @@ export const DEFAULT_SETTINGS = {
   aiLevel: 'mid', // AI レベル（easy 初級 / mid 中級 / pro 上級 / special 特級 / super 超級）
   mapUp: 'north', // 左下のマップの向き（north 北が上 / heading 進行方向が上）
   mapZoomLv: 0, // 左下のマップの拡大率の段階（倍率 2^段階。0＝全体。走行中にキーで切り替え）
+  // ゲームパッド（A2b）
+  padDeadzone: 4, // 左スティックのデッドゾーン（0〜10。×2.5%：4＝10%）
+  padSteerCurve: 1.5, // ハンドルの感度（非線形。切れ角＝スティックの倒し量^この値。1＝直線、大きいほど中央付近が穏やか）
+  padRumble: 7, // 振動の強さ（0＝OFF〜10。衝突・縁石）
 };
+
+// ゲームパッド（標準配置 Gamepad.mapping === 'standard'）のボタンの割り当て。
+// action：その操作を押したことにする（held / hit）。code：そのキーを押したことにする（メニュー・Esc。hitCode と onKey へ流す）
+// repeat：押し続けるとくり返す（メニューのカーソル）
+export const PAD_STEER_AXIS = 0; // 左スティックの左右
+export const PAD_THROTTLE_BTN = 7, PAD_BRAKE_BTN = 6; // RT / LT（アナログ）
+export const PAD_BUTTONS = [
+  { b: 0, label: 'A', action: 'interact', code: 'Enter', what: '決定／入店' },
+  { b: 1, label: 'B', code: 'Escape', what: '戻る／ポーズ' },
+  { b: 2, label: 'X', action: 'handbrake', what: 'ハンドブレーキ' },
+  { b: 3, label: 'Y', action: 'reverse', what: 'バック' },
+  { b: 4, label: 'LB', action: 'shiftDown', what: 'シフトダウン' },
+  { b: 5, label: 'RB', action: 'shiftUp', what: 'シフトアップ' },
+  { b: 8, label: 'Back（View）', action: 'reset', what: '車両リセット（ライセンス試験は長押しでやり直し）' },
+  { b: 9, label: 'Start（Menu）', code: 'Escape', what: 'ポーズ' },
+  { b: 10, label: '左スティック押し込み', action: 'flash', what: 'パッシング' },
+  { b: 11, label: '右スティック押し込み', action: 'view', what: '視点切り替え' },
+  { b: 12, label: '十字キー↑', code: 'ArrowUp', repeat: true, what: 'メニューの選択' },
+  { b: 13, label: '十字キー↓', code: 'ArrowDown', repeat: true, what: 'メニューの選択' },
+  { b: 14, label: '十字キー←', code: 'ArrowLeft', repeat: true, what: 'メニューの選択・値を変える' },
+  { b: 15, label: '十字キー→', code: 'ArrowRight', repeat: true, what: 'メニューの選択・値を変える' },
+];
+// 右スティックの上下：バックミラー（上）・マップの拡大率（下）。メニューと重ならない
+export const PAD_RSTICK = [{ dir: -1, action: 'mirror', label: '右スティック↑', what: 'バックミラー' }, { dir: 1, action: 'mapZoom', label: '右スティック↓', what: 'マップの拡大率' }];
+
+// スティックの倒し量 → ハンドル（デッドゾーンを除いて 0〜1 に伸ばし、感度の累乗）
+export function padSteerValue(x, dzLevel = 4, curve = 1.5) {
+  const dz = Math.max(0, Math.min(10, dzLevel)) * 0.025, a = Math.abs(x);
+  if (a <= dz) return 0;
+  const m = Math.min(1, (a - dz) / Math.max(0.01, 1 - dz - 0.02)); // 端の 2% は上限（スティックが 1 まで届かないパッド）
+  return Math.sign(x) * m ** Math.max(1, curve);
+}
+// トリガー：遊び 4%、97% で全開
+export const padPedalValue = (v) => Math.max(0, Math.min(1, (v - 0.04) / 0.93));
 
 export function loadSettings() {
   try {
@@ -88,6 +126,10 @@ export class Input {
     this.capture = null; // キー割当待ち
     window.addEventListener('keydown', (e) => {
       if (this.capture) { e.preventDefault(); const cb = this.capture; this.capture = null; cb(e.code); return; }
+      // パッドのボタンから流したキー（synth）：押したことにする（hitCode・onKey）だけで、押し続けた扱い（held）にはしない
+      // （十字キーの↑が副キーの↑＝アクセルにならないように）
+      if (this.synth) { this.pressed.add(e.code); for (const l of this.listeners) l(e); return; }
+      this.device = 'key';
       if (!this.down.has(e.code)) this.pressed.add(e.code);
       this.down.add(e.code);
       for (const l of this.listeners) l(e);
@@ -97,12 +139,110 @@ export class Input {
     window.addEventListener('blur', () => this.down.clear());
     // 別のタブ・ウィンドウへ移ったときも押したままにしない（離したキーの keyup が届かないことがある）
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.down.clear(); });
+    // ゲームパッド
+    this.pad = { connected: false, steer: 0, throttle: 0, brake: 0 }; // 今のフレームのアナログ値（session.readPlayerInput が読む）
+    this.padHeld = new Set(); // 押しているボタンの操作（action）
+    this.padPressed = new Set(); // このフレームで押されたボタンの操作
+    this.padPrev = {}; // ボタン番号 → 前のフレームで押していたか
+    this.padRep = {}; // ボタン番号 → 次にくり返す時刻
+    this.padIds = new Set();
+    this.device = 'key'; // 最後に使った入力（'key' / 'pad'）
+    this.rumbleUntil = 0; this.rumbleLv = 0;
+  }
+
+  // ゲームパッドを読む（毎フレーム、モードの update の前に）。標準配置でなくても同じ番号で読む
+  poll(now = performance.now()) {
+    let list = [];
+    try { list = (navigator.getGamepads?.() || []).filter((p) => p && p.connected !== false); } catch (e) { list = []; }
+    // つながった・外れたことを知らせる
+    const ids = new Set(list.map((p) => p.index + ':' + p.id));
+    for (const p of list) if (!this.padIds.has(p.index + ':' + p.id)) this.notify(`ゲームパッドを接続しました${p.mapping === 'standard' ? '' : '（標準配置ではないため、ボタンの位置が違うことがあります）'}`, p.id);
+    if (this.padIds.size && !list.length) this.notify('ゲームパッドが外れました', '');
+    this.padIds = ids;
+    this.pads = list;
+    const P = this.pad;
+    P.connected = list.length > 0;
+    P.steer = 0; P.throttle = 0; P.brake = 0;
+    this.padHeld.clear();
+    if (!list.length) { this.padPrev = {}; return; }
+    const s = this.settings;
+    const btn = (p, i) => { const b = p.buttons?.[i]; return !b ? 0 : typeof b === 'object' ? (b.value != null && (b.value > 0 || !b.pressed) ? b.value : b.pressed ? 1 : 0) : +b; };
+    let used = false, rs = 0;
+    const down = {};
+    for (const p of list) {
+      const st = padSteerValue(p.axes?.[PAD_STEER_AXIS] || 0, s.padDeadzone ?? 4, s.padSteerCurve ?? 1.5);
+      if (Math.abs(st) > Math.abs(P.steer)) P.steer = st;
+      P.throttle = Math.max(P.throttle, padPedalValue(btn(p, PAD_THROTTLE_BTN)));
+      P.brake = Math.max(P.brake, padPedalValue(btn(p, PAD_BRAKE_BTN)));
+      const ry = p.axes?.[3] || 0; if (Math.abs(ry) > Math.abs(rs)) rs = ry;
+      for (const m of PAD_BUTTONS) if (btn(p, m.b) > 0.5) down[m.b] = true;
+    }
+    if (P.steer || P.throttle || P.brake) used = true;
+    // 右スティックの上下（倒したときに1回）
+    for (const m of PAD_RSTICK) {
+      const on = rs * m.dir > 0.7, key = 'rs' + m.dir;
+      if (on) this.padHeld.add(m.action);
+      if (on && !this.padPrev[key]) this.padPressed.add(m.action);
+      down[key] = on;
+    }
+    const codes = [];
+    for (const m of PAD_BUTTONS) {
+      const on = !!down[m.b], was = !!this.padPrev[m.b];
+      if (!on) continue;
+      used = true;
+      if (m.action) { this.padHeld.add(m.action); if (!was) this.padPressed.add(m.action); }
+      if (m.code) {
+        if (!was) { codes.push(m.code); this.padRep[m.b] = now + 380; }
+        else if (m.repeat && now >= (this.padRep[m.b] || 0)) { codes.push(m.code); this.padRep[m.b] = now + 110; }
+      }
+    }
+    this.padPrev = down;
+    if (used) this.device = 'pad';
+    // メニュー・Esc：キーを押したのと同じイベントを流す（Menu・設定画面・各モードの hitCode('Escape') がそのまま動く）
+    for (const code of codes) {
+      this.synth = true;
+      try { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code === 'Escape' ? 'Escape' : code === 'Enter' ? 'Enter' : code, bubbles: true, cancelable: true })); }
+      finally { this.synth = false; }
+    }
+  }
+
+  // パッドを使っているか（最後に触った入力がパッド）
+  padActive() { return this.pad.connected && this.device === 'pad'; }
+
+  // 振動（衝突・縁石）。strong / weak：0〜1、ms：長さ。設定の強さを掛ける。続けて呼ばれても、弱いものは前の振動を上書きしない
+  rumble(strong, weak, ms = 120) {
+    const lv = (this.settings.padRumble ?? 7) / 10;
+    if (!lv || !this.padActive()) return;
+    const now = performance.now(), mag = Math.max(strong, weak);
+    if (now < this.rumbleUntil - 30 && mag <= this.rumbleLv) return;
+    this.rumbleUntil = now + ms; this.rumbleLv = mag;
+    for (const p of this.pads || []) {
+      const va = p.vibrationActuator;
+      if (!va) continue;
+      try {
+        const r = va.playEffect ? va.playEffect(va.type || 'dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: Math.min(1, strong * lv), weakMagnitude: Math.min(1, weak * lv) }) : va.pulse?.(Math.min(1, mag * lv), ms);
+        r?.catch?.(() => {});
+      } catch (e) { /* 振動できないパッド */ }
+    }
+  }
+
+  // 画面の右上にひとこと（パッドの接続など）
+  notify(text, sub = '') {
+    if (typeof document === 'undefined' || !document.body) return;
+    const d = document.createElement('div');
+    d.className = 'pad-toast';
+    Object.assign(d.style, { position: 'fixed', top: '16px', right: '16px', zIndex: 9999, padding: '10px 16px', background: 'rgba(10,14,24,0.88)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)', borderRadius: '6px', font: '15px sans-serif', maxWidth: '46vw', pointerEvents: 'none', transition: 'opacity 0.5s' });
+    d.textContent = text;
+    if (sub) { const s2 = document.createElement('div'); s2.textContent = sub; Object.assign(s2.style, { fontSize: '11px', opacity: '0.7', marginTop: '3px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }); d.appendChild(s2); }
+    document.body.appendChild(d);
+    setTimeout(() => { d.style.opacity = '0'; }, 3500);
+    setTimeout(() => d.remove(), 4200);
   }
   onKey(fn) { this.listeners.push(fn); return () => { this.listeners = this.listeners.filter((x) => x !== fn); }; }
   key(action) { return this.settings.keys[action]; }
   key2(action) { return this.settings.keys2?.[action] || ''; }
-  held(action) { const k2 = this.key2(action); return this.down.has(this.key(action)) || (!!k2 && this.down.has(k2)); }
-  hit(action) { const k2 = this.key2(action); return this.pressed.has(this.key(action)) || (!!k2 && this.pressed.has(k2)); }
+  held(action) { const k2 = this.key2(action); return this.down.has(this.key(action)) || (!!k2 && this.down.has(k2)) || this.padHeld.has(action); }
+  hit(action) { const k2 = this.key2(action); return this.pressed.has(this.key(action)) || (!!k2 && this.pressed.has(k2)) || this.padPressed.has(action); }
   hitCode(code) { return this.pressed.has(code); }
-  endFrame() { this.pressed.clear(); }
+  endFrame() { this.pressed.clear(); this.padPressed.clear(); }
 }

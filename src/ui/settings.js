@@ -1,7 +1,7 @@
 // CommonSetting（キー配置変更ほか）
 import { TIRE_MODES, TIRE_MODE_NAME } from '../physics/racetire.js';
 import { el, panel } from './ui.js';
-import { ACTIONS, DEFAULT_SETTINGS, keyLabel, saveSettings } from '../input.js';
+import { ACTIONS, DEFAULT_SETTINGS, keyLabel, saveSettings, PAD_BUTTONS, PAD_RSTICK } from '../input.js';
 import { AI_LEVELS, AI_LEVEL_NAME, setAiLevel } from '../ai.js';
 import { setMapUp } from './hud.js';
 import { DIFFS, DIFF_IDS, applyDiff, diffOf } from '../data/difficulty.js';
@@ -86,6 +86,27 @@ export function openSettings(game, onClose) {
     list.appendChild(el('div', { class: 'hint' }, 'レーシングタイヤの減り方（自分の車だけ。ライバルの AI は常に Hard）。Hard（リアル）：タイヤが滑った分だけ減る（ハンドルの切りすぎ・ホイールスピン・ロックで大きく減る）。Normal（標準）：Hard の前輪の減りを 15% 減らす（キー操作ではハンドルを切りすぎやすいため）。Easy（簡易）：曲がる・加速する・止まる力の大きさだけで減り、切りすぎ・空転・ロックでは余計に減らない。ライセンス試験の判定にもこの設定が使われます。'));
     opt('キーのハンドル', () => ((s.keySteer ?? 'smooth') === 'smooth' ? 'なめらか' : 'すばやい'), () => { s.keySteer = (s.keySteer ?? 'smooth') === 'smooth' ? 'quick' : 'smooth'; });
     list.appendChild(el('div', { class: 'hint' }, 'なめらか（標準）：キーを押している間に少しずつ切れていき（0.2秒で上限）、離すと戻ります。短く押す・押す長さで切れ角を調整でき、前輪が滑りにくくタイヤが長持ちします。すばやい：押すとすぐ上限まで切れます（切る・戻すをくり返すと前輪が滑ってタイヤが減りやすい）。'));
+    // ゲームパッド（A2b）
+    list.appendChild(el('div', { class: 'key-sep' }, 'ゲームパッド'));
+    {
+      const pads = game.input.pads || [];
+      list.appendChild(el('div', { class: 'hint' }, pads.length ? `接続中：${pads.map((p) => `${p.id}${p.mapping === 'standard' ? '' : '（標準配置ではない）'}`).join(' ／ ')}` : '接続していません（パッドのボタンを押すと認識します）'));
+    }
+    level('スティックのデッドゾーン', 'padDeadzone', '中央の遊び。1目盛り 2.5%（4＝10%）');
+    {
+      const CURVES = [[1, '直線'], [1.25, '弱い'], [1.5, '標準'], [2, '強い'], [2.5, 'とても強い']];
+      const name = () => { const c = CURVES.reduce((b, x) => (Math.abs(x[0] - (s.padSteerCurve ?? 1.5)) < Math.abs(b[0] - (s.padSteerCurve ?? 1.5)) ? x : b)); return `${c[1]}（×${c[0]}乗）`; };
+      opt('ハンドルの感度（中央付近のおだやかさ）', name, () => { const i = CURVES.findIndex((x) => x[0] === (s.padSteerCurve ?? 1.5)); s.padSteerCurve = CURVES[(i + 1) % CURVES.length][0]; });
+    }
+    level('振動の強さ', 'padRumble', '衝突・縁石。0＝OFF');
+    list.appendChild(el('div', { class: 'hint' }, '左スティックの左右でハンドル（倒した量に比例。感度が強いほど、少し倒したときの切れ角が小さく、端で一気に切れる）、RT でアクセル・LT でブレーキ（踏んだ量に比例）。パッドのときは、キー向けの「なめらか」（少しずつ切れる）は使いません。振動は Gamepad の振動に対応したブラウザ・パッドだけ。'));
+    {
+      // ボタンの割り当て（標準配置。変更はできない）
+      const map = [['左スティック ←→', 'ハンドル'], ['RT（右トリガー）', 'アクセル'], ['LT（左トリガー）', 'ブレーキ'], ...PAD_BUTTONS.filter((m) => !m.repeat).map((m) => [m.label, m.what]), ['十字キー', 'メニューの選択（←→で値を変える）'], ...PAD_RSTICK.map((m) => [m.label, m.what])];
+      const box = el('div', { class: 'hint pad-map' });
+      for (const [k, v] of map) box.appendChild(el('div', {}, el('b', {}, k), '：', v));
+      list.appendChild(box);
+    }
     {
       // 難易度のプリセット（A9）：アシスト・AI・レース規則・タイヤをまとめて入れる（第五部の失敗の重さ・週の挑戦回数はセーブごと。NEW GAME で選ぶ）
       const same = (id) => Object.entries(DIFFS[id].set).every(([k, v]) => s[k] === v);
@@ -129,7 +150,7 @@ export function openSettings(game, onClose) {
     const back = el('button', { class: 'menu-item small' }, '戻る');
     back.onclick = () => close();
     rows.push({ row: back, act: () => close() });
-    wrap.appendChild(panel('COMMON SETTING', el('div', { class: 'hint' }, '項目を選んで Enter（またはクリック）→ 割り当てたいキーを押してください。Escで戻る'), list, el('div', { class: 'row-btns' }, reset, back)));
+    wrap.appendChild(panel('COMMON SETTING', el('div', { class: 'hint' }, '項目を選んで Enter（またはクリック）→ 割り当てたいキーを押してください。Escで戻る（パッド：十字キーで選び A で決定・B で戻る）'), list, el('div', { class: 'row-btns' }, reset, back)));
     hl();
   };
 
