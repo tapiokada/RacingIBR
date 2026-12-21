@@ -1,0 +1,12 @@
+import { PARTS } from '../../../../src/data/parts.js';
+import { ALL_RIVALS } from '../../../../src/data/rivals.js';
+import { CARS } from '../../../../src/data/cars.js';
+import { RACE_KIT } from '../../../../src/data/racekit.js';
+const src = {};
+for (const r of ALL_RIVALS) for (const id of Object.values(r.parts)) if (id) (src[id] ||= []).push(r.id+'('+r.minWins+')');
+const stockIds = new Set(); for (const c of Object.values(CARS)) for (const id of Object.values(c.stock||{})) if (id) stockIds.add(id);
+const kit = new Set(Object.values(RACE_KIT||{}).flatMap(x=>typeof x==='string'?[x]:Object.values(x||{})));
+const un = PARTS.filter(p=>!p.price && !src[p.id] && !stockIds.has(p.id));
+console.log('非売品', PARTS.filter(p=>!p.price).length, 'ライバル以外入手不可(純正除く)', un.length, un.map(p=>p.id+':'+p.name).join(' / '));
+const lootOnly = PARTS.filter(p=>!p.price && src[p.id]); console.log('loot only', lootOnly.length);
+for (const p of lootOnly.slice(0,60)) console.log(p.id, p.name.slice(0,18), 'earliest', src[p.id].sort((a,b)=>+a.match(/\((\d+)/)[1]-+b.match(/\((\d+)/)[1])[0], 'n', src[p.id].length);

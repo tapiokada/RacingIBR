@@ -1,0 +1,9 @@
+suzuka_gp class B  3laps  contacts(>0.3m/s) 2
+1. grid1 雪村ミオ   SWIFT-S   542.27s  laps 185.4 178.3 178.6  ref 180  wall 0
+2. grid2 宮城サクラ  BRZ-ZD    549.32s  laps 188.3 180.4 180.6  ref 181.88  wall 0
+3. grid3 氷室キョウ  RS-RS     554.00s  laps 190.2 181.8 182.0  ref 183.23  wall 0
+4. grid4 岩城テツ   86-GR     556.36s  laps 191.5 182.4 182.4  ref 183.69  wall 0
+5. grid5 日向アカネ  S2K-AP    557.91s  laps 192.6 182.7 182.6  ref 184.38  wall 0
+6. grid6 鷹野ジン   WRX-IMP   560.18s  laps 194.0 182.9 183.2  ref 184.7  wall 0
+7. grid7 霧島ダイチ  EVO-IX    571.32s  laps 197.5 186.9 187.0  ref 188.52  wall 0
+simSession 15min mio 180.59 181.31 181.57
