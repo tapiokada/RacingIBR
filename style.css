@@ -443,3 +443,9 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .tut-box .tut-t { font-size: 17px; font-weight: 700; margin: 2px 0; }
 .tut-box .tut-k { font-size: 12px; color: #cfe; } .tut-box .tut-k b { color: var(--yellow); }
 .tut-box .tut-s { font-size: 10px; color: var(--dim); margin-top: 4px; }
+.fade-overlay { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+.fade-overlay .load-text, .fade-overlay .load-tip { opacity: 0; color: #cfe; }
+.fade-overlay .load-text { font: 700 20px "Orbitron", "Segoe UI", sans-serif; letter-spacing: .2em; color: var(--cyan); }
+.fade-overlay .load-tip { font-size: 14px; max-width: 80vw; text-align: center; }
+.fade-overlay.loading { transition: none; opacity: 1; }
+.fade-overlay.loading .load-text, .fade-overlay.loading .load-tip { opacity: 1; }

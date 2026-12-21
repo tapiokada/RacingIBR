@@ -15,6 +15,33 @@ import { setMapZoomLevel, nextMapZoomLevel, setMapUp } from './ui/hud.js';
 import { AudioSys } from './audio.js';
 import { el } from './ui/ui.js';
 
+const KEEP_WORLDS = 2;
+// ワールドの GPU の資源（形・素材・テクスチャ）を返す。共有の素材でも、次に使うときに作り直されるだけ
+function disposeWorld(w) {
+  if (!w?.scene) return;
+  const seen = new Set();
+  const free = (o) => { if (o && !seen.has(o)) { seen.add(o); o.dispose?.(); } };
+  w.scene.traverse((o) => {
+    free(o.geometry);
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!m) continue;
+      for (const v of Object.values(m)) if (v?.isTexture) free(v);
+      free(m);
+    }
+  });
+  free(w.scene.environment);
+  w.dispose?.();
+}
+// 読み込み中のヒント
+const LOAD_TIPS = [
+  'ヒント：ポーズメニューの「操作一覧」で、全部の操作のキーを確かめられます',
+  'ヒント：1つの操作にキーを2つ割り当てられます（共通設定 → キー配置）',
+  'ヒント：街に戻るたびにオートセーブ。GS では3つの枠を使い分けられます',
+  'ヒント：走り屋の後ろでパッシングすると、バトルを申し込めます',
+  'ヒント：左下のマップの拡大率（M）と向き（O）は走りながら変えられます',
+  'ヒント：レースの順位表はトップと前後2台。差はいつも秒で出ます',
+];
+
 export class Game {
   constructor(container) {
     this.container = container;
@@ -34,7 +61,8 @@ export class Game {
     container.appendChild(this.renderer.domElement);
     this.ui = el('div', { class: 'ui-root' });
     container.appendChild(this.ui);
-    this.overlay = el('div', { class: 'fade-overlay' });
+    this.overlayTip = el('div', { class: 'load-tip' });
+    this.overlay = el('div', { class: 'fade-overlay' }, el('div', { class: 'load-text' }, '読み込み中…'), this.overlayTip);
     container.appendChild(this.overlay);
     this.input = new Input(this.settings);
     this.audio = new AudioSys(this.settings);
@@ -78,6 +106,10 @@ export class Game {
     if (!this.worlds[wkey]) this.worlds[wkey] = AREAS[area].amagasaki ? new AmagasakiWorld(this.renderer, area) : AREAS[area].yokohama ? new YokohamaWorld(this.renderer, area) : AREAS[area].touge ? new HarunaWorld(this.renderer, area) : AREAS[area].highway ? new C1World(this.renderer, area) : AREAS[area].circuit ? new CircuitWorld(this.renderer, area) : new World(this.renderer, area);
     this.world = this.worlds[wkey];
     this.area = area;
+    // 直近2つのワールドだけ残し、それより前のものは GPU のメモリを返す（A3a。戻ったときは作り直す）
+    this.worldOrder = (this.worldOrder || []).filter((k) => k !== wkey);
+    this.worldOrder.push(wkey);
+    while (this.worldOrder.length > KEEP_WORLDS) { const k = this.worldOrder.shift(); disposeWorld(this.worlds[k]); delete this.worlds[k]; }
     return this.world;
   }
 
@@ -91,13 +123,17 @@ export class Game {
     if (m.enter) m.enter();
   }
 
-  // 暗転しながら切替
+  // 暗転しながら切替。暗転の間は「読み込み中」とヒント
   async transition(fn, ms = 350) {
+    this.overlayTip.textContent = LOAD_TIPS[Math.floor(Math.random() * LOAD_TIPS.length)];
     this.overlay.classList.add('on');
     await new Promise((r) => setTimeout(r, ms));
+    // まだ作っていないエリアへ移るときは時間がかかる：「読み込み中」とヒントを描いてから作る（作っている間は画面が止まるため）
+    this.overlay.classList.add('loading');
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 40))));
     await fn();
     await new Promise((r) => setTimeout(r, 60));
-    this.overlay.classList.remove('on');
+    this.overlay.classList.remove('on', 'loading');
   }
 
   loop() {
