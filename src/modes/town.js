@@ -25,7 +25,7 @@ import { GarageMode } from './garage.js';
 import { openLicenseCenter } from './license.js';
 import { openRanking } from '../ui/ranking.js';
 import { VIEW_NAMES } from '../render/cameras.js';
-import { BattleMode } from './battle.js';
+import { BattleMode, snapGapOf } from './battle.js';
 import { TitleMode } from './title.js';
 import { ShutoFreeMode, lanePose, LINK_SPEED, c1StartPose, c1Visited, paPose } from './shutofree.js';
 import { YokoFreeMode, YOKO_STORY_SPOT } from './yokofree.js';
@@ -375,12 +375,13 @@ export class TownMode {
         el('div', { class: 'vs' }, 'VS'),
         el('div', {}, el('small', {}, 'RIVAL'), el('b', {}, String(e.rating)))),
       el('div', { class: 'enc-course' }, layout.course.touge ? `COURSE：${layout.name}　${(coursePath(layout).raceLen / 1000).toFixed(2)}km` : `COURSE：${layout.name}　${layout.course.laps}周`, el('br'), el('small', {}, layout.course.desc)),
-      el('div', { class: 'hint' }, '先にゴールするか、200m以上引き離せば勝利'));
+      el('div', { class: 'hint' }, `先にゴールするか、${snapGapOf(coursePath(layout))}m以上引き離せば勝利`));
     const full = layout.course.touge ? this.pickTougeLayout(s.player.car, true) : null;
     const dlg = el('div', { class: 'screen dialog encounter' }, box);
     const close = () => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; this.encounter = null; s.controlsEnabled = true; e.ai.paused = false; this.poiCool = 0.5; };
     const menu = new Menu(g, [
       { label: 'バトル開始', sub: layout.course.touge ? `${layout.name}（スタート地点へ移動）` : '', action: () => { close(); this.startBattle(e, layout); } },
+      ...(layout.course.touge ? [{ label: '2本勝負（先行・後追い）', sub: '1本目は自分が先行、2本目は後追い。1勝1敗なら差の合計で決着', action: () => { close(); this.startBattle(e, layout, true); } }] : []),
       ...(full ? [{ label: 'フルコースで勝負', sub: `${full.name}　約${(coursePath(full).raceLen / 1000).toFixed(1)}km`, action: () => { close(); this.startBattle(e, full); } }] : []),
       { label: 'やめておく', action: () => close() },
     ], { onBack: () => close() });
@@ -389,11 +390,11 @@ export class TownMode {
     this.dialog = dlg;
   }
 
-  startBattle(e, layout) {
+  startBattle(e, layout, twoRun = false) {
     const g = this.game;
     const P = this.session.player.car;
     const ret = { x: P.x, z: P.z, h: P.h, area: this.area };
-    g.transition(() => g.setMode(new BattleMode(g, { rival: e.rival, layout, returnPos: ret })));
+    g.transition(() => g.setMode(new BattleMode(g, { rival: e.rival, layout, returnPos: ret, twoRun })));
   }
 
   // 首都高へ（ストーリー）：5号上り 北池袋入口から

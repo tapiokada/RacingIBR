@@ -13,7 +13,7 @@ import { TitleMode } from './title.js';
 import { ShutoFreeMode, paPose, c1StartPose } from './shutofree.js';
 import { RIVAL_METHODS, MAX_HWY_RIVALS } from './rivalbattle.js';
 import { el, Menu, panel } from '../ui/ui.js';
-import { BattleMode } from './battle.js';
+import { BattleMode, snapGapOf } from './battle.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { fmtMoney } from '../save.js';
 import { LAYOUTS, AREAS, areaStart } from '../data/map.js';
@@ -121,7 +121,7 @@ export class YokoFreeMode {
         el('div', { class: 'vs' }, 'VS'),
         el('div', {}, el('small', {}, 'RIVAL'), el('b', {}, String(e.rating)))),
       el('div', { class: 'enc-course' }, `COURSE：${layout.name}　${layout.course.laps}周`, el('br'), el('small', {}, layout.course.desc)),
-      el('div', { class: 'hint' }, '先にゴールするか、200m以上引き離せば勝利（スタンディングスタート）'));
+      el('div', { class: 'hint' }, `先にゴールするか、${snapGapOf(T.path)}m以上引き離せば勝利（スタンディングスタート）`));
     const dlg = el('div', { class: 'screen dialog encounter' }, box);
     const close = () => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; };
     const menu = new Menu(g, [
