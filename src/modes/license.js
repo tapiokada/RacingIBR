@@ -129,6 +129,9 @@ function medalLine(test) {
   return MEDALS.map((k) => `${MEDAL_NAME[k]} ${fmtMedalValue(test, test.medal[k])}`).join('　');
 }
 
+// 筆記試験の解答キー：1〜4・テンキーの 1〜4・A〜D（選択肢の位置で解答時間が変わらないように）
+const QUIZ_KEYS = Object.fromEntries([0, 1, 2, 3].flatMap((i) => [[`Digit${i + 1}`, i], [`Numpad${i + 1}`, i], [`Key${'ABCD'[i]}`, i]]));
+
 // 旗の絵（CSS）
 function flagEl(kind) {
   const f = el('div', { class: `lic-flag f-${kind}` });
@@ -154,7 +157,7 @@ export function openLicenseCenter(g, ctx) {
     if (cur) cur();
     const box = panel(title, ...body);
     const dlg = attachSpeaker(el('div', { class: 'screen dialog license' + (opts.wide ? ' wide' : '') }, box));
-    const menu = new Menu(g, items, { onBack, index: opts.index });
+    const menu = new Menu(g, items, { onBack, index: opts.index, hotkeys: opts.hotkeys });
     box.appendChild(menu.root);
     g.ui.appendChild(dlg);
     cur = () => { menu.destroy(); dlg.remove(); cur = null; };
@@ -298,20 +301,26 @@ export function openLicenseCenter(g, ctx) {
     const qs = makeQuiz(t);
     let k = 0, correct = 0, t0 = performance.now();
     const wrong = [];
+    let last = null; // 直前の問題の正誤と解説（次の問題の画面に1行で出す。止まらないので解答時間は変わらない）
+    const feedback = () => last && el('div', { class: 'lic-why', style: { color: last.ok ? '#7fdc8a' : '#ff8a80' } },
+      last.ok ? `○ 正解　${last.q.why}` : `× 不正解（正解は ${'ABCD'[last.q.answer]}. ${last.q.choices[last.q.answer]}）　${last.q.why}`);
     const ask = () => {
       const q = qs[k];
-      const body = [el('div', { class: 'hint' }, `問 ${k + 1} / ${qs.length}　正解 ${correct}`)];
+      const body = [el('div', { class: 'hint' }, `問 ${k + 1} / ${qs.length}　正解 ${correct}　（1〜4 または A〜D キーですぐ解答）`)];
+      if (last) body.push(feedback());
       if (q.flag) body.push(el('div', { class: 'lic-flagbox' }, flagEl(q.flag)));
       body.push(el('div', { class: 'lic-q' }, q.q));
       const abort = () => brief(t.id);
       show(t.name, body, q.choices.map((c, i) => ({
         label: `${'ABCD'[i]}. ${c}`,
         action: () => {
-          if (i === q.answer) { correct++; g.audio.beep(1200, 0.08, 0.12); } else { wrong.push(q); g.audio.beep(300, 0.2, 0.15); }
+          const ok = i === q.answer;
+          if (ok) { correct++; g.audio.beep(1200, 0.08, 0.12); } else { wrong.push(q); g.audio.beep(300, 0.2, 0.15); }
+          last = { q, ok };
           k++;
           if (k < qs.length) ask(); else done();
         },
-      })), abort, { wide: true });
+      })), abort, { wide: true, hotkeys: QUIZ_KEYS });
     };
     const done = () => {
       const sec = (performance.now() - t0) / 1000;
@@ -322,8 +331,9 @@ export function openLicenseCenter(g, ctx) {
       const body = [
         el('div', { class: 'lic-result ' + (pass ? 'ok' : 'ng') }, pass ? '合格' : '不合格', out.medal ? medalBadge(out.medal) : null),
         el('div', {}, `正解 ${correct} / ${qs.length}　解答時間 ${sec.toFixed(1)}秒`),
+        feedback(),
         !pass ? el('div', { class: 'lic-reason' }, t.needAll ? '全問正解が必要です' : `${t.medal.bronze}問以上の正解が必要です`) : null,
-        wrong.length ? el('div', { class: 'lic-wrong' }, el('div', { class: 'hint' }, '間違えた問題'), ...wrong.map((q) => el('div', {}, `・${q.flag ? `${q.flagName}：` : `${q.q}　→ `}${q.choices[q.answer]}`))) : null,
+        wrong.length ? el('div', { class: 'lic-wrong' }, el('div', { class: 'hint' }, '間違えた問題'), ...wrong.map((q) => el('div', {}, `・${q.flag ? `${q.flagName}：` : `${q.q}　→ `}${q.choices[q.answer]}`, q.why ? el('div', { class: 'hint' }, `　${q.why}`) : null))) : null,
         ...grantEls(out, st, pass),
       ];
       show(`${t.id}　結果`, body, [
