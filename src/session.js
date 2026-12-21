@@ -175,13 +175,16 @@ export class DriveSession {
         const before = e.car.speed;
         e.car.step(PHYS_DT);
         const hit = resolveWalls(e.car, this.corridor);
-        if (hit > 0) { e.impact = Math.max(e.impact || 0, before); e.impactDv = Math.max(e.impactDv || 0, hit / e.car.m); } // impactDv：壁に当たった強さ（速度の変化 m/s）
+        if (hit > 0) { e.impact = Math.max(e.impact || 0, before); e.impactDv = Math.max(e.impactDv || 0, hit / e.car.m); e.sfxDv = Math.max(e.sfxDv || 0, hit / e.car.m); } // impactDv：壁に当たった強さ（速度の変化 m/s）
       }
       for (let i = 0; i < act.length; i++)
         for (let j = i + 1; j < act.length; j++) {
           const a = act[i].car, b = act[j].car;
           if (a.ghostT > 0 || b.ghostT > 0) continue; // リセット直後はすり抜け
-          if (Math.abs(a.x - b.x) < 8 && Math.abs(a.z - b.z) < 8) collideCars(a, b);
+          if (Math.abs(a.x - b.x) < 8 && Math.abs(a.z - b.z) < 8) {
+            const imp = collideCars(a, b); // 当たりの強さを効果音へ（A12）
+            if (imp > 0) { act[i].sfxDv = Math.max(act[i].sfxDv || 0, imp / a.m); act[j].sfxDv = Math.max(act[j].sfxDv || 0, imp / b.m); }
+          }
         }
     }
     this.updateGhost(dt);
@@ -244,14 +247,16 @@ export class DriveSession {
   updateAudio(listener) {
     const audio = this.game.audio;
     for (const e of this.entries) {
+      let vol = 1, pan = 0;
       if (e === this.player) audio.updateEngine(e.engine, e.car, 1, 0);
       else {
         const d = Math.hypot(e.car.x - listener.car.x, e.car.z - listener.car.z);
-        const vol = Math.max(0, 1 - d / 120) * 0.6;
+        vol = Math.max(0, 1 - d / 120) * 0.6;
         const [rx, rz] = listener.car.right();
-        const pan = Math.max(-1, Math.min(1, ((e.car.x - listener.car.x) * rx + (e.car.z - listener.car.z) * rz) / 30));
+        pan = Math.max(-1, Math.min(1, ((e.car.x - listener.car.x) * rx + (e.car.z - listener.car.z) * rz) / 30));
         audio.updateEngine(e.engine, e.car, vol, pan);
       }
+      if (e.sfxDv) { if (vol > 0.05) audio.impact(e.sfxDv, vol, pan); e.sfxDv = 0; } // 壁・車に当たった音（A12）
     }
   }
 
