@@ -11,7 +11,7 @@ import {
   ACTION_BY_ID, FIXED, TRIPS, PAY_WEEK, NLS2_WEEK, H24_WEEK, EVO_WEEKS, EVO_TUNE_MAX, NOA_MAX, PARTNER, twoClassNeed, evoRace, debtOf, cost86Left, EVO_DECIDE_WEEK, EVO_FULL, EVO_24H, FIN,
   weekYear, SUZUKA_WEEK, SUZUKA_RACE, SUZUKA_BONUS, NOA_CF, noaJoined,
   GOALS, goalStatus, IC_WEEK, DPN_WEEK, PACE_GOAL, paceStatus,
-  NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, noaActs, noaDefault, NOA_ENG, startNoaEng, hasEngineer, noaPop, NOA_DRIVE, noaDriveDue, noaWatchDue, noaRaceTrack, noaSkill, noaPrize, NOA_RACE_LAYOUT, tripNo,
+  NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, evoOptions, evoDelayWarn, evoForecast, EVO_TRIP, noaActOf, noaActs, noaDefault, NOA_ENG, startNoaEng, hasEngineer, noaPop, NOA_DRIVE, noaDriveDue, noaWatchDue, noaRaceTrack, noaSkill, noaPrize, NOA_RACE_LAYOUT, tripNo,
 } from '../data/schedule.js';
 import { BMW_NAME } from './nrcars.js';
 import { buildSpec } from '../physics/spec.js';
@@ -106,7 +106,7 @@ export function scheduleNotices(g, host, next = () => {}) {
       el('div', { class: 'hint' }, `ドイツ行き：${TRIPS.map((t) => `${weekLabel(t.from)}${t.to > t.from ? `〜${weekLabel(t.to)}` : ''}（${t.what}）`).join('／')}`),
       el('div', { class: 'hint' }, `参戦資金の使い道（使うごとに減る）：12月の初めにベースのレース車両 ${fmtMoney(FIN.car)}、月末のチューン 1回 ${fmtMoney(1000000)}、毎月の諸経費（12〜2月 ${fmtMoney(FIN.miscJp)}・3〜5月 ${fmtMoney(FIN.miscDe)}）、${weekLabel(FIN.lucasWeek)}の出発にルーカスとの契約・渡航・滞在費 ${fmtMoney(FIN.lucas)}。払えないと、払い終わるまで週の行動は資金集めだけ`),
       ...((x) => (x ? [el('div', { class: 'reward' }, x)] : []))(S0start(st)),
-      el('div', { class: 'hint' }, `ノアのランエボも出す2クラス出場（鈴鹿のあとに話が出る）：${weekLabel(EVO_DECIDE_WEEK)}の終わりに、86 の残りの費用とは別に ${fmtMoney(EVO_FULL)}（NLS 第2戦から2台）／${fmtMoney(EVO_24H)}（24時間だけ）。NLS 第2戦（${weekLabel(NLS2_WEEK)}）までにエボの製作（${EVO_WEEKS}週）`),
+      el('div', { class: 'hint' }, `ノアのランエボも出す2クラス出場（鈴鹿のあとに話が出る）：${weekLabel(EVO_DECIDE_WEEK)}の終わりに「2台で出る／24時間だけ／出ない」を選ぶ。86 の残りの費用とは別に、エボの契約・渡航 ${fmtMoney(EVO_TRIP)}と残りの製作費が要る。NLS 第2戦（${weekLabel(NLS2_WEEK)}）までにエボの製作（${EVO_WEEKS}週。カケルとノアのどちらでも進められる）`),
     ], ['karma', 'b'], () => goalsScene(g, host, next));
   }
   const S = st.sched;
@@ -176,6 +176,8 @@ function endWeek(g, host, next = () => {}) {
   if (id === 'suzuka' && S.results.suzuka && !S.results.suzuka.seen) return suzukaAfterScene(g, host, next);
   // ノアがレースに出る週：観戦するか、結果だけ見るか（街にいるときだけ。ほかは結果だけ）
   if (noaWatchDue(st) && kindOf(host) === 'town' && host.session?.player) return noaWatchPrompt(g, host, next);
+  // 2月第4週の終わり：エボの参戦を選ぶ（A6）
+  if (w === EVO_DECIDE_WEEK && S.twoClass == null && noaJoined(S) && S.evoPick == null) return evoChoiceScene(g, host, next);
   const name = ACTION_BY_ID[id]?.name || FIXED[w]?.name || '—';
   const lines = [...(S.cur?.lines || []), ...finishDrive(st)];
   const fund = S.cur?.lines?.fund || 0;
@@ -238,8 +240,8 @@ function weekRemark(st, r, warn) {
   if (warn) return '……仕方ありません。次の週に切り替えましょう';
   if (r.to === 'de' && r.from === 'jp') return 'パスポート、持ちました？ ニュルへ行きます';
   if (r.to === 'jp' && r.from === 'de') return 'ただいま、池袋。時差ボケしてる暇はありませんよ';
-  if (S.week === EVO_DECIDE_WEEK && S.twoClass == null) return `今週の終わりに、エボで出るか決めます。86 の分を除いて ${fmtMoney(EVO_FULL)}あれば2台、${fmtMoney(EVO_24H)}なら24時間だけ`;
-  if (S.week >= NLS2_WEEK - 2 && S.week < NLS2_WEEK && S.twoClass && !S.evoOnly24 && S.evo.build < EVO_WEEKS) return `エボ、まだ ${EVO_WEEKS - S.evo.build} 週ぶん残ってます。NLS 第2戦までに仕上げないと`;
+  if (S.week === EVO_DECIDE_WEEK && S.twoClass == null) return `今週の終わりに、エボで出るか決めます。契約・渡航 ${fmtMoney(EVO_TRIP)}と、残りの製作費が要ります`;
+  if (evoDelayWarn(st)) return `エボ、まだ ${EVO_WEEKS - S.evo.build} 週ぶん残ってます。${S.evoOnly24 ? '24時間' : 'NLS 第2戦'}までに仕上げないと`;
   return `次の週です。本戦まで、あと ${weeksLeft(st)} 週`;
 }
 
@@ -259,11 +261,22 @@ export function scheduleMenuItem(g, host, closeMenu) {
   }];
 }
 
-// 今週の画面（状況と行動）
+// エボの仕上がり（1本のゲージ）と24時間の予想（A8）
+function evoGauge(S) {
+  if (!noaJoined(S)) return null;
+  const F = evoForecast(S), max = 4 + EVO_TUNE_MAX * 0.8 + NOA_MAX * 0.9 + NOA_ENG.score, pct = Math.round(Math.max(0, Math.min(1, F.score / max)) * 100);
+  return el('div', { class: 'team-note wk-evo' },
+    el('b', {}, `エボの仕上がり ${pct}%`),
+    el('div', { class: 'wk-bar' }, el('i', { style: `width:${pct}%` })),
+    el('div', { class: 'hint' }, `製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}・ノアの練習 ${S.noa}/${NOA_MAX}${hasEngineer(S) ? `・${NOA_ENG.short}さん` : ''}`),
+    el('div', { class: 'hint' }, S.twoClass === false ? 'エボは出ない（1クラス）' : `24時間の予想（いまの仕上がりのまま${S.evoOnly24 ? '・24時間だけ' : ''}）：${F.pos ? `${F.pos}位前後` : '—'}・リタイア ${Math.round(F.dnf * 100)}%・クラス優勝 ${Math.round(F.win * 100)}%`));
+}
+// 今週の画面（A8）：左に行動（カケル・ノア → 「この週を実行」）、右に目的・残り週・資金・エボ
 export function openWeek(g, host) {
   const st = g.story, S = st.sched, T = teamState(st), kind = kindOf(host);
   host.paused = true;
   const back = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); host.paused = false; };
+  const reopen = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); openWeek(g, host); };
   const upcoming = [];
   for (let w = S.week + 1; w <= H24_WEEK && upcoming.length < 6; w++) {
     const F = fixedAt(w), t = tripAt(w), t0 = tripAt(w - 1);
@@ -271,35 +284,37 @@ export function openWeek(g, host) {
     else if (t && t !== t0) upcoming.push(`${weekLabel(w)}：${t.name}の出発${w === FIN.lucasWeek ? `（ルーカスとの契約・渡航・滞在費 ${fmtMoney(FIN.lucas)}）` : ''}`);
     else if (!t && t0) upcoming.push(`${weekLabel(w)}：帰国`);
   }
-  const need = twoClassNeed(S), need24 = twoClassNeed(S, '24h');
-  const two = S.twoClass == null ? `2クラス出場：${weekLabel(EVO_DECIDE_WEEK)}の終わりに ${fmtMoney(need)}（あと ${fmtMoney(Math.max(0, need - T.fund))}。24時間だけなら ${fmtMoney(need24)}）`
-    : S.twoClass ? `2クラス出場（86・エボ${S.evoOnly24 ? '・エボは24時間だけ' : ''}）　エボ：${S.evo.build >= EVO_WEEKS ? `完成・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}` : `製作 ${S.evo.build}/${EVO_WEEKS}（期限 ${weekLabel(NLS2_WEEK)}）`}` : '1クラス出場（86）';
-  // 主な目的2つを上に。チームの細かい状況（資金・エボ・ノア・チューン・予定）は「チームの状況と予定」へ（未払い・期限の警告はこの画面に）
+  const need = twoClassNeed(S);
+  const two = S.twoClass == null ? `2クラス出場：${weekLabel(EVO_DECIDE_WEEK)}の終わりに選ぶ。2台・24時間だけ どちらも ${fmtMoney(need)}（86 の残り＋エボの契約・渡航＋残りの製作。あと ${fmtMoney(Math.max(0, need - T.fund))}）`
+    : S.twoClass ? `2クラス出場（86・エボ${S.evoOnly24 ? '・エボは24時間だけ' : ''}）　エボ：${S.evo.build >= EVO_WEEKS ? `完成・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}` : `製作 ${S.evo.build}/${EVO_WEEKS}（期限 ${weekLabel(S.evoOnly24 ? H24_WEEK : NLS2_WEEK)}）`}` : '1クラス出場（86）';
+  // チームの細かい状況は「チームの状況と予定」へ
   const team = [
     el('div', { class: 'hint' }, `参戦資金 ${fmtMoney(T.fund)}（86 のこれからの費用 ${fmtMoney(cost86Left(S, S.week + 1))}）`),
     el('div', { class: 'hint' }, two),
-    el('div', { class: 'hint' }, noaJoined(S) ? `エボの製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}　ノアの練習 ${S.noa}/${NOA_MAX}` : 'エボ・ノアの練習：鈴鹿のあとから'),
     S.noaCF ? el('div', { class: 'hint' }, `ノアの${NOA_CF.title}：${S.noaCF.backers}人 ${fmtMoney(S.noaCF.raised)} / ${fmtMoney(NOA_CF.target)}${S.noaCF.closed ? '（終了）' : `（${weekLabel(PAY_WEEK)}の出発前に締める。広報の週は手伝える）`}`) : null,
     el('div', { class: 'hint' }, `86 のチューン：${tuneText(tuneOf(st))}（月末に方向を選ぶ）`),
     upcoming.length ? el('div', { class: 'team-note' }, el('b', {}, 'これからの予定'), ...upcoming.map((u) => el('div', { class: 'hint' }, u))) : null,
-    el('div', { class: 'hint' }, '並行して：車両の熟成（月末のチューン・エボの製作）と、ドライバーの習熟（公式レース・北コースの練習）'),
-  ];
-  const body = [
-    el('div', { class: 'reward' }, `${dateText(S)}　${whereNow(st) === 'de' ? 'ドイツ・ニュルブルク' : '日本'}　本戦まで あと ${weeksLeft(st)} 週`),
-    goalsBlock(st),
     paceBlock(st),
-    el('div', { class: 'hint' }, `参戦資金 ${fmtMoney(T.fund)}${upcoming.length ? `　次の予定：${upcoming[0]}` : ''}`),
-    debtOf(S) ? el('div', { class: 'hint warn' }, `⚠ 未払い ${fmtMoney(debtOf(S))}（${S.debt.map((d) => d.name).join('・')}）：払い終わるまで、週の行動は資金集め（公式レース・スポンサー営業・クラウドファンディング）だけ`) : null,
+  ];
+  const left = weeksLeft(st), pctW = Math.round((S.week / H24_WEEK) * 100);
+  const delay = evoDelayWarn(st);
+  const info = [
+    el('div', { class: 'reward' }, `${dateText(S)}　${whereNow(st) === 'de' ? 'ドイツ' : '日本'}`),
+    el('div', { class: 'team-note' }, el('b', {}, `本戦（${weekLabel(H24_WEEK)}）まで あと ${left} 週`), el('div', { class: 'wk-bar' }, el('i', { style: `width:${pctW}%` })), upcoming.length ? el('div', { class: 'hint' }, `次の予定：${upcoming[0]}`) : null),
+    goalsBlock(st),
+    el('div', { class: 'team-note' }, el('b', {}, `参戦資金 ${fmtMoney(T.fund)}`), el('div', { class: 'hint' }, `86 のこれからの費用 ${fmtMoney(cost86Left(S, S.week + 1))}　${S.twoClass == null ? `エボ：${weekLabel(EVO_DECIDE_WEEK)}の終わりに選ぶ` : S.twoClass ? `エボ出場${S.evoOnly24 ? '（24時間だけ）' : ''}` : 'エボは出ない'}`)),
+    evoGauge(S),
+    debtOf(S) ? el('div', { class: 'hint warn' }, `⚠ 未払い ${fmtMoney(debtOf(S))}（${S.debt.map((d) => d.name).join('・')}）：払い終わるまで、週の行動は資金集めだけ`) : null,
     deadlineWarn(st) ? el('div', { class: 'hint warn' }, `⚠ ${deadlineWarn(st)}`) : null,
+    delay ? el('div', { class: 'hint warn' }, `⚠ ${delay}`) : null,
   ];
   const items = [];
   const F = fixedAt(S.week), cur = S.cur;
-  // ノアの今週の行動（カケルの行動とは別。カケルの行動が走らないものだとすぐ週が終わるので、先に選ぶ）
-  if (noaActs(S) && !cur?.done) {
-    const N = NOA_ACTION_BY_ID[S.noaAct];
-    body.push(el('div', { class: 'noa-line' }, `ノアの今週：${N ? N.name : `まだ決めていない（選ばなければ「${NOA_ACTION_BY_ID[noaDefault(st)].name}」）`}`));
-    items.push({ label: `ノアの行動：${N ? N.name : '選ぶ'}`, sub: 'レース・スポンサー探し・クラウドファンディング・エボのチューニング・練習から1つ（週を終えたときに結果）', action: () => { back(); openNoaWeek(g, host); } });
-  }
+  const noaItem = () => {
+    if (!noaActs(S) || cur?.done) return;
+    const N = NOA_ACTION_BY_ID[S.noaAct], auto = NOA_ACTION_BY_ID[noaActOf(st)];
+    items.push({ label: `ノア：${N ? N.name : `${auto.name}（おまかせ）`}`, sub: N ? '変える（週を終えたときに結果）' : '選ばなければ、ノアが自分で決める（出場が決まっていてエボの製作が遅れていれば、製作を優先）', action: () => { menu.destroy(); dlg.remove(); openNoaWeek(g, host); } });
+  };
   const startDrive = (id) => {
     back();
     const A = ACTION_BY_ID[id] || F;
@@ -310,6 +325,7 @@ export function openWeek(g, host) {
   };
   if (cur) {
     const A = ACTION_BY_ID[cur.action] || F;
+    noaItem();
     if (A?.stages || A?.tests) items.push({ label: 'ライセンスセンターへ', sub: A.tests ? `${A.tests.join('・')}` : `この週は ${A.stages.join('・')} の試験を受けられる`, action: () => startDrive(cur.action) });
     if (cur.action === 'suzuka' && !S.results.suzuka && kind === 'town') items.push({ label: `${F.name}へ（エントリー）`, sub: '決勝が終わると週が終わる', action: () => startDrive('suzuka') });
     if (cur.action === 'race' && kind === 'town') items.push({ label: 'サーキットレースを選ぶ', sub: 'レースが終わると週が終わる', action: () => startDrive('race') });
@@ -321,27 +337,47 @@ export function openWeek(g, host) {
   } else if (F?.id === 'suzuka') {
     items.push({ label: F.name, sub: F.sub, action: () => { back(); suzukaIntro(g, host); } });
   } else if (F) {
+    noaItem();
     items.push({ label: F.name, sub: F.sub, action: () => { chooseAction(st, F.id); saveGame(st); startDrive(F.id); } });
   } else {
-    for (const { a, ok, why } of weekActions(st)) {
-      items.push({
-        label: a.name, disabled: !ok, sub: ok ? a.sub : why,
-        action: () => {
-          const r = chooseAction(st, a.id, Math.random, hasLic(st));
-          if (r.drive) { saveGame(st); startDrive(a.id); } else { back(); endWeek(g, host); }
-        },
-      });
-    }
+    // カケルの行動を選ぶ（まだ実行しない）→ ノアの行動 →「この週を実行」
+    const acts = weekActions(st);
+    if (S.pick && !acts.find((x) => x.a.id === S.pick && x.ok)) delete S.pick;
+    for (const { a, ok, why } of acts) items.push({ label: `${S.pick === a.id ? '● ' : ''}${a.name}`, disabled: !ok, sub: ok ? a.sub : why, action: () => { S.pick = a.id; reopen(); } });
+    noaItem();
+    const P = ACTION_BY_ID[S.pick];
+    items.push({
+      label: 'この週を実行', disabled: !P,
+      sub: P ? `カケル：${P.name}${noaActs(S) ? `／ノア：${NOA_ACTION_BY_ID[noaActOf(st)].name}` : ''}${P.drive ? '（走る行動：終わったら「週を終える」）' : '（すぐに週の結果へ）'}` : 'まずカケルの行動を1つ選ぶ',
+      action: () => {
+        const id = S.pick; delete S.pick;
+        const r = chooseAction(st, id, Math.random, hasLic(st));
+        if (r.drive) { saveGame(st); startDrive(id); } else { back(); endWeek(g, host); }
+      },
+    });
   }
-  items.push({ label: 'チームの状況と予定', sub: '資金・2クラス出場・エボ・ノア・86 のチューン・これからの予定', action: () => { back(); notice(g, host, `チームの状況と予定（${dateText(S)}）`, team, ['karma', 'a'], () => openWeek(g, host)); } });
+  items.push({ label: 'チームの状況と予定', sub: '資金・2クラス出場・ノアのクラウドファンディング・86 のチューン・これからの予定・タイムの目安', action: () => { menu.destroy(); dlg.remove(); notice(g, host, `チームの状況と予定（${dateText(S)}）`, team, ['karma', 'a'], () => openWeek(g, host)); } });
   items.push({ label: '戻る', action: back });
   const adv = weekAdvice(st);
-  body.push(line('カルマ', adv.text));
-  const box = panel('スケジュール', ...body);
-  const dlg = el('div', { class: 'screen dialog result eq-scene' }, portraitStage('karma', adv.face), box); // カルマの立ち絵（状況で表情）
+  info.push(line('カルマ', adv.text));
+  const leftBox = panel('スケジュール — 今週の行動');
+  const rightBox = el('div', { class: 'panel wk-info' }, ...info);
+  const dlg = el('div', { class: 'screen dialog result wk2' }, leftBox, rightBox);
   const menu = new Menu(g, items, { onBack: back });
-  box.appendChild(menu.root);
+  leftBox.appendChild(menu.root);
   g.ui.appendChild(dlg);
+}
+
+// エボの参戦を選ぶ（2月第4週の終わり。A6）
+function evoChoiceScene(g, host, next) {
+  const st = g.story, S = st.sched, opts = evoOptions(st);
+  const fc = (only) => { const X = { ...S, evo: { ...S.evo, build: EVO_WEEKS }, evoOnly24: only }; const F = evoForecast(X); return `製作を終えて、熟成・練習がいまのままなら：24時間 ${F.pos ? `${F.pos}位前後` : '—'}・クラス優勝 ${Math.round(F.win * 100)}%・リタイア ${Math.round(F.dnf * 100)}%`; };
+  const desc = { full: `NLS 第2戦（${weekLabel(NLS2_WEEK)}）から2台。${fc(false)}`, '24h': `NLS 第2戦は見送り、24時間だけ。準備の期間が短いぶん不利。${fc(true)}`, none: '86 の1クラスに集中する（お金はかからない）' };
+  return notice(g, host, `${weekLabel(EVO_DECIDE_WEEK)}の終わり — エボの参戦`, [
+    line('カルマ', 'ここで決めます。エボを出すなら、契約と渡航のお金を今週払います。……出せないものは、出せないと言ってください'),
+    el('div', { class: 'hint' }, `参戦資金 ${fmtMoney(teamState(st).fund)}（86 の残りの費用 ${fmtMoney(cost86Left(S, EVO_DECIDE_WEEK + 1))}は別に残す）　エボ：製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}・ノアの練習 ${S.noa}/${NOA_MAX}`),
+    el('div', { class: 'hint' }, `出るなら：契約・渡航 ${fmtMoney(EVO_TRIP)}＋残りの製作 ${fmtMoney(opts[0].need - EVO_TRIP)}。NLS 第2戦までに製作が終わらなければ、24時間だけに切り替え`),
+  ], ['karma', 'b'], null, opts.map((o) => ({ label: o.name, disabled: !o.ok, sub: o.ok ? desc[o.id] : `選べない：${o.why}`, action: () => { S.evoPick = o.id; saveGame(st); endWeek(g, host, next); } })));
 }
 
 // 今週の画面のカルマのひとこと（いちばん急ぐこと）。face：'a' 笑顔 / 'b' 真剣

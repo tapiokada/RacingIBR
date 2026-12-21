@@ -148,14 +148,48 @@ export function cost86Left(S, from = S.week + 1) {
   return c;
 }
 // 2クラス出場の判定に要る参戦資金（2月第4週の終わり）：86 の残り＋エボ。mode：'full' | '24h'
-export const twoClassNeed = (S = null, mode = 'full') => (S ? cost86Left(S, EVO_DECIDE_WEEK + 1) : FIN.lucas + 3 * FIN.miscDe) + (mode === 'full' ? EVO_FULL : EVO_24H);
-// エボの参戦を決める（2月第4週の終わり）
-function decideEvo(st) {
-  const S = st.sched, T = teamState(st), left = cost86Left(S, EVO_DECIDE_WEEK + 1), spare = T.fund - left;
-  if (spare >= EVO_FULL) { S.twoClass = true; T.fund -= EVO_TRIP; return `エボの参戦が決まった：NLS 第2戦から 86（SP3）とエボ（SP3T）の2台（エボの契約・渡航 −¥${EVO_TRIP.toLocaleString()}）`; }
-  if (spare >= EVO_24H) { S.twoClass = true; S.evoOnly24 = true; T.fund -= EVO_TRIP; return `⚠ エボは NLS 第2戦を見送り、24時間だけに出る（資金の余裕 ¥${Math.max(0, spare).toLocaleString()}。準備の期間が足りず、上位は難しい。エボの契約・渡航 −¥${EVO_TRIP.toLocaleString()}）`; }
+// A6：2台でも24時間だけでも、エボの契約・渡航と残りの製作費（期限までに製作が間に合うかは evoOptions）
+export const twoClassNeed = (S = null) => (S ? cost86Left(S, EVO_DECIDE_WEEK + 1) + Math.max(0, EVO_WEEKS - S.evo.build) * evoCost(S, EVO_COST) : FIN.lucas + 3 * FIN.miscDe + EVO_WEEKS * EVO_COST) + EVO_TRIP;
+// エボの製作・熟成に使える週（from〜to の週で、カケル・ノアそれぞれが行動できる数。固定の週はどちらも動けない）
+export function evoSlots(S, from, to) {
+  let n = 0;
+  for (let w = from; w <= to; w++) { if (!FIXED[w]) n++; if (noaActs(S, w)) n++; }
+  return n;
+}
+// エボの参戦の選択肢（2月第4週の終わり。A6）。判定は「契約・渡航費＋残りの製作費」と、期限までに製作が間に合うか
+export function evoOptions(st) {
+  const S = st.sched, T = teamState(st), left86 = cost86Left(S, EVO_DECIDE_WEEK + 1), spare = T.fund - left86;
+  const weeksLeft = Math.max(0, EVO_WEEKS - S.evo.build), buildCost = weeksLeft * evoCost(S, EVO_COST), need = EVO_TRIP + buildCost;
+  const slotsN2 = evoSlots(S, EVO_DECIDE_WEEK + 1, NLS2_WEEK - 1), slots24 = evoSlots(S, EVO_DECIDE_WEEK + 1, H24_WEEK - 2);
+  const mk = (id, name, slots, deadline) => {
+    let why = '';
+    if (spare < need) why = `資金の余裕 ${Math.round(Math.max(0, spare) / 10000)}万円（契約・渡航 ${EVO_TRIP / 10000}万円＋残りの製作 ${buildCost / 10000}万円 = ${need / 10000}万円が要る）`;
+    else if (weeksLeft > slots) why = `製作があと ${weeksLeft} 週ぶん。${deadline}までに動ける週はカケルとノアで ${slots} 週`;
+    return { id, name, ok: !why, why, need, weeksLeft, slots };
+  };
+  return [
+    mk('full', 'NLS 第2戦から2台で出る', slotsN2, `NLS 第2戦（${weekLabel(NLS2_WEEK)}）`),
+    mk('24h', '24時間だけ出る', slots24, `24時間（${weekLabel(H24_WEEK)}）`),
+    { id: 'none', name: 'エボは出ない', ok: true, why: '', need: 0 },
+  ];
+}
+// エボの参戦を決める（2月第4週の終わり）。pick：プレイヤーの選択（'full'|'24h'|'none'。なければ選べるうちで先のもの＝前のセーブ・シミュレーション）
+function decideEvo(st, pick = null) {
+  const S = st.sched, T = teamState(st), opts = evoOptions(st);
+  const O = (pick && opts.find((o) => o.id === pick && o.ok)) || opts.find((o) => o.ok);
+  delete S.evoPick;
+  if (O.id === 'full') { S.twoClass = true; T.fund -= EVO_TRIP; return `エボの参戦が決まった：NLS 第2戦から 86（SP3）とエボ（SP3T）の2台（エボの契約・渡航 −¥${EVO_TRIP.toLocaleString()}）`; }
+  if (O.id === '24h') { S.twoClass = true; S.evoOnly24 = true; T.fund -= EVO_TRIP; return `エボは NLS 第2戦を見送り、24時間だけに出る（準備の期間が短く、上位は難しい。エボの契約・渡航 −¥${EVO_TRIP.toLocaleString()}）`; }
   S.twoClass = false;
-  return `⚠ 資金が足りず、エボの参戦は諦めた（86 の残りの費用 ¥${left.toLocaleString()} を除いた余裕 ¥${Math.max(0, spare).toLocaleString()}。2台には ¥${EVO_FULL.toLocaleString()}、24時間だけでも ¥${EVO_24H.toLocaleString()} が要る）`;
+  return pick === 'none' ? 'エボの参戦は見送った（86 の1クラスに集中する）' : `⚠ エボの参戦は諦めた（${opts[1].why}）`;
+}
+// エボの製作が遅れているときの警告（出場が決まっていて、期限までに動ける週がぎりぎり・足りない）
+export function evoDelayWarn(st) {
+  const S = st.sched;
+  if (!S.twoClass || S.evo.build >= EVO_WEEKS) return null;
+  const to = S.evoOnly24 ? H24_WEEK - 2 : NLS2_WEEK - 1, left = EVO_WEEKS - S.evo.build, slots = evoSlots(S, S.week, to);
+  if (left < slots - 1) return null;
+  return `エボの製作があと ${left} 週。${S.evoOnly24 ? '24時間' : 'NLS 第2戦'}までに動ける週は（今週を入れて）カケルとノアで ${slots} 週${left > slots ? '：もう間に合わない' : '：毎週どちらかが製作を'}`;
 }
 // ノアの参戦の話が出たか（第二次クラウドファンディングを始めた。この仕組みの前のセーブは鈴鹿の週を過ぎていれば出たことにする）
 // エボの製作・熟成を1週ぶん進められないなら理由（カケルの「エボの製作」・ノアの「エボのチューニング」）
@@ -226,14 +260,15 @@ export function noaWeekActions(st) {
 // 選ばなかった週にノアが自分で選ぶ行動
 export function noaDefault(st) {
   const S = st.sched, ok = new Set(noaWeekActions(st).filter((x) => x.ok).map((x) => x.a.id));
-  for (const id of [S.noaCF && !S.noaCF.closed ? 'noa_cf' : null, 'noa_engineer', 'noa_practice', 'noa_sponsor', 'noa_cf']) if (id && ok.has(id)) return id;
+  // エボの出場が決まっていて製作が終わっていないときは、まず製作（A6）
+  for (const id of [S.twoClass && S.evo.build < EVO_WEEKS ? 'noa_tune' : null, S.noaCF && !S.noaCF.closed ? 'noa_cf' : null, 'noa_engineer', 'noa_practice', 'noa_sponsor', 'noa_cf']) if (id && ok.has(id)) return id;
   return 'noa_cf';
 }
 export function setNoaAction(st, id) { const S = st.sched; if (noaWeekActions(st).find((x) => x.a.id === id)?.ok) { S.noaAct = id; return true; } return false; }
 // エボで出る国内レース（自動）：エボの仕上がりとノアの練習から。12台中の順位（null はリタイア）
 export function noaRace(S, rand = Math.random) {
   if (rand() < 0.08) return { pos: null, classN: 12 };
-  const score = 2.5 + Math.min(S.evo.build, EVO_WEEKS) / EVO_WEEKS * 2 + Math.min(S.evo.tune, EVO_TUNE_MAX) * 0.6 + S.noa * 0.9 + (hasEngineer(S) ? NOA_ENG.score : 0) + (S.noaDrive ? NOA_DRIVE.race : 0);
+  const score = 2.5 + Math.min(S.evo.build, EVO_WEEKS) / EVO_WEEKS * 2 + Math.min(S.evo.tune, EVO_TUNE_MAX) * 0.8 + S.noa * 0.9 + (hasEngineer(S) ? NOA_ENG.score : 0) + (S.noaDrive ? NOA_DRIVE.race : 0);
   return { pos: Math.max(1, Math.min(12, Math.round(12 - score * 1.05 + (rand() - 0.5) * 3))), classN: 12 };
 }
 // 今週ノアが実際にする行動（選んだものが選べなくなっていれば、ノアが自分で決める）
@@ -416,7 +451,7 @@ export function finishDrive(st) {
 }
 
 // エボのレース結果（自動）：製作・熟成とノアの練習から。classN 台中の順位（null はリタイア）
-export const EVO_24H_PEN = 3; // 24時間だけの参戦：準備の期間が足りない
+export const EVO_24H_PEN = 1.5; // 24時間だけの参戦：準備の期間が足りない（以前は 3 で、全部を最大にしても優勝できなかった）
 export function evoScore(S) { return Math.min(S.evo.build, EVO_WEEKS) / EVO_WEEKS * 4 + Math.min(S.evo.tune, EVO_TUNE_MAX) * 0.8 + S.noa * 0.9 + (hasEngineer(S) ? NOA_ENG.score : 0) - (S.evoOnly24 ? EVO_24H_PEN : 0); }
 export function evoRace(S, rand = Math.random, classN = 12, hours = 4) {
   const dnf = Math.max(0.02, (hours > 8 ? 0.2 : 0.1) - S.evo.tune * 0.05 - (hasEngineer(S) ? NOA_ENG.dnf : 0));
@@ -425,6 +460,13 @@ export function evoRace(S, rand = Math.random, classN = 12, hours = 4) {
   return { pos: Math.max(1, Math.min(classN, pos)), classN };
 }
 
+// 24時間のエボの予想（週の画面のゲージ）：順位の目安・リタイア率・クラス優勝率（N 回の試し）
+export function evoForecast(S, n = 400) {
+  let win = 0, dnf = 0, sum = 0, fin = 0;
+  let seed = 12345; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < n; i++) { const x = evoRace(S, r, 12, 24); if (!x.pos) dnf++; else { fin++; sum += x.pos; if (x.pos === 1) win++; } }
+  return { pos: fin ? Math.round(sum / fin) : null, dnf: dnf / n, win: win / n, score: evoScore(S) };
+}
 // この週の終わりに資格が足りないとシーズン終了になるとき、その理由（週の画面で警告する）
 export function deadlineWarn(st) {
   const w = st.sched.week;
@@ -477,7 +519,7 @@ export function advanceWeek(st, rand = Math.random) {
   if (w === NLS2_WEEK && !testPassed(st, 'NLS-02')) fail = 'NLS 第2戦でクラス上位50%に入れなかった（24時間の出場資格が取れない）';
   if (w === NLS2_WEEK && !fail && S.twoClass && S.evoOnly24) lines.push('エボは NLS 第2戦を見送り（24時間に向けて準備）');
   else if (w === NLS2_WEEK && !fail && S.twoClass) {
-    if (S.evo.build < EVO_WEEKS) { S.twoClass = false; lines.push(`⚠ エボの製作が間に合わず、NLS 第2戦に出られなかった。2台目のエントリーは取り下げ（エントリー費は戻らない）`); }
+    if (S.evo.build < EVO_WEEKS) { S.evoOnly24 = true; lines.push(`⚠ エボの製作が間に合わず、NLS 第2戦は見送り。24時間だけの出場に切り替えた（あと ${EVO_WEEKS - S.evo.build} 週ぶん）`); }
     else { const r = evoRace(S, rand); S.results.nls2Evo = r; lines.push(`${EVO_NAME}・NLS 第2戦：${r.pos ? `クラス ${r.classN}台中 ${r.pos}位` : 'リタイア'}（ドライバー 白鷺ノア／天城カナタ）`); }
   }
   if (w === H24_WEEK - 1 && S.twoClass && S.evoOnly24 && S.evo.build < EVO_WEEKS) { S.twoClass = false; lines.push('⚠ エボの製作が24時間に間に合わず、2台目のエントリーは取り下げ（払った費用は戻らない）'); }
@@ -490,7 +532,7 @@ export function advanceWeek(st, rand = Math.random) {
   S.cur = null;
   if (fail) { failSeason(st, fail); return { lines, fail, done: false, from, to: 'jp', noa: noaR }; }
   if (w >= H24_WEEK) { S.state = 'done'; return { lines, fail: null, done: true, from, to: from, noa: noaR }; }
-  if (w === EVO_DECIDE_WEEK && S.twoClass == null) lines.push(decideEvo(st));
+  if (w === EVO_DECIDE_WEEK && S.twoClass == null) lines.push(decideEvo(st, S.evoPick));
   S.week = w + 1;
   if (S.week === PAY_WEEK && S.noaCF && !S.noaCF.closed) lines.push(closeNoaCF(st));
   lines.push(...payDebt(st), ...weekPayments(st));

@@ -77,10 +77,10 @@ console.log('エボ 最高', A, '最低', B);
 ok(A.win > 0.4 && B.win < 0.02 && B.avg > 6, 'エボの順位は製作・熟成・ノアの練習で決まる');
 // NLS 第2戦の週までに製作が終わらないと取り下げ
 st = mk(SC.twoClassNeed() + SC.FIN.car + 3 * SC.FIN.miscJp); SC.startSchedule(st);
-while (st.sched.week < SC.NLS2_WEEK) { if (st.sched.week === 11) licState(st).granted.DPN = 'x'; if (st.sched.week === SC.NLS1_WEEK) licState(st).tests['NLS-01'] = { medal: 'bronze' }; SC.advanceWeek(st, rand); }
+while (st.sched.week < SC.NLS2_WEEK) { if (st.sched.week === 11) licState(st).granted.DPN = 'x'; if (st.sched.week === SC.NLS1_WEEK) licState(st).tests['NLS-01'] = { medal: 'bronze' }; st.sched.noaAct = 'noa_cf'; SC.advanceWeek(st, rand); }
 licState(st).tests['NLS-02'] = { medal: 'bronze' };
 r = SC.advanceWeek(st, rand);
-ok(!r.fail && st.sched.twoClass === false, 'エボが間に合わなければ2台目は取り下げ');
+ok(!r.fail && st.sched.twoClass === true && st.sched.evoOnly24, 'エボが NLS 第2戦に間に合わなければ、取り下げずに24時間だけに切り替え（A6）');
 // 参戦資金の使い道：12月の車両・毎月の諸経費・3月のルーカス。2月第4週の終わりにエボの参戦（2台・24時間だけ・なし）
 {
   const run = (fund0, upto, hook = (s) => { s.sched.noaAct = 'noa_practice'; s.sched.noa = 0; }) => { const s = mk(fund0); SC.startSchedule(s); s.sched.noaCF = { closed: true, seen: true, raised: 0, backers: 0, weeks: 0, found: [] }; s.sched.noaDrive = true; const L = [];
@@ -93,8 +93,15 @@ ok(!r.fail && st.sched.twoClass === false, 'エボが間に合わなければ2�
   const at11 = (extra) => FUND_GOAL + extra; // 30M なら2月末に 2,200万円、86 の残り 1,600万円を除いて 600万円
   x = run(at11(14000000), 12);
   ok(x.s.sched.twoClass === true && !x.s.sched.evoOnly24 && x.L.some((l) => l.includes('2台')), '86 の分を除いて 2,000万円あれば NLS 第2戦から2台');
+  x = run(at11(9000000), 12);
+  ok(x.s.sched.twoClass === true && !x.s.sched.evoOnly24, '86 の分を除いて「契約・渡航 1,000万円＋残りの製作 500万円」あれば2台（A6：残りの費用で判定）');
   x = run(at11(5000000), 12);
-  ok(x.s.sched.twoClass === true && x.s.sched.evoOnly24 && SC.evoScore(x.s.sched) < SC.evoScore({ ...x.s.sched, evoOnly24: false }), '1,000万円以上なら 24時間だけ（上位は難しい）');
+  ok(x.s.sched.twoClass === false, '足りなければエボは出ない');
+  x = run(at11(14000000), 12, (s) => { s.sched.noaAct = 'noa_practice'; s.sched.noa = 0; s.sched.evoPick = '24h'; });
+  ok(x.s.sched.twoClass === true && x.s.sched.evoOnly24 && SC.evoScore(x.s.sched) < SC.evoScore({ ...x.s.sched, evoOnly24: false }), '「24時間だけ」を選べる（上位は難しい）');
+  x = run(at11(14000000), 12, (s) => { s.sched.noaAct = 'noa_practice'; s.sched.noa = 0; s.sched.evoPick = 'none'; });
+  ok(x.s.sched.twoClass === false && !x.s.sched.debt, '「出ない」を選べる（お金は払わない）');
+  { const s2 = mk(FUND_GOAL); SC.startSchedule(s2); s2.sched.week = 12; s2.sched.twoClass = true; s2.sched.evo.build = 0; s2.sched.noaCF = { closed: true, seen: true }; ok(SC.evoDelayWarn(s2) == null && (s2.sched.week = 15, !!SC.evoDelayWarn(s2)), 'エボの製作が遅れていると警告'); }
   x = run(at11(0), 12);
   ok(x.s.sched.twoClass === false, '足りなければエボは出ない');
   // 払えない → 未払い。払い終わるまで資金集めだけ

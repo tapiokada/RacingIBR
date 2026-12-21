@@ -450,3 +450,18 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .fade-overlay.loading { transition: none; opacity: 1; }
 .fade-overlay.loading .load-text, .fade-overlay.loading .load-tip { opacity: 1; }
 .lic-hudflag.f-yellow { background: #ffd400; color: #111; }
+/* 第五部の週の画面（A8）：左に行動、右に目的・残り週・資金・エボ */
+.screen.dialog.wk2 { flex-direction: row; align-items: stretch; justify-content: center; gap: 14px; padding: 3vh 2vw; }
+.wk2 > .panel { min-width: 0; max-height: 94vh; overflow-y: auto; padding: 14px 18px; }
+.wk2 > .panel:first-child { width: min(520px, 46vw); }
+.wk2 .wk-info { width: min(560px, 48vw); font-size: 14px; }
+.wk2 .menu-item { padding: 6px 12px; }
+.wk2 .menu-item .label { font-size: 16px; }
+.wk2 .menu-item .sub { font-size: 11px; }
+.wk2 .goals .goal-note { font-size: 12px; }
+.wk-bar { height: 8px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; margin: 4px 0; }
+.wk-bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--pink), #33e1ff); }
+@media (max-width: 760px) { .screen.dialog.wk2 { flex-direction: column; overflow-y: auto; } .wk2 > .panel:first-child, .wk2 .wk-info { width: auto; } }
+.wk2 .menu-item .sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wk2 .menu-item.sel .sub { -webkit-line-clamp: 4; }
+.wk2 > .panel h2 { margin-bottom: 6px; }
