@@ -8,6 +8,7 @@ import { buildCarModel, syncCarModel, addHeadlights } from './render/carModel.js
 import { CARS } from './data/cars.js';
 import { tireLife } from './save.js';
 import { LineAssist } from './render/lineassist.js';
+import { carFxOf } from './render/effects.js';
 
 // 共通設定のスピン防止アシスト（アクセル時・ニュートラル時・ブレーキ時、0〜10）
 const spinLevels = (s) => ({ accel: s.spinAccel ?? 0, neutral: s.spinNeutral ?? 0, brake: s.spinBrake ?? 0 });
@@ -175,7 +176,7 @@ export class DriveSession {
         const before = e.car.speed;
         e.car.step(PHYS_DT);
         const hit = resolveWalls(e.car, this.corridor);
-        if (hit > 0) { e.impact = Math.max(e.impact || 0, before); e.impactDv = Math.max(e.impactDv || 0, hit / e.car.m); e.sfxDv = Math.max(e.sfxDv || 0, hit / e.car.m); } // impactDv：壁に当たった強さ（速度の変化 m/s）
+        if (hit > 0) { e.impact = Math.max(e.impact || 0, before); e.impactDv = Math.max(e.impactDv || 0, hit / e.car.m); e.sfxDv = Math.max(e.sfxDv || 0, hit / e.car.m); e.fxDv = Math.max(e.fxDv || 0, hit / e.car.m); } // impactDv：壁に当たった強さ（速度の変化 m/s）。fxDv：火花・カメラの揺れ（B13。sfxDv は音で消すので別に持つ）
       }
       for (let i = 0; i < act.length; i++)
         for (let j = i + 1; j < act.length; j++) {
@@ -183,7 +184,7 @@ export class DriveSession {
           if (a.ghostT > 0 || b.ghostT > 0) continue; // リセット直後はすり抜け
           if (Math.abs(a.x - b.x) < 8 && Math.abs(a.z - b.z) < 8) {
             const imp = collideCars(a, b); // 当たりの強さを効果音へ（A12）
-            if (imp > 0) { act[i].sfxDv = Math.max(act[i].sfxDv || 0, imp / a.m); act[j].sfxDv = Math.max(act[j].sfxDv || 0, imp / b.m); }
+            if (imp > 0) { act[i].sfxDv = Math.max(act[i].sfxDv || 0, imp / a.m); act[j].sfxDv = Math.max(act[j].sfxDv || 0, imp / b.m); act[i].fxDv = Math.max(act[i].fxDv || 0, imp / a.m); act[j].fxDv = Math.max(act[j].fxDv || 0, imp / b.m); }
           }
         }
     }
@@ -199,7 +200,16 @@ export class DriveSession {
       const inside = e === this.player && (this.game.rig?.mode === 'cockpit' || this.game.rig?.mode === 'hood');
       e.model.visible = !(e.car.ghostT > 0) || inside || Math.sin(e.car.ghostT * 44) > -0.3;
     }
+    this.updateFx(dt);
     this.updateLineAssist();
+  }
+
+  // 走りの演出（B13）：タイヤスモーク・火花（render/effects.js）。自分の車が当たったらカメラを揺らす
+  updateFx(dt) {
+    const p = this.player;
+    if (p?.fxDv && !p.sleep) this.game.rig?.bump?.(p.fxDv);
+    const fx = carFxOf(this.game.world);
+    if (fx) fx.update(dt, this.entries, this.game.rig?.camera);
   }
 
   // 走行ラインのアシスト（共通設定 lineAssist）：コースのある走行（path）だけ。設定を切り替えたらその場で出し入れ
@@ -263,6 +273,7 @@ export class DriveSession {
   dispose() {
     for (const e of [...this.entries]) this.removeCar(e);
     if (this.lineAssist) { this.lineAssist.dispose(); this.lineAssist = null; }
+    this.game.world?.carFx?.clear(); // 残ったスモーク・火花を消す（次の走行に持ち越さない）
   }
 }
 

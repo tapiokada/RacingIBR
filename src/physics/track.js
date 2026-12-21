@@ -100,7 +100,9 @@ export function resolveWalls(car, corridor) {
     const q = corridor.query(px, pz);
     if (q.d > 0) {
       if (q.far) continue;
-      hit += car.wallImpulse(px, pz, -q.nx, -q.nz, Math.min(q.d, 1.5));
+      const imp = car.wallImpulse(px, pz, -q.nx, -q.nz, Math.min(q.d, 1.5));
+      if (imp > 0) { car.hitX = px; car.hitZ = pz; car.hitNx = -q.nx; car.hitNz = -q.nz; } // 当たった点と向き（火花の演出。render/effects.js）
+      hit += imp;
     }
   }
   return hit;

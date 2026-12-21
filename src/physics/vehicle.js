@@ -794,7 +794,9 @@ export class Vehicle {
 export function collideCars(A, B) {
   const c = carContact(A, B, 0);
   if (!c) return 0;
-  return pairImpulse(A, B, c.px, c.pz, c.nx, c.nz, c.depth);
+  const imp = pairImpulse(A, B, c.px, c.pz, c.nx, c.nz, c.depth);
+  if (imp > 0) { A.hitX = B.hitX = c.px; A.hitZ = B.hitZ = c.pz; A.hitNx = c.nx; A.hitNz = c.nz; B.hitNx = -c.nx; B.hitNz = -c.nz; } // 当たった点（火花の演出）
+  return imp;
 }
 
 // 2台の車体が重なっているか（margin：余裕 m）。リセット直後のすり抜け（ghostT）を、重なりが解けるまで続けるのに使う
