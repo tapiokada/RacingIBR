@@ -45,3 +45,85 @@ export function arcadeGrid(mode, rivals, playerRating) {
   if (mode === 'random') { const g = ['player', ...rivals]; for (let i = g.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [g[i], g[j]] = [g[j], g[i]]; } return g; }
   return [...byRating, 'player'];
 }
+
+// ---------------- 走る条件（B12） ----------------
+// 夜（ライセンス試験の夜間走行と同じ描画。自分の車のヘッドライトだけが照らす）・タイヤの摩耗・燃料。雨はなし
+export const CONDS = [
+  { id: 'night', name: '夜', on: '夜（ヘッドライトだけ）', off: '昼' },
+  { id: 'wear', name: 'タイヤの摩耗', on: 'ON（全車のタイヤが減る。ストリートタイヤも）', off: 'OFF（減らない）' },
+  { id: 'fuel', name: '燃料', on: 'ON（全車、満タンから実燃費で減る。ピットロードのあるコースは給油できる）', off: 'OFF（減らない）' },
+];
+export const condText = (c) => [c.night ? '夜' : '昼', `摩耗${c.wear ? 'ON' : 'OFF'}`, `燃料${c.fuel ? 'ON' : 'OFF'}`].join('・');
+
+// ---------------- メダル ----------------
+export const MEDALS = { 1: { id: 'gold', name: '金' }, 2: { id: 'silver', name: '銀' }, 3: { id: 'bronze', name: '銅' } };
+export const medalOf = (pos) => MEDALS[pos] || null;
+// 記録 { [Lv]: { pos } } → 「Lv5 金・Lv7 銅」（メダルのあるものだけ。Lv の小さい順）
+export function medalText(byLv, lvName = (lv) => `Lv${lv}`) {
+  if (!byLv) return '';
+  return Object.keys(byLv).map(Number).sort((a, b) => a - b).filter((lv) => medalOf(byLv[lv].pos)).map((lv) => `${lvName(lv)} ${medalOf(byLv[lv].pos).name}`).join('・');
+}
+
+// ---------------- カップ戦（B12） ----------------
+// 3〜5戦のポイント制。ライバル7台はカップの最初に、レベル（自動で選ぶ強さと同じ Lv）で選んで最後まで同じ顔ぶれ。
+// 第1戦のグリッドは戦闘力順、第2戦からはポイントの少ない順に前から（リバースグリッド）。最後まで走るとカップの順位で金・銀・銅
+export const CUP_POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
+export const CUP_LEVELS = [
+  { lv: 3, name: 'ビギナー' },
+  { lv: 5, name: 'ノーマル' },
+  { lv: 7, name: 'エキスパート' },
+  { lv: 9, name: 'マスター' },
+];
+export const cupLevelName = (lv) => CUP_LEVELS.find((L) => L.lv === lv)?.name || `Lv${lv}`;
+const R = (key, laps) => ({ key, laps });
+export const CUPS = [
+  { id: 'kanto', name: '関東サーキットカップ', desc: '短いコースを3戦。はじめての人に', races: [R('tsukuba_2000', 3), R('sodegaura_gp', 3), R('motegi_gp', 2)] },
+  { id: 'street', name: 'ストリートサーキットカップ', desc: '街の中の特設コースを4戦（尼崎・横浜。順走と逆走）', races: [R('ama_sakabe_f', 2), R('yk_gp_f', 2), R('ama_sakabe_r', 2), R('yk_gp_r', 2)] },
+  { id: 'japan', name: 'ジャパンサーキットシリーズ', desc: '国内の6サーキットから5戦', races: [R('tsukuba_2000', 3), R('sugo_gp', 2), R('fuji_gp', 2), R('motegi_gp', 2), R('suzuka_gp', 2)] },
+  { id: 'world', name: 'ワールドチャレンジ', desc: '鈴鹿・富士からニュルブルクリンクへ。最終戦は北コース1周', races: [R('suzuka_gp', 2), R('fuji_gp', 2), R('nring_gp', 2), R('nring_ns', 1)] },
+];
+export const CUP_BY_ID = Object.fromEntries(CUPS.map((c) => [c.id, c]));
+export const cupLayout = (key) => ARCADE_LAYOUTS.find((L) => L.key === key);
+const SHORT = { tsukuba_2000: 'つくば', suzuka_gp: '鈴鹿', fuji_gp: '富士', sodegaura_gp: '袖ヶ浦', motegi_gp: '茂木', sugo_gp: '菅生', nring_gp: 'ニュルGP', nring_ns: 'ニュル北', ama_sakabe_f: 'SAKABE', ama_sakabe_r: 'SAKABE 逆', yk_gp_f: '横浜GP', yk_gp_r: '横浜GP 逆' };
+export const cupRaceName = (key) => SHORT[key] || cupLayout(key).name;
+
+// カップの状態（タイトルに戻っても残す。途中でやめたら捨てる＝記録しない）
+export function newCup(cupId, lv, car, playerRating, cond) {
+  return { id: cupId, lv, car, cond: { ...cond }, rivals: autoRivals(MAX_RIVALS, lv, playerRating), idx: 0, results: [], recorded: false, playerRating };
+}
+// 1戦の結果を記録する。order：ゴールした順の id（'player' を含む）、dnf：リタイアの id
+export function addCupResult(cup, order, dnf = []) {
+  cup.results.push({ key: CUP_BY_ID[cup.id].races[cup.idx].key, order: [...order], dnf: [...dnf] });
+  cup.idx++;
+}
+export const cupDone = (cup) => cup.idx >= CUP_BY_ID[cup.id].races.length;
+export const racePoints = (pos) => (pos ? CUP_POINTS[pos - 1] || 0 : 0);
+
+// 順位表：ポイントの多い順。同点は優勝の数 → 2位の数 …（良い順位を多く取った方）→ 最後のレースの順位
+export function cupStandings(cup) {
+  const ids = ['player', ...cup.rivals];
+  const rows = ids.map((id) => ({ id, pts: 0, pos: [], count: new Array(9).fill(0) }));
+  const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+  for (const res of cup.results) {
+    for (const id of ids) {
+      const i = res.order.indexOf(id), p = i >= 0 ? i + 1 : null;
+      byId[id].pos.push(p);
+      byId[id].pts += racePoints(p);
+      if (p) byId[id].count[p - 1]++;
+    }
+  }
+  const last = cup.results[cup.results.length - 1];
+  const lastPos = (id) => { const i = last ? last.order.indexOf(id) : -1; return i >= 0 ? i : 99; };
+  rows.sort((a, b) => {
+    if (b.pts !== a.pts) return b.pts - a.pts;
+    for (let k = 0; k < 8; k++) if (b.count[k] !== a.count[k]) return b.count[k] - a.count[k];
+    return lastPos(a.id) - lastPos(b.id);
+  });
+  return rows;
+}
+
+// 次のレースのグリッド（先頭がポール）：第1戦は戦闘力順、第2戦からはポイントの少ない順に前から
+export function cupGrid(cup) {
+  if (!cup.results.length) return arcadeGrid('rating', cup.rivals, cup.playerRating);
+  return cupStandings(cup).map((r) => r.id).reverse();
+}
