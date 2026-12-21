@@ -36,7 +36,7 @@ import { teamMenuItem } from './teamui.js';
 import { scheduleMenuItem } from './scheduleui.js';
 import { seasonOn } from '../data/schedule.js';
 import { raceCarOpen, RACE_CAR_NAME } from '../data/racecar.js';
-import { areaOpen, areaLockText, shutoOpen, rivalWins, zeroAppears, storyPart, partLabel, clueCount, CLUE_NEED, rumorRival } from '../data/storyparts.js';
+import { areaOpen, areaLockText, shutoOpen, rivalWins, zeroAppears, storyPart, partLabel, clueCount, CLUE_NEED, rumorRival, PARTS as STORY_PARTS } from '../data/storyparts.js';
 import { QUEST_TYPES, QUEST_START_R, STAR_COLOR, questTick, postedQuests, townRoute, questLimit, questStartSpot, questGoalSpot, questMarker, disposeMarker, pulseMarker, questTalk, QuestRunner, showQuestResult, questListItems } from './quest.js';
 
 export function coursePath(layout) {
@@ -83,6 +83,8 @@ export class TownMode {
     g.rig.reset();
     this.hud = new Hud(g.ui);
     this.hud.setMapCourse(null, area);
+    // マップの凡例（B4）
+    this.hud.setLegend([[MAP_COLORS.self, '自車'], [MAP_COLORS.fresh, '未対戦'], [MAP_COLORS.defeated, '倒した'], [MAP_COLORS.lost, '負けた'], ['#ffd54a', '手がかり', 'ring'], ['#2ee6a8', 'GS', 'sq'], ['#b388ff', 'SHOP', 'sq'], [STAR_COLOR, '依頼', 'sq'], [EQ_COLOR, '本編', 'sq']]);
     if (tutActive(st)) { this.tutBox = el('div', { class: 'tut-box' }); this.hud.left.appendChild(this.tutBox); this.tutT = 0; this.tutDrawn = -1; }
     this.labels = el('div', { class: 'labels' });
     g.ui.appendChild(this.labels);
@@ -273,7 +275,7 @@ export class TownMode {
     this.hud.update(dt);
     this.hud.drawTach(P.car);
     if (this.tutBox) this.tutTick(dt, P.car);
-    this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[P.carId].name}</span></div><div>エリア <b>${AREAS[this.area].name}</b></div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>戦績 <b>${st.wins}</b>勝 ${st.losses}敗</div>`;
+    this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[P.carId].name}</span></div><div>エリア <b>${AREAS[this.area].name}</b></div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>戦績 <b>${st.wins}</b>勝 ${st.losses}敗</div>${this.goalHtml(P.car)}`;
     // マップ：自車＝赤、ライバル＝まだ戦っていない青・倒した濃い緑・倒しておらず負けたことがあるオレンジ（hud.js の rivalMapColor）
     const cars = s.entries.map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, self: e.isPlayer, color: e.rival ? rivalMapColor(st, e.rival.id) : MAP_COLORS.fresh, rumor: !!e.rival && rumorRival(st, e.rival.id) })); // rumor：手がかりを持つ相手（B7。マップに黄色の輪）
     const pois = g.world.poiMarkers.map((m) => ({ x: m.x, z: m.z, color: m.poi.type === 'shop' ? '#b388ff' : '#2ee6a8', label: m.poi.type === 'shop' ? 'SHOP' : 'GS' }));
@@ -284,6 +286,30 @@ export class TownMode {
     if (this.quest) this.quest.runner.drawHud();
     this.hud.drawMap(cars, pois);
     this.updateLabels();
+  }
+
+  // 今の目標（B4）：依頼の目的地 → 本編のマーカー → 本編の場所（別エリア）→ 部の目標。方向（自車から見た矢印）と距離
+  goalHtml(car) {
+    const st = this.game.story;
+    const dir = (x, z) => {
+      const dx = x - car.x, dz = z - car.z, [f0, f1] = car.fwd(), [r0, r1] = car.right();
+      const a = Math.atan2(dx * r0 + dz * r1, dx * f0 + dz * f1);
+      const d = Math.hypot(dx, dz);
+      return `${'↑↗→↘↓↙←↖'[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8]} ${d >= 1000 ? `${(d / 1000).toFixed(1)}km` : `${Math.round(d / 10) * 10}m`}`;
+    };
+    let t, w = '';
+    if (this.quest) { t = `依頼「${this.quest.q.title}」の目的地`; w = dir(this.quest.goal.x, this.quest.goal.z); }
+    else {
+      const eq = currentEQ(st);
+      if (eq && this.eqMarker) { t = `本編「${eq.title}」`; w = dir(this.eqMarker.x, this.eqMarker.z); }
+      else if (eq) t = `本編「${eq.title}」：${AREAS[eq.spot.area].name}「${eq.spot.name}」（エリア切り替えで移動）`;
+      else {
+        const n = storyPart(st), P = STORY_PARTS[n - 1];
+        t = P ? P.gate : '';
+        if (n === 1) t += `（手がかり ${Math.min(clueCount(st), CLUE_NEED)}/${CLUE_NEED}）`;
+      }
+    }
+    return t ? `<div class="hud-goal">目標：${t}${w ? `　<b>${w}</b>` : ''}</div>` : '';
   }
 
   findFlashTarget() {
@@ -532,35 +558,10 @@ export class TownMode {
       el('div', { class: 'hint' }, `現在地：${AREAS[this.area].name}エリア　／　セーブは各エリアのGSで行えます`));
     const dlg = el('div', { class: 'screen dialog' }, box);
     const resume = () => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.paused = false; };
-    const menu = new Menu(g, [
-      { label: '再開', action: resume },
-      ...eqMenuItems(g, this, () => { menu.destroy(); dlg.remove(); this.paused = false; }),
-      ...scheduleMenuItem(g, this, () => { menu.destroy(); dlg.remove(); }),
-      ...teamMenuItem(g, this, () => { menu.destroy(); dlg.remove(); this.paused = false; }),
-      ...(this.quest ? [{ label: `依頼をあきらめる：${this.quest.q.title}`, sub: '依頼は失敗になります（マップには残ります）', action: () => { resume(); this.abortQuest('あきらめた'); } }] : []),
-      {
-        label: `依頼一覧（${postedQuests(st).length}件）`, sub: '届いている依頼と依頼主のいるエリア。マップの★の場所で止まって Enter',
-        action: () => {
-          menu.destroy(); dlg.remove();
-          const back = () => { g.input.pressed.clear(); this.paused = false; };
-          const items = questListItems(st).map((it) => ({ ...it, action: back }));
-          pauseMenu(g, '依頼一覧', [...(items.length ? items : [{ label: '（いまは依頼がありません）', disabled: true }]), { label: '戻る', action: back }], back);
-        },
-      },
-      ...(this.quest ? [] : [{
-        label: 'ガレージ', sub: `所有車${st.garage.length}台：全方位から確認・乗り換え・セッティング（車は各ショップの「中古車」タブで購入）`,
-        action: () => {
-          menu.destroy(); dlg.remove();
-          const P = this.session.player.car;
-          const pos = { x: P.x, z: P.z, h: P.h, area: this.area };
-          g.transition(() => g.setMode(new GarageMode(g, { area: this.area, returnPos: pos, view: g.rig.mode, townMode: TownMode })));
-        },
-      }]),
-      ...(this.quest ? [] : [{ label: 'ライセンスセンター', sub: 'ライセンス試験（国内B・国内A …）：筆記・実技（ノーマル GR86・つくば）、取得状況・メダル・ドライバー評価', action: () => { menu.destroy(); dlg.remove(); this.openLicense({}); } }]),
-      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整（★5フルカスタマイズパーツ）とパワー/トルク曲線', action: () => { menu.destroy(); dlg.remove(); this.openSetting(); } },
-      { ...settingsItem(g, reopen), action: () => { closeMain(); settingsItem(g, reopen).action(); } },
-      { label: '操作一覧', sub: '全部の操作と、割り当てたキー', action: () => { closeMain(); openKeyList(g, () => reopen('操作一覧')); } },
-      ...(tutActive(st) ? [{ label: 'チュートリアルを飛ばす', sub: '操作の練習（走る・止まる・曲がる・パッシング・セーブ）を終わりにする', action: () => { st.tut.step = TUT.length; this.tutBox?.remove(); resume(); } }] : []),
+    // ポーズメニュー（B4）：「走る／車・チーム／物語／システム」の4つに分け、同じ画面の中で切り替える。
+    // reopen(label) で開き直すときは、その項目のあるグループを開く
+    const groups = [
+      { id: 'run', label: '走る', sub: 'エリア切り替え・サーキットレース・走行会・ライセンスセンター', items: [
       subMenuItem(g, {
         label: 'エリア切り替え', sub: '東池袋・榛名山・首都高（C1・新環状 大黒PA）・南横浜・ニュルブルクリンクなどへ移動', reopen, beforeOpen: closeMain,
         items: [
@@ -638,9 +639,55 @@ export class TownMode {
         };
       }),
       }),
+      ...(this.quest ? [] : [{ label: 'ライセンスセンター', sub: 'ライセンス試験（国内B・国内A …）：筆記・実技（ノーマル GR86・つくば）、取得状況・メダル・ドライバー評価', action: () => { menu.destroy(); dlg.remove(); this.openLicense({}); } }]),
+      ] },
+      { id: 'team', label: '車・チーム', sub: 'ガレージ・セッティング・チーム運営・スケジュール', items: [
+      ...(this.quest ? [] : [{
+        label: 'ガレージ', sub: `所有車${st.garage.length}台：全方位から確認・乗り換え・セッティング（車は各ショップの「中古車」タブで購入）`,
+        action: () => {
+          menu.destroy(); dlg.remove();
+          const P = this.session.player.car;
+          const pos = { x: P.x, z: P.z, h: P.h, area: this.area };
+          g.transition(() => g.setMode(new GarageMode(g, { area: this.area, returnPos: pos, view: g.rig.mode, townMode: TownMode })));
+        },
+      }]),
+      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整（★5フルカスタマイズパーツ）とパワー/トルク曲線', action: () => { menu.destroy(); dlg.remove(); this.openSetting(); } },
+      ...scheduleMenuItem(g, this, () => { menu.destroy(); dlg.remove(); }),
+      ...teamMenuItem(g, this, () => { menu.destroy(); dlg.remove(); this.paused = false; }),
+      ] },
+      { id: 'story', label: '物語', sub: '本編・回想・依頼', items: [
+      ...eqMenuItems(g, this, () => { menu.destroy(); dlg.remove(); this.paused = false; }),
+      ...(this.quest ? [{ label: `依頼をあきらめる：${this.quest.q.title}`, sub: '依頼は失敗になります（マップには残ります）', action: () => { resume(); this.abortQuest('あきらめた'); } }] : []),
+      {
+        label: `依頼一覧（${postedQuests(st).length}件）`, sub: '届いている依頼と依頼主のいるエリア。マップの★の場所で止まって Enter',
+        action: () => {
+          menu.destroy(); dlg.remove();
+          const back = () => { g.input.pressed.clear(); this.paused = false; };
+          const items = questListItems(st).map((it) => ({ ...it, action: back }));
+          pauseMenu(g, '依頼一覧', [...(items.length ? items : [{ label: '（いまは依頼がありません）', disabled: true }]), { label: '戻る', action: back }], back);
+        },
+      },
+      ] },
+      { id: 'sys', label: 'システム', sub: '共通設定・操作一覧・タイトルへ', items: [
+      { ...settingsItem(g, reopen), action: () => { closeMain(); settingsItem(g, reopen).action(); } },
+      { label: '操作一覧', sub: '全部の操作と、割り当てたキー', action: () => { closeMain(); openKeyList(g, () => reopen('操作一覧')); } },
+      ...(tutActive(st) ? [{ label: 'チュートリアルを飛ばす', sub: '操作の練習（走る・止まる・曲がる・パッシング・セーブ）を終わりにする', action: () => { st.tut.step = TUT.length; this.tutBox?.remove(); resume(); } }] : []),
       { label: 'タイトルへ戻る', sub: '未セーブの進行は失われます', action: () => { menu.destroy(); g.transition(() => g.setMode(new TitleMode(g))); } },
-    ], { onBack: resume, index: select });
-    box.appendChild(menu.root);
+      ] },
+    ];
+    let menu = null;
+    const top = () => [
+      { label: '再開', action: resume },
+      ...groups.map((G) => ({ label: `${G.label}　▶`, sub: G.sub, action: () => render(G) })),
+    ];
+    const render = (G, sel) => {
+      menu?.destroy();
+      const items = G ? [...G.items, { label: '戻る', action: () => render(null, `${G.label}　▶`) }] : top();
+      menu = new Menu(g, items, { onBack: G ? () => render(null, `${G.label}　▶`) : resume, index: sel });
+      box.appendChild(menu.root);
+    };
+    const home = select != null && groups.find((G) => G.items.some((it) => it.label === select));
+    render(home || null, select);
     g.ui.appendChild(dlg);
   }
 

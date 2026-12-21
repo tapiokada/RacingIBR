@@ -45,6 +45,13 @@ export class Hud {
 
   destroy() { this.root.remove(); }
 
+  // マップの凡例（B4。街のモードで使う）：[[色, 文字, 形('dot'|'ring'|'sq')], ...]
+  setLegend(items) {
+    this.legend?.remove();
+    this.legend = el('div', { class: 'hud-legend' }, ...items.map(([c, t, k = 'dot']) => el('div', {}, el('i', { class: k, style: k === 'ring' ? { borderColor: c } : { background: c } }), t)));
+    this.root.appendChild(this.legend);
+  }
+
   flash(text, sec = 1.5, sub = '') {
     this.msg.textContent = text; this.sub.textContent = sub;
     this.msg.classList.remove('pop'); void this.msg.offsetWidth; this.msg.classList.add('pop');
