@@ -20,9 +20,12 @@ export const ACTIONS = [
 ];
 
 const SETTINGS_KEY = 'ibr.settings.v1';
+// 副キー（1つの操作に2つ目のキー）。既定で矢印キーでも走れる
+export const DEFAULT_KEYS2 = { throttle: 'ArrowUp', brake: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
 
 export const DEFAULT_SETTINGS = {
   keys: Object.fromEntries(ACTIONS.map((a) => [a.id, a.def])),
+  keys2: Object.fromEntries(ACTIONS.map((a) => [a.id, DEFAULT_KEYS2[a.id] || ''])),
   bgm: 0.6, se: 0.7, transmission: 'AT', absLevel: 10, tcsLevel: 10, spinAccel: 0, spinNeutral: 0, spinBrake: 0, lineAssist: false, mirror: true,
   tireMgmt: 'normal', // タイヤマネジメント（プレイヤーの車のタイヤの減り方。easy 簡易 / normal 前輪の減り15%減 / hard リアル）。AI は常に hard
   keySteer: 'smooth', // キーのハンドル（smooth なめらか：押している間に少しずつ切れる / quick すばやい：押すとすぐ上限まで）
@@ -54,7 +57,10 @@ export function loadSettings() {
       const keys = { ...DEFAULT_SETTINGS.keys, ...(s.keys || {}) };
       // 追加アクションのデフォルトキーが既存の割当と重複したら未割当にする
       for (const a of ACTIONS) if (!(s.keys || {})[a.id] && Object.entries(keys).some(([id, c]) => id !== a.id && c === keys[a.id])) keys[a.id] = '';
-      return { ...DEFAULT_SETTINGS, ...s, keys };
+      // 副キー：以前の設定には無い → 既定の矢印キー（主キーにすでに使っている矢印キーは外す）
+      const keys2 = { ...DEFAULT_SETTINGS.keys2, ...(s.keys2 || {}) };
+      for (const a of ACTIONS) if (keys2[a.id] && Object.values(keys).includes(keys2[a.id])) keys2[a.id] = '';
+      return { ...DEFAULT_SETTINGS, ...s, keys, keys2 };
     }
   } catch (e) { /* ignore */ }
   return structuredClone(DEFAULT_SETTINGS);
@@ -93,8 +99,9 @@ export class Input {
   }
   onKey(fn) { this.listeners.push(fn); return () => { this.listeners = this.listeners.filter((x) => x !== fn); }; }
   key(action) { return this.settings.keys[action]; }
-  held(action) { return this.down.has(this.key(action)); }
-  hit(action) { return this.pressed.has(this.key(action)); }
+  key2(action) { return this.settings.keys2?.[action] || ''; }
+  held(action) { const k2 = this.key2(action); return this.down.has(this.key(action)) || (!!k2 && this.down.has(k2)); }
+  hit(action) { const k2 = this.key2(action); return this.pressed.has(this.key(action)) || (!!k2 && this.pressed.has(k2)); }
   hitCode(code) { return this.pressed.has(code); }
   endFrame() { this.pressed.clear(); }
 }

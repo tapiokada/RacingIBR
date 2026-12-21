@@ -11,17 +11,32 @@ export function openSettings(game, onClose) {
   let index = 0;
   const rows = [];
 
-  const conflict = (code, except) => ACTIONS.find((a) => a.id !== except && s.keys[a.id] === code);
+  s.keys2 ||= {};
+  const slotMap = (slot) => (slot ? s.keys2 : s.keys);
+  // そのキーをすでに使っている（操作・主/副）
+  const conflict = (code, except, slot) => {
+    for (const sl of [0, 1]) for (const a of ACTIONS) if (!(a.id === except && sl === slot) && slotMap(sl)[a.id] === code) return { id: a.id, slot: sl };
+    return null;
+  };
 
   const build = () => {
     wrap.innerHTML = '';
     rows.length = 0;
     const list = el('div', { class: 'key-list' });
+    list.appendChild(el('div', { class: 'hint' }, '操作ごとにキーを2つ割り当てられます（右の欄は副キー）。←→で欄を選び Enter で変更、キー待ちの間に Backspace で副キーを外す'));
     ACTIONS.forEach((a) => {
       const btn = el('button', { class: 'key-btn' }, keyLabel(s.keys[a.id]));
-      const row = el('div', { class: 'key-row' }, el('span', { class: 'key-name' }, a.name), btn);
-      btn.onclick = () => capture(a, btn);
-      rows.push({ row, act: () => capture(a, btn) });
+      const btn2 = el('button', { class: 'key-btn key2' }, s.keys2[a.id] ? keyLabel(s.keys2[a.id]) : '—');
+      const row = el('div', { class: 'key-row' }, el('span', { class: 'key-name' }, a.name), el('span', { class: 'key-pair' }, btn, btn2));
+      btn.onclick = () => capture(a, btn, 0);
+      btn2.onclick = () => capture(a, btn2, 1);
+      const R = { row, col: 0 };
+      const mark = () => { btn.classList.toggle('col', R.col === 0); btn2.classList.toggle('col', R.col === 1); };
+      R.act = () => capture(a, R.col ? btn2 : btn, R.col);
+      R.left = () => { R.col = 0; mark(); };
+      R.right = () => { R.col = 1; mark(); };
+      mark();
+      rows.push(R);
       list.appendChild(row);
     });
     const opt = (label, getter, setter, values) => {
@@ -100,7 +115,7 @@ export function openSettings(game, onClose) {
     vol('BGM音量', 'bgm');
     vol('効果音・エンジン音量', 'se');
     const reset = el('button', { class: 'menu-item small' }, 'キー配置を初期化');
-    reset.onclick = () => { s.keys = { ...DEFAULT_SETTINGS.keys }; saveSettings(s); build(); };
+    reset.onclick = () => { s.keys = { ...DEFAULT_SETTINGS.keys }; s.keys2 = { ...DEFAULT_SETTINGS.keys2 }; saveSettings(s); build(); };
     rows.push({ row: reset, act: () => reset.onclick() });
     const back = el('button', { class: 'menu-item small' }, '戻る');
     back.onclick = () => close();
@@ -111,14 +126,15 @@ export function openSettings(game, onClose) {
 
   const hl = () => { rows.forEach((r, i) => r.row.classList.toggle('sel', i === index)); rows[index]?.row.scrollIntoView?.({ block: 'nearest' }); }; // ↑↓で選んだ行が画面の外に出ないように
 
-  const capture = (a, btn) => {
+  const capture = (a, btn, slot = 0) => {
     btn.textContent = 'キーを押してください…';
     btn.classList.add('wait');
     game.input.capture = (code) => {
       if (code === 'Escape') { build(); return; }
-      const c = conflict(code, a.id);
-      if (c) s.keys[c.id] = s.keys[a.id]; // 入れ替え
-      s.keys[a.id] = code;
+      if (code === 'Backspace' && slot === 1) { s.keys2[a.id] = ''; saveSettings(s); build(); return; }
+      const c = conflict(code, a.id, slot);
+      if (c) slotMap(c.slot)[c.id] = slotMap(slot)[a.id] || ''; // 入れ替え
+      slotMap(slot)[a.id] = code;
       saveSettings(s);
       build();
     };

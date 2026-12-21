@@ -423,3 +423,6 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .credits-list { font-size: 12px; line-height: 1.55; color: #cfd8e6; padding: 6px 4px 10px; }
 .credits-list > div { margin-bottom: 6px; }
 .credits-list .credits-note { color: var(--dim); margin-top: 8px; }
+.key-pair { display: inline-flex; gap: 6px; }
+.key-btn.key2 { opacity: .85; min-width: 64px; }
+.key-row.sel .key-btn.col { outline: 2px solid var(--yellow); }
