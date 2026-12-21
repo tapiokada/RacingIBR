@@ -67,6 +67,13 @@ SC.advanceWeek(st, rand); SC.advanceWeek(st, rand);
   const b = structuredClone(st); b.diff = 'beginner'; const f0 = teamState(b).fund, w0 = b.sched.week;
   const rb = SC.advanceWeek(b, rand);
   ok(!rb.fail && rb.retry && b.sched.week === w0 && b.sched.year === 1 && teamState(b).fund === f0 - SC.FAIL_STAGES[w0].fee, `ビギナー：同じ週をやり直し（費用 ${SC.FAIL_STAGES[w0].fee / 10000}万円）`);
+  const noa0 = b.sched.noa, evo0 = JSON.stringify(b.sched.evo);
+  ok(b.sched.cur?.retry && b.sched.cur.action === 'license_de' && !SC.weekActions(b).some((x) => x.ok && x.a.id === 'cf'), 'ビギナー：やり直しの週はその試験だけ（広報などは選べない）');
+  b.sched.noaAct = 'noa_practice'; SC.advanceWeek(b, rand);
+  ok(b.sched.noa === noa0 && JSON.stringify(b.sched.evo) === evo0, 'ビギナー：やり直しでノアの行動は進まない（週を増やせない）');
+  { const d = structuredClone(st); d.diff = 'standard'; d.sched.debt = [{ name: 'テスト', amount: 12345 }]; SC.advanceWeek(d, rand); ok(d.sched.debt?.some((x) => x.name === 'テスト'), 'スタンダード：失敗しても未払いは消えない'); }
+  { const h = structuredClone(st); h.diff = 'standard'; h.sched.week = SC.H24_WEEK; licState(h).tests['NLS-01'] = { medal: 'bronze', tries: 1 }; licState(h).tests['NLS-02'] = { medal: 'bronze', tries: 1 }; licState(h).tests['24H-01'] = { medal: 'bronze', tries: 1 }; delete licState(h).suspendRun;
+    const rh = SC.advanceWeek(h, rand); ok(rh.stage && h.sched.week === SC.H24_WEEK - 1 && licState(h).tests['24H-01'] && licState(h).tests['NLS-02'], 'スタンダード：24時間で失敗 → 翌年5月第3週から。予選・NLS の記録は残る（決勝だけ走り直し）'); }
   const sd = structuredClone(st); sd.diff = 'standard'; const f1 = teamState(sd).fund;
   const rs = SC.advanceWeek(sd, rand);
   ok(rs.fail && rs.stage && sd.sched.state === 'season' && sd.sched.year === 2 && sd.sched.week === SC.FAIL_STAGES[w0].from && licState(sd).granted.IC && sd.sched.twoClass == null, 'スタンダード：翌年、その段階（2回目のドイツ行き）から。ライセンスは残る・エボの参戦は決め直し');

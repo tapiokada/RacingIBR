@@ -169,11 +169,11 @@ export class AudioSys {
   }
   burst(dur, at = this.ctx.currentTime) { const n = this.ctx.createBufferSource(); n.buffer = this.noise; n.start(at, Math.random() * 1.5, dur + 0.05); return n; }
   // 衝突（A12）：速度の変化 dv [m/s] に応じて。低い「ドン」と、強いときは金属・樹脂の「ガシャ」
-  impact(dv, vol = 1, panV = 0) {
+  impact(dv, vol = 1, panV = 0, src = this) {
     if (!this.ctx || dv < 0.5) return;
     const c = this.ctx, t = c.currentTime;
-    if (t - (this.hitAt || 0) < 0.12 && dv < (this.hitDv || 0) * 1.5) return; // こすり続けで鳴りっぱなしにしない
-    this.hitAt = t; this.hitDv = dv;
+    if (t - (src.hitAt || 0) < 0.12 && dv < (src.hitDv || 0) * 1.5) return; // こすり続けで鳴りっぱなしにしない（車ごと：遠くの車の当たりで自分の音が消えないように）
+    src.hitAt = t; src.hitDv = dv;
     const k = Math.min(1, dv / 8);
     const out = this.sfxOut(vol * (0.25 + 0.75 * k), panV);
     const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.25);
@@ -199,7 +199,7 @@ export class AudioSys {
     if (!this.ctx || vol < 0.02) return;
     const c = this.ctx, out = this.sfxOut(vol, panV);
     const n = this.burst(0.08, at), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 180 + Math.random() * 220; bp.Q.value = 1.2;
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.setValueAtTime(3, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.06);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.setValueAtTime(2.2, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.06);
     n.connect(bp).connect(g).connect(out);
   }
   blowoff(vol, panV) {

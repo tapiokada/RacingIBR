@@ -275,7 +275,7 @@ export function openLicenseCenter(g, ctx) {
   const launch = (t, ghost, resume = null) => {
     if (cur) cur();
     ctx.beforeLaunch && ctx.beforeLaunch();
-    g.transition(() => g.setMode(new LicenseTestMode(g, { testId: t.id, ghost, resume, returnPos: ctx.returnPos, townMode: ctx.townMode })), 450);
+    g.transition(() => g.setMode(new LicenseTestMode(g, { testId: t.id, ghost, resume, cpUsed: !!resume?.cpUsed, returnPos: ctx.returnPos, townMode: ctx.townMode })), 450);
   };
   const launchRace = (t, resume) => {
     if (cur) cur();
@@ -742,7 +742,8 @@ export class LicenseTestMode {
     const prev = testRec(st, T.id);
     const prevBest = prev?.best ?? null;
     if (this.opts.cpUsed && res.pass) res.medalCap = 'silver'; // チェックポイントから再開した走り
-    const out = recordResult(st, T, res);
+    if (!res.pass && res.reasons?.[0] === 'リセットした' && (this.run.t || 0) < 10) { this.retryQuiet = true; } // 走り出して10秒以内のリセット（R長押しのやり直し）は挑戦に数えない
+    const out = this.retryQuiet ? { medal: null, quiet: true } : recordResult(st, T, res);
     const replay = this.rec.finish({ carId: this.def.carId, equipped: this.def.equipped, setup: null, color: PLAYER.color, test: T.id, value: res.value });
     this.replay = replay;
     const isBest = out.medal && testRec(st, T.id).best === res.value && (prevBest == null || res.value !== prevBest);
@@ -825,7 +826,7 @@ export class LicenseTestMode {
 
   suspend() {
     const st = this.game.story;
-    licState(st).suspendRun = suspendState(this.run, this.P.car, this.others);
+    licState(st).suspendRun = { ...suspendState(this.run, this.P.car, this.others), cpUsed: !!this.opts.cpUsed }; // チェックポイントから再開した走りは、中断しても印を残す（メダルはシルバーまで・再開は1回）
     saveGame(st);
     this.state = 'done'; this.paused = false;
     this.leave(null, '試験を中断しました（ライセンスセンターから再開できます）');

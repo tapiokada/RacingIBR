@@ -256,7 +256,7 @@ export class DriveSession {
         pan = Math.max(-1, Math.min(1, ((e.car.x - listener.car.x) * rx + (e.car.z - listener.car.z) * rz) / 30));
         audio.updateEngine(e.engine, e.car, vol, pan);
       }
-      if (e.sfxDv) { if (vol > 0.05) audio.impact(e.sfxDv, vol, pan); e.sfxDv = 0; } // 壁・車に当たった音（A12）
+      if (e.sfxDv) { if (vol > 0.05) audio.impact(e.sfxDv, vol, pan, e); e.sfxDv = 0; } // 壁・車に当たった音（A12）
     }
   }
 
