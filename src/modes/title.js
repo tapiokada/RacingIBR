@@ -19,6 +19,9 @@ const TOWN_SUB = {
   haruna: 'ゆうすげ入口〜伊香保温泉石段街の約9kmを自由に走行（国土地理院データに基づく実寸・実標高）',
 };
 import { TownMode } from './town.js';
+import { openLicenseCenter, saveGame as licSave } from './license.js';
+// 試験・リプレイが終わったらタイトルのライセンスセンターへ（license.js は ctx.townMode を new で呼ぶので、TitleMode を返す）
+function TitleBack(g, o) { if (g.story) licSave(g.story); return new TitleMode(g, { license: o.license || {} }); }
 import { PracticeMode } from './practice.js';
 import { TownFreeMode } from './townfree.js';
 import { ReplayMode } from './replay.js';
@@ -80,6 +83,7 @@ export class TitleMode {
     this.root.append(this.logo, this.menuWrap, el('div', { class: 'title-foot' }, '↑↓ 選択　←→ 値の変更　Enter 決定　Esc 戻る　｜　クリック操作も可', this.credits));
     g.ui.appendChild(this.root);
     if (this.sub === 'practice') this.showPractice();
+    else if (this.sub?.license) { this.showMain(); this.licenseChallenge(this.sub.license); }
     else if (this.sub === 'arcade' && arcadeState.layout) this.arcadeSetup();
     else this.showMain();
   }
@@ -94,11 +98,26 @@ export class TitleMode {
     this.menuWrap.appendChild(this.menu.root);
   }
 
+  // タイトルからライセンス試験（B1）：いちばん新しいセーブを読み、取得済みの段階だけ受けられる。終わるとタイトルのここへ戻る
+  licenseChallenge(sel) {
+    const g = this.game, save = hasSave() ? loadGame() : null;
+    if (!save) return;
+    g.story = structuredClone(save);
+    g.story._chAuto = !!save.autoAt;
+    if (this.menu) { this.menu.destroy(); this.menu = null; }
+    this.menuWrap.innerHTML = '';
+    openLicenseCenter(g, {
+      ...sel, challenge: true, returnPos: { area: 'west', x: 0, z: 0, h: 0 }, townMode: TitleBack,
+      onClose: () => { g.input.pressed.clear(); this.showMain(); },
+    });
+  }
+
   showMain() {
     this.setMenu([
       { label: 'STORY', sub: 'レーシングRPGモード', action: () => this.showStory() },
       { label: 'ARCADE', sub: '好きなサーキットでストーリーのライバル最大7台とレース', action: () => this.arcadeStart() },
       { label: 'PRACTICE', sub: 'タイムアタック／フリーラン', action: () => this.showPractice() },
+      { label: 'LICENSE CHALLENGE', sub: hasSave() ? '取得済みの段階の試験に再挑戦（記録はいちばん新しいセーブと共通）' : 'ストーリーのセーブが必要です', disabled: !hasSave(), action: () => this.licenseChallenge({}) },
       { label: 'COMMON SETTING', sub: 'キー配置・操作設定', action: () => this.showSettings() },
       { label: 'CREDITS', sub: '3Dモデルの出典', action: () => this.showCredits() },
     ]);
@@ -198,6 +217,7 @@ export class TitleMode {
   startStory(state) {
     const g = this.game;
     g.story = structuredClone(state);
+    delete g.story._chAuto;
     // 大黒PA（首都高 新環状）でセーブしたときは PA から
     if (g.story.area === 'shinkan' && g.story.pos) { const p = g.story.pos; g.story.area = 'west'; g.transition(() => g.setMode(new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: p, speed: 0 }))); return; }
     // ニュルブルクリンク 北コース（T13 の GS）でセーブしたときは T13 から

@@ -29,7 +29,9 @@ import {
   recordResult, checkExempt, SKILLS, driverRatings, teamRatings, makeQuiz, FLAGS, testCar, carDef, licenseChassis, testLayoutKey, h24Grid,
 } from '../data/licenses.js';
 import { LicenseRun, DemoSim, carsOverlap, pitBoxPose, makeDemoDriver, prepLicenseCar, fuelOf, otherAI, LodTraffic, suspendState, restoreState, SC_GAP } from '../license/engine.js';
-import { saveGame } from '../save.js';
+import { saveGame as saveGame0, autoSave } from '../save.js';
+// タイトルの LICENSE CHALLENGE でオートセーブから読んだときは、オートセーブへ書き戻す（手動の枠を上書きしない）
+export const saveGame = (st) => (st._chAuto ? autoSave(st) : saveGame0(st));
 import { PitStop } from './pitstop.js';
 import { AIPit } from './aipit.js';
 import { boxSOf } from '../license/engine.js';
@@ -176,11 +178,13 @@ export function openLicenseCenter(g, ctx) {
         el('div', { class: 'lic-chips' }, ...(granted.length ? granted.map((S) => el('span', { class: 'lic-chip' }, S.name)) : [el('span', { class: 'hint' }, '取得済みのライセンスはまだありません')])),
         L.title ? el('div', { class: 'lic-title' }, `称号「${HIDDEN_TITLE}」`) : null,
         ex.length ? el('div', { class: 'lic-note' }, `走行会・レースの記録で免除：${ex.map((id) => `${id} ${TEST_BY_ID[id].name}`).join('、')}`) : null,
-        el('div', { class: 'hint' }, '記録はストーリーのセーブ（各エリアのGS）で保存されます')),
+        el('div', { class: 'hint' }, ctx.challenge ? 'LICENSE CHALLENGE：取得済みの段階の試験に再挑戦。記録（メダル・自己ベスト）はいちばん新しいセーブに保存され、ストーリーと共通です' : '記録はストーリーのセーブ（各エリアのGS）で保存されます')),
     ];
     const items = STAGES.map((S) => {
       const n = STAGE_TEST_COUNT[S.id], tests = stageTests(S.id), ok = tests.filter((t) => testPassed(st, t.id)).length;
-      const open = stageOpen(st, S.id), need = S.need && STAGES.find((x) => x.id === S.need);
+      // タイトルの LICENSE CHALLENGE（B1）：取得済みの段階だけ。未取得は鍵付きで予告
+      const open = ctx.challenge ? !!L.granted[S.id] && !S.races : stageOpen(st, S.id), need = S.need && STAGES.find((x) => x.id === S.need);
+      if (ctx.challenge && !open) return { label: `🔒 ${S.name}`, disabled: true, sub: `${S.theme}　${S.races ? 'サーキットレースの完走で取得（ストーリーで）' : 'ストーリーで取得すると、ここから挑戦できます'}`, action: () => {} };
       const status = !S.ready ? '準備中' : L.granted[S.id] ? '取得済み' : open ? (S.races ? `完走 ${L.raceFinishes || 0}/${S.races}戦` : `挑戦中 ${ok}/${n}`) : `未解放`;
       const perm = S.tiers && !L.granted[S.id] ? [...S.tiers].reverse().find((x) => L.granted[`${S.id}-${x.id}`]) : null; // 段階の途中の資格（Permit C・B）
       return {
@@ -238,7 +242,7 @@ export function openLicenseCenter(g, ctx) {
       t.kind === 'race' ? el('div', { class: 'hint' }, 'ペナルティ：フライング・走路外走行（4輪とも白線の外。3回までは警告）・自分から当てた接触。ペナルティが1つでもあれば、その時点で失格（不合格）') : t.raceRules ? el('div', { class: 'hint' }, `失格：重大な接触（自分の責任で強く当てた）・壁に強く当たった・規則違反（Code 60・黄旗・青旗）・リセット。軽い接触・壁に触れた・走路外走行は警告（${t.warnMax ?? 4}回まで）。ピットロードの入口はコース右側（給油・タイヤ・ドライバー交代）`) : t.pits ? el('div', { class: 'hint' }, '失格になる行為：コースアウト（4輪とも白線の外）・壁や他車との接触・リセット。ピットロードの入口はコース右側（最終コーナーの先）。ボックスで止まると作業を選べます') : t.kind !== 'quiz' ? el('div', { class: 'hint' }, '失格になる行為：コースアウト（4輪とも白線の外）・壁や他車との接触・リセット。いつでもポーズメニューからやり直せます') : null,
     ];
     const items = [];
-    const sLock = scheduleTestLock(st, t); // 第五部からのスケジュール：試験を受けられる週
+    const sLock = ctx.challenge ? null : scheduleTestLock(st, t); // 第五部からのスケジュール：試験を受けられる週（取得済みの段階の再挑戦は対象外）
     if (sLock) items.push({ label: '受験できません', sub: sLock, action: () => {} });
     else if (t.kind === 'quiz') items.push({ label: '筆記試験を始める', sub: `${t.count}問。${t.needAll ? '全問正解が必要（解答時間でメダル）' : '正解数でメダル'}`, action: () => quiz(t) });
     else if (t.kind === 'race') {
