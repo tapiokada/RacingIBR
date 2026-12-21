@@ -81,6 +81,7 @@ export const SPONSORS = [
   { id: 'otsuka', name: '大塚モータース', biz: '東池袋の整備工場', rank: 'D', per: 100000, focus: 'battleWin', bonus: 100000, cond: { type: 'rate', min: 0.5 }, line: '勝てば工場の宣伝になる。負けが込んだら手を引くぞ' },
   { id: 'nextgear', name: 'ネクストギア・ソフト', biz: '東池袋のゲーム会社', rank: 'C', per: 150000, focus: 'plays', bonus: 10000, cond: { type: 'plays', min: 30000 }, line: '再生数がすべてです。見せ場のある走りをお願いします（1万再生ごとに上乗せ）' },
   { id: 'sokki', name: 'サンライズ測器', biz: '池袋の計測機器メーカー', rank: 'C', per: 200000, focus: 'podium', bonus: 200000, cond: { type: 'race', min: 0.5 }, line: 'うちのロガーを積んで、レースで結果を出してください' },
+  { id: 'mejiro_print', name: '目白坂印刷', biz: '目白の印刷会社', rank: 'C', per: 200000, focus: 'clean', bonus: 100000, cond: { type: 'pen', max: 4 }, line: 'チラシもステッカーも、うちで刷りましょう。そのかわり、ぶつけない走りで頼みますよ' },
   { id: 'hinode', name: '日之出損保', biz: '自動車保険', rank: 'B', per: 300000, focus: 'clean', bonus: 300000, cond: { type: 'pen', max: 2 }, penLimit: 4, line: '安全に速い、を見せてください。事故の多いチームとは契約を続けられません' },
   { id: 'kanto_oil', name: '関東オイル工業', biz: 'エンジンオイル', rank: 'B', per: 400000, focus: 'win', bonus: 300000, cond: { type: 'rate', min: 0.6 }, line: '勝つチームのオイル、と言わせてほしい' },
   { id: 'wangan', name: '湾岸タイヤ', biz: 'タイヤメーカー', rank: 'A', per: 800000, focus: 'podium', bonus: 600000, cond: { type: 'race', min: 0.6 }, need: 'A', line: '表彰台に上がる車のタイヤを作っています。国内Aを持つドライバーに' },
@@ -133,7 +134,24 @@ export function declineOffer(st, id) {
   T.offers = T.offers.filter((x) => x !== id);
   T.history[id] = { ...(T.history[id] || {}), reason: 'declined', at: T.log.length };
 }
+// この調子だと参戦資金の目標まであと何戦か（直近10戦の平均。3戦未満なら null。A13）
+export function fundPace(T) {
+  const g = T.gains || [];
+  if (g.length < 3) return null;
+  const avg = g.reduce((a, x) => a + x, 0) / g.length, left = Math.max(0, FUND_GOAL - T.fund);
+  return { avg, n: g.length, left: avg > 0 ? Math.ceil(left / avg) : null };
+}
 export const contractEvents = (st, c) => teamState(st).log.slice(c.start);
+// 契約満了の判定（バトル・レースの回数＋スポンサー営業で使った回数 c.used）。満了なら知らせの行
+function contractEnd(st, c) {
+  const T = teamState(st), S = SPONSOR_BY_ID[c.id], evs = contractEvents(st, c);
+  if (!S || evs.length + (c.used || 0) < CONTRACT_EVENTS) return null;
+  const cs = condStatus(st, S.cond, evs);
+  if (cs.ok) { endContract(T, c, 'renew'); T.offers.push(S.id); return `${S.name}：契約満了。条件達成（${cs.text}）— 増額で更新のオファー`; }
+  endContract(T, c, 'cut'); return `⚠ ${S.name}：契約満了。条件未達（${cs.text}）のため更新されなかった`;
+}
+// スポンサー営業（第五部）：契約の残りを1戦ぶん使う（A7）
+export function useContract(st, c) { c.used = (c.used || 0) + 1; return contractEnd(st, c); }
 // 1戦の支援金（契約1件ぶん）
 function sponsorPay(S, c, ev) {
   const mult = (ev.kind === 'battle' ? 0.5 : 1) * (1 + 0.2 * (c.renew || 0));
@@ -151,9 +169,9 @@ function sponsorPay(S, c, ev) {
 // 第N弾：目標額・期間（バトル・レースの回数）。支援者は戦績の注目（再生数）・街の人気・依頼の評価で増える
 // 集まった額は期間の終わりに参戦資金へ（目標に届かなくても受け取れる。達成すると支援者からの追加の応援 +10%）
 export const CF_ROUNDS = [
-  { target: 5000000, events: 12, title: '第1弾「池袋からニュルへ」' },
-  { target: 8000000, events: 12, title: '第2弾「TEAM OVERTAKE のマシンを作る」' },
-  { target: 12000000, events: 14, title: '第3弾「ニュル24時間 参戦費」' },
+  { target: 4000000, events: 12, title: '第1弾「池袋からニュルへ」' },
+  { target: 5500000, events: 12, title: '第2弾「TEAM OVERTAKE のマシンを作る」' },
+  { target: 8000000, events: 14, title: '第3弾「ニュル24時間 参戦費」' },
 ];
 export const cfRound = (st) => CF_ROUNDS[Math.min(teamState(st).cfDone, CF_ROUNDS.length - 1)];
 export function startCF(st) {
@@ -188,20 +206,17 @@ export function recordEvent(st, ev, { hasLic = () => false, rand = Math.random }
     const evs = contractEvents(st, c);
     const pen = evs.reduce((a, x) => a + (x.pen || 0), 0);
     if (S.penLimit && pen > S.penLimit) { endContract(T, c, 'cut'); note.lines.push(`⚠ ${S.name}：ペナルティが多すぎるため契約を打ち切られた`); continue; }
-    if (evs.length >= CONTRACT_EVENTS) {
-      const cs = condStatus(st, S.cond, evs);
-      if (cs.ok) { endContract(T, c, 'renew'); T.offers.push(S.id); note.lines.push(`${S.name}：契約満了。条件達成（${cs.text}）— 増額で更新のオファー`); }
-      else { endContract(T, c, 'cut'); note.lines.push(`⚠ ${S.name}：契約満了。条件未達（${cs.text}）のため更新されなかった`); }
-    }
+    const end = contractEnd(st, c); if (end) note.lines.push(end);
   }
   // クラウドファンディング
   if (T.cf) {
     const nb = cfBackers(T, plays);
-    T.cf.backers += nb; const add = pledgeSum(nb, rand); T.cf.raised += add;
+    T.cf.backers += nb; const add = pledgeSum(nb, rand); T.cf.raised += add; note.cfAdd = add;
     note.lines.push(`クラウドファンディング：支援者 +${nb}人（¥${add.toLocaleString()}）　計 ¥${T.cf.raised.toLocaleString()} / ¥${T.cf.target.toLocaleString()}`);
     if (T.log.length - T.cf.start >= T.cf.events) note.lines.push(finishCF(st));
   }
   for (const S of refreshOffers(st, hasLic)) note.lines.push(`★ 新しいスポンサーのオファー：${S.name}（${S.biz}）`);
+  (T.gains ||= []).push(note.fund + (note.cfAdd || 0)); if (T.gains.length > 10) T.gains.shift(); // 1戦ごとに入った額（クラウドファンディングの支援を含む。「あと約N戦」の見積もり）
   T.inbox.push(note); trimInbox(T);
   return note;
 }

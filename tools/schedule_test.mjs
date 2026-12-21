@@ -70,11 +70,12 @@ ok(!SC.checkRefund(st), 'まだ資金が足りない');
 teamState(st).fund = FUND_GOAL;
 ok(SC.checkRefund(st) && st.sched.week === 0 && st.sched.evo.build >= 1 && teamState(st).fund === FUND_GOAL - SC.FIN.miscJp, '集め直したら12月から（エボの製作は残る。車両は買い直さない・12月の諸経費）');
 // エボの結果
-const top = { evo: { build: 5, tune: 3 }, noa: 5 }, low = { evo: { build: 5, tune: 0 }, noa: 0 };
+const top = { evo: { build: 5, tune: 5, rel: 3 }, noa: 8, noaEng: { found: true }, spare: true }, mid = { evo: { build: 5, tune: 3 }, noa: 5 }, low = { evo: { build: 5, tune: 0 }, noa: 0 };
 const avg = (S) => { let s = 0, n = 0, w = 0; for (let i = 0; i < 400; i++) { const x = SC.evoRace(S, rand, 12, 24); if (x.pos) { s += x.pos; n++; if (x.pos === 1) w++; } } return { avg: s / n, win: w / 400 }; };
 const A = avg(top), B = avg(low);
 console.log('エボ 最高', A, '最低', B);
-ok(A.win > 0.4 && B.win < 0.02 && B.avg > 6, 'エボの順位は製作・熟成・ノアの練習で決まる');
+const M = avg(mid); console.log('エボ 以前の最大', M);
+ok(A.win > 0.75 && M.win > 0.05 && M.win < 0.5 && B.win < 0.02 && B.avg > 6, 'エボの順位は製作・熟成・耐久テスト・ノアの練習で決まる（全部を最大にして約9割。以前の最大では届きにくい。A7）');
 // NLS 第2戦の週までに製作が終わらないと取り下げ
 st = mk(SC.twoClassNeed() + SC.FIN.car + 3 * SC.FIN.miscJp); SC.startSchedule(st);
 while (st.sched.week < SC.NLS2_WEEK) { if (st.sched.week === 11) licState(st).granted.DPN = 'x'; if (st.sched.week === SC.NLS1_WEEK) licState(st).tests['NLS-01'] = { medal: 'bronze' }; st.sched.noaAct = 'noa_cf'; SC.advanceWeek(st, rand); }
@@ -161,10 +162,12 @@ ok(!r.fail && st.sched.twoClass === true && st.sched.evoOnly24, 'エボが NLS �
   const { teamRatings, driverRatings } = await import('../src/data/licenses.js');
   const s4 = mk(30000000); SC.startSchedule(s4); const me0 = JSON.stringify(driverRatings(s4));
   const z0 = teamRatings(s4).find((m) => m.name === 'ゼロ').v;
-  s4.sched.cur = { action: 'license', done: true }; const l1 = SC.finishDrive(s4);
+  s4.sched.cur = { action: 'license', done: true, att0: 0 }; ok(!SC.finishDrive(s4).some((l) => /安定性 \+1/.test(l)), '試験を受けなかった週は伸びない（A7）');
+  licState(s4).stats.attempts = 1; s4.sched.cur = { action: 'license', done: true, att0: 0 }; const l1 = SC.finishDrive(s4);
   s4.sched.cur = { action: 'race', done: true }; SC.finishDrive(s4); // レースを走っていない週は伸びない
   s4.sched.cur = { action: 'race', done: true, lines: ['レース 3位'] }; SC.finishDrive(s4);
-  s4.sched.cur = { action: 'practice', done: true }; SC.finishDrive(s4);
+  s4.sched.cur = { action: 'practice', done: true, km: 3 }; SC.finishDrive(s4); // 15km 未満は伸びない
+  s4.sched.cur = { action: 'practice', done: true, km: 20 }; SC.finishDrive(s4);
   s4.sched.cur = { action: 'sales', done: true }; SC.finishDrive(s4);
   const g = s4.teamGrow, z = teamRatings(s4).find((m) => m.name === 'ゼロ').v;
   ok(g.stable === 2 && g.manage === 1 && g.battle === 1 && g.speed === 2 && !g.safety, 'ライセンス：安定性+1・管理能力+1／レース：バトル+1・安定性+1（走った週だけ）／練習：スピード+2');

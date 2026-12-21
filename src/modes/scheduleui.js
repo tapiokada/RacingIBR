@@ -11,7 +11,7 @@ import {
   ACTION_BY_ID, FIXED, TRIPS, PAY_WEEK, NLS2_WEEK, H24_WEEK, EVO_WEEKS, EVO_TUNE_MAX, NOA_MAX, PARTNER, twoClassNeed, evoRace, debtOf, cost86Left, EVO_DECIDE_WEEK, EVO_FULL, EVO_24H, FIN,
   weekYear, SUZUKA_WEEK, SUZUKA_RACE, SUZUKA_BONUS, NOA_CF, noaJoined,
   GOALS, goalStatus, IC_WEEK, DPN_WEEK, PACE_GOAL, paceStatus,
-  NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, evoOptions, evoDelayWarn, evoForecast, EVO_TRIP, noaActOf, noaActs, noaDefault, NOA_ENG, startNoaEng, hasEngineer, noaPop, NOA_DRIVE, noaDriveDue, noaWatchDue, noaRaceTrack, noaSkill, noaPrize, NOA_RACE_LAYOUT, tripNo,
+  NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, evoOptions, evoDelayWarn, evoForecast, EVO_TRIP, noaActOf, noaPts, tunePts, EVO_REL_MAX, evoDnf, noaActs, noaDefault, NOA_ENG, startNoaEng, hasEngineer, noaPop, NOA_DRIVE, noaDriveDue, noaWatchDue, noaRaceTrack, noaSkill, noaPrize, NOA_RACE_LAYOUT, tripNo,
 } from '../data/schedule.js';
 import { BMW_NAME } from './nrcars.js';
 import { buildSpec } from '../physics/spec.js';
@@ -264,11 +264,11 @@ export function scheduleMenuItem(g, host, closeMenu) {
 // エボの仕上がり（1本のゲージ）と24時間の予想（A8）
 function evoGauge(S) {
   if (!noaJoined(S)) return null;
-  const F = evoForecast(S), max = 4 + EVO_TUNE_MAX * 0.8 + NOA_MAX * 0.9 + NOA_ENG.score, pct = Math.round(Math.max(0, Math.min(1, F.score / max)) * 100);
+  const F = evoForecast(S), max = 4 + tunePts(EVO_TUNE_MAX) + noaPts(NOA_MAX) + NOA_ENG.score, pct = Math.round(Math.max(0, Math.min(1, F.score / max)) * 100);
   return el('div', { class: 'team-note wk-evo' },
     el('b', {}, `エボの仕上がり ${pct}%`),
     el('div', { class: 'wk-bar' }, el('i', { style: `width:${pct}%` })),
-    el('div', { class: 'hint' }, `製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}・ノアの練習 ${S.noa}/${NOA_MAX}${hasEngineer(S) ? `・${NOA_ENG.short}さん` : ''}`),
+    el('div', { class: 'hint' }, `製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成（速さ）${S.evo.tune}/${EVO_TUNE_MAX}・耐久テスト（信頼性）${S.evo.rel || 0}/${EVO_REL_MAX}・ノアの練習 ${S.noa}/${NOA_MAX}${hasEngineer(S) ? `・${NOA_ENG.short}さん` : ''}${S.spare ? '・予備エンジン' : ''}`),
     el('div', { class: 'hint' }, S.twoClass === false ? 'エボは出ない（1クラス）' : `24時間の予想（いまの仕上がりのまま${S.evoOnly24 ? '・24時間だけ' : ''}）：${F.pos ? `${F.pos}位前後` : '—'}・リタイア ${Math.round(F.dnf * 100)}%・クラス優勝 ${Math.round(F.win * 100)}%`));
 }
 // 今週の画面（A8）：左に行動（カケル・ノア → 「この週を実行」）、右に目的・残り週・資金・エボ
@@ -616,7 +616,7 @@ function openNoaWeek(g, host) {
   const C = S.noaCF;
   const box = panel(`ノアの行動 — ${dateText(S)}`,
     el('div', { class: 'team-note' },
-      el('div', { class: 'hint' }, `エボ：製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}　練習 ${S.noa}/${NOA_MAX}　人気 ${Math.round(noaPop(S))}${S.noaDrive ? '（鬼気迫る）' : ''}　スポンサー ${(S.noaSp || []).length}社　エンジニア ${hasEngineer(S) ? NOA_ENG.name : S.noaEng ? `探し中（${S.noaEng.tries}回）` : '—'}`),
+      el('div', { class: 'hint' }, `エボ：製作 ${Math.min(S.evo.build, EVO_WEEKS)}/${EVO_WEEKS}・熟成 ${S.evo.tune}/${EVO_TUNE_MAX}・耐久テスト ${S.evo.rel || 0}/${EVO_REL_MAX}　練習 ${S.noa}/${NOA_MAX}　人気 ${Math.round(noaPop(S))}${S.noaDrive ? '（鬼気迫る）' : ''}　スポンサー ${(S.noaSp || []).length}社　エンジニア ${hasEngineer(S) ? NOA_ENG.name : S.noaEng ? `探し中（${S.noaEng.tries}回）` : '—'}`),
       C ? el('div', { class: 'hint' }, `${NOA_CF.title}：${C.backers}人 ${fmtMoney(C.raised)} / ${fmtMoney(NOA_CF.target)}${C.closed ? '（終了）' : ''}`) : null),
     line('ノア', S.noaAct ? '決めたわ。……あとは結果を待ってて' : C && !C.closed ? '今週、私は何をすればいい？ ……決めないなら、勝手に支援を集めてくるけど' : '今週、私は何をすればいい？'));
   const dlg = el('div', { class: 'screen dialog result eq-scene' }, portraitStage('noa', 'a'), box);

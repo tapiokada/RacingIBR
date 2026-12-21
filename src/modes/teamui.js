@@ -7,7 +7,7 @@ import { hasLicense } from '../data/licenses.js';
 import { storyPart } from '../data/storyparts.js';
 import {
   teamState, teamEval, recordEvent, refreshOffers, acceptOffer, declineOffer, contractEvents, condStatus, condText,
-  SPONSOR_BY_ID, FOCUS_TEXT, MAX_SPONSORS, CONTRACT_EVENTS, FUND_GOAL, CF_ROUNDS, cfRound, startCF,
+  SPONSOR_BY_ID, FOCUS_TEXT, MAX_SPONSORS, CONTRACT_EVENTS, FUND_GOAL, CF_ROUNDS, cfRound, startCF, fundPace,
 } from '../data/team.js';
 
 const teamOpen = (st) => storyPart(st) >= 4;
@@ -93,11 +93,12 @@ export function teamDialog(g, onClose, sel = 0) {
     el('div', {}, el('b', {}, `チーム評価 ${E.rank}`), `　${E.score} / 100 点`),
     ...E.items.map((x) => el('div', { class: 'team-item' }, el('span', {}, x.name), bar(x.pt, 20), el('span', { class: 'hint' }, `${x.pt.toFixed(0)}/20　${x.text}`))));
   const fundBox = el('div', { class: 'team-fund' }, el('b', {}, `参戦資金 ${fmtMoney(T.fund)} / ${fmtMoney(FUND_GOAL)}`), bar(T.fund, FUND_GOAL),
+    ((P) => (P && T.fund < FUND_GOAL ? el('div', { class: 'hint' }, `この調子だと あと約 ${P.left ?? '—'} 戦（直近${P.n}戦の平均 ${fmtMoney(Math.round(P.avg / 1000) * 1000)}／戦。クラウドファンディングの支援を含む）`) : null))(fundPace(T)),
     el('div', { class: 'hint' }, `所持金（パーツ・車の購入）とは別。3000万円と本編 EQ034 で第四部の関門を越えます　／　街の人気 ${Math.round(T.popularity)}`));
   const items = [];
   for (const c of T.sponsors) {
     const S = SPONSOR_BY_ID[c.id], evs = contractEvents(st, c), cs = condStatus(st, S.cond, evs);
-    items.push({ label: `契約中：${S.name}（${evs.length}/${CONTRACT_EVENTS}戦）`, disabled: true, sub: `1戦 ${fmtMoney(S.per * (1 + 0.2 * (c.renew || 0)))}（バトルは半額）＋${FOCUS_TEXT[S.focus]} ${fmtMoney(S.bonus)}　条件：${condText(S.cond)} → 今 ${cs.text}${cs.ok ? '（達成）' : '（未達）'}${S.penLimit ? `　ペナルティ ${S.penLimit} 回を超えると打ち切り` : ''}　これまで ${fmtMoney(c.earned)}` });
+    items.push({ label: `契約中：${S.name}（${evs.length + (c.used || 0)}/${CONTRACT_EVENTS}戦${c.used ? `・うち営業 ${c.used}` : ''}）`, disabled: true, sub: `1戦 ${fmtMoney(S.per * (1 + 0.2 * (c.renew || 0)))}（バトルは半額）＋${FOCUS_TEXT[S.focus]} ${fmtMoney(S.bonus)}　条件：${condText(S.cond)} → 今 ${cs.text}${cs.ok ? '（達成）' : '（未達）'}${S.penLimit ? `　ペナルティ ${S.penLimit} 回を超えると打ち切り` : ''}　これまで ${fmtMoney(c.earned)}` });
   }
   for (const id of T.offers) {
     const S = SPONSOR_BY_ID[id], H = T.history[id], full = T.sponsors.length >= MAX_SPONSORS;

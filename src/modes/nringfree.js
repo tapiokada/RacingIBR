@@ -170,7 +170,7 @@ export class NringFreeMode {
     if (this.paused) return;
     if (g.input.hitCode('Escape') && !this.dialog) { this.pause(); return; }
     this.t += dt;
-    st.playtime += dt; const rec = this.mine; rec.km = (rec.km || 0) + this.P.car.speed * dt / 1000;
+    st.playtime += dt; const rec = this.mine; rec.km = (rec.km || 0) + this.P.car.speed * dt / 1000; const cu = st.sched?.cur; if (cu && !cu.done && cu.action === 'practice') cu.km = (cu.km || 0) + this.P.car.speed * dt / 1000; // 練習走行の距離（A7：15km 以上で伸びる）
     this.session.update(dt);
     if (!this.leaving) {
       // T13 の駐車場：止まっている間は案内、決定キーでメニュー（バトル中は開けない。T13 の直線を通ってもバトルは続く）
