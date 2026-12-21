@@ -8,14 +8,15 @@ import { Vehicle, collideCars } from '../src/physics/vehicle.js';
 import { updateDraft } from '../src/physics/draft.js';
 import { RaceAI } from '../src/ai.js';
 import { RIVAL_BY_ID } from '../src/data/rivals.js';
-import { pickEntrants, RACE_FORMAT, refLap, simSession } from '../src/data/races.js';
+import { pickEntrants, RACE_FORMAT, refLap, simSession, SESSION_LEN } from '../src/data/races.js';
 import { LapTracker } from '../src/modes/common.js';
 const dt = 1 / 500;
 const KEY = process.env.KEY || 'tsukuba_2000', CLS = process.env.CLS || 'C';
 const L = LAYOUTS.find((l) => l.key === KEY), path = getCoursePath(L), ground = new CircuitGround(CIRCUITS[L.course.circuit]);
 const ids = pickEntrants(CLS, 5, 1).concat(pickEntrants(CLS, 5, 2)).filter((v, i, a) => a.indexOf(v) === i).slice(0, 8);
-// グリッド：基準ラップの速い順
-ids.sort((a, b) => (refLap(KEY, a) ?? 999) - (refLap(KEY, b) ?? 999));
+// グリッド：本編と同じく予選（基準ラップ＋ばらつきの見積もり）のベストの順。GRID=ref なら基準ラップの速い順
+const qb = new Map(ids.map((id) => [id, process.env.GRID === 'ref' ? (refLap(KEY, id) ?? 999) : Math.min(...simSession(id, refLap(KEY, id) ?? 999, SESSION_LEN.qualify))]));
+ids.sort((a, b) => qb.get(a) - qb.get(b));
 const laps = RACE_FORMAT[L.course.circuit].laps;
 const lat = Math.min(2.8, path.hw[0] - 1.6);
 const cars = ids.map((id, k) => {
@@ -23,7 +24,7 @@ const cars = ids.map((id, k) => {
   const car = new Vehicle(buildSpec(r.car, r.parts, r.setup || null), { auto: true, ground });
   const s = -10 - k * 8, p = path.posAt(s, (k % 2 ? 1 : -1) * lat);
   car.place(p.x, p.z, p.h, 0);
-  return { id, car, ai: new RaceAI(car, path, r.skill, { margin: r.margin }), tr: new LapTracker(path, s), fin: null, hits: 0 };
+  return { id, car, ai: new RaceAI(car, path, r.skill, { margin: r.margin, racecraft: process.env.RC !== '0' }), tr: new LapTracker(path, s), fin: null, hits: 0 };
 });
 cars.forEach((c) => c.tr.start(0));
 let t = 0, contacts = 0;
@@ -42,6 +43,10 @@ while (t < 1200 && cars.some((c) => c.fin == null)) {
   for (const c of cars) { const ev = c.tr.update(c.car, t); if (ev && ev.type === 'lap' && c.tr.lap >= laps && c.fin == null) c.fin = t; }
 }
 const order = [...cars].sort((a, b) => (a.fin ?? 1e9) - (b.fin ?? 1e9));
+// 順位の入れ替わり（グリッド順と完走順の違い）
+const same = order.every((c, i) => ids.indexOf(c.id) === i);
+let inv = 0; for (let i = 0; i < order.length; i++) for (let j = i + 1; j < order.length; j++) if (ids.indexOf(order[i].id) > ids.indexOf(order[j].id)) inv++;
+console.log(`STAT same=${same ? 1 : 0} swaps=${inv}`);
 console.log(`${KEY} class ${CLS}  ${laps}laps  contacts(>0.3m/s) ${contacts}`);
 order.forEach((c, i) => console.log(`${i + 1}. grid${ids.indexOf(c.id) + 1} ${RIVAL_BY_ID[c.id].name.padEnd(6)} ${RIVAL_BY_ID[c.id].car.padEnd(9)} ${c.fin ? c.fin.toFixed(2) + 's' : 'DNF'}  laps ${c.tr.laps.map((x) => x.toFixed(1)).join(' ')}  ref ${refLap(KEY, c.id)}  wall ${c.hits}`));
 // 見積もり（セッション15分）

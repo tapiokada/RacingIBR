@@ -282,11 +282,23 @@ export class RaceAI {
     // チームメイト（交代したときのゼロたち）：評価のスピード → 目標速度の倍率（paceK）。ミスは時間を失う形（mistakeLoss：コースをはみ出して減速する）
     if (opts.paceK && opts.paceK !== 1) for (let i = 0; i < this.profile.length; i++) this.profile[i] *= opts.paceK;
     this.mistakeLoss = !!opts.mistakeLoss;
+    // レースの駆け引き（A4。本編のサーキットレースのライバル）：周ごとのペースのばらつき、後ろに迫られたときのミス、スタートの反応のばらつき
+    if (opts.racecraft) {
+      const r = this.rand;
+      this.rc = {
+        sigma: clamp((1 - skill) * 0.08, 0.003, 0.01), // 1周のペースのばらつき（σ。腕前 0.85 で 1%、0.97 で 0.3%）
+        pace: 1, lastI: -1,
+        form: 1 + clamp(Math.sqrt(-2 * Math.log(Math.max(1e-6, r()))) * Math.cos(2 * Math.PI * r()), -2.5, 0.3) * clamp((1 - skill) * 0.1, 0.005, 0.012), // その日の調子（レースを通した速さ。σ 0.5〜1.2%。速い側は +0.3σ まで：限界を超えて壁に当たる）
+        react: 0.15 + 0.3 * r() * clamp((1 - skill) * 8, 0.4, 1), // スタートの反応 0.15〜0.45 秒（腕の良い人ほど短め）
+        rate: clamp((0.99 - skill) * 1.0, 0.02, 0.1), // コーナーでミス（はらむ）をする確率
+      };
+    }
     car.aiProf = this.profile; // ほかの AI がこの車の遅さ（odd）をこの車自身の目標速度で見る
   }
 
   update(dt, others = []) {
     const car = this.car, path = this.path;
+    if (this.rc && this.rc.react > 0) { this.rc.react -= dt; car.input = { throttle: 0, brake: 1, steer: 0 }; return; } // スタートの反応
     const pr = path.project(car.x, car.z, this.hint);
     this.hint = pr.i;
     const n = path.n;
@@ -576,6 +588,12 @@ export class RaceAI {
       vt *= Math.sqrt(gw) * Math.pow(gt, COLD_EXP);
     }
     vt = Math.min(vt * this.boost, this.vmax);
+    if (this.rc) {
+      const R = this.rc;
+      if (R.lastI >= 0 && pr.i < R.lastI - n / 2) { const g = Math.sqrt(-2 * Math.log(Math.max(1e-6, this.rand()))) * Math.cos(2 * Math.PI * this.rand()); R.pace = 1 + clamp(g, -2.5, 1) * R.sigma; } // 新しい周
+      R.lastI = pr.i;
+      vt *= R.pace * R.form;
+    }
     // 上級：ラインよりコーナーの外側へはらんだら（限界を超えている）アクセルを戻す（ブレーキは踏まない：曲がりながらのブレーキでスライドする）
     let lift = 0;
     if (this.level === 'pro' || this.ultra) {
@@ -596,13 +614,20 @@ export class RaceAI {
       const corner = vMin < v * 0.82 ? jMin : -1; // この先で大きく減速するコーナー
       if (corner >= 0 && Math.abs(corner - this.cornerSeen) > 20 && !this.mistake) {
         this.cornerSeen = corner;
-        if (!conflict && this.rand() < this.mistakeRate) this.mistake = this.mistakeLoss ? { type: 'wide', apex: corner, t: 0, hold: 3 + 3 * this.rand(), w: 0 } : { type: this.rand() < 0.55 ? 'late' : 'throttle', apex: corner, t: 0 };
+        if (this.rc && !conflict) {
+          // 後ろ（1秒以内）に迫られていると、ミスが 2.5 倍。ミスは「はらむ」（コーナーで速度を落とし 0.8〜2 秒立て直す）か、大きくはらむ（1.2〜2.7 秒、5m/s まで減速）
+          const f0 = Math.sin(car.h), f1 = Math.cos(car.h);
+          let press = false;
+          for (const o of others) { const rx = o.x - car.x, rz = o.z - car.z, u = rx * f0 + rz * f1, w = -rx * f1 + rz * f0; if (u < 0 && -u < v * 1.0 + 5 && Math.abs(w) < 4) { press = true; break; } }
+          if (this.rand() < this.rc.rate * (press ? 2.5 : 1)) this.mistake = this.rand() < 0.25 ? { type: 'wide', apex: corner, t: 0, hold: 1.2 + 1.5 * this.rand(), w: 0 } : { type: 'run', apex: corner, t: 0, hold: 0.8 + 1.2 * this.rand(), w: 0, k: 0.7 + 0.1 * this.rand() }; // 4回に1回は大きくはらむ（コース外へ出て減速）
+        } else if (!conflict && this.rand() < this.mistakeRate) this.mistake = this.mistakeLoss ? { type: 'wide', apex: corner, t: 0, hold: 3 + 3 * this.rand(), w: 0 } : { type: this.rand() < 0.55 ? 'late' : 'throttle', apex: corner, t: 0 };
       }
       const m = this.mistake;
       if (m) {
         m.t += dt;
         const past = ((pr.i - m.apex + n) % n) < n / 2 && ((pr.i - m.apex + n) % n) < 60;
         if (conflict) this.mistake = null; // 他車と競り合っている間はミスを引きずらない（ぶつけない）
+        else if (m.type === 'run') { const toApex = (m.apex - pr.i + n) % n; if (past || toApex <= 10) { m.w += dt; vt = Math.min(vt, this.profile[pr.i] * m.k); if (m.w >= m.hold) this.mistake = null; } } // はらんで立て直す（A4）
         else if (m.type === 'wide') { const toApex = (m.apex - pr.i + n) % n; if (past || toApex <= 15) { m.w += dt; vt = Math.min(vt, 5); if (m.w >= m.hold) this.mistake = null; } } // コースをはみ出して立て直す（アクセルを戻して減速）
         else if (m.type === 'late') { const toApex = (m.apex - pr.i + n) % n; if (!past && toApex > 12) vt *= 1.08; else this.mistake = null; } // ブレーキが遅れて突っ込み、アウトへはらむ // ブレーキが遅れて突っ込む
         else if (past) { m.exit = (m.exit || 0) + dt; if (m.exit > 0.8) this.mistake = null; } // 立ち上がりで開けすぎ
