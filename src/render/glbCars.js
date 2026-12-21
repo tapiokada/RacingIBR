@@ -30,6 +30,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { addBrakeGlow, rearLampPoints } from './brakeGlow.js';
+import { makeCarShadow } from './effects.js';
 import { PART_BY_ID } from '../data/parts.js';
 
 // paint: 塗装色を置き換えるマテリアル名、head/tail: ヘッドライト・テールランプのマテリアル名
@@ -253,9 +254,7 @@ export function buildGlbCarModel(carDef, color, opts = {}) {
     for (const sx of [-1, 1]) { const sk = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, L * 0.45), blackMat); sk.position.set(sx * (W / 2 - 0.06), 0.14, 0); body.add(sk); }
   }
   // 影
-  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.15, L * 1.05), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false }));
-  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.035;
-  root.add(shadow);
+  root.add(makeCarShadow(W, L)); // ぼかした楕円（共有。render/effects.js）
   // 運転席視点：実車の室内がモデルにあるので、車体は隠さない（ハンドル回転用のダミーのみ）
   const cockpit = new THREE.Group(); cockpit.visible = false; body.add(cockpit);
   const steeringWheel = new THREE.Object3D(); cockpit.add(steeringWheel);

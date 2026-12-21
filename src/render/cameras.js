@@ -11,6 +11,11 @@ export function chaseFov(speed) { return CHASE.fov + Math.min(CHASE.fovMax, Math
 // 画角 fov のときの距離・高さの倍率（車の見える大きさを画角 CHASE.fov のときと同じにする）
 export function chaseScale(fov) { return Math.tan((CHASE.fov * Math.PI) / 360) / Math.tan((fov * Math.PI) / 360); }
 
+// カメラの揺れ（B13。共通設定 camShake で OFF）：速さ（SPD_V0 m/s から）・縁石や芝の上・衝突（bump）。
+// 後方視点は位置[m]を、運転席・ボンネット視点は向き[rad]を、いくつかの正弦波の和で小さく動かす
+export const SHAKE = { spd: 0.018, spdV0: 28, spdV1: 75, kerb: 0.05, rough: 0.035, hit: 0.22, hitDv: 9, hitDecay: 5, rot: 0.45 };
+const _q = new THREE.Quaternion(), _e = new THREE.Euler();
+
 export class CameraRig {
   constructor(aspect) {
     this.camera = new THREE.PerspectiveCamera(62, aspect, 0.08, 2600);
@@ -36,7 +41,28 @@ export class CameraRig {
     }
   }
 
-  reset() { this.init = false; }
+  reset() { this.init = false; this.bumpA = 0; }
+
+  // 当たった強さ dv[m/s] → 揺れ（減衰して消える）
+  bump(dv) { this.bumpA = Math.max(this.bumpA || 0, Math.min(1, dv / SHAKE.hitDv)); }
+
+  // いまの揺れ [横, 縦]（揺れの大きさの単位：後方視点の m）
+  shake(dt, car) {
+    this.bumpA = (this.bumpA || 0) * Math.exp(-dt * SHAKE.hitDecay);
+    if (this.settings?.camShake === false || !car) return null;
+    const v = car.speed || 0;
+    let A = SHAKE.spd * Math.min(1, Math.max(0, (v - SHAKE.spdV0) / (SHAKE.spdV1 - SHAKE.spdV0)));
+    if (car.surfRr && !(car.air > 0)) {
+      let kerb = 0, rough = 0;
+      for (let i = 0; i < 4; i++) { const r = car.surfRr[i] || 0; if (r >= 0.03) rough++; else if (r > 0.001) kerb++; }
+      const vk = Math.min(1, v / 18);
+      A += (kerb / 4) * SHAKE.kerb * vk + (rough / 4) * SHAKE.rough * vk;
+    }
+    A += SHAKE.hit * this.bumpA * this.bumpA;
+    if (A < 1e-4) return null;
+    const t = (this.shT = (this.shT || 0) + dt);
+    return [A * (Math.sin(t * 37.1) + 0.6 * Math.sin(t * 61.3 + 1.7)) / 1.6, A * (Math.sin(t * 43.7 + 0.5) + 0.5 * Math.sin(t * 71.9 + 2.1)) / 1.5];
+  }
 
   anchor(model, kind) {
     const u = model.userData;
@@ -61,6 +87,8 @@ export class CameraRig {
       const a = this.anchor(model, this.mode);
       a.getWorldPosition(cam.position);
       a.getWorldQuaternion(cam.quaternion);
+      const sh = this.shake(dt, car);
+      if (sh) cam.quaternion.multiply(_q.setFromEuler(_e.set(sh[1] * SHAKE.rot, sh[0] * SHAKE.rot, 0)));
       cam.fov = this.mode === 'cockpit' ? 70 : 64;
       cam.updateProjectionMatrix();
       this.init = false;
@@ -125,7 +153,12 @@ export class CameraRig {
     this.camY = Math.min(this.camY, ly + hd * Math.tan(CHASE.maxPitch * Math.PI / 180));
     this.pos.set(tx, this.camY, tz); this.look.set(lx, ly, lz); this.init = true;
     cam.position.copy(this.pos);
-    cam.lookAt(this.look);
+    const sh = this.shake(dt, car);
+    if (sh) { // カメラの横（g1, −g0）と上へずらす。注視点は少しだけ（画面が細かく揺れる）
+      cam.position.x += g1 * sh[0]; cam.position.z -= g0 * sh[0]; cam.position.y += sh[1];
+      tmp.set(this.look.x + g1 * sh[0] * 0.3, this.look.y + sh[1] * 0.3, this.look.z - g0 * sh[0] * 0.3);
+      cam.lookAt(tmp);
+    } else cam.lookAt(this.look);
     cam.fov = this.fov;
     cam.updateProjectionMatrix();
   }

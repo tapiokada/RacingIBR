@@ -36,6 +36,7 @@ export const DEFAULT_SETTINGS = {
   raceRules: 'std', // 本編のレース規則（off オフ / std 標準 / strict 厳格。A5）
   aiLevel: 'mid', // AI レベル（easy 初級 / mid 中級 / pro 上級 / special 特級 / super 超級）
   mapUp: 'north', // 左下のマップの向き（north 北が上 / heading 進行方向が上）
+  camShake: true, // カメラの揺れ（速さ・縁石・衝突。B13）
   mapZoomLv: 0, // 左下のマップの拡大率の段階（倍率 2^段階。0＝全体。走行中にキーで切り替え）
   // ゲームパッド（A2b）
   padDeadzone: 4, // 左スティックのデッドゾーン（0〜10。×2.5%：4＝10%）

@@ -69,6 +69,7 @@ export class Game {
     this.worlds = {};
     this.setArea('west');
     this.rig = new CameraRig(window.innerWidth / window.innerHeight);
+    this.rig.settings = this.settings; // カメラの揺れの ON/OFF（camShake）
     this.mode = null;
     this.mirrorOn = false;
     this.story = null; // 進行中のストーリー状態

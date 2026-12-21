@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { buildGlbCarModel, hasGlbModel } from './glbCars.js';
 import { addBrakeGlow } from './brakeGlow.js';
+import { makeCarShadow } from './effects.js';
 import { PART_BY_ID } from '../data/parts.js';
 import { applyLivery } from './livery.js';
 
@@ -209,10 +210,7 @@ function buildProcCarModel(carDef, color, opts = {}) {
   }
 
   // 影
-  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.15, L * 1.05), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false }));
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.035;
-  root.add(shadow);
+  root.add(makeCarShadow(W, L)); // ぼかした楕円（テクスチャ・形・素材は全車で共有。render/effects.js）
 
   // 運転席（コクピット視点で表示）
   const cockpit = new THREE.Group();

@@ -139,6 +139,8 @@ export function openSettings(game, onClose) {
       list.appendChild(row);
       show();
     }
+    opt('カメラの揺れ', () => (s.camShake === false ? 'OFF' : 'ON'), () => { s.camShake = s.camShake === false; });
+    list.appendChild(el('div', { class: 'hint' }, 'ON：速いとき・縁石や芝の上・壁や車に当たったときに、カメラが少し揺れます（ギャラリー視点は揺れません）。酔いやすい人は OFF に。'));
     opt('マップの向き', () => (s.mapUp === 'heading' ? '進行方向が上' : '北が上'), () => { s.mapUp = setMapUp(s.mapUp === 'heading' ? 'north' : 'heading'); });
     list.appendChild(el('div', { class: 'hint' }, '左下のマップ。走行中も「マップの向き」キー（初期値 O）で切り替えられます。拡大率は「マップの拡大率」キー（初期値 M）。'));
     list.appendChild(el('div', { class: 'key-sep' }, 'サウンド'));
