@@ -1,4 +1,5 @@
 // エンカウントバトル
+import { partDelta, deltaText } from '../ui/shop.js';
 import { rematchReward } from '../data/rivalmeta.js';
 import { DriveSession } from '../session.js';
 import { Hud, rivalMapColor } from '../ui/hud.js';
@@ -279,7 +280,7 @@ export class BattleMode {
       const parts = Object.entries(r.parts).filter(([, id]) => id).map(([cat, id]) => ({ cat, p: PART_BY_ID[id] }));
       const menu = new Menu(g, parts.map(({ cat, p }) => ({
         label: `${CATEGORY_NAME[cat]}：${p.name}`,
-        sub: `${RANK_STARS(p.rank)}　${p.desc}　（所持 ${st.owned[p.id] || 0}）`,
+        sub: `${RANK_STARS(p.rank)}　${p.desc}　（所持 ${st.owned[p.id] || 0}）　${deltaText(partDelta(activeCar(st), p))}`,
         action: () => {
           addPart(st, p.id);
           menu.destroy();

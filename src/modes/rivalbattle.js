@@ -11,6 +11,7 @@
 //   autoV             … パッシング後の自動走行の速度（省略時 AUTO_V）
 //   cruiseRange       … ライバルの巡航速度[km/h]（省略時 CRUISE）
 //   laneCruise        … （省略可）true：ライバルは車線の中央を流す（首都高。バトル中の相手だけライン取りどおり）
+import { partDelta, deltaText } from '../ui/shop.js';
 import { rivalInfo, rematchReward } from '../data/rivalmeta.js';
 import { rivalWins } from '../data/storyparts.js';
 import { isBoss } from '../data/rivals.js';
@@ -22,7 +23,7 @@ import { ALL_RIVALS } from '../data/rivals.js';
 import { CARS } from '../data/cars.js';
 import { PART_BY_ID, CATEGORY_NAME, RANK_STARS } from '../data/parts.js';
 import { buildSpec } from '../physics/spec.js';
-import { addPart, fmtMoney, fmtTime } from '../save.js';
+import { addPart, fmtMoney, fmtTime, activeCar } from '../save.js';
 import { Countdown } from './common.js';
 import { lanePose } from '../physics/circuit.js';
 
@@ -247,7 +248,7 @@ export const RIVAL_METHODS = {
       box.appendChild(el('div', { class: 'hint' }, '戦利品：ライバルのマシンからパーツを1つ選んで持ち帰れます'));
       const parts = Object.entries(r.parts).filter(([, id]) => id).map(([cat, id]) => ({ cat, p: PART_BY_ID[id] }));
       menu = new Menu(g, parts.map(({ cat, p }) => ({
-        label: `${CATEGORY_NAME[cat]}：${p.name}`, sub: `${RANK_STARS(p.rank)}　${p.desc}　（所持 ${st.owned[p.id] || 0}）`,
+        label: `${CATEGORY_NAME[cat]}：${p.name}`, sub: `${RANK_STARS(p.rank)}　${p.desc}　（所持 ${st.owned[p.id] || 0}）　${deltaText(partDelta(activeCar(st), p))}`,
         action: () => { addPart(st, p.id); close(`${p.name} を手に入れた！`); },
       })), { className: 'scroll' });
     } else menu = new Menu(g, [{ label: '走り続ける', action: () => close('次は負けない…') }]);

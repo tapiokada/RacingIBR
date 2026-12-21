@@ -12,6 +12,29 @@ export function sellPrice(p) {
   return p.price ? Math.round(p.price * 0.5) : p.rank * 90000;
 }
 
+// 今の車にパーツ p を付けたときの差分（B3）。fits=false は付かない（エンジンの型が違う）
+export function partDelta(car, p) {
+  const engId = car.equipped.engine || CARS[car.carId].stock.engine;
+  if (!partFits(p, p.cat === 'engine' ? p.id : engId)) return { fits: false };
+  const a = buildSpec(car.carId, car.equipped, car.setup || null);
+  const eq = { ...car.equipped, [p.cat]: p.id };
+  if (p.cat === 'engine' && eq.piston && !partFits(PART_BY_ID[eq.piston], p.id)) eq.piston = null;
+  const b = buildSpec(car.carId, eq, car.setup || null);
+  return { fits: true, same: car.equipped[p.cat] === p.id, ps: b.maxPowerPS - a.maxPowerPS, kg: b.mass - a.mass, mu: b.mu - a.mu, rating: b.rating - a.rating };
+}
+const sgn = (v, d = 0) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(d);
+export function deltaText(d) {
+  if (!d.fits) return '今の車には付きません（エンジンの型が違う）';
+  if (d.same) return '装着中';
+  const out = [];
+  if (Math.abs(d.ps) >= 0.5) out.push(`${sgn(d.ps)}PS`);
+  if (Math.abs(d.kg) >= 0.5) out.push(`${sgn(d.kg)}kg`);
+  if (Math.abs(d.mu) >= 0.005) out.push(`グリップ${sgn(d.mu, 2)}`);
+  out.push(`戦闘力${sgn(d.rating)}`);
+  return `今の車に付けると：${out.join('・')}`;
+}
+export const BUY_CONFIRM = 500000; // これ以上のパーツは確認してから買う
+
 export function specSummary(spec) {
   return [
     ['最高出力', `${spec.maxPowerPS.toFixed(0)} PS / ${spec.maxPowerRpm} rpm`],
@@ -36,6 +59,7 @@ export function openShop(game, state, area, onClose, opts = {}) {
   let carSort = 'none'; // 中古車の並べ替え（B18。S キー）：none 入荷順 / rating 戦闘力 / value 戦闘力あたりの価格
   let index = 0;
   let rows = [];
+  let confirmId = null; // 高額パーツの購入確認中の id
   const car = activeCar(state);
   const free = !!opts.free;
 
@@ -91,16 +115,21 @@ export function openShop(game, state, area, onClose, opts = {}) {
     } else if (tab === 'buy') {
       // ★5フルカスタマイズパーツは榛名山のショップだけで扱う
       for (const p of PARTS.filter((x) => x.price && (!x.custom || area === 'haruna'))) {
+        const d = partDelta(car, p);
         const can = state.money >= p.price;
         const buy = () => {
           if (state.money < p.price) { game.audio.beep(220, 0.12, 0.1); return; }
+          // 50万円以上は確認（もう一度 Enter／クリック）
+          if (p.price >= BUY_CONFIRM && confirmId !== p.id) { confirmId = p.id; game.audio.beep(520, 0.06, 0.1); build(); return; }
+          confirmId = null;
           state.money -= p.price; addPart(state, p.id); game.audio.beep(1200, 0.08, 0.12); build();
         };
-        const row = el('div', { class: 'part-row' + (can ? '' : ' dim') },
+        const ask = confirmId === p.id;
+        const row = el('div', { class: 'part-row' + (can && d.fits ? '' : ' dim') },
           el('span', { class: 'cat' }, CATEGORY_NAME[p.cat]),
-          el('span', { class: 'pname' }, p.name, el('small', {}, `　${p.desc}`)),
+          el('span', { class: 'pname' }, p.name, el('small', {}, `　${RANK_STARS(p.rank)}　${p.desc}`), el('small', { class: 'delta' + (d.fits ? '' : ' nofit') }, `　${deltaText(d)}`)),
           el('span', { class: 'cnt' }, `所持 ${state.owned[p.id] || 0}`),
-          el('button', { class: 'buy', onclick: buy }, fmtMoney(p.price)));
+          el('button', { class: 'buy' + (ask ? ' ask' : ''), onclick: buy }, ask ? `${fmtMoney(p.price)} 買う？（もう一度）` : fmtMoney(p.price)));
         rows.push({ row, act: buy });
         list.appendChild(row);
       }
@@ -196,8 +225,8 @@ export function openShop(game, state, area, onClose, opts = {}) {
   const off = game.input.onKey((e) => {
     if (!wrap.isConnected) return;
     if (e.code === 'Tab' && !free) { const order = ['equip', 'buy', 'sell', 'car']; tab = order[(order.indexOf(tab) + 1) % 4]; index = 0; build(); }
-    else if (e.code === 'ArrowDown' && rows.length) { index = (index + 1) % rows.length; hl(); rows[index].row.scrollIntoView({ block: 'nearest' }); }
-    else if (e.code === 'ArrowUp' && rows.length) { index = (index - 1 + rows.length) % rows.length; hl(); rows[index].row.scrollIntoView({ block: 'nearest' }); }
+    else if (e.code === 'ArrowDown' && rows.length) { if (confirmId) { confirmId = null; build(); } index = (index + 1) % rows.length; hl(); rows[index].row.scrollIntoView({ block: 'nearest' }); }
+    else if (e.code === 'ArrowUp' && rows.length) { if (confirmId) { confirmId = null; build(); } index = (index - 1 + rows.length) % rows.length; hl(); rows[index].row.scrollIntoView({ block: 'nearest' }); }
     else if (e.code === 'ArrowLeft') rows[index]?.left?.();
     else if (e.code === 'ArrowRight') rows[index]?.right?.();
     else if (e.code === 'Enter') rows[index]?.act?.();
