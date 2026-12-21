@@ -1,10 +1,11 @@
 // キーボード操作（ハンドルがオン・オフ）でのタイヤの減りを確かめる：お手本の AI のハンドルを、押す・離すだけの入力に置き換えて走らせる。
-// usage: MODE=kbd HOLD=0.08 node tools/kbd_wear.mjs IC-09
+// usage: MODE=kbd HOLD=0.08 node tools/kbd_wear.mjs IC-09   （MODE=pad NOISE=0.03：ゲームパッド）
 //  RAMP=5 FALL=2：キーの舵をゆっくり切る[1/s]・戻すのは FALL 倍（ゲームの「なめらか」と同じ）。VS：速いほど遅く。BOOST=0.92：目標速度の倍率。MODE=analog（お手本そのまま）/ kbd（キーのオン・オフ：AI の舵の平均に合うように押す・離す。押した・離した状態は最短 HOLD 秒続く）
 import { TESTS } from '../src/data/licenses.js';
 import { DemoSim } from '../src/license/engine.js';
 import { venue } from './license_cal.mjs';
 import { testLayoutKey, fmtMedalValue } from '../src/data/licenses.js';
+import { padSteerValue, padPedalValue, DEFAULT_SETTINGS } from '../src/input.js';
 const id = process.argv[2] || 'IC-09', mode = process.env.MODE || 'kbd', HOLD = +(process.env.HOLD || 0.08);
 const test = TESTS.find((t) => t.id === id);
 const { path, g } = venue(testLayoutKey(test));
@@ -15,8 +16,21 @@ if (process.env.BOOST) drv.boost = +process.env.BOOST; // 目標速度の倍率�
 const RAMP = +(process.env.RAMP || 0); // キーの舵を RAMP[1/s] でゆっくり増やす・戻す（0 でそのまま）
 const FALL = +(process.env.FALL || 1), VS = +(process.env.VS || 0); // FALL：戻す速さ＝切る速さ×FALL
 let sm = 0, acc = 0, out = 0, held = 0, n = 0, on = 0;
+// MODE=pad：ゲームパッド（A2b）。お手本の舵・ペダルを、スティック（8bit 相当に丸め、NOISE の揺れ）とトリガーの値に直し、
+// ゲームと同じ padSteerValue / padPedalValue（デッドゾーン・感度）を通す。DZ・CURVE で設定を変えられる
+const DZ = +(process.env.DZ ?? DEFAULT_SETTINGS.padDeadzone), CURVE = +(process.env.CURVE ?? DEFAULT_SETTINGS.padSteerCurve), NOISE = +(process.env.NOISE || 0);
+const dz = DZ * 0.025, q = (v, n) => Math.round(v * n) / n;
+let seed = 1; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+const stickOf = (v) => (Math.abs(v) < 1e-4 ? 0 : Math.sign(v) * Math.min(1, dz + (1 - dz - 0.02) * Math.min(1, Math.abs(v)) ** (1 / CURVE)));
 drv.update = (dt, o) => {
   upd(dt, o);
+  if (mode === 'pad') {
+    const I = car.input;
+    I.steer = padSteerValue(Math.max(-1, Math.min(1, q(stickOf(Math.max(-1, Math.min(1, I.steer))) + NOISE * rnd(), 127))), DZ, CURVE);
+    I.throttle = padPedalValue(q(I.throttle > 0.001 ? 0.04 + 0.93 * I.throttle : 0, 255));
+    I.brake = padPedalValue(q(I.brake > 0.001 ? 0.04 + 0.93 * I.brake : 0, 255));
+    n++; return;
+  }
   if (mode !== 'kbd') return;
   const s = Math.max(-1, Math.min(1, car.input.steer));
   held += dt;

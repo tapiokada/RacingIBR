@@ -142,6 +142,7 @@ export class Game {
     this.clock = now;
     this.t += dt;
     try {
+      this.input.poll(now); // ゲームパッド（A2b）
       // 左下のマップの拡大率（走行画面でキーを押すたびに ×1（全体）→ ×2 → ×4 → ×8（広いマップはさらに）→ ×1。設定に保存）
       if (this.mode?.hud && !this.mode.paused && this.input.hit('mapZoom')) { this.settings.mapZoomLv = nextMapZoomLevel(); saveSettings(this.settings); }
       if (this.mode?.hud && !this.mode.paused && this.input.hit('mapUp')) { this.settings.mapUp = setMapUp(this.settings.mapUp === 'heading' ? 'north' : 'heading'); saveSettings(this.settings); this.mode.hud.flash?.('', 1.0, this.settings.mapUp === 'heading' ? 'マップ：進行方向が上' : 'マップ：北が上'); }
@@ -159,6 +160,7 @@ export class Game {
   // テスト用：描画せずにシミュレーションを進める
   debugStep(sec, dt = 1 / 60) {
     for (let t = 0; t < sec; t += dt) {
+      this.input.poll();
       if (this.mode && this.mode.update) this.mode.update(dt);
       this.input.endFrame();
     }

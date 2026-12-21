@@ -91,19 +91,25 @@ export class DriveSession {
     if (!this.controlsEnabled) { car.input = { throttle: 0, brake: this.frozen || Math.abs(car.vu) < 1.5 ? 1 : this.coastBrake || 0, steer: 0 }; return; }
     // パーシャル（一定開度）：開度はセッティングで設定
     const pT = (p.setup?.partialThrottle ?? 50) / 100, pB = (p.setup?.partialBrake ?? 40) / 100;
-    const tT = inp.held('throttle') ? 1 : inp.held('partialThrottle') ? pT : 0;
-    const tB = inp.held('brake') ? 1 : inp.held('partialBrake') ? pB : 0;
+    const kT = inp.held('throttle') ? 1 : inp.held('partialThrottle') ? pT : 0;
+    const kB = inp.held('brake') ? 1 : inp.held('partialBrake') ? pB : 0;
+    // ゲームパッド（A2b）：トリガーはアナログなので、キー向けのなめらか（ramp）はほぼ使わない（速い変化だけ少し丸める）
+    const pad = inp.pad || { steer: 0, throttle: 0, brake: 0 };
+    const tT = Math.max(kT, pad.throttle || 0), tB = Math.max(kB, pad.brake || 0);
+    const padOn = !!inp.padActive?.(); // 最後に触ったのがパッド
+    const padT = (pad.throttle || 0) > kT || (padOn && !kT), padB = (pad.brake || 0) > kB || (padOn && !kB);
     const ramp = (a, b, r) => a + Math.max(-r * dt, Math.min(r * dt, b - a));
     // ハンドル：キーはオン・オフなので、そのままだと押すたびに上限まで切れて離すと戻る（切る・戻すをくり返すと前輪が強く滑り、
     // タイヤが早く減る）。なめらか（標準）：押している間に 0.2 秒で上限まで切れていき（KEY_STEER_UP）、離すと 0.1 秒で戻る。
     // 軽く短く押せば小さく切れ、押す長さで切れ角を調整できる
     const kSteer = (inp.held('right') ? 1 : 0) - (inp.held('left') ? 1 : 0);
     let steer = kSteer;
-    if ((this.game?.settings?.keySteer ?? 'smooth') === 'smooth') {
+    if (!kSteer && (pad.steer || padOn)) steer = pad.steer || 0; // スティック：倒した量そのまま（デッドゾーン・感度は input.js の padSteerValue）
+    else if ((this.game?.settings?.keySteer ?? 'smooth') === 'smooth') {
       const ps = prev.steer || 0, up = kSteer !== 0 && Math.abs(kSteer) >= Math.abs(ps) && Math.sign(kSteer) !== -Math.sign(ps);
       steer = ramp(ps, kSteer, up ? KEY_STEER_UP : KEY_STEER_UP * 2);
     }
-    car.input = { throttle: ramp(prev.throttle, tT, tT > prev.throttle ? 7 : 12), brake: ramp(prev.brake, tB, 10), steer, handbrake: ramp(prev.handbrake || 0, inp.held('handbrake') ? 1 : 0, 12), reverse: ramp(prev.reverse || 0, inp.held('reverse') ? 1 : 0, 7) };
+    car.input = { throttle: ramp(prev.throttle, tT, padT ? 40 : tT > prev.throttle ? 7 : 12), brake: ramp(prev.brake, tB, padB ? 40 : 10), steer, handbrake: ramp(prev.handbrake || 0, inp.held('handbrake') ? 1 : 0, 12), reverse: ramp(prev.reverse || 0, inp.held('reverse') ? 1 : 0, 7) };
     if (this.fatigueFilter) this.fatigueFilter(car, dt); // 耐久のドライバーの体力（physics/driver.js）
     if (this.inputFilter) this.inputFilter(car); // ピットロードの速度制限など
     if (inp.hit('reset')) {
@@ -168,6 +174,7 @@ export class DriveSession {
     for (const e of act) if (e.ai && !this.frozen && !(e.aiOverride && e.aiOverride(dt, others(e)))) e.ai.update(dt, others(e)); // aiOverride：AI のピットインなど（true の間は RaceAI の代わりに運転）
     updateDraft(act.map((e) => e.car), dt);
     this.acc += Math.min(dt, 0.05);
+    const dv0 = this.player?.sfxDv || 0; // 振動：このフレームの当たり（A2b）
     let n = 0;
     while (this.acc >= PHYS_DT && n < 40) {
       this.acc -= PHYS_DT; n++;
@@ -188,6 +195,7 @@ export class DriveSession {
         }
     }
     this.updateGhost(dt);
+    this.rumble(dv0);
     this.time += dt;
     this.watchdog(dt);
     for (const e of this.entries) {
@@ -200,6 +208,23 @@ export class DriveSession {
       e.model.visible = !(e.car.ghostT > 0) || inside || Math.sin(e.car.ghostT * 44) > -0.3;
     }
     this.updateLineAssist();
+  }
+
+  // ゲームパッドの振動（A2b）：壁・車に当たった（速度の変化に応じて強く・長く）／縁石（強め）・芝・グラベル（弱く）。
+  // 4輪のうち乗っている数と速さで。input.rumble が設定の強さを掛け、パッドを使っていないときは何もしない
+  rumble(dv0) {
+    const inp = this.game.input, P = this.player;
+    if (!inp?.rumble || !P || P.sleep || this.frozen) return;
+    const dv = P.sfxDv || 0;
+    if (dv > dv0 && dv > 0.6) { const k = Math.min(1, dv / 8); inp.rumble(0.35 + 0.65 * k, 0.5 + 0.5 * k, 110 + 220 * k); return; }
+    const car = P.car;
+    if (car.speed < 2) return;
+    let nK = 0, nG = 0;
+    for (const rr of car.surfRr || []) { if (rr >= 0.03) nG++; else if (rr > 0.002) nK++; }
+    if (!nK && !nG) return;
+    const sp = Math.min(1, car.speed / 25);
+    if (nK) inp.rumble(0.12 + 0.25 * sp * (nK / 4), 0.25 + 0.45 * sp * (nK / 4), 90);
+    else inp.rumble(0.08 * (nG / 4), 0.15 + 0.2 * sp * (nG / 4), 90);
   }
 
   // 走行ラインのアシスト（共通設定 lineAssist）：コースのある走行（path）だけ。設定を切り替えたらその場で出し入れ
