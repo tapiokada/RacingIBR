@@ -165,4 +165,24 @@ ok(!r.fail && st.sched.twoClass === false, 'エボが間に合わなければ2�
   ok(JSON.stringify(driverRatings(s4)) === me0, 'カケルの評価は変わらない（ライセンスの記録から）');
 }
 
+// 不具合の修正の確認
+{
+  const TM = await import('../src/data/team.js');
+  // BUG-1：クラウドファンディングを3弾とも終えた後の「広報」（例外にならない・資金は1回ずつ）
+  const s5 = mk(30000000); SC.startSchedule(s5); const T5 = teamState(s5); T5.cfDone = TM.CF_ROUNDS.length;
+  let err = null, adds = [];
+  for (let i = 0; i < 4; i++) { try { const f0 = T5.fund; const o = SC.autoAction(s5, 'cf', rand); adds.push(T5.fund - f0 === o.fund && o.fund > 0); } catch (e) { err = e; } }
+  ok(!err && adds.every(Boolean) && !T5.cf && T5.cfDone === TM.CF_ROUNDS.length, 'BUG-1：3弾とも終えた後の広報は例外なし・グッズ収入が毎週1回だけ入る');
+  T5.cfDone = 5; TM.startCF(s5); ok(T5.cf.round === TM.CF_ROUNDS.length - 1 && /第3弾/.test(TM.finishCF(s5)), 'BUG-1：startCF の弾の番号は範囲内');
+  // BUG-2：シーズン失敗の翌年もカルマのチューンを聞かれる
+  const s6 = mk(30000000); SC.startSchedule(s6); s6.sched.tune86 = { power: 1, corner: 0, stable: 0, asked: { 3: 'power' }, log: [] };
+  SC.failSeason(s6, 'test');
+  ok(Object.keys(s6.sched.tune86.asked).length === 0 && s6.sched.tune86.power === 1, 'BUG-2：失敗の翌年は聞いた週の記録を消す（チューンの回数は残す）');
+  // BUG-3：SP バトルの接戦・ちぎり勝ち
+  const close = TM.playsOf({ kind: 'battle', win: true, how: 'sp', gap: 0, skill: 0.9, spLeft: 10 }).tags;
+  const snap = TM.playsOf({ kind: 'battle', win: true, how: 'sp', gap: 99, skill: 0.9, spLeft: 70 }).tags;
+  const plain = TM.playsOf({ kind: 'battle', win: true, how: 'sp', gap: 99, skill: 0.9, spLeft: 30 }).tags;
+  ok(close.includes('接戦の決着') && snap.includes('ちぎり勝ち') && !plain.includes('ちぎり勝ち') && !plain.includes('接戦の決着'), 'BUG-3：SP バトルにも接戦・ちぎり勝ちが付く');
+}
+
 if (fails) { console.log(fails, 'failed'); process.exit(1); }

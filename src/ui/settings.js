@@ -109,7 +109,7 @@ export function openSettings(game, onClose) {
     hl();
   };
 
-  const hl = () => rows.forEach((r, i) => r.row.classList.toggle('sel', i === index));
+  const hl = () => { rows.forEach((r, i) => r.row.classList.toggle('sel', i === index)); rows[index]?.row.scrollIntoView?.({ block: 'nearest' }); }; // ↑↓で選んだ行が画面の外に出ないように
 
   const capture = (a, btn) => {
     btn.textContent = 'キーを押してください…';

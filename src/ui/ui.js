@@ -15,6 +15,20 @@ export function el(tag, attrs = {}, ...children) {
   return e;
 }
 
+// マウスのホバーで選択を変えるのは、実際にマウスを動かしたときだけ（キーやクリックの後、止まっているマウスの下に
+// 新しい項目が描かれただけで選択が移り、Enter で意図しない項目が実行されないように）
+let hoverOK = true, lastPos = null, refPos = null;
+if (typeof document !== 'undefined') {
+  document.addEventListener('mousemove', (e) => {
+    if (!hoverOK && (!refPos || Math.abs(e.clientX - refPos.x) + Math.abs(e.clientY - refPos.y) > 2)) hoverOK = true;
+    lastPos = { x: e.clientX, y: e.clientY };
+  }, true);
+  const freeze = () => { hoverOK = false; refPos = lastPos; };
+  document.addEventListener('keydown', freeze, true);
+  document.addEventListener('mousedown', freeze, true);
+}
+export const hoverAllowed = () => hoverOK;
+
 // キーボード操作可能なメニュー
 // items: [{label, sub?, disabled?, action}]
 export class Menu {
@@ -36,7 +50,7 @@ export class Menu {
       const b = el('button', {
         class: 'menu-item' + (i === this.index ? ' sel' : '') + (it.disabled ? ' disabled' : ''),
         onclick: () => { if (!it.disabled) { this.index = i; this.activate(); } },
-        onmouseenter: () => { if (!it.disabled) { this.index = i; this.highlight(); } },
+        onmouseenter: () => { if (!it.disabled && hoverOK) { this.index = i; this.highlight(); } },
       }, el('span', { class: 'label' }, it.label), it.sub ? el('span', { class: 'sub' }, it.sub) : null);
       this.root.appendChild(b);
     });

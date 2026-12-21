@@ -219,7 +219,7 @@ export const RIVAL_METHODS = {
     this.hud.flash(win ? 'YOU WIN!' : 'YOU LOSE…', 2.2, win ? 'ライバルのSPがゼロになった！' : 'SPがゼロになった…');
     this.autoOn(); // 結果のウィンドウの間は自動走行
     if (win) { st.wins++; st.money += r.reward; st.defeated[r.id] = (st.defeated[r.id] || 0) + 1; } else { st.losses++; st.lostTo = st.lostTo || {}; st.lostTo[r.id] = (st.lostTo[r.id] || 0) + 1; }
-    logTeamEvent(g, { kind: 'battle', win, how: 'sp', gap: Math.abs(bt.spP - bt.spR) < 15 ? 0 : 99, skill: r.skill, boss: isBoss(r.id), pen: bt.penN || 0, rival: r.name });
+    logTeamEvent(g, { kind: 'battle', win, how: 'sp', gap: Math.abs(bt.spP - bt.spR) < 15 ? 0 : 99, spLeft: Math.round(win ? bt.spP : bt.spR), skill: r.skill, boss: isBoss(r.id), pen: bt.penN || 0, rival: r.name });
     const box = panel(win ? 'BATTLE WIN' : 'BATTLE LOSE',
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-line' }, `「${win ? r.lines.win : r.lines.lose}」`),

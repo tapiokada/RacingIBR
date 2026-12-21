@@ -61,8 +61,8 @@ export class TitleMode {
       el('div', { class: 'logo-sub' }, '西池袋ナイトレーサーズ'),
       el('div', { class: 'logo-ver' }, 'v0.1 — Encounter Battle Build'));
     this.menuWrap = el('div', { class: 'title-menu' });
-    // 3Dモデルのクレジットはメインメニューだけに出す（長い一覧のメニューと重ならないように）
-    this.credits = el('small', {}, el('br'), GLB_CREDITS.join('　／　') + '（いずれもゲーム用に縮尺・向き・車輪分離・圧縮を変更）');
+    // タイトルには1行だけ。全文はメインメニューの CREDITS に
+    this.credits = el('small', {}, el('br'), '3Dモデルのクレジットは CREDITS へ');
     this.root.append(this.logo, this.menuWrap, el('div', { class: 'title-foot' }, '↑↓ 選択　←→ 値の変更　Enter 決定　Esc 戻る　｜　クリック操作も可', this.credits));
     g.ui.appendChild(this.root);
     if (this.sub === 'practice') this.showPractice();
@@ -86,7 +86,15 @@ export class TitleMode {
       { label: 'ARCADE', sub: '好きなサーキットでストーリーのライバル最大7台とレース', action: () => this.arcadeStart() },
       { label: 'PRACTICE', sub: 'タイムアタック／フリーラン', action: () => this.showPractice() },
       { label: 'COMMON SETTING', sub: 'キー配置・操作設定', action: () => this.showSettings() },
+      { label: 'CREDITS', sub: '3Dモデルの出典', action: () => this.showCredits() },
     ]);
+  }
+
+  showCredits() {
+    this.setMenu([{ label: '戻る', action: () => this.showMain() }], () => this.showMain(), 'CREDITS');
+    const list = el('div', { class: 'credits-list' }, ...GLB_CREDITS.map((c) => el('div', {}, c)),
+      el('div', { class: 'credits-note' }, '3Dモデルはいずれもゲーム用に縮尺・向き・車輪分離・圧縮を変更しています。'));
+    this.menuWrap.insertBefore(list, this.menu.root);
   }
 
   showStory() {

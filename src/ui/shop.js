@@ -1,5 +1,5 @@
 // チューニングショップ（パーツ交換・購入・売却）
-import { el, panel } from './ui.js';
+import { el, panel, hoverAllowed } from './ui.js';
 import { CATEGORIES, PARTS, PART_BY_ID, CATEGORY_NAME, RANK_STARS, partFits } from '../data/parts.js';
 import { buildSpec, tireSize } from '../physics/spec.js';
 import { freeCount, addPart, activeCar, fmtMoney } from '../save.js';
@@ -127,7 +127,7 @@ export function openShop(game, state, area, onClose, opts = {}) {
           el('span', { class: 'cnt' }, L.left > 0 ? `在庫 ${L.left}台` : 'SOLD OUT'),
           el('button', { class: 'buy', onclick: buy }, fmtMoney(L.price)));
         rows.push({ row: r, act: buy, preview: L });
-        r.addEventListener('mouseenter', () => { index = rows.findIndex((x) => x.row === r); hl(); });
+        r.addEventListener('mouseenter', () => { if (!hoverAllowed()) return; index = rows.findIndex((x) => x.row === r); hl(); });
         return r;
       };
       list.appendChild(el('div', { class: 'key-sep' }, `入荷 第${stock.period + 1}期（バトル2回ごとに入れ替え）`));

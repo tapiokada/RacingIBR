@@ -44,7 +44,7 @@ export class Game {
     this.story = null; // 進行中のストーリー状態
     this.clock = performance.now();
     this.t = 0;
-    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('resize', () => { this.resize(); this.applyHudScale(); });
     const unlock = () => this.audio.unlock();
     window.addEventListener('keydown', unlock);
     window.addEventListener('pointerdown', unlock);
@@ -53,8 +53,11 @@ export class Game {
 
   // 明るさ（設定の倍率 × 基準露出）
   // HUD（マップ・タコメーター/速度・順位などの表示）の大きさ（CommonSetting）
+  // 画面の短辺が 1000px 未満なら比例して縮める（800×600 でも HUD が画面を覆わないように）。設定値はその倍率
   applyHudScale() {
-    document.documentElement.style.setProperty('--hud', String(this.settings.hudScale || 1.3));
+    const short = Math.min(window.innerWidth || 1000, window.innerHeight || 1000);
+    const fit = Math.max(0.55, Math.min(1, short / 1000));
+    document.documentElement.style.setProperty('--hud', ((this.settings.hudScale || 1.3) * fit).toFixed(3));
   }
 
   applyBrightness() {

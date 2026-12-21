@@ -25,8 +25,9 @@ export function playsOf(ev) {
     p = 600 + Math.max(0, (ev.skill || 0.8) - 0.75) * 9000; // 強い相手ほど注目される
     if (ev.boss) { p *= 1.6; tags.push('ボス戦'); }
     if (ev.win) p *= 1.5;
-    if (ev.how === 'finish' && Math.abs(ev.gap ?? 99) < 15) { p *= 1.8; tags.push('接戦の決着'); }
-    else if (ev.win && ev.how === 'snap') { p *= 1.25; tags.push('ちぎり勝ち'); }
+    // SP バトル（how 'sp'）：gap は SP の差（15 未満で接戦）、spLeft は勝った側の残り SP（50 以上でちぎり勝ち）
+    if ((ev.how === 'finish' || ev.how === 'sp') && Math.abs(ev.gap ?? 99) < 15) { p *= 1.8; tags.push('接戦の決着'); }
+    else if (ev.win && (ev.how === 'snap' || (ev.how === 'sp' && (ev.spLeft ?? 0) >= 50))) { p *= 1.25; tags.push('ちぎり勝ち'); }
     if (ev.how === 'retire') p *= 0.3;
   } else {
     p = 1200 * Math.max(1, (ev.n || 8) / 8);
@@ -157,7 +158,7 @@ export const CF_ROUNDS = [
 export const cfRound = (st) => CF_ROUNDS[Math.min(teamState(st).cfDone, CF_ROUNDS.length - 1)];
 export function startCF(st) {
   const T = teamState(st), R = cfRound(st);
-  T.cf = { round: T.cfDone, target: R.target, events: R.events, start: T.log.length, backers: 0, raised: 0 };
+  T.cf = { round: Math.min(T.cfDone, CF_ROUNDS.length - 1), target: R.target, events: R.events, start: T.log.length, backers: 0, raised: 0 };
 }
 const PLEDGES = [[3000, 0.5], [10000, 0.3], [30000, 0.15], [100000, 0.05]];
 function pledgeSum(n, rand) {
@@ -214,7 +215,7 @@ export function finishCF(st) {
   const ok = C.raised >= C.target, total = Math.round(C.raised * (ok ? 1.1 : 1));
   T.fund += total; T.cfDone++; T.cf = null;
   (T.cfLog ||= []).push({ round: C.round, raised: C.raised, backers: C.backers, ok });
-  return `クラウドファンディング ${CF_ROUNDS[C.round].title} 終了：${C.backers}人から ¥${C.raised.toLocaleString()}${ok ? '　目標達成！（追加の応援 +10%）' : '（目標には届かず）'} → 参戦資金に ¥${total.toLocaleString()}`;
+  return `クラウドファンディング ${(CF_ROUNDS[C.round] || CF_ROUNDS[CF_ROUNDS.length - 1]).title} 終了：${C.backers}人から ¥${C.raised.toLocaleString()}${ok ? '　目標達成！（追加の応援 +10%）' : '（目標には届かず）'} → 参戦資金に ¥${total.toLocaleString()}`;
 }
 // 依頼の評価：街の人気と、キャンペーン中なら支援者
 export function recordQuest(st, score, rand = Math.random) {

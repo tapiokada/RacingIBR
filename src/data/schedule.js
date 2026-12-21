@@ -95,7 +95,7 @@ export const ACTIONS = [
   { id: 'license_de', where: ['de'], drive: true, name: 'ライセンス試験（ニュル）', sub: 'ニュル走行適性試験・DMSB Permit の試験をこの週のあいだ何度でも（チームのドライバー：安定性 +1・管理能力 +1）', stages: ['N', 'DPN'] },
   { id: 'practice', where: ['de'], drive: true, name: '北コースで練習走行', sub: 'ツーリステンファーテンで北コースを流す（ドイツ人ドライバーと SP バトル）。ノアも一緒に走る（ノアの練習 +0.5）（チームのドライバー：スピード +2）' },
   { id: 'sales', where: ['jp'], name: 'スポンサー営業', sub: '契約中のスポンサーを回ってイベント出演（1社ごとに1戦ぶんの支援金）。新しいオファーが来ることも' },
-  { id: 'cf', where: ['jp', 'de'], name: 'クラウドファンディングの広報', sub: '動画・SNS・イベントで支援を募る（ドイツからの現地レポートは反響が大きい）。4週ぶん広報すると、その弾を締めて参戦資金へ' },
+  { id: 'cf', where: ['jp', 'de'], name: 'クラウドファンディングの広報', sub: '動画・SNS・イベントで支援を募る（ドイツからの現地レポートは反響が大きい）。4週ぶん広報すると、その弾を締めて参戦資金へ（3弾とも終えた後は、グッズ・ファンイベントの収入）' },
   { id: 'evo', where: ['jp', 'de'], name: 'エボの製作（カルマ）', sub: `ノアのランエボを SP3T 仕様に（${EVO_WEEKS}週・1週 ${EVO_COST / 10000}万円）。終わった後は熟成（${EVO_TUNE_MAX}週まで・1週 ${EVO_TUNE_COST / 10000}万円）` },
 ];
 export const ACTION_BY_ID = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
@@ -371,6 +371,13 @@ export function autoAction(st, id, rand = Math.random, hasLic = () => false) {
     T.fund += sum; T.popularity += 3;
     for (const SP of refreshOffers(st, hasLic)) out.push(`★ 新しいスポンサーのオファー：${SP.name}（${SP.biz}）`);
     out.fund = sum;
+  } else if (id === 'cf' && !T.cf && T.cfDone >= CF_ROUNDS.length) {
+    // クラウドファンディングを3弾すべて終えた後：グッズ販売・ファンイベントの収入（支援の半分ほど）
+    const nb = Math.floor((40 + T.popularity / 4) * (de ? 1.5 : 1));
+    const add = Math.round(pledges(nb, rand) * 0.5 / 1000) * 1000;
+    T.fund += add; T.popularity += 2;
+    out.push(`${de ? 'ニュルからの現地レポート' : '広報'}（クラウドファンディングは3弾とも終了）：グッズ・ファンイベントに ${nb}人 → 参戦資金に ¥${add.toLocaleString()}`);
+    out.fund = add;
   } else if (id === 'cf') {
     if (!T.cf) { startCF(st); out.push(`クラウドファンディング ${CF_ROUNDS[T.cf.round].title} を始めた（目標 ¥${T.cf.target.toLocaleString()}）`); }
     const nb = Math.floor((40 + T.popularity / 4) * (de ? 1.5 : 1));
@@ -496,6 +503,7 @@ export function advanceWeek(st, rand = Math.random) {
 // ライセンスは国際C-C・走行適性・DMSB Permit まで残る。NLS・24時間の記録は消える（翌年に走り直す）。エボ・ノアの練習は残る
 export function failSeason(st, why) {
   const S = st.sched, L = licState(st);
+  if (S.tune86) S.tune86.asked = {}; // 2年目もカルマのチューンを聞かれるように（asked は週番号で記録している）
   S.state = 'funding'; S.year++; S.week = 0; S.paid = false; S.twoClass = null; S.evoOnly24 = false; S.lucasPaid = false; S.miscPaid = {}; delete S.debt; S.cur = null; S.lastFail = why; S.results = {};
   for (const id of ['NLS-01', 'NLS-02', '24H-01', '24H-02']) delete L.tests[id];
   for (const k of ['NLS', '24H']) delete L.granted[k];
