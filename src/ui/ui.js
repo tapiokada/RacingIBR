@@ -39,6 +39,7 @@ export class Menu {
     const want = typeof opts.index === 'string' ? items.findIndex((i) => i.label === opts.index) : opts.index;
     this.index = want != null && items[want] && !items[want].disabled ? want : Math.max(0, items.findIndex((i) => !i.disabled));
     this.onBack = opts.onBack;
+    this.hotkeys = opts.hotkeys; // { e.code: 項目の番号 }（筆記試験の 1〜4・A〜D など。押すとその項目をすぐ選ぶ）
     this.root = el('div', { class: 'menu ' + (opts.className || '') });
     this.render();
     this.off = game.input.onKey((e) => this.key(e));
@@ -81,6 +82,8 @@ export class Menu {
 
   key(e) {
     if (!this.root.isConnected) return;
+    const hk = this.hotkeys?.[e.code];
+    if (hk != null) { if (!e.repeat && this.items[hk] && !this.items[hk].disabled) { this.index = hk; this.activate(); } return; } // 押しっぱなしの連打では選ばない
     const it = this.items[this.index];
     // adjust のある項目（周回数など）は ←→ で値を変える
     if (it?.adjust && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { it.adjust(e.code === 'ArrowLeft' ? -1 : 1); this.game.audio.beep(720, 0.04, 0.08); this.render(); return; }
