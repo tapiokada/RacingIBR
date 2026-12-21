@@ -244,4 +244,14 @@ ok(!r.fail && st.sched.twoClass === true && st.sched.evoOnly24, 'エボが NLS �
   TU.chooseTune(S, T, 'corner', st, true);
   ok(D.off === TU.DISCOUNT_MAX && T.fund === 2000000 - (TU.TUNE_COST - D.off) && D.parts.length === 2 && st.owned.sus_race === 2, `B10：チューン割引 −${D.off}（パーツ ${D.parts.map((x) => x.id).join('・')}）`);
 }
+// B11：24時間の決勝中にエボの状況が3回以上伝わる（完走・リタイアとも）。最後の無線は結果と同じ
+{
+  let minN = 99, okEnd = true;
+  for (let seed = 1; seed < 200; seed++) for (const res of [{ pos: 1 + (seed % 12), classN: 12 }, { pos: null, classN: 12 }]) {
+    const tl = SC.evoTimeline(res, seed); minN = Math.min(minN, tl.length);
+    const last = tl[tl.length - 1]; if (last.pos !== res.pos) okEnd = false;
+  }
+  ok(minN >= 3 && okEnd, `B11：エボの無線 最少 ${minN} 回、最後は結果どおり`);
+  ok(SC.evoBonus({ pos: 1 }) === 1000000 && SC.evoBonus({ pos: null }) === 0 && SC.evoAwards(1, { pos: 1 }).includes('称号「2クラス制覇」'), 'B11：NLS 第2戦のボーナス・24時間の称号');
+}
 if (fails) { console.log(fails, 'failed'); process.exit(1); }

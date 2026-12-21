@@ -7,6 +7,7 @@ import { tuneSpecFn, tuneTest } from '../data/tune86.js';
 import { newCond, drainStamina, restStamina, fatigueFilter, hitDamage, repairDamage, applyDamage, condText } from '../physics/driver.js';
 import { scheduleTestLock } from '../data/schedule.js';
 import { h24EvoResult } from './scheduleui.js';
+import { evoTimeline, evoAwards } from '../data/schedule.js';
 import { noaRemark } from '../data/storyparts.js';
 import { attachSpeaker, portraitStage, zeroCheer, zeroCheerText } from '../ui/portrait.js';
 import * as THREE from 'three';
@@ -177,6 +178,7 @@ export function openLicenseCenter(g, ctx) {
         el('div', { class: 'hint' }, `合格 ${passed} / ${TOTAL_TESTS}　ゴールド ${golds} / ${TOTAL_TESTS}　挑戦 ${L.stats.attempts}回　試験車両：国内B・A はノーマル ${CARS[LICENSE_CAR].name}、国際C-C は GR86 レース仕様（固定）`),
         el('div', { class: 'lic-chips' }, ...(granted.length ? granted.map((S) => el('span', { class: 'lic-chip' }, S.name)) : [el('span', { class: 'hint' }, '取得済みのライセンスはまだありません')])),
         L.title ? el('div', { class: 'lic-title' }, `称号「${HIDDEN_TITLE}」`) : null,
+        st.awards?.length ? el('div', { class: 'lic-title' }, `チームの記録：${st.awards.join('　')}`) : null,
         ex.length ? el('div', { class: 'lic-note' }, `走行会・レースの記録で免除：${ex.map((id) => `${id} ${TEST_BY_ID[id].name}`).join('、')}`) : null,
         el('div', { class: 'hint' }, ctx.challenge ? 'LICENSE CHALLENGE：取得済みの段階の試験に再挑戦。記録（メダル・自己ベスト）はいちばん新しいセーブに保存され、ストーリーと共通です' : '記録はストーリーのセーブ（各エリアのGS）で保存されます')),
     ];
@@ -647,8 +649,20 @@ export class LicenseTestMode {
   // 簡易計算中の車は DriveSession で眠らせる（運転・物理・当たり・描画をしない）
   syncSleep() { for (const o of this.others) o.e.sleep = o.active === false; }
 
+  // 24時間の決勝：エボ（SP3T）の順位を周の終わりに無線で（B11。結果は h24EvoResult で先に決まっている）
+  evoRadio() {
+    if (this.test.id !== '24H-02' || !this.game.story?.sched?.twoClass) return;
+    if (!this.evoTL) this.evoTL = evoTimeline(h24EvoResult(this.game.story), (this.game.story.sched.year || 1) * 7 + 3);
+    const lap = this.run.lapN || 0;
+    while (this.evoTL.length && this.evoTL[0].lap <= lap) {
+      this.evoNow = this.evoTL.shift();
+      this.hud.flash('RADIO', 3.5, `カルマ：${this.evoNow.text}`); this.game.audio.beep(760, 0.08, 0.12);
+    }
+  }
+
   drawHud(dt) {
     const T = this.test, run = this.run, hud = this.hud, car = this.P.car;
+    this.evoRadio();
     hud.update(dt);
     hud.drawTach(car);
     const kmh = car.speed * KMH;
@@ -713,6 +727,7 @@ export class LicenseTestMode {
         + (T.clock && run.hour != null ? `<div class="lbl">レース時刻 <b>${clockText(run.hour)}</b>${run.nightK > 0.5 ? '（夜）' : ''}　残り ${Math.max(0, T.laps - run.lapN)}周</div>` : '')
         + (T.changeMin ? `<div class="lbl">ドライバー交代 ${run.pitStops.filter((p) => p.change).length}/${T.changeMin}回以上</div>` : '')
         + (R ? `<div class="lic-radio">📻 ${radioText(R)}</div>` : '')
+        + (this.evoNow ? `<div class="lic-radio evo">📻 カルマ：${this.evoNow.text}</div><div class="lbl">SP3T エボ <b>${this.evoNow.pos ? `P${this.evoNow.pos}` : 'リタイア'}</b></div>` : '')
         + (T.weather ? `<div class="lbl">路面 <b class="${run.wetNow ? 'neg' : ''}">${run.wetNow ? 'WET' : 'DRY'}</b>　タイヤ ${car.rt ? COMPOUNDS[car.rt.compound].name : '--'}</div>` : '')
         + (car.fuel ? `<div class="lbl">燃料 ${car.fuel.liters.toFixed(1)}L${run.use && run.use.d > 500 ? `（1周 約${(run.use.f / run.use.d * this.path.length).toFixed(2)}L）` : ''}</div>` : '')
         + (car.rt || T.damage ? carDiagram(car, T, run) : '')
@@ -976,6 +991,10 @@ export function showEnding(g, res, onDone) {
     '{last2}': both ? '　次に来るときは、総合だな。」' : me === 1 || evo?.pos === 1 ? '　次は、2台そろって表彰台の真ん中だ。」' : '　次は、クラス優勝だ。」',
   };
   const lines = ENDING.map(([k, t]) => (k === 'gap' ? el('div', { class: 'gap' }) : el('div', { class: k === 'h' ? 'h' : '' }, (sub[t] || t).replace('{me}', PLAYER.name))));
+  if (evo) { const aw = evoAwards(me, evo); if (aw.length) lines.splice(Math.max(0, lines.length - 4), 0, el('div', { class: 'gap' }), el('div', { class: 'h' }, 'TEAM OVERTAKE の記録'), ...aw.map((a) => el('div', {}, a))); }
+  // ごほうび（B11）：称号・記念写真。セーブに残す（ライセンスセンターに表示）
+  const awards = evo ? evoAwards(me, evo) : [];
+  if (g.story && awards.length) { const A = (g.story.awards ||= []); for (const a of awards) if (!A.includes(a)) A.push(a); }
   const roll = el('div', { class: 'roll' }, el('div', { class: 'pos' }, both ? '2クラス優勝！' : `クラス ${me}位${evo ? `　／　エボ ${evo.pos ? `${evo.pos}位` : 'リタイア'}` : ''}`), ...lines);
   // 左右にカルマとノアの立ち絵（少し遅れて現れる）と、ひとこと
   const evoWon = evo?.pos === 1, evoPod = evo?.pos && evo.pos <= 3;

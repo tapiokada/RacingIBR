@@ -513,6 +513,35 @@ export function evoRace(S, rand = Math.random, classN = 12, hours = 4) {
   return { pos: Math.max(1, Math.min(classN, pos)), classN };
 }
 
+// 24時間の決勝中に伝えるエボの順位（B11）：結果（res）に向かって順位が動く。2・4・6・8周の終わりに無線。リタイアは5・7・9周のどこか
+export const EVO_RADIO_LAPS = [2, 4, 6, 8];
+export function evoTimeline(res, seed = 1) {
+  if (!res) return [];
+  let x = (seed * 9301 + 49297) % 233280; const r = () => ((x = (x * 9301 + 49297) % 233280) / 233280);
+  const N = res.classN || 12, fin = res.pos ?? Math.round(N * 0.6), start = Math.max(1, Math.min(N, fin + Math.round(-1 + r() * 5)));
+  const dnfLap = res.pos ? null : [5, 7, 9][Math.floor(r() * 3)];
+  const out = [];
+  for (const lap of EVO_RADIO_LAPS) {
+    if (dnfLap && lap >= dnfLap) break;
+    const k = lap / 10, pos = Math.max(1, Math.min(N, Math.round(start + (fin - start) * k + (r() - 0.5) * 1.5)));
+    const who = lap <= 4 ? '白鷺ノア' : lap <= 6 ? '天城カナタ' : '白鷺ノア';
+    out.push({ lap, pos, text: `エボは SP3T で ${pos}位（${N}台中）。いま${who}が走ってる${pos <= 3 ? '。表彰台圏内です' : ''}` });
+  }
+  if (dnfLap) out.push({ lap: dnfLap, pos: null, text: 'エボがピットに入ったまま……トラブルでリタイアです。ノアさんは無事です' });
+  else out.push({ lap: 9, pos: fin, text: `エボは最終スティント。SP3T ${fin}位${fin === 1 ? '、トップです！' : ''}` });
+  return out.sort((a, b) => a.lap - b.lap);
+}
+// エボの結果のごほうび（B11）：NLS 第2戦は参戦資金のボーナス、24時間は称号・記念写真
+export const evoBonus = (r) => (!r?.pos ? 0 : r.pos === 1 ? 1000000 : r.pos <= 3 ? 500000 : 200000);
+export function evoAwards(me, evo) {
+  const a = [];
+  if (evo?.pos === 1 && me === 1) a.push('称号「2クラス制覇」');
+  else if (evo?.pos === 1) a.push('称号「SP3T クラス優勝」');
+  if (evo?.pos && evo.pos <= 3) a.push('記念写真「2台そろってのゴール」');
+  else if (evo?.pos) a.push('記念写真「エボ完走」');
+  return a;
+}
+
 // 24時間のエボの予想（週の画面のゲージ）：順位の目安・リタイア率・クラス優勝率（N 回の試し）
 export function evoForecast(S, n = 400) {
   let win = 0, dnf = 0, sum = 0, fin = 0;
@@ -579,7 +608,7 @@ export function advanceWeek(st, rand = Math.random) {
   if (w === NLS2_WEEK && !fail && S.twoClass && S.evoOnly24) lines.push('エボは NLS 第2戦を見送り（24時間に向けて準備）');
   else if (w === NLS2_WEEK && !fail && S.twoClass) {
     if (S.evo.build < EVO_WEEKS) { S.evoOnly24 = true; lines.push(`⚠ エボの製作が間に合わず、NLS 第2戦は見送り。24時間だけの出場に切り替えた（あと ${EVO_WEEKS - S.evo.build} 週ぶん）`); }
-    else { const r = evoRace(S, rand); S.results.nls2Evo = r; lines.push(`${EVO_NAME}・NLS 第2戦：${r.pos ? `クラス ${r.classN}台中 ${r.pos}位` : 'リタイア'}（ドライバー 白鷺ノア／天城カナタ）`); }
+    else { const r = evoRace(S, rand), bn = evoBonus(r); S.results.nls2Evo = r; teamState(st).fund += bn; lines.push(`${EVO_NAME}・NLS 第2戦：${r.pos ? `クラス ${r.classN}台中 ${r.pos}位${r.pos <= 3 ? '　表彰台！' : ''}` : 'リタイア'}（ドライバー 白鷺ノア／天城カナタ）${bn ? `　賞金・支援者のボーナス +¥${bn.toLocaleString()}（参戦資金）` : ''}`); }
   }
   if (w === H24_WEEK - 1 && S.twoClass && S.evoOnly24 && S.evo.build < EVO_WEEKS) { S.twoClass = false; lines.push('⚠ エボの製作が24時間に間に合わず、2台目のエントリーは取り下げ（払った費用は戻らない）'); }
   if (w === H24_WEEK && !hasLicense(st, '24H')) fail = 'ニュル24時間の決勝を走りきれなかった';
