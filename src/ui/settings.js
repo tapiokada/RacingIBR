@@ -86,6 +86,7 @@ export function openSettings(game, onClose) {
     opt('キーのハンドル', () => ((s.keySteer ?? 'smooth') === 'smooth' ? 'なめらか' : 'すばやい'), () => { s.keySteer = (s.keySteer ?? 'smooth') === 'smooth' ? 'quick' : 'smooth'; });
     list.appendChild(el('div', { class: 'hint' }, 'なめらか（標準）：キーを押している間に少しずつ切れていき（0.2秒で上限）、離すと戻ります。短く押す・押す長さで切れ角を調整でき、前輪が滑りにくくタイヤが長持ちします。すばやい：押すとすぐ上限まで切れます（切る・戻すをくり返すと前輪が滑ってタイヤが減りやすい）。'));
     list.appendChild(el('div', { class: 'key-sep' }, 'AI（ライバル）'));
+    opt('レース規則（本編のレース）', () => ({ off: 'オフ', std: '標準（走路外4回目・接触 +5秒）', strict: '厳格（走路外2回目から・接触 +10秒）' })[s.raceRules ?? 'std'], () => { const L = ['off', 'std', 'strict']; s.raceRules = L[(L.indexOf(s.raceRules ?? 'std') + 1) % 3]; });
     opt('AIレベル', () => AI_LEVEL_NAME[s.aiLevel || 'mid'], () => { s.aiLevel = AI_LEVELS[(AI_LEVELS.indexOf(s.aiLevel || 'mid') + 1) % AI_LEVELS.length]; setAiLevel(s.aiLevel); });
     list.appendChild(el('div', { class: 'hint' }, '初級：アクセル・ブレーキを控えめに踏み、走行ラインも揺らぐ。中級：標準。上級：サーキットで道幅をいっぱいに使うアウト・イン・アウトのライン（最小曲率ライン）で、コーナーを速く抜ける（首都高・街・峠・ニュル北コースは中級と同じ）。※次のレース・走行の開始から反映。'));
     list.appendChild(el('div', { class: 'key-sep' }, '画面'));

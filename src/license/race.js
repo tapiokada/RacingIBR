@@ -53,14 +53,40 @@ export function inPitLane(path, i, lat) {
   return lat <= hw + d + P.w[i] + 1 && (d < PIT_WALL_MIN || lat >= hw + d - 1);
 }
 
+// 4輪とも白線の外か（ピットロードは除く）
+export function offTrack(m, e) {
+  const car = e.car, path = m.path, tr = m.trk.get(e).tr;
+  const i = tr.hint, lat = tr.lat ?? 0, W = car.spec.car.width;
+  const inPit = (e === m.P && m.pitStop && m.pitStop.state !== 'none') || (i >= 0 && inPitLane(path, i, lat));
+  return !inPit && i >= 0 && Math.abs(lat) > path.hw[i] + W / 2 - 0.1;
+}
+
+// 本編のレースの規則（A5。設定の「レース規則」）：警告の回数・ペナルティの秒数
+export const RACE_RULES = {
+  std: { name: '標準', warnMax: 3, off: 5, hit: 5, heavy: 10, yellow: 5 },
+  strict: { name: '厳格', warnMax: 1, off: 5, hit: 10, heavy: 15, yellow: 10 },
+};
+
 // ペナルティの判定（自分の車だけ）
+// mode 'dq'（ライセンス試験）：1つでもあれば失格。mode 'time'（本編のレース）：タイムに加算（失格にはしない）
 export class RacePenalty {
-  constructor(m) { this.m = m; this.list = []; this.warn = 0; this.offNow = false; this.hitT = 0; this.start0 = null; }
-  add(reason) { this.list.push(reason); this.m.hud.flash('PENALTY', 2.2, reason); this.m.game.audio.beep(260, 0.5, 0.3); }
+  constructor(m, opts = {}) {
+    this.m = m; this.list = []; this.warn = 0; this.offNow = false; this.hitT = 0; this.start0 = null;
+    this.mode = opts.mode || 'dq'; this.rules = opts.rules || null; this.time = 0;
+    this.warnMax = this.rules ? this.rules.warnMax : 3;
+    this.gaps = new Map(); this.yellowNow = false;
+  }
+  add(reason, sec = 0) {
+    this.list.push(reason);
+    if (this.mode === 'time') { this.time += sec; this.m.hud.flash(`+${sec}s PENALTY`, 2.2, reason); }
+    else this.m.hud.flash('PENALTY', 2.2, reason);
+    this.m.game.audio.beep(260, 0.5, 0.3);
+  }
   // grid：スタート前（シグナル点灯中）
   update(dt, grid) {
-    const m = this.m, car = m.P.car, path = m.path;
+    const m = this.m, car = m.P.car, R = this.rules;
     const tr = m.trk.get(m.P).tr;
+    if (this.mode === 'time' && (grid || m.stint || m.state !== 'race')) return; // 本編：スタート前・ゼロの走行中・ゴール後は見ない
     if (grid) {
       if (this.start0 == null) this.start0 = { x: car.x, z: car.z };
       if (!this.jumped && Math.hypot(car.x - this.start0.x, car.z - this.start0.z) > 1) { this.jumped = true; this.add('フライング（シグナル消灯前にスタート）'); }
@@ -68,24 +94,44 @@ export class RacePenalty {
     }
     // 走路外走行：4輪とも白線の外。ピットロード（入口の分かれる所から出口の合流する所まで。右側）は除く
     // 以前はピット作業の状態（PitStop.state）で見ていたので、出口の白線の手前（富士の 470〜520m など）で PIT LANE の表示が消えた所が走路外になった
-    const i = tr.hint, lat = tr.lat ?? 0, W = car.spec.car.width;
-    const inPit = (m.pitStop && m.pitStop.state !== 'none') || (i >= 0 && inPitLane(path, i, lat));
-    const off = !inPit && i >= 0 && Math.abs(lat) > path.hw[i] + W / 2 - 0.1;
+    const off = offTrack(m, m.P);
     if (off && !this.offNow) {
       this.warn++;
-      if (this.warn > 3) this.add(`走路外走行（${this.warn}回目）`);
-      else m.hud.flash('TRACK LIMITS', 1.6, `警告 ${this.warn}/3（4回目からペナルティ）`);
+      if (this.warn > this.warnMax) this.add(`走路外走行（${this.warn}回目）`, R?.off || 0);
+      else m.hud.flash('TRACK LIMITS', 1.6, `警告 ${this.warn}/${this.warnMax}（${this.warnMax + 1}回目からペナルティ${R ? ` +${R.off}秒` : ''}）`);
     }
     this.offNow = off;
-    // 自分から当てた接触：相手が前（走行距離が 1m 以上先）のときに重なった
+    // 自分から当てた接触：相手が前（走行距離が 1m 以上先）のときに重なった。本編では速さの差が大きい（4m/s 超）と重い接触
     this.hitT = Math.max(0, this.hitT - dt);
     if (this.hitT === 0) {
       for (const e of m.cars) {
         if (e === m.P || Math.abs(e.car.x - car.x) > 8 || Math.abs(e.car.z - car.z) > 8 || !carsOverlap(car, e.car, 0.02)) continue;
         const d = m.trk.get(e).tr.dist - tr.dist;
         this.hitT = 2;
-        if (d > 1) { this.add(`接触（${m.nameOf(e.id)}に後ろから当てた）`); break; }
+        if (d > 1) {
+          const wv = (c) => { const f0 = Math.sin(c.h), f1 = Math.cos(c.h); return [c.vu * f0 - c.vv * f1, c.vu * f1 + c.vv * f0]; };
+          const a = wv(car), b = wv(e.car), dv = Math.hypot(a[0] - b[0], a[1] - b[1]);
+          const heavy = R && dv > 4;
+          this.add(`${heavy ? '重い接触' : '接触'}（${m.nameOf(e.id)}に後ろから当てた）`, R ? (heavy ? R.heavy : R.hit) : 0);
+          break;
+        }
       }
+    }
+    if (this.mode === 'time') this.yellow(dt);
+  }
+  // 黄旗（本編）：止まった車（コース上で 2.5m/s 未満）の手前 200m〜先 20m は追い越し禁止。止まった車そのものを抜くのは構わない
+  yellow() {
+    const m = this.m, L = m.path.length, me = m.trk.get(m.P).tr.dist;
+    if (m.raceT < 8) return;
+    const stopped = m.cars.filter((e) => e !== m.P && e.car.speed < 2.5 && !e.pit?.active && !m.trk.get(e).finish);
+    const inZone = stopped.some((e) => { const d = (((m.trk.get(e).tr.dist - me) % L) + L) % L; return d < 200 || d > L - 20; });
+    if (inZone && !this.yellowNow) m.hud.flash('', 1.4, '黄旗：この先に止まっている車（追い越し禁止）');
+    this.yellowNow = inZone;
+    for (const e of m.cars) {
+      if (e === m.P) continue;
+      const g = m.trk.get(e).tr.dist - me, was = this.gaps.get(e);
+      this.gaps.set(e, g);
+      if (inZone && was != null && was > 0 && g <= 0 && !stopped.includes(e)) this.add(`黄旗区間での追い越し（${m.nameOf(e.id)}）`, this.rules.yellow);
     }
   }
 }

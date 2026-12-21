@@ -449,3 +449,4 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .fade-overlay .load-tip { font-size: 14px; max-width: 80vw; text-align: center; }
 .fade-overlay.loading { transition: none; opacity: 1; }
 .fade-overlay.loading .load-text, .fade-overlay.loading .load-tip { opacity: 1; }
+.lic-hudflag.f-yellow { background: #ffd400; color: #111; }
