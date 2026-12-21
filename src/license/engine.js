@@ -416,7 +416,15 @@ export class LicenseRun {
         if (!T.faultContact || !o || this.atFault(o, sAbs, lat, CL0(car), car.spec.car.width)) return this.fail('他車と接触');
         if (!this.hitMsgT || this.t - this.hitMsgT > 3) { this.hitMsgT = this.t; this.msgs.push('接触（相手の責任）'); }
       }
-      if (ctx.wall) return this.fail('壁に接触');
+      if (ctx.wall) {
+        // 耐久の試験（endu）：軽い壁の接触（3.5m/s 以下）は NLS と同じく警告（コースアウトと合わせて数える。A11）
+        if (T.kind !== 'endu' || (ctx.wallDv || 0) > 3.5) return this.fail('壁に接触');
+        if (car.speed > 8 && (!this.wallCool || this.t - this.wallCool > 2)) {
+          this.wallCool = this.t; const max = T.offWarn ?? 3;
+          this.offN = (this.offN || 0) + 1; if (this.offN > max) return this.fail(`警告が ${max} 回を超えた（壁に触れた）`);
+          this.msgs.push(`警告 ${this.offN}/${max}：壁に触れた`);
+        }
+      }
       if (off && T.offWarn != null) { // 耐久の模擬訓練：offWarn 回までは警告（コースに戻れば続行）
         if (!this.offWas) { this.offN = (this.offN || 0) + 1; if (this.offN > T.offWarn) return this.fail(`コースアウトが ${T.offWarn} 回を超えた`); this.msgs.push(`警告 ${this.offN}/${T.offWarn}：コースアウト（4輪とも白線の外）`); }
       } else if (off) return this.fail('コースアウト（4輪とも白線の外）');

@@ -424,7 +424,10 @@ export function recordResult(st, test, res) {
   if (res.incident) L.stats.incidents++;
   const r = (L.tests[test.id] ||= { tries: 0, passes: 0 });
   r.tries++;
-  const medal = res.pass ? medalOf(test, res.value) : null;
+  let medal = res.pass ? medalOf(test, res.value) : null;
+  // チェックポイントから再開した走り（A11）：メダルはシルバーまで。記録はシルバーの基準の値に
+  const capped = medal && res.medalCap && MEDAL_RANK[medal] > MEDAL_RANK[res.medalCap];
+  if (capped) { medal = res.medalCap; res = { ...res, value: test.medal[res.medalCap] }; }
   let improved = false;
   if (medal) {
     r.passes++;

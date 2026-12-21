@@ -52,6 +52,7 @@ const scGapTxt = (run, T) => {
 };
 const radioText = (R) => R.text.replace('{time}', fmtTime(R.time ?? 0)).replace('{liters}', String(R.liters)).replace('{tol}', String(R.tol));
 const SUSPENDABLE = { mixed: true, endu: true, nls: true };
+const CP_PENALTY = 60; // チェックポイントから再開したときに失う秒数（A11）
 // 試験の知らせ。「警告 1/3：理由」は大きい文字を「警告 1/3」だけにして、理由は下の小さい文字に（長いと画面からはみ出す）
 // チームメイトの評価（スケジュールの行動で伸びた分を足した値）。名前は交代のメニューの表記（白鷺ノア → ノア）
 function mateRating(st, who) {
@@ -540,6 +541,12 @@ export class LicenseTestMode {
     const g = this.game, run = this.run;
     if (this.paused) return;
     if (g.input.hitCode('Escape') && this.state !== 'done') { this.pause(); return; }
+    // R（車両リセット）を長押し（0.6秒）ですぐやり直す（短い試験だけ。耐久・NLS は中断セーブがあるので除く。A11）
+    if (!SUSPENDABLE[this.test.kind] && !this.leaving && !this.resultShown) {
+      const now = performance.now();
+      this.rHold = g.input.held('reset') ? this.rHold || now : 0; // 押し始めた時刻（実時間）
+      if (this.rHold && now - this.rHold > 600) { this.leaving = true; this.retry(); return; }
+    }
     if (this.state === 'count') this.countdown.update(dt);
     this.P.impact = 0;
     // 試験の進行（シグナル・隊列・セーフティカー）は AI の運転より前に
@@ -565,6 +572,17 @@ export class LicenseTestMode {
       run.step(dt, this.P.car, { others: this.others, contact: !!contactO, contactO, wall: this.P.impact > 0, wallDv: this.P.impactDv || 0 });
       if (run.cond && !run.done) this.condStep(dt);
       this.P.impactDv = 0;
+      // NLS・24時間：周の頭ごとにチェックポイント（失格したらこの周の頭から再開できる。A11）
+      if (this.test.kind === 'nls' && !run.done) {
+        if (!this.cpRef) this.cpRef = { t: run.t, s: this.others.map((o) => o.sAbs) };
+        if (!run.stint && !this.pitStop?.active && run.lapN >= 1 && run.lapN !== this.cpLap) {
+          // ほかの車のこの周の平均の速さ（前のチェックポイントから）。再開するときに 60 秒ぶん進める
+          const R = this.cpRef, dT = Math.max(1, run.t - R.t);
+          this.cpLap = run.lapN; this.cp = suspendState(run, this.P.car, this.others);
+          this.cp.vAvg = this.others.map((o, k) => Math.min(80, Math.max(10, (o.sAbs - R.s[k]) / dT)));
+          this.cpRef = { t: run.t, s: this.others.map((o) => o.sAbs) };
+        }
+      }
       this.rec.sample(dt, this.P.car);
       while (run.msgs.length) flashMsg(this.hud, run.msgs.shift());
       if (run.done) this.finish();
@@ -707,7 +725,7 @@ export class LicenseTestMode {
     if (run.cond) info += `<div class="lbl">${condText(run.cond)}</div>`;
     hud.tr.innerHTML = info ? `<div class="lic-tr">${info}</div>` : ''; // 暗い下地の上に（空・建物の明るい背景でも読める）
     const gh = this.ghostKind !== 'none' ? `　ゴースト：${GHOST_NAMES[this.ghostKind]}` : '';
-    hud.tl.innerHTML = `<div class="who">ライセンス試験　<span>${this.def.name}${T.wet ? '・雨' : T.rainZones ? '・ところにより雨' : ''}${T.night || run.nightK > 0.5 ? '・夜' : ''}</span></div><div>${T.short || T.pass}</div><div class="hint">Escでメニュー（やり直し）　リセット・接触${T.offWarn != null ? `は失格・コースアウトは ${T.offWarn} 回まで警告` : '・コースアウトは失格'}${gh}</div>`;
+    hud.tl.innerHTML = `<div class="who">ライセンス試験　<span>${this.def.name}${T.wet ? '・雨' : T.rainZones ? '・ところにより雨' : ''}${T.night || run.nightK > 0.5 ? '・夜' : ''}</span></div><div>${T.short || T.pass}</div><div class="hint">${SUSPENDABLE[T.kind] ? 'Escでメニュー' : 'R長押しですぐやり直し・Escでメニュー'}　リセット・接触${T.offWarn != null ? `は失格・コースアウトは ${T.offWarn} 回まで警告` : '・コースアウトは失格'}${gh}</div>`;
     const cars = this.others.filter((o) => !o.parkedNow).map((o) => { if (o.active === false) { const p = this.path.posAt(o.sAbs); return { x: p.x, z: p.z, h: p.h, color: ROLE_MAP[o.role] || '#4aa3ff' }; } return { x: o.car.x, z: o.car.z, h: o.car.h, color: ROLE_MAP[o.role] || '#4aa3ff' }; });
     if (this.ghostModel && this.ghostModel.visible) { const gc = this.demo ? this.demo.car : this.ghostCar; if (gc) cars.push({ x: gc.x, z: gc.z, h: gc.h, color: 'rgba(255,255,255,0.6)' }); }
     cars.push({ x: car.x, z: car.z, h: car.h, self: true });
@@ -723,6 +741,7 @@ export class LicenseTestMode {
     this.session.coastBrake = 0.6;
     const prev = testRec(st, T.id);
     const prevBest = prev?.best ?? null;
+    if (this.opts.cpUsed && res.pass) res.medalCap = 'silver'; // チェックポイントから再開した走り
     const out = recordResult(st, T, res);
     const replay = this.rec.finish({ carId: this.def.carId, equipped: this.def.equipped, setup: null, color: PLAYER.color, test: T.id, value: res.value });
     this.replay = replay;
@@ -735,6 +754,7 @@ export class LicenseTestMode {
 
   // 結果と分析
   showResult(res, out, prevBest, isBest) {
+    this.resultShown = true;
     const g = this.game, st = g.story, T = this.test;
     const d = res.detail || {}, s = res.stats || {};
     const rows = [];
@@ -772,7 +792,8 @@ export class LicenseTestMode {
     const dlg = attachSpeaker(el('div', { class: 'screen dialog result license' }, box));
     const close = () => { menu.destroy(); dlg.remove(); };
     const menu = new Menu(g, [
-      { label: 'もう一度（リトライ）', sub: `ゴースト：${GHOST_NAMES[this.ghostKind]}`, action: () => { close(); this.retry(); } },
+      ...(!res.pass && this.cp && !this.opts.cpUsed ? [{ label: `${this.cp.run.lapN + 1}周目の頭から再開`, sub: '1レースに1回だけ。+60秒（ほかの車は60秒先へ）・メダルはシルバーまで', action: () => { close(); this.resumeCp(); } }] : []),
+      { label: 'もう一度（リトライ）', sub: `${SUSPENDABLE[T.kind] ? '最初から' : 'R 長押しでも走行中にすぐやり直せます'}　ゴースト：${GHOST_NAMES[this.ghostKind]}`, action: () => { close(); this.retry(); } },
       { label: 'この走りのリプレイを見る', action: () => { close(); this.watchReplay(); } },
       { label: 'ライセンスセンターへ', sub: '試験の一覧・ブリーフィング（ゴーストの選択）', action: () => { close(); this.leave({ test: T.id }); } },
       { label: '街へ戻る', action: () => { close(); this.leave(null); } },
@@ -810,6 +831,17 @@ export class LicenseTestMode {
     this.leave(null, '試験を中断しました（ライセンスセンターから再開できます）');
   }
 
+  // チェックポイント（周の頭）から再開：自分は60秒失う＝ほかの車はそれぞれの平均の速さで60秒先へ（簡易計算の状態で置き直す）
+  resumeCp() {
+    const g = this.game, S = JSON.parse(JSON.stringify(this.cp));
+    S.others.forEach((o, k) => {
+      if (o.sAbs == null) return;
+      const v = S.vAvg?.[k] ?? 40;
+      o.sAbs += v * CP_PENALTY; o.active = false; o.vSim = v; o.pose = null; o.prevS = null; o.hint = -1;
+    });
+    S.run.t = (S.run.t || 0) + CP_PENALTY;
+    g.transition(() => g.setMode(new LicenseTestMode(g, { ...this.opts, resume: S, cpUsed: true })));
+  }
   retry() { const g = this.game; this.dropSuspend(); g.transition(() => g.setMode(new LicenseTestMode(g, { ...this.opts, resume: null }))); }
   // 中断セーブを消す（最後まで走った・やり直した）
   dropSuspend() { const L = licState(this.game.story); if (L.suspendRun?.testId === this.test.id) { delete L.suspendRun; saveGame(this.game.story); } }
