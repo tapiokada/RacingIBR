@@ -6,7 +6,7 @@ import { fmtMoney } from '../save.js';
 import { hasLicense } from '../data/licenses.js';
 import { storyPart } from '../data/storyparts.js';
 import {
-  teamState, teamEval, recordEvent, refreshOffers, acceptOffer, declineOffer, contractEvents, condStatus, condText,
+  teamState, donate, donateRoom, DONATE_CAP, teamEval, recordEvent, refreshOffers, acceptOffer, declineOffer, contractEvents, condStatus, condText,
   SPONSOR_BY_ID, FOCUS_TEXT, MAX_SPONSORS, CONTRACT_EVENTS, FUND_GOAL, CF_ROUNDS, cfRound, startCF, fundPace,
 } from '../data/team.js';
 
@@ -109,6 +109,16 @@ export function teamDialog(g, onClose, sel = 0) {
     });
   }
   if (!T.sponsors.length && !T.offers.length) items.push({ label: 'スポンサー：まだオファーがありません', disabled: true, sub: 'チーム評価を上げると、架空の企業からオファーが届きます（評価 E から）' });
+  // 所持金から寄付（B10）：1区切り（第五部は1週、それまでは1戦）に DONATE_CAP まで
+  {
+    const room = Math.min(donateRoom(st), st.money);
+    for (const amt of [100000, DONATE_CAP]) {
+      const a = Math.min(amt, room);
+      items.push({ label: `所持金から参戦資金へ寄付：${fmtMoney(amt)}${amt === DONATE_CAP ? '（上限まで）' : ''}`, disabled: a <= 0,
+        sub: room > 0 ? `所持金 ${fmtMoney(st.money)}。${st.sched?.state === 'season' ? '1週' : 'バトル・レース1回'}ごとに ${fmtMoney(DONATE_CAP)} まで（あと ${fmtMoney(donateRoom(st))}）。戻せません` : st.money <= 0 ? '所持金がない' : `今の区切りの上限（${fmtMoney(DONATE_CAP)}）に達した。${st.sched?.state === 'season' ? '次の週' : '次のバトル・レースのあと'}にまた寄付できる`,
+        action: () => { const n = donate(st, a); g.audio.beep(1100, 0.08, 0.1); reopen(items.findIndex((x) => x.label.startsWith('所持金から')) + (amt === DONATE_CAP ? 1 : 0)); return n; } });
+    }
+  }
   // クラウドファンディング
   if (T.cf) {
     const R = CF_ROUNDS[T.cf.round], done = T.log.length - T.cf.start;

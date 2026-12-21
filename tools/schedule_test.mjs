@@ -227,4 +227,21 @@ ok(!r.fail && st.sched.twoClass === true && st.sched.evoOnly24, 'エボが NLS �
   const r = ALL_RIVALS.find((x) => x.reward >= 100000);
   ok(RM.rematchReward({ defeated: {} }, r) === r.reward && RM.rematchReward({ defeated: { [r.id]: 1 } }, r) === Math.round(r.reward * 0.5 / 1000) * 1000 && RM.rematchReward({ defeated: { [r.id]: 5 } }, r) === Math.round(r.reward * 0.25 / 1000) * 1000, 'B6：再戦の賞金');
 }
+// B10：寄付（1区切り30万円まで）・下取り（相場の60%、乗っている車・最初の86は売れない）・★4/★5 パーツでチューン割引（最大半額）
+{
+  const TM = await import('../src/data/team.js'), DL = await import('../src/data/dealer.js'), TU = await import('../src/data/tune86.js'), SV = await import('../src/save.js');
+  const st = SV.newGameState(); st.money = 1000000;
+  const a = TM.donate(st, 500000), room0 = TM.donateRoom(st); TM.teamState(st).log.push({}); const room1 = TM.donateRoom(st);
+  ok(a === TM.DONATE_CAP && room0 === 0 && room1 === TM.DONATE_CAP && st.money === 1000000 - a && TM.teamState(st).fund === a, `B10：寄付 ${a}、区切りの後 ${room1}`);
+  const id = Object.keys(DL.MARKET)[0];
+  st.garage.push({ carId: id, year: DL.MARKET[id].years[1], km: 1000, equipped: {} });
+  const p = DL.tradeInPrice(st.garage[1]);
+  ok(DL.tradeBlock(st, 0) && !DL.tradeBlock(st, 1) && p > 0 && p <= DL.MARKET[id].high * DL.TRADE_RATE, `B10：下取り ${id} ¥${p}`);
+  const before = st.money; DL.tradeIn(st, 1);
+  ok(st.garage.length === 1 && st.money === before + p, 'B10：売ると所持金が増え、ガレージから消える');
+  st.owned.sus_race = 3; st.owned.brk_big = 1;
+  const D = TU.tuneDiscount(st), S = { week: 4 }, T = TM.teamState(st); T.fund = 2000000;
+  TU.chooseTune(S, T, 'corner', st, true);
+  ok(D.off === TU.DISCOUNT_MAX && T.fund === 2000000 - (TU.TUNE_COST - D.off) && D.parts.length === 2 && st.owned.sus_race === 2, `B10：チューン割引 −${D.off}（パーツ ${D.parts.map((x) => x.id).join('・')}）`);
+}
 if (fails) { console.log(fails, 'failed'); process.exit(1); }

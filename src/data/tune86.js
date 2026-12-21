@@ -6,6 +6,8 @@
 //     壊れにくく（ぶつけたときの損傷・24時間のトラブル）、燃費が良く、ドライバーの体力の減りが遅い
 // 効くのは、レース仕様の 86（公式レース・鈴鹿・ニュルのフリー走行）と、NLS・24時間（ライセンスセンターの決勝）
 import { refreshSpecStats } from '../physics/spec.js';
+import { PARTS } from './parts.js';
+import { freeCount } from '../save.js';
 export const TUNE_DIRS = [
   { id: 'power', name: 'パワー重視', desc: 'エンジン（ECU・吸排気）を詰める。ストレートが速くなる（回を重ねるほど上がり幅は小さい）' },
   { id: 'corner', name: 'コーナリング重視', desc: '足回り・ブレーキを詰める。コーナーとブレーキングが速くなる' },
@@ -28,13 +30,27 @@ export const tuneSteps = (t) => (t.power || 0) + (t.corner || 0) + (t.stable || 
 // 方向性を選ぶ週か（月末の週の結果のあと＝翌月の第1週。まだ選んでいない）
 export const tuneDue = (S) => !!S && TUNE_WEEKS.includes(S.week - 1) && !(S.tune86?.asked || {})[S.week - 1];
 // 選んだ（id：power / corner / stable / null＝見送る）。戻り値：知らせの行
-export function chooseTune(S, T, id) {
+// ★4・★5 の余っているパーツをカルマに渡すと、チューンの費用を割り引く（B10）。1個あたり ★4 20万円・★5 35万円、最大で費用の半分
+export const PART_DISCOUNT = { 4: 200000, 5: 350000 }, DISCOUNT_MAX = TUNE_COST / 2;
+export function tuneDiscount(st) {
+  const pool = [];
+  for (const p of PARTS) if (PART_DISCOUNT[p.rank] && !p.free) for (let k = freeCount(st, p.id); k > 0; k--) pool.push(p);
+  pool.sort((a, b) => PART_DISCOUNT[a.rank] - PART_DISCOUNT[b.rank]); // 安い（★4）から使う
+  const use = []; let off = 0;
+  for (const p of pool) { if (off >= DISCOUNT_MAX) break; use.push(p); off += PART_DISCOUNT[p.rank]; }
+  return { off: Math.min(off, DISCOUNT_MAX), parts: use };
+}
+// 選んだ（id：power / corner / stable / null＝見送る）。st を渡し useParts のときは割引（パーツを使う）。戻り値：知らせの行
+export function chooseTune(S, T, id, st = null, useParts = false) {
   const t = (S.tune86 ||= { power: 0, corner: 0, stable: 0, asked: {}, log: [] });
   t.asked ||= {}; t.log ||= [];
   t.asked[S.week - 1] = id || 'skip';
   if (!id) return '今月のチューンは見送った';
-  T.fund -= TUNE_COST; t[id] = (t[id] || 0) + 1; t.log.push({ w: S.week, id });
-  return `カルマが 86 を${TUNE_BY_ID[id].name}に仕上げた（${TUNE_BY_ID[id].name} ${t[id]}回目・¥${TUNE_COST.toLocaleString()}）`;
+  const D = useParts && st ? tuneDiscount(st) : { off: 0, parts: [] };
+  for (const p of D.parts) st.owned[p.id] -= 1;
+  const cost = TUNE_COST - D.off;
+  T.fund -= cost; t[id] = (t[id] || 0) + 1; t.log.push({ w: S.week, id, off: D.off || undefined });
+  return `カルマが 86 を${TUNE_BY_ID[id].name}に仕上げた（${TUNE_BY_ID[id].name} ${t[id]}回目・¥${cost.toLocaleString()}${D.off ? `。パーツ ${D.parts.length}個を使って −¥${D.off.toLocaleString()}` : ''}）`;
 }
 export const tuneText = (t) => (tuneSteps(t) ? TUNE_DIRS.filter((d) => t[d.id]).map((d) => `${d.name.replace('重視', '')} ${t[d.id]}`).join('・') : 'まだ');
 

@@ -150,3 +150,30 @@ export function dealerBuy(st, L) {
 }
 
 export { PARTS };
+
+// 手持ちの車の下取り（B10）：相場（年式・走行距離から決める位置）の 60%。相場の無い車は 20万円
+export const TRADE_RATE = 0.6;
+export function tradeInPrice(rec) {
+  const m = MARKET[rec.carId];
+  if (!m) return 200000;
+  const [y0, y1] = m.years, year = rec.year || y0, km = rec.km || 0;
+  const kmNorm = Math.min(1, km / (m.kmPerYear * 14)), ageNorm = Math.max(0, Math.min(1, (year - y0) / Math.max(1, y1 - y0)));
+  const cond = Math.max(0, Math.min(1, 0.55 * (1 - kmNorm) + 0.3 * ageNorm + 0.07));
+  return Math.round((m.low + (m.high - m.low) * cond) * TRADE_RATE / 10000) * 10000;
+}
+// 売れない理由（null なら売れる）
+export function tradeBlock(st, i) {
+  if (st.garage.length <= 1) return '車が1台しかない';
+  if (i === st.active) return '乗っている車（ガレージで乗り換えてから）';
+  if (i === 0) return 'カケルの 86-GR（思い出の車なので売らない）';
+  return null;
+}
+// 売る：付けているチューニングパーツは外して手元に残す（純正に戻して売る）
+export function tradeIn(st, i) {
+  if (tradeBlock(st, i)) return 0;
+  const price = tradeInPrice(st.garage[i]);
+  st.garage.splice(i, 1);
+  if (st.active > i) st.active--;
+  st.money += price;
+  return price;
+}

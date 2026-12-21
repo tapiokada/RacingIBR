@@ -239,3 +239,20 @@ export function recordQuest(st, score, rand = Math.random) {
   if (T.cf && sponsorOn(st)) { const nb = Math.floor(score * 2); T.cf.backers += nb; T.cf.raised += pledgeSum(nb, rand); }
 }
 function trimInbox(T) { if (T.inbox.length > 8) T.inbox.splice(0, T.inbox.length - 8); }
+
+// 所持金から参戦資金への寄付（B10）：1区切りあたり DONATE_CAP まで（第五部のシーズン中は1週、それまでは1戦＝バトル・レース1回）
+export const DONATE_CAP = 300000;
+export const donateKey = (st) => (st.sched?.state === 'season' ? `w${st.sched.year}-${st.sched.week}` : `e${teamState(st).log.length}`);
+export function donateRoom(st) {
+  const T = teamState(st), k = donateKey(st), used = T.donated?.k === k ? T.donated.n : 0;
+  return Math.max(0, DONATE_CAP - used);
+}
+export function donate(st, amount) {
+  const T = teamState(st), k = donateKey(st);
+  const a = Math.max(0, Math.min(amount, donateRoom(st), st.money));
+  if (!a) return 0;
+  if (T.donated?.k !== k) T.donated = { k, n: 0 };
+  T.donated.n += a; T.donatedAll = (T.donatedAll || 0) + a;
+  st.money -= a; T.fund += a;
+  return a;
+}

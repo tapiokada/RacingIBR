@@ -17,7 +17,7 @@ import { BMW_NAME } from './nrcars.js';
 import { buildSpec } from '../physics/spec.js';
 import { raceCar, RACE_CAR_ID, PARTS as RACE_PARTS, RACE_KIT } from '../data/racecar.js';
 import { CARS } from '../data/cars.js';
-import { tuneCompare, POWER_STEPS, TUNE_DIRS, TUNE_COST, tuneDue, chooseTune, tuneOf, tuneText } from '../data/tune86.js';
+import { tuneCompare, POWER_STEPS, TUNE_DIRS, TUNE_COST, tuneDue, chooseTune, tuneOf, tuneText, tuneDiscount } from '../data/tune86.js';
 import { SUZUKA_PRE, suzukaAfter, NOA_ENTRY, NOA_ENGINEER, NOA_DRIVE_SCENE } from '../data/season_scenes.js';
 // 街・北コースのモードは nringfree.js が登録する（import すると循環して、読み込みの順が崩れる）
 let M = null;
@@ -521,18 +521,21 @@ async function noaDriveScene(g, host, next) {
 }
 
 // ---------------- 月末：レース仕様の 86 のチューンの方向性（data/tune86.js） ----------------
-function tunePrompt(g, host, next) {
+function tunePrompt(g, host, next, useParts = false, release0 = null) {
   const st = g.story, S = st.sched, T = teamState(st), t = tuneOf(st), month = weekLabel(S.week - 1).replace(/第.*$/, '');
-  const release = holdHost(g, host);
+  const release = release0 || holdHost(g, host);
   const close = () => { menu.destroy(); dlg.remove(); release(); };
-  const pick = (id) => { close(); const msg = chooseTune(S, T, id); saveGame(st); host.hud?.flash(id ? 'カルマのチューン' : 'チューンは見送り', 2.5, msg); next(); };
+  const D = tuneDiscount(st), cost = TUNE_COST - (useParts ? D.off : 0);
+  const pick = (id) => { close(); const msg = chooseTune(S, T, id, st, useParts); saveGame(st); host.hud?.flash(id ? 'カルマのチューン' : 'チューンは見送り', 2.5, msg); next(); };
   const box = panel(`${month}の終わり — 86 のチューン`,
     el('div', { class: 'team-note' },
       el('div', { class: 'hint' }, `今までのチューン：${tuneText(t)}　参戦資金 ${fmtMoney(T.fund)}`),
-      el('div', { class: 'hint' }, `1回 ${fmtMoney(TUNE_COST)}（参戦資金）。重ねがけできる。効くのはレース仕様の 86（公式レース・鈴鹿・北コース）と、NLS・24時間`)),
+      el('div', { class: 'hint' }, `1回 ${fmtMoney(cost)}${cost < TUNE_COST ? `（パーツで −${fmtMoney(TUNE_COST - cost)}）` : ''}（参戦資金）。重ねがけできる。効くのはレース仕様の 86（公式レース・鈴鹿・北コース）と、NLS・24時間`)),
     tuneTable(st, t),
     line('カルマ', tuneOf(st).power + tuneOf(st).corner + tuneOf(st).stable ? '今月のデータ、まとめました。……次は、どこを詰めますか？' : '86 のセッティング、ここから毎月詰めていきます。方向を決めてください。来月までに、私が仕上げます'));
-  const items = TUNE_DIRS.map((d) => ({ label: `${d.name}${t[d.id] ? `（${t[d.id]}回目→${t[d.id] + 1}回目）` : ''}`, sub: debtOf(S) ? '未払いがある（払い終わるまでチューンはできない）' : T.fund < TUNE_COST ? `参戦資金が足りない（${fmtMoney(TUNE_COST)}）` : d.id === 'power' ? `${d.desc}。今回は出力 +${(POWER_STEPS[Math.min(t.power, POWER_STEPS.length - 1)] * 100).toFixed(1)}%` : d.desc, disabled: T.fund < TUNE_COST || !!debtOf(S), action: () => pick(d.id) }));
+  const items = TUNE_DIRS.map((d) => ({ label: `${d.name}${t[d.id] ? `（${t[d.id]}回目→${t[d.id] + 1}回目）` : ''}`, sub: debtOf(S) ? '未払いがある（払い終わるまでチューンはできない）' : T.fund < cost ? `参戦資金が足りない（${fmtMoney(cost)}）` : d.id === 'power' ? `${d.desc}。今回は出力 +${(POWER_STEPS[Math.min(t.power, POWER_STEPS.length - 1)] * 100).toFixed(1)}%` : d.desc, disabled: T.fund < cost || !!debtOf(S), action: () => pick(d.id) }));
+  // ★4・★5 の余ったパーツで割引（B10）：切り替えると開き直す
+  if (D.parts.length) items.push({ label: `パーツを渡して割引：${useParts ? 'する' : 'しない'}`, sub: `余っている ★4・★5 パーツ ${D.parts.length}個（${[...new Set(D.parts.map((p) => p.name))].join('・')}）をカルマに渡すと −${fmtMoney(D.off)}（今回 ${fmtMoney(TUNE_COST - D.off)}）。渡したパーツは無くなる`, action: () => { menu.destroy(); dlg.remove(); tunePrompt(g, host, next, !useParts, release); } });
   items.push({ label: '今月は見送る', sub: 'お金を残す（来月の終わりにまた聞く）', action: () => pick(null) });
   const menu = new Menu(g, items, { onBack: () => pick(null) });
   box.appendChild(menu.root);

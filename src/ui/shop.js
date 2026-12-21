@@ -4,7 +4,7 @@ import { CATEGORIES, PARTS, PART_BY_ID, CATEGORY_NAME, RANK_STARS, partFits } fr
 import { buildSpec, tireSize } from '../physics/spec.js';
 import { freeCount, addPart, activeCar, fmtMoney } from '../save.js';
 import { CARS } from '../data/cars.js';
-import { dealerStock, dealerBuy } from '../data/dealer.js';
+import { dealerStock, dealerBuy, tradeInPrice, tradeBlock, tradeIn, TRADE_RATE } from '../data/dealer.js';
 import { powerGraph } from './graph.js';
 import { CarPreview } from './carPreview.js';
 
@@ -176,6 +176,23 @@ export function openShop(game, state, area, onClose, opts = {}) {
       if (carSort === 'rating') cars.sort((a, b) => b.rating - a.rating); else if (carSort === 'value') cars.sort((a, b) => a.per - b.per);
       for (const L of cars) list.appendChild(row(L));
       list.appendChild(el('div', { class: 'hint' }, '価格は実際の中古車相場（年式・走行距離で変動）を参考にしています。購入した車はパーツ付きでガレージに入り、乗り換えはポーズメニューの「ガレージ」から。'));
+      // 手持ちの車の下取り（B10）：相場の60%。付けているチューニングパーツは外して手元に残す
+      list.appendChild(el('div', { class: 'key-sep' }, `手持ちの車を売る（下取り：相場の${Math.round(TRADE_RATE * 100)}%。チューニングパーツは外して手元に残す）`));
+      state.garage.forEach((G, i) => {
+        const why = tradeBlock(state, i), price = tradeInPrice(G), ask = confirmId === `car${i}`;
+        const sell = () => {
+          if (why) { game.audio.beep(220, 0.12, 0.1); return; }
+          if (!ask) { confirmId = `car${i}`; game.audio.beep(520, 0.06, 0.1); build(); return; }
+          confirmId = null; tradeIn(state, i); game.audio.beep(900, 0.08, 0.12); build();
+        };
+        const r = el('div', { class: 'part-row' + (why ? ' dim' : '') },
+          el('span', { class: 'cat' }, G.colorName || ''),
+          el('span', { class: 'pname' }, `${CARS[G.carId].name}${G.year ? `　${G.year}年式` : ''}　${Math.round(G.km || 0).toLocaleString('ja-JP')}km`, el('small', {}, why ? `　売れない：${why}` : '')),
+          el('span', { class: 'cnt' }, i === state.active ? '乗車中' : ''),
+          el('button', { class: 'buy' + (ask ? ' ask' : ''), onclick: sell }, ask ? `${fmtMoney(price)} で売る？（もう一度）` : `売却 ${fmtMoney(price)}`));
+        rows.push({ row: r, act: sell });
+        list.appendChild(r);
+      });
     } else {
       const sellable = PARTS.filter((p) => !p.free && freeCount(state, p.id) > 0);
       if (!sellable.length) list.appendChild(el('div', { class: 'hint' }, '売却できる（未装着の）パーツはありません'));
