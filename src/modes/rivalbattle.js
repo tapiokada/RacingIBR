@@ -30,10 +30,12 @@ export const AUTO_V = 80 / 3.6; // パッシング後の自動走行（並走）
 export const MAX_HWY_RIVALS = 3; // 同時に流しているライバルの数
 export const CRUISE = [70, 95]; // ライバルの巡航速度[km/h]
 // SP ゲージ（100で満タン）：後ろの車は差に応じて減る（差 GAP_FREE m までは減らない）。壁に当たると減る
-export const SP_GAP = { free: 3, base: 0.8, perM: 0.07 }; // [%/s] = base + perM × 差[m]
-export const SP_WALL = { base: 3, perV: 0.2, cool: 0.5 }; // 1回 [%] = base + perV × 速度[m/s]（cool 秒に1回まで）
-export function spDrain(gap) { return gap > SP_GAP.free ? SP_GAP.base + SP_GAP.perM * gap : 0; }
-export function spWall(v) { return SP_WALL.base + SP_WALL.perV * v; }
+export const SP_GAP = { free: 3, base: 0.8, perM: 0.07, cap: 60 }; // [%/s] = base + perM × 差[m]（差 cap m で頭打ち。B5）
+export const SP_WALL = { base: 2, perV2: 0.013, cool: 0.5 }; // 1回 [%] = base + perV2 × 速度²（cool 秒に1回まで。B5：100km/h で約12%、50km/h で約4.5%）
+export const SP_OVERTAKE = { back: 5, hyst: 1.5 }; // 抜いたら SP を戻す [%]。前後が入れ替わったとみなす差 [m]
+export const SP_SIDE = { t: 20, rate: 1 }; // 並んだまま（差 3m 以内）t 秒続いたら、両方 rate %/s ずつ減る
+export function spDrain(gap) { return gap > SP_GAP.free ? SP_GAP.base + SP_GAP.perM * Math.min(gap, SP_GAP.cap) : 0; }
+export function spWall(v) { return SP_WALL.base + SP_WALL.perV2 * v * v; }
 const v3 = new THREE.Vector3();
 
 // 一方通行の車線の距離 s（範囲外は端に寄せる）。周回路は折り返す
@@ -192,6 +194,17 @@ export const RIVAL_METHODS = {
     if (this.battleGap(bt)) return;
     const gap = Math.abs(bt.gap), drain = spDrain(gap) * dt;
     if (bt.gap > 0) bt.spR -= drain; else bt.spP -= drain;
+    // 抜いた（前後が入れ替わった）：OVERTAKE! と SP +5%（B5）
+    const lead = bt.gap > SP_OVERTAKE.hyst ? 1 : bt.gap < -SP_OVERTAKE.hyst ? -1 : 0;
+    if (lead && bt.lead && lead !== bt.lead) {
+      bt.swaps = (bt.swaps || 0) + 1;
+      if (lead > 0) { bt.spP = Math.min(100, bt.spP + SP_OVERTAKE.back); this.hud.flash('OVERTAKE!', 1.2, `${R.rival.name}を抜いた！ SP +${SP_OVERTAKE.back}%`); this.game.audio.beep(1500, 0.12, 0.15); }
+      else { bt.spR = Math.min(100, bt.spR + SP_OVERTAKE.back); this.hud.flash('', 0.9, `${R.rival.name}に抜かれた`); }
+    }
+    if (lead) bt.lead = lead;
+    // 並んだまま長く続いたら、両方を少しずつ減らす（決着がつかないまま走り続けないように）
+    bt.side = gap < SP_GAP.free ? (bt.side || 0) + dt : 0;
+    if (bt.side > SP_SIDE.t) { bt.spP -= SP_SIDE.rate * dt; bt.spR -= SP_SIDE.rate * dt; }
     // 壁への接触
     bt.wallP -= dt; bt.wallR -= dt;
     if (P.impact > 2 && bt.wallP <= 0) { if (P.impact > 6) bt.penN = (bt.penN || 0) + 1; bt.spP -= spWall(P.impact); bt.wallP = SP_WALL.cool; this.hud.flash('', 0.6, '壁に接触！ SPダウン'); }
