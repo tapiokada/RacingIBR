@@ -25,16 +25,31 @@ export function newGameState() {
   };
 }
 
-export function hasSave() {
-  try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; }
-}
+// ---------------- セーブ枠 ----------------
+// 手動セーブ 3枠（1枠目は以前からの 'ibr.save.v1'）＋オートセーブ 1枠。
+// state.slot：この進行を書き込む手動の枠（GS のセーブや、本編の区切りでの保存はこの枠へ）
+export const SAVE_SLOTS = [1, 2, 3];
+const SLOT_KEY = { 1: SAVE_KEY, 2: 'ibr.save.slot2', 3: 'ibr.save.slot3', auto: 'ibr.save.auto' };
+const readSlot = (n) => { try { const raw = localStorage.getItem(SLOT_KEY[n]); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } };
 
+// 枠の中身（無ければ null）
+export function loadSlot(n) {
+  const st = readSlot(n);
+  if (!st) return null;
+  if (n !== 'auto') st.slot = n; // 以前のセーブ（枠の印なし）は1枠目
+  else st.slot ||= 1;
+  return repairState(st);
+}
+// 一覧（タイトルの表示用）：[{ n, st }]
+export function listSlots() { return [...SAVE_SLOTS, 'auto'].map((n) => ({ n, st: loadSlot(n) })); }
+
+export function hasSave() { return listSlots().some((x) => x.st); }
+
+// いちばん新しいセーブ（オートセーブを含む）
 export function loadGame() {
-  try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return null;
-    return repairState(JSON.parse(raw));
-  } catch (e) { return null; }
+  let best = null;
+  for (const { st } of listSlots()) if (st && (!best || (st.savedAt || '') > (best.savedAt || ''))) best = st;
+  return best;
 }
 
 // 壊れた値の修復（以前の不具合で NaN になったものは JSON で null になって保存されている）
@@ -49,9 +64,42 @@ export function repairState(st) {
   return st;
 }
 
-export function saveGame(state) {
+// 手動の枠へ保存（slot を省くと state.slot。以後この枠に書き込む）
+export function saveGame(state, slot = state.slot || 1) {
+  state.slot = slot;
+  delete state.autoAt;
   state.savedAt = new Date().toISOString();
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); return true; } catch (e) { return false; }
+  try { localStorage.setItem(SLOT_KEY[slot], JSON.stringify(state)); return true; } catch (e) { return false; }
+}
+
+// オートセーブ（街に戻ったとき＝バトル・依頼・試験・レースの決着後とエリアの移動のあと）。
+// 場所は今のエリアの最後にセーブした GS（無ければエリアの入口。首都高・ニュルの上では西池袋）。手動の枠は変えない
+export function autoSave(state) {
+  if (!state) return false;
+  const st = structuredClone(state);
+  st.savedAt = new Date().toISOString();
+  st.autoAt = st.savedAt;
+  if (st.pos && (st.pos.area || 'west') !== st.area) st.pos = null; // 最後に GS でセーブした場所が今のエリアなら、そこから
+  try { localStorage.setItem(SLOT_KEY.auto, JSON.stringify(st)); return true; } catch (e) { return false; }
+}
+
+// 書き出し・読み込み（JSON）。全部の枠をまとめて
+export function exportSaves() {
+  const slots = {};
+  for (const n of [...SAVE_SLOTS, 'auto']) { const st = readSlot(n); if (st) slots[n] = st; }
+  return JSON.stringify({ format: 'racing-ibr-save', v: 1, exportedAt: new Date().toISOString(), slots });
+}
+// 戻り値：読み込んだ枠の数（形式が違えば例外）
+export function importSaves(text) {
+  const d = JSON.parse(text);
+  if (d?.format !== 'racing-ibr-save' || !d.slots || typeof d.slots !== 'object') throw new Error('RACING IBR のセーブの書き出しファイルではありません');
+  let n = 0;
+  for (const k of [...SAVE_SLOTS.map(String), 'auto']) {
+    const st = d.slots[k];
+    if (!st || typeof st !== 'object' || !Array.isArray(st.garage)) continue;
+    localStorage.setItem(SLOT_KEY[k === 'auto' ? 'auto' : +k], JSON.stringify(st)); n++;
+  }
+  return n;
 }
 
 // 未使用（どの車にも装着されていない）個数

@@ -2,7 +2,9 @@
 import { NringFreeMode, NRING_AREA } from './nringfree.js';
 import { el, Menu, panel } from '../ui/ui.js';
 import { openSettings } from '../ui/settings.js';
-import { hasSave, loadGame, newGameState, fmtMoney, loadRecords, fmtTime, loadPracticeSetup } from '../save.js';
+import { hasSave, loadGame, newGameState, fmtMoney, loadRecords, fmtTime, loadPracticeSetup, listSlots, exportSaves, importSaves } from '../save.js';
+// セーブ枠の説明（所持金・勝利数・保存日時）
+const slotDesc = (st) => `${st.autoAt ? '［オート］' : `［スロット ${st.slot || 1}］`}${fmtMoney(st.money)}　${st.wins}勝　${st.savedAt ? new Date(st.savedAt).toLocaleString('ja-JP') : ''}`;
 import { LAYOUTS, AREAS, PRACTICE_GROUPS, groupOfLayout } from '../data/map.js';
 
 // FREE RUN：エリアの全道路
@@ -111,23 +113,69 @@ export class TitleMode {
   showStory() {
     const save = hasSave() ? loadGame() : null;
     this.setMenu([
-      { label: 'NEW GAME', sub: '黒碕カケルと86-GRの物語を始める', action: () => this.newGame(!!save) },
+      { label: 'NEW GAME', sub: '黒碕カケルと86-GRの物語を始める（セーブする枠を選ぶ）', action: () => this.pickSlot('new') },
       {
         label: 'CONTINUE', disabled: !save,
-        sub: save ? `${fmtMoney(save.money)}　${save.wins}勝　${new Date(save.savedAt).toLocaleString('ja-JP')}` : 'セーブデータなし',
+        sub: save ? `いちばん新しいセーブから　${slotDesc(save)}` : 'セーブデータなし',
         action: () => this.startStory(save),
       },
+      { label: 'LOAD', disabled: !save, sub: 'セーブ枠（3枠）とオートセーブから選ぶ', action: () => this.pickSlot('load') },
+      { label: 'セーブの書き出し・読み込み', sub: '全部の枠を JSON ファイルに保存／ファイルから戻す（別のブラウザ・PC へ移すときに）', action: () => this.saveIO() },
       { label: '戻る', action: () => this.showMain() },
     ], () => this.showMain(), 'STORY');
   }
 
-  newGame(overwrite) {
-    if (overwrite) {
-      this.setMenu([
-        { label: 'はい（最初から始める）', sub: 'セーブデータは次にGSでセーブするまで残ります', action: () => this.startStory(newGameState()) },
-        { label: 'いいえ', action: () => this.showStory() },
-      ], () => this.showStory(), 'NEW GAMEを始めますか？');
-    } else this.startStory(newGameState());
+  // セーブ枠を選ぶ（new：新しく始める枠 / load：読み込む枠）
+  pickSlot(kind) {
+    const back = () => this.showStory();
+    const rows = listSlots().filter(({ n }) => kind === 'load' || n !== 'auto');
+    this.setMenu([
+      ...rows.map(({ n, st }) => ({
+        label: n === 'auto' ? 'オートセーブ' : `スロット ${n}`,
+        sub: st ? slotDesc(st) : '空き',
+        disabled: kind === 'load' && !st,
+        action: () => {
+          if (kind === 'load') { this.startStory(st); return; }
+          const go = () => { const ns = newGameState(); ns.slot = n; this.startStory(ns); };
+          if (!st) { go(); return; }
+          this.setMenu([
+            { label: `はい（スロット ${n} で最初から）`, sub: 'この枠のデータは、次にこの枠へ保存したときに上書きされます', action: go },
+            { label: 'いいえ', action: () => this.pickSlot(kind) },
+          ], () => this.pickSlot(kind), `スロット ${n} で NEW GAME を始めますか？`);
+        },
+      })),
+      { label: '戻る', action: back },
+    ], back, kind === 'load' ? 'LOAD' : 'NEW GAME — セーブする枠');
+  }
+
+  saveIO() {
+    const back = () => this.showStory();
+    const status = (msg) => this.setMenu([{ label: 'OK', action: back }], back, msg);
+    this.setMenu([
+      {
+        label: '書き出す', sub: '全部の枠を1つの JSON ファイルとしてダウンロード', disabled: !hasSave(),
+        action: () => {
+          const blob = new Blob([exportSaves()], { type: 'application/json' });
+          const a = el('a', { href: URL.createObjectURL(blob), download: `racing-ibr-save-${new Date().toISOString().slice(0, 10)}.json` });
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+          status('書き出しました');
+        },
+      },
+      {
+        label: '読み込む', sub: '書き出したファイルを選ぶ。ファイルに入っている枠は上書きされます',
+        action: () => {
+          const inp = el('input', { type: 'file', accept: '.json,application/json' });
+          inp.onchange = () => {
+            const f = inp.files?.[0];
+            if (!f) return;
+            f.text().then((t) => { const n = importSaves(t); status(`${n}枠を読み込みました`); }).catch((e) => status(`読み込めませんでした：${e.message}`));
+          };
+          inp.click();
+        },
+      },
+      { label: '戻る', action: back },
+    ], back, 'セーブの書き出し・読み込み');
   }
 
   startStory(state) {

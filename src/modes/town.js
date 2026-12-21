@@ -13,7 +13,7 @@ import { CARS, PLAYER } from '../data/cars.js';
 import { CruiseAI } from '../ai.js';
 import { townGraph, getCoursePath } from '../physics/track.js';
 import { buildSpec } from '../physics/spec.js';
-import { saveGame, activeCar, fmtMoney, fmtTime } from '../save.js';
+import { saveGame, autoSave, loadSlot, SAVE_SLOTS, activeCar, fmtMoney, fmtTime } from '../save.js';
 import { fuelState } from '../save.js';
 import { tireChangeItems } from './tires.js';
 import { FUEL_PRICE } from '../data/cars.js';
@@ -54,6 +54,7 @@ export class TownMode {
     // エリア：引数 → 戻り位置 → セーブデータの順に決める
     const area = (this.area = this.opts.area || this.opts.returnPos?.area || st.area || 'west');
     st.area = area;
+    autoSave(st); // 街に戻るたび（決着のあと・エリアの移動のあと）オートセーブ
     g.setArea(area);
     g.world.setCourse(null);
     for (const gm of g.world.gateMarkers || []) if (gm.gate.freeOnly) gm.group.visible = shutoOpen(st); // 首都高入口の看板（ストーリーでは解放後だけ）
@@ -419,13 +420,25 @@ export class TownMode {
     const close = (msg) => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; s.controlsEnabled = true; s.frozen = false; this.poiCool = 1; if (msg) this.hud.flash(msg, 1.6); };
     const menu = new Menu(g, [
       {
-        label: 'セーブする', action: () => {
+        label: `セーブする（スロット ${g.story.slot || 1}）`, sub: '今の進行を、いま遊んでいる枠に保存', action: () => {
           const P = s.player.car;
           g.story.pos = { x: P.x, z: P.z, h: P.h, area: this.area };
           g.story.area = this.area;
-          close(saveGame(g.story) ? 'セーブしました' : 'セーブに失敗しました');
+          close(saveGame(g.story) ? `スロット ${g.story.slot} にセーブしました` : 'セーブに失敗しました');
         },
       },
+      ...SAVE_SLOTS.filter((n) => n !== (g.story.slot || 1)).map((n) => {
+        const old = loadSlot(n);
+        return {
+          label: `スロット ${n} にセーブ`, sub: old ? `上書き：${fmtMoney(old.money)}　${old.wins}勝　${new Date(old.savedAt).toLocaleString('ja-JP')}　（以後この枠で遊ぶ）` : '空き（以後この枠で遊ぶ）',
+          action: () => {
+            const P = s.player.car;
+            g.story.pos = { x: P.x, z: P.z, h: P.h, area: this.area };
+            g.story.area = this.area;
+            close(saveGame(g.story, n) ? `スロット ${n} にセーブしました` : 'セーブに失敗しました');
+          },
+        };
+      }),
       ...this.refuelItems(close),
       {
         label: 'タイムランキング', sub: 'この街の各コースで、誰が速いか・あなたが何位か',

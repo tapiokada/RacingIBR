@@ -11,7 +11,7 @@ import { VIEW_NAMES } from '../render/cameras.js';
 import { pauseMenu, subMenuItem } from './common.js';
 import { openSetup } from '../ui/setup.js';
 import { openShop } from '../ui/shop.js';
-import { activeCar, fuelState, fmtMoney, fmtTime, saveGame } from '../save.js';
+import { activeCar, fuelState, fmtMoney, fmtTime, saveGame, autoSave } from '../save.js';
 import { LAYOUTS, AREAS, areaStart } from '../data/map.js';
 import { areaOpen, shutoOpen } from '../data/storyparts.js';
 import { getCoursePath } from '../physics/track.js';
@@ -64,6 +64,7 @@ export class NringFreeMode {
     const pick = (this.pick = nrPick(st)), mine = (this.mine = pick.rec);
     this.P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine), livery: pick.livery, specFn: pick.id === '86' ? tuneSpecFn(st) : null });
     st.area = 'west'; // ニュルの上ではセーブしない（T13 の GS でセーブしたときだけ、つづきはここから）
+    autoSave(st);
     const p = o.pose || nringStartPose();
     this.P.car.place(p.x, p.z, p.h, o.speed || 0, p.y ?? null);
     g.mirrorModel = this.P.model;

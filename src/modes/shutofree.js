@@ -25,7 +25,7 @@ import { areaOpen } from '../data/storyparts.js';
 import { LAYOUTS, shutoExitSpot } from '../data/map.js';
 import { getCoursePath } from '../physics/track.js';
 import { CIRCUITS, SHUTO5, SHINKAN, SHINKAN_LANES, paSpot, paXZ, PA_HEADING_U, shuto5Net, shinkanNet, c1Net, C1_LINK_LEN, lanePose, LanePath } from '../physics/circuit.js';
-import { saveGame } from '../save.js';
+import { saveGame, autoSave } from '../save.js';
 import { openShop } from '../ui/shop.js';
 export { lanePose };
 import { TownFreeMode } from './townfree.js';
@@ -115,6 +115,7 @@ export class ShutoFreeMode {
       const mine = activeCar(g.story);
       this.P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine) });
       g.story.area = 'west'; // 首都高の上ではセーブしない（タイトルから続けると西池袋から）
+      autoSave(g.story);
     } else this.P = this.session.addCar({ carId: o.carId, equipped: o.equipped, setup: o.setup || null, color: o.color, isPlayer: true });
     const p = o.pose;
     this.P.car.place(p.x, p.z, p.h, o.speed || 0, p.y ?? null);
