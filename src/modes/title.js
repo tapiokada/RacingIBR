@@ -37,6 +37,15 @@ function practiceMode(g, o, L, kind) {
   return new PracticeMode(g, { ...o, layout: L, kind });
 }
 import { GLB_CREDITS } from '../render/glbCars.js';
+
+// 地図・標高データの出典（国土地理院は出典の明示が利用の条件。OSM は ODbL の表示）
+const DATA_CREDITS = [
+  '国内の道路・建物・地形：出典 国土地理院（地理院タイル ベクトルタイル・標高タイル、基盤地図情報 数値標高モデル）を加工して作成',
+  'ニュルブルクリンクのコース中心線：© OpenStreetMap contributors（ODbL 1.0  https://www.openstreetmap.org/copyright）',
+  'ニュルブルクリンク周辺の標高：AWS Terrain Tiles（EU-DEM・SRTM ほか由来）',
+];
+// クレジットのライセンス名 → ライセンス本文の URL
+const licUrl = (c) => { const m = c.match(/CC (BY(?:-NC)?(?:-SA)?) 4\.0/); return m ? `  https://creativecommons.org/licenses/${m[1].toLowerCase()}/4.0/` : ''; };
 import { openFullTune } from '../ui/fulltune.js';
 import { buildSpec } from '../physics/spec.js';
 import { ALL_RIVALS, RIVAL_BY_ID } from '../data/rivals.js';
@@ -92,8 +101,10 @@ export class TitleMode {
 
   showCredits() {
     this.setMenu([{ label: '戻る', action: () => this.showMain() }], () => this.showMain(), 'CREDITS');
-    const list = el('div', { class: 'credits-list' }, ...GLB_CREDITS.map((c) => el('div', {}, c)),
-      el('div', { class: 'credits-note' }, '3Dモデルはいずれもゲーム用に縮尺・向き・車輪分離・圧縮を変更しています。'));
+    const list = el('div', { class: 'credits-list' }, ...GLB_CREDITS.map((c) => el('div', {}, c + licUrl(c))),
+      el('div', { class: 'credits-note' }, '3Dモデルはいずれもゲーム用に縮尺・向き・車輪分離・圧縮を変更しています。'),
+      el('div', { class: 'credits-head' }, '地図・標高データ'),
+      ...DATA_CREDITS.map((c) => el('div', {}, c)));
     this.menuWrap.insertBefore(list, this.menu.root);
   }
 

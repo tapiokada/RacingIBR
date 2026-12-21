@@ -426,3 +426,4 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .key-pair { display: inline-flex; gap: 6px; }
 .key-btn.key2 { opacity: .85; min-width: 64px; }
 .key-row.sel .key-btn.col { outline: 2px solid var(--yellow); }
+.credits-list .credits-head { color: var(--cyan); margin-top: 12px; font-weight: 600; }
