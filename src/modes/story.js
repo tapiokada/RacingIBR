@@ -6,6 +6,7 @@
 //   目的達成後に中断しても、次に始めると未読の本文から（走り直し・報酬の重複なし）。本文のスキップは既読扱い
 //   回想（読み返し）は完了・報酬の処理をしない
 import { el, Menu, panel } from '../ui/ui.js';
+import { saveSettings } from '../input.js';
 import { EVENT_QUESTS } from '../data/eventquests.js';
 import { EXTRA_QUESTS } from '../data/story_extra.js';
 import { EQ_SETUP, EQ_SPOTS } from '../data/eventquest_setup.js';
@@ -63,9 +64,15 @@ export function eqRival(id) { return id === 'eq_final' ? FINAL_RIVAL() : RIVAL_B
 
 // ---------------- 本文の画面 ----------------
 // paras を一段落ずつ表示（Enter / クリックで次へ、Esc で最後まで＝既読）。読み終えたら end（{info, items}）のメニュー
+// 自動送り（B17）：A キーで 切 → 遅い → ふつう → 速い。段落の長さで待ち時間を変える [秒 = base + 1文字あたり]
+export const AUTO_SPEEDS = [null, { name: '遅い', base: 1.8, perChar: 0.1 }, { name: 'ふつう', base: 1.2, perChar: 0.065 }, { name: '速い', base: 0.7, perChar: 0.035 }];
+export const autoWait = (lv, text) => { const a = AUTO_SPEEDS[lv]; return a ? a.base + a.perChar * text.length : null; };
 function sceneDialog(g, eq, paras, end, { replay = false, part = '', offset = 0 } = {}) {
   const log = el('div', { class: 'eq-log' });
-  const hint = el('div', { class: 'hint q-next' }, '▼ Enter / クリックで次へ　Esc：スキップ');
+  const hint = el('div', { class: 'hint q-next' });
+  const autoLv = () => g.settings.storyAuto || 0;
+  const setHint = () => { hint.textContent = `▼ Enter / クリックで次へ　Esc：スキップ　A：自動送り（${AUTO_SPEEDS[autoLv()]?.name || '切'}）　↑↓・ホイール：読み返す`; };
+  setHint();
   const box = panel(null,
     el('div', { class: 'q-head' }, el('span', { class: 'q-type', style: { background: EQ_COLOR } }, `本編 ${eq.id}`), el('span', { class: 'q-title' }, eq.title)),
     el('div', { class: 'eq-meta' }, `${eq.place}　／　${eq.type}${part ? `　／　${part}` : ''}${replay ? '　／　回想' : ''}`),
@@ -95,22 +102,28 @@ function sceneDialog(g, eq, paras, end, { replay = false, part = '', offset = 0 
     log.appendChild(el('p', { class: 'eq-p' + (say ? ' say' : '') }, p));
     log.scrollTop = log.scrollHeight;
   };
-  const close = () => { off?.(); menu?.destroy(); dlg.remove(); g.input.pressed.clear(); };
+  let timer = null;
+  const stopAuto = () => { clearTimeout(timer); timer = null; };
+  const arm = () => { stopAuto(); const w = i > 0 && i <= paras.length ? autoWait(autoLv(), paras[i - 1]) : null; if (w != null && !menu && !finishing) timer = setTimeout(() => { timer = null; next(); }, w * 1000); };
+  const close = () => { stopAuto(); off?.(); menu?.destroy(); dlg.remove(); g.input.pressed.clear(); };
   const finish = () => {
-    off?.(); off = null; hint.remove();
+    stopAuto(); off?.(); off = null; hint.remove();
     if (end.info?.length) box.appendChild(el('div', { class: 'q-info' }, ...end.info.map((s) => el('div', {}, s))));
     menu = new Menu(g, end.items.map((it) => ({ ...it, action: () => { close(); it.action(); } })), { onBack: end.onBack ? () => { close(); end.onBack(); } : undefined });
     box.appendChild(menu.root);
   };
   const next = () => {
     if (menu || finishing) return;
-    if (i < paras.length) { i++; show(paras[i - 1]); g.audio.beep(640, 0.02, 0.04); }
+    if (i < paras.length) { i++; show(paras[i - 1]); g.audio.beep(640, 0.02, 0.04); arm(); }
     else { finishing = true; finish(); } // finish で先にキー入力の登録を外す（入れ替わった配列にメニューが入るので、同じキー入力ではメニューは決定されない）
   };
   const skip = () => { if (menu || finishing) return; while (i < paras.length) { i++; show(paras[i - 1]); } finishing = true; finish(); };
   off = g.input.onKey((e) => {
     if (e.code === 'Enter' || e.code === 'Space' || e.code === g.settings.keys.interact) next();
     else if (e.code === 'Escape' || e.code === 'Backspace') skip();
+    else if (e.code === 'KeyA') { g.settings.storyAuto = (autoLv() + 1) % AUTO_SPEEDS.length; saveSettings(g.settings); setHint(); arm(); }
+    else if (e.code === 'ArrowUp' || e.code === 'PageUp') { log.scrollTop -= e.code === 'PageUp' ? log.clientHeight * 0.8 : 60; stopAuto(); }
+    else if (e.code === 'ArrowDown' || e.code === 'PageDown') { log.scrollTop += e.code === 'PageDown' ? log.clientHeight * 0.8 : 60; }
   });
   dlg.addEventListener('click', (e) => { if (!menu && !e.target.closest('.menu')) next(); });
   next();

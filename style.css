@@ -281,6 +281,8 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 @media (max-width: 960px), (max-height: 480px) { .eq-stage { display: none; } }
 .eq-meta { font-size: 12px; color: var(--dim); margin-bottom: 4px; }
 .eq-log { margin: 10px 0 6px; max-height: 52vh; overflow-y: auto; padding-right: 6px; }
+.eq-log { scrollbar-width: thin; scrollbar-color: #8a7a5a #00000040; }
+.eq-log::-webkit-scrollbar { width: 6px; } .eq-log::-webkit-scrollbar-thumb { background: #8a7a5a; border-radius: 3px; }
 .eq-p { margin: 0 0 10px; font-size: 16px; line-height: 1.85; text-indent: 1em; animation: qin .25s ease-out; }
 .eq-p.say { text-indent: 0; color: #fff3d6; }
 
