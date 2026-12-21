@@ -929,11 +929,11 @@ function advice(T, why) {
 }
 
 // 保存した走り（Recorder）の再生用の車（ReplayMode と同じ並び）
-function replayCar(rep) {
+export function replayCar(rep) {
   const spec = buildSpec(rep.carId, rep.equipped, rep.setup || null), L = spec.wheelbase, b = L * spec.frontWeight;
   return { spec, a: L - b, b, x: 0, z: 0, h: 0, pitch: 0, roll: 0, gy: 0, gp: 0, gr: 0, heave: 0, steer: 0, spinF: 0, spinR: 0, rpm: 0, vu: 0, vv: 0, gear: 1, boost: 0, slip: 0, input: { brake: 0, throttle: 0, steer: 0 }, get speed() { return Math.abs(this.vu); } };
 }
-function replayPose(r, t, G) {
+export function replayPose(r, t, G) {
   const f = Math.min(r.frames - 1.001, Math.max(0, t * r.rate)), i = Math.floor(f), k = f - i, d = r.data, S = r.stride;
   const a = i * S, b = (i + 1) * S, lerp = (j) => d[a + j] + (d[b + j] - d[a + j]) * k;
   G.x = lerp(0); G.z = lerp(1);

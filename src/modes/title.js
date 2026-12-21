@@ -25,7 +25,7 @@ function TitleBack(g, o) { if (g.story) licSave(g.story); return new TitleMode(g
 import { PracticeMode } from './practice.js';
 import { TownFreeMode } from './townfree.js';
 import { ReplayMode } from './replay.js';
-import { getReplay } from '../save.js';
+import { getReplay, putReplay, addRecord } from '../save.js';
 import { CARS, PLAYER, CAR_IDS, CAR_COLORS } from '../data/cars.js';
 import { ShutoFreeMode } from './shutofree.js';
 import { AmaFreeMode } from './amafree.js';
@@ -386,12 +386,15 @@ export class TitleMode {
     g.transition(() => g.setMode(new RaceWeekendMode(g, { wk, phase: 'race' })), 450);
   }
 
-  showRecords(L) {
-    const list = loadRecords()[L.key] || [];
+  // 記録（B2）：車種で絞り込み（◀▶）、ゴーストの書き出し・読み込み（JSON。友だちの走りと競える）
+  showRecords(L, carF = null) {
+    const all = loadRecords()[L.key] || [];
+    const cars = [...new Set(all.map((r) => r.carId))];
+    const list = carF ? all.filter((r) => r.carId === carF) : all;
     if (this.menu) this.menu.destroy();
     this.menuWrap.innerHTML = '';
     const table = el('table', { class: 'rec-table' },
-      el('tr', {}, el('th', {}, '#'), el('th', {}, 'BEST LAP'), el('th', {}, 'S1'), el('th', {}, 'S2'), el('th', {}, 'S3'), el('th', {}, 'TOTAL'), el('th', {}, '日時'), el('th', {}, '')));
+      el('tr', {}, el('th', {}, '#'), el('th', {}, '車種'), el('th', {}, 'BEST LAP'), el('th', {}, 'S1'), el('th', {}, 'S2'), el('th', {}, 'S3'), el('th', {}, 'TOTAL'), el('th', {}, '日時'), el('th', {}, '')));
     list.forEach((r, i) => {
       const bi = r.laps.indexOf(r.best);
       const sec = r.sectors[bi] || [];
@@ -402,13 +405,44 @@ export class TitleMode {
         const g = this.game;
         g.transition(() => g.setMode(new ReplayMode(g, { layout: L, replay: rep, record: r, back: () => new TitleMode(g, 'practice') })));
       };
-      table.appendChild(el('tr', {}, el('td', {}, String(i + 1)), el('td', { class: 'hl' }, fmtTime(r.best)), el('td', {}, fmtTime(sec[0])), el('td', {}, fmtTime(sec[1])), el('td', {}, fmtTime(sec[2])), el('td', {}, fmtTime(r.total)), el('td', {}, new Date(r.date).toLocaleString('ja-JP')), el('td', {}, btn)));
+      const ex = el('button', { class: 'mini-btn' }, '書き出す');
+      ex.onclick = async () => {
+        const rep = await getReplay(r.id);
+        if (!rep) { ex.textContent = 'データなし'; return; }
+        const blob = new Blob([JSON.stringify({ kind: 'ibr-ghost', v: 1, layoutKey: L.key, record: r, replay: { ...rep, data: Array.from(rep.data, (x) => Math.round(x * 1000) / 1000) } })], { type: 'application/json' });
+        const a = el('a', { href: URL.createObjectURL(blob), download: `ghost_${L.key}_${r.carId}_${r.best.toFixed(3)}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      };
+      table.appendChild(el('tr', {}, el('td', {}, String(all.indexOf(r) + 1)), el('td', {}, (CARS[r.carId]?.name || r.carId) + (r.imported ? '（読込）' : '')), el('td', { class: 'hl' }, fmtTime(r.best)), el('td', {}, fmtTime(sec[0])), el('td', {}, fmtTime(sec[1])), el('td', {}, fmtTime(sec[2])), el('td', {}, fmtTime(r.total)), el('td', {}, new Date(r.date).toLocaleString('ja-JP')), el('td', {}, btn, ex)));
     });
+    const cycle = (d) => { const opts = [null, ...cars], i = opts.indexOf(carF); off(); this.showRecords(L, opts[(i + d + opts.length) % opts.length]); };
+    const filt = el('div', { class: 'hint' }, el('button', { class: 'mini-btn', onclick: () => cycle(-1) }, '◀'), `　車種：${carF ? CARS[carF]?.name || carF : 'すべて'}（${list.length}件）　`, el('button', { class: 'mini-btn', onclick: () => cycle(1) }, '▶'), '　ゴースト：TIME ATTACK で同じ車種の1位（無ければコースレコード）のベストラップが走ります（G キーで ON/OFF）');
+    const msg = el('div', { class: 'hint' });
+    const imp = el('button', { class: 'mini-btn' }, 'ゴーストを読み込む');
+    imp.onclick = () => {
+      const inp = el('input', { type: 'file', accept: '.json,application/json' });
+      inp.onchange = async () => {
+        try {
+          const o = JSON.parse(await inp.files[0].text());
+          if (o.kind !== 'ibr-ghost' || !o.record || !o.replay?.data) throw new Error('ゴーストのファイルではありません');
+          if (o.layoutKey !== L.key) throw new Error(`別のコースのゴーストです（${o.layoutKey}）`);
+          if (!CARS[o.record.carId]) throw new Error('知らない車種です');
+          const id = `${L.key}_imp_${Date.now()}`, rec = { ...o.record, id, imported: true };
+          await putReplay(id, { ...o.replay, data: new Float32Array(o.replay.data) });
+          addRecord(L.key, rec);
+          off(); this.showRecords(L, carF);
+        } catch (e) { msg.textContent = `読み込めませんでした：${e.message}`; }
+      };
+      inp.click();
+    };
     const back = el('button', { class: 'menu-item small' }, '戻る');
     back.onclick = () => { off(); this.goBack('rec'); };
-    const off = this.game.input.onKey((e) => { if (e.code === 'Escape') { off(); this.goBack('rec'); } });
+    const off = this.game.input.onKey((e) => {
+      if (e.code === 'Escape') { off(); this.goBack('rec'); }
+      else if (e.code === 'ArrowLeft') cycle(-1);
+      else if (e.code === 'ArrowRight') cycle(1);
+    });
     this.menu = { destroy: () => off() };
-    this.menuWrap.appendChild(panel(`${L.name} — 記録`, list.length ? table : el('div', { class: 'hint' }, 'まだ記録がありません'), back));
+    this.menuWrap.appendChild(panel(`${L.name} — 記録`, filt, list.length ? table : el('div', { class: 'hint' }, 'まだ記録がありません'), el('div', {}, imp), msg, back));
   }
 
   showSettings() {

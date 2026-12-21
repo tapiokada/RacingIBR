@@ -155,7 +155,10 @@ export function addRecord(layoutKey, rec) {
   const list = all[layoutKey] || [];
   list.push(rec);
   list.sort((a, b) => a.best - b.best);
-  const removed = list.splice(20);
+  // 全体の上位20件に加えて、車種ごとの上位5件も残す（車種で絞り込めるように。B2）
+  const per = {}, keep = [], removed = [];
+  list.forEach((r, i) => { const n = (per[r.carId] = (per[r.carId] || 0) + 1); (i < 20 || n <= 5 ? keep : removed).push(r); });
+  list.length = 0; list.push(...keep);
   all[layoutKey] = list;
   try { localStorage.setItem(REC_KEY, JSON.stringify(all)); } catch (e) { /* */ }
   for (const r of removed) deleteReplay(r.id);
