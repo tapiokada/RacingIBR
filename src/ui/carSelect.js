@@ -1,23 +1,33 @@
 // 車種選択（PRACTICE・ARCADE の「ノーマル車」「フルチューン」。B14）
 // 全28車種を1画面のグリッド（7列×4行）に並べ、各カードに出力・車重・戦闘力の小さなバー。右に選択中の車の3Dプレビュー（回転）と数値のバー。
-// 数値は純正状態（spec.js の buildSpec。戦闘力は ratingOf）。バーの長さは28車種の最大を基準に、細い線は28車種の平均。
-// 操作：↑↓←→ 選択　Enter・Space 決定　Esc・Backspace 戻る　Tab・S 並べ替え（登録順・戦闘力・出力・車重・パワーウェイトレシオ）。クリック・ホバーも可
+// 数値は純正状態（spec.js の buildSpec。戦闘力は ratingOf）。フルチューンを選ぶ画面（tune: 'full'）では、その車種で組んだパーツと
+// セッティング（初めてならスペシャルカー「フルチューン」と同じ組み合わせ。ui/fulltune.js）の数値とプレビュー。バーの長さは28車種の最大を基準に、細い線は28車種の平均。
+// 操作：↑↓←→ 選択　Enter・Space 決定　Esc・Backspace 戻る　Tab・S（パッドは LB／RB・Y）並べ替え（登録順・戦闘力・出力・車重・パワーウェイトレシオ）。クリック・ホバーも可
 import { el, hoverAllowed } from './ui.js';
 import { CARS, CAR_IDS, CAR_COLORS } from '../data/cars.js';
 import { buildSpec } from '../physics/spec.js';
 import { CarPreview } from './carPreview.js';
+import { loadFullTune, fullTuneSetupKey } from './fulltune.js';
+import { loadPracticeSetup } from '../save.js';
 
 const COLS = 7;
 let statCache = null;
 // 純正状態の数値（28車種ぶん、1回だけ計算）
+const statOf = (id, equipped, setup) => {
+  const s = buildSpec(id, equipped, setup), c = CARS[id];
+  return { ps: Math.round(s.maxPowerPS), psRpm: s.maxPowerRpm, nm: Math.round(s.maxTorque), nmRpm: s.maxTorqueRpm, kg: Math.round(s.mass), pwr: s.pwr, rating: s.rating, drive: c.driveName || c.drive, gears: c.gears.length, equipped, color: CAR_COLORS[id] };
+};
 export function carStats() {
   if (statCache) return statCache;
   statCache = {};
-  for (const id of CAR_IDS) {
-    const s = buildSpec(id, { ...CARS[id].stock }, null), c = CARS[id];
-    statCache[id] = { ps: Math.round(s.maxPowerPS), psRpm: s.maxPowerRpm, nm: Math.round(s.maxTorque), nmRpm: s.maxTorqueRpm, kg: Math.round(s.mass), pwr: s.pwr, rating: s.rating, drive: c.driveName || c.drive, gears: c.gears.length };
-  }
+  for (const id of CAR_IDS) statCache[id] = statOf(id, { ...CARS[id].stock }, null);
   return statCache;
+}
+// フルチューン：組んだパーツ・セッティングは変わるので、開くたびに計算する
+export function fullTuneStats() {
+  const out = {};
+  for (const id of CAR_IDS) { const t = loadFullTune(id); out[id] = { ...statOf(id, t.equipped, loadPracticeSetup(fullTuneSetupKey(id)) || null), color: t.color }; }
+  return out;
 }
 
 const SORTS = [
@@ -38,9 +48,10 @@ const ROWS = [
   { name: '戦闘力', v: (s) => s.rating, text: (s) => String(s.rating), color: 'var(--yellow)' },
 ];
 
-// opts：{ title, onPick(carId), onBack, index（最初に選ぶ車の id） }
-export function openCarSelect(game, { title, onPick, onBack, index = null }) {
-  const st = carStats();
+// opts：{ title, onPick(carId), onBack, index（最初に選ぶ車の id）, tune（'full'：フルチューンの数値） }
+export function openCarSelect(game, { title, onPick, onBack, index = null, tune = null }) {
+  const full = tune === 'full';
+  const st = full ? fullTuneStats() : carStats();
   const ids0 = [...CAR_IDS];
   const max = {}, avg = {};
   for (const R of ROWS) { const vs = ids0.map((id) => R.v(st[id])); max[R.name] = Math.max(...vs); avg[R.name] = vs.reduce((a, b) => a + b, 0) / vs.length; }
@@ -53,9 +64,9 @@ export function openCarSelect(game, { title, onPick, onBack, index = null }) {
   const detail = el('div', { class: 'cs-info' });
   const root = el('div', { class: 'screen carsel' },
     el('div', { class: 'cs-left' },
-      el('div', { class: 'cs-head' }, el('div', { class: 'menu-title' }, `${title}　—　全${CAR_IDS.length}車種（純正状態の数値）`), sortBox),
+      el('div', { class: 'cs-head' }, el('div', { class: 'menu-title' }, `${title}　—　全${CAR_IDS.length}車種（${full ? 'フルチューンの数値' : '純正状態の数値'}）`), sortBox),
       grid,
-      el('div', { class: 'cs-foot' }, '↑↓←→ 選択　Enter 決定　Esc 戻る　Tab／S 並べ替え　｜　バー：', el('i', { class: 'b-ps' }), '出力 ', el('i', { class: 'b-kg' }), '車重 ', el('i', { class: 'b-rt' }), '戦闘力（28車種の最大が全長）')),
+      el('div', { class: 'cs-foot' }, game.input.hintFor('↑↓←→ 選択　Enter 決定　Esc 戻る　Tab／S 並べ替え　｜　バー：', '十字キー 選択　A 決定　B 戻る　LB／RB・Y 並べ替え　｜　バー：'), el('i', { class: 'b-ps' }), '出力 ', el('i', { class: 'b-kg' }), '車重 ', el('i', { class: 'b-rt' }), '戦闘力（28車種の最大が全長）')),
     el('div', { class: 'cs-right' }, preview.canvas, detail));
 
   // カードの小さなバー（値つき）
@@ -76,7 +87,7 @@ export function openCarSelect(game, { title, onPick, onBack, index = null }) {
         onmouseenter: () => { if (hoverAllowed() && sel !== i) { sel = i; highlight(); } },
       },
       el('div', { class: 'cs-name' }, r ? el('small', {}, `${r}. `) : null, CARS[id].name),
-      el('div', { class: 'cs-sub' }, `${s.drive}・${s.gears}速・${s.pwr.toFixed(2)}kg/PS`),
+      el('div', { class: 'cs-sub' }, `${s.drive}・${s.gears}速`, el('span', {}, `${s.pwr.toFixed(2)}kg/PS`)), // 2行（1行ではカードの幅に収まらない）
       bar('b-ps', s.ps, cardMax.ps, `${s.ps}PS`), bar('b-kg', s.kg, cardMax.kg, `${s.kg}kg`), bar('b-rt', s.rating, cardMax.rating, String(s.rating))));
     });
     highlight();
@@ -85,12 +96,12 @@ export function openCarSelect(game, { title, onPick, onBack, index = null }) {
   function highlight() {
     [...grid.children].forEach((c, i) => c.classList.toggle('sel', i === sel));
     const id = ids[sel], s = st[id], c = CARS[id];
-    preview.show(id, CAR_COLORS[id], c.stock);
+    preview.show(id, s.color, s.equipped);
     detail.innerHTML = '';
     detail.append(
       el('div', { class: 'cs-dname' }, c.name),
       el('div', { class: 'cs-dref' }, c.ref),
-      el('div', { class: 'cs-dsub' }, `${s.drive}・${s.gears}速　公表値 ${c.published || '—'}`),
+      el('div', { class: 'cs-dsub' }, `${s.drive}・${s.gears}速　${full ? `フルチューン（純正 ${carStats()[id].ps}PS・戦闘力 ${carStats()[id].rating}）` : `公表値 ${c.published || '—'}`}`),
       ...ROWS.map((R) => {
         const v = R.v(s), m = max[R.name];
         return el('div', { class: 'cs-row' },
@@ -123,7 +134,8 @@ export function openCarSelect(game, { title, onPick, onBack, index = null }) {
     else if (e.code === 'ArrowUp') move(sel - COLS >= 0 ? -COLS : 0);
     else if (e.code === 'ArrowDown') move(sel + COLS < ids.length ? COLS : 0);
     else if (e.code === 'Enter' || e.code === 'Space') pick();
-    else if (e.code === 'Tab' || e.code === 'KeyS') { e.preventDefault?.(); setSort(sortIdx + (e.shiftKey ? -1 : 1)); }
+    else if (e.code === 'Tab' || e.code === 'KeyS' || e.code === 'PadRB' || e.code === 'PadY') { e.preventDefault?.(); setSort(sortIdx + (e.shiftKey ? -1 : 1)); }
+    else if (e.code === 'PadLB') setSort(sortIdx - 1);
     else if (e.code === 'Escape' || e.code === 'Backspace') { game.audio.beep(440, 0.05, 0.08); close(); onBack(); }
   });
   renderGrid();

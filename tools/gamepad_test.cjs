@@ -83,21 +83,33 @@ srv.listen(+(process.env.PORT || 0), async () => {
   if (OUT) await pg.screenshot({ path: OUT + '/pad_pause.png' });
   const p0 = await selIdx(); await press(13); const p1 = await selIdx();
   check(p1 !== p0, `ポーズメニュー：十字キー↓ ${p0}→${p1}`);
-  // 共通設定を開いて、パッドの節があるか
-  const hasSet = await pg.evaluate(() => { const i = [...document.querySelectorAll('.menu-item')].findIndex((x) => /共通設定|COMMON|設定/.test(x.textContent) && !/セッティング/.test(x.textContent)); if (i >= 0) document.querySelectorAll('.menu-item')[i].click(); return i; });
+  // 共通設定を開いて、パッドの節があるか。街のポーズメニューはグループ分け（B4：走る／車・チーム／物語／システム）なので、
+  // 十字キーで「システム ▶」→ A → 「共通設定」→ A とパッドだけでたどる
+  const label = () => pg.evaluate(() => document.querySelector('.menu-item.sel .label')?.textContent || '');
+  const goTo = async (re) => { for (let k = 0; k < 12; k++) { if (re.test(await label())) { await press(0); await pg.waitForTimeout(250); return true; } await press(13); } return false; };
+  const inSys = await goTo(/^システム/);
+  check(inSys, 'ポーズメニュー：十字キーと A で「システム ▶」を開く');
+  const hasSet = inSys && (await goTo(/^共通設定/));
   await pg.waitForTimeout(400);
-  if (hasSet >= 0) {
+  if (hasSet) {
     const txt = await pg.evaluate(() => document.querySelector('.settings')?.innerText || '');
-    check(/ゲームパッド/.test(txt) && /RT/.test(txt) && /デッドゾーン/.test(txt), '共通設定にゲームパッドの節（割り当て・デッドゾーン）');
+    check(/ゲームパッド/.test(txt) && /RT/.test(txt) && /デッドゾーン/.test(txt) && /右スティック←→/.test(txt), '共通設定にゲームパッドの節（割り当て・デッドゾーン・ゴースト表示）');
+    check(/ゴースト表示/.test(txt), '共通設定のキー配置に「ゴースト表示」');
     if (OUT) { await pg.evaluate(() => [...document.querySelectorAll('.key-sep')].find((x) => /ゲームパッド/.test(x.textContent))?.scrollIntoView()); await pg.screenshot({ path: OUT + '/pad_settings.png' }); }
     await press(1); // B で閉じる
     check(await pg.evaluate(() => !document.querySelector('.settings')), 'B で共通設定を閉じる');
-  } else console.log('(共通設定の項目が見つからない：スキップ)');
+  } else check(false, '共通設定の項目が見つからない');
   // ポーズメニューを B（Escape）で閉じる → 再開
-  for (let k = 0; k < 3 && (await pg.evaluate(() => !!window.__dbg.game.mode.paused)); k++) await press(1);
+  for (let k = 0; k < 4 && (await pg.evaluate(() => !!window.__dbg.game.mode.paused)); k++) await press(1);
   check(await pg.evaluate(() => !window.__dbg.game.mode.paused), 'B でポーズを閉じて再開');
   // シフト（RB）・ハンドブレーキ（X）
   check(await pg.evaluate(async () => { const g = window.__dbg.game; window.__padSet(2, 1); await new Promise((r) => setTimeout(r, 300)); const h = g.mode.session.player.car.input.handbrake; window.__padSet(2, 0); return h > 0.9; }), 'X → ハンドブレーキ');
+
+  // 補助ボタン（LB・RB・X・Y）はメニュー用の仮想コード（PadLB など）も流す。右スティック←→はゴースト表示
+  const codes = await pg.evaluate(async () => { const got = []; const off = window.__dbg.game.input.onKey((e) => got.push(e.code)); for (const k of [4, 5, 2, 3]) { window.__padSet(k, 1); await new Promise((r) => setTimeout(r, 120)); window.__padSet(k, 0); await new Promise((r) => setTimeout(r, 120)); } off(); return got; });
+  check(['PadLB', 'PadRB', 'PadX', 'PadY'].every((c) => codes.includes(c)), `LB・RB・X・Y → ${codes.join(',')}`);
+  const gh = await pg.evaluate(async () => { const inp = window.__dbg.game.input; window.__pad.axes[2] = -0.9; await new Promise((r) => setTimeout(r, 150)); const h = inp.held('ghost'); window.__pad.axes[2] = 0; await new Promise((r) => setTimeout(r, 100)); return h && !inp.held('ghost'); });
+  check(gh, '右スティック← → ゴースト表示の操作');
 
   // 5) 振動：壁に当たったことにする
   const nR = await pg.evaluate(async () => { const s = window.__dbg.game.mode.session; window.__pad.rumbles.length = 0; window.__padSet(7, 0.2); await new Promise((r) => setTimeout(r, 100)); window.__padSet(7, 0); s.player.sfxDv = 0; s.rumble(0); s.player.sfxDv = 5; s.rumble(0); return window.__pad.rumbles.map((x) => x.strongMagnitude.toFixed(2)); });

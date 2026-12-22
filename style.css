@@ -487,9 +487,10 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .cs-grid { flex: 1; display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: repeat(4, 1fr); gap: 7px; min-height: 0; }
 .cs-card { cursor: pointer; background: rgba(14, 20, 38, .9); border: 1px solid var(--line); border-radius: 7px; padding: 8px 9px; display: flex; flex-direction: column; justify-content: center; gap: 3px; overflow: hidden; }
 .cs-card.sel { border-color: var(--pink); background: linear-gradient(160deg, rgba(255,45,109,.32), rgba(51,225,255,.08)); box-shadow: 0 0 0 1px var(--pink); }
-.cs-name { font-weight: 800; font-size: 15px; letter-spacing: .03em; white-space: nowrap; }
+.cs-name { font-weight: 800; font-size: 14px; letter-spacing: .01em; white-space: nowrap; }
 .cs-name small { color: var(--yellow); font-weight: 700; font-size: 11px; }
-.cs-sub { font-size: 10.5px; color: var(--dim); white-space: nowrap; margin-bottom: 4px; }
+.cs-sub { font-size: 10.5px; color: var(--dim); white-space: nowrap; margin-bottom: 2px; line-height: 1.3; }
+.cs-sub span { display: block; font-variant-numeric: tabular-nums; }
 .cs-mrow { display: flex; align-items: center; gap: 5px; margin-top: 3px; }
 .cs-mrow b { flex: none; width: 46px; text-align: right; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .cs-mbar { flex: 1; height: 7px; background: rgba(255,255,255,.08); border-radius: 3px; overflow: hidden; }

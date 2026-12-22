@@ -4,6 +4,7 @@ import { Hud } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
 import { fmtTime, addRecord, putReplay, getReplay, loadRecords, savePracticeSetup, ruleRecords } from '../save.js';
 import { saveSettings } from '../input.js';
+import { keysOf } from '../ui/guide.js';
 import { buildCarModel, syncCarModel } from '../render/carModel.js';
 import { CARS } from '../data/cars.js';
 import { replayCar, replayPose } from './license.js';
@@ -56,7 +57,7 @@ export class PracticeMode {
     const prev = list[0], mine = list.find((r) => r.carId === carId);
     this.recordBest = prev ? prev.best : null;
     this.carBest = mine ? mine.best : null; // 同じ車種の記録（B2）
-    // ゴースト（B2）：TIME ATTACK で、同じ車種の記録（無ければコースレコード）のベストラップを毎周なぞる。G キー・ポーズで ON/OFF
+    // ゴースト（B2）：TIME ATTACK で、同じ車種の記録（無ければコースレコード）のベストラップを毎周なぞる。ゴースト表示の操作（既定 P キー／パッドは右スティック←→）・ポーズで ON/OFF
     if (this.ta && !this.sd) this.setupGhost(mine || prev || all.find((r) => r.carId === carId) || all[0]); // 今のルールの記録が無ければ旧ルールの走りをゴーストに
     this.lastLap = null;
     this.sectorFlash = '';
@@ -97,7 +98,7 @@ export class PracticeMode {
   update(dt) {
     const g = this.game;
     if (this.paused) return;
-    if (this.ghostRec && g.input.hitCode('KeyG')) { this.ghostOn = !this.ghostOn; g.settings.taGhost = this.ghostOn; saveSettings(g.settings); this.hud.flash('', 1, `ゴースト ${this.ghostOn ? 'ON' : 'OFF'}`); }
+    if (this.ghostRec && g.input.hit('ghost')) { this.ghostOn = !this.ghostOn; g.settings.taGhost = this.ghostOn; saveSettings(g.settings); this.hud.flash('', 1, `ゴースト ${this.ghostOn ? 'ON' : 'OFF'}`); }
     if (g.input.hitCode('Escape') && this.state !== 'done') { this.pause(); return; }
     if (this.state === 'count') this.countdown.update(dt);
     if (this.state === 'run') this.t += dt;
@@ -119,7 +120,7 @@ export class PracticeMode {
     const lapNo = this.sd ? `LAP <b>${Math.min(this.laps, tr.lap + 1)}</b>/${this.laps}` : this.path.open ? `残り <b>${(Math.max(0, this.path.raceLen - (tr.dist - tr.lap * this.path.raceLen)) / 1000).toFixed(2)}</b> km` : this.ta ? `LAP <b>${Math.min(this.laps, tr.lap + 1)}</b>/${this.laps}` : `LAP <b>${tr.lap + 1}</b>`;
     this.hud.tc.innerHTML = `<div class="lap">${lapNo}</div><div class="time">${fmtTime(cur)}</div><div class="sectors">${this.sectorFlash}</div>`;
     const rows = tr.laps.map((l, i) => `<div class="${l === tr.best ? 'best' : ''}">L${i + 1} ${fmtTime(l)}</div>`).slice(-5).join('');
-    const gh = this.ghostRec ? `<div class="lbl">GHOST ${this.ghostOn ? fmtTime(this.ghostRec.best) : 'OFF'}（G）</div>` : '';
+    const gh = this.ghostRec ? `<div class="lbl">GHOST ${this.ghostOn ? fmtTime(this.ghostRec.best) : 'OFF'}（${g.input.hintFor(keysOf('ghost', g.settings), 'R←→')}）</div>` : '';
     const rec = this.sd ? (this.sd.target ? `<div class="lbl">${this.sd.targetName} ${fmtTime(this.sd.target)}</div>` : '') : this.ta ? `<div class="lbl">RECORD ${fmtTime(this.recordBest)}</div><div class="lbl">${CARS[this.opts.carId].name} ${fmtTime(this.carBest)}</div>${gh}` : '';
     this.hud.tr.innerHTML = `<div class="lbl">BEST</div><div class="big">${fmtTime(tr.best)}</div>${rec}<div class="laps">${rows}</div>`;
     this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">${this.sd ? `本編：${this.sd.label}` : this.ta ? (this.path.open ? 'TIME ATTACK' : 'TIME ATTACK ' + this.laps + '周') : 'FREE RUN　Escでメニュー'}</div>`;
@@ -245,7 +246,7 @@ export class PracticeMode {
     pauseMenu(g, 'PAUSE', [
       { label: '再開', action: () => { this.paused = false; } },
       { label: 'リスタート', action: () => g.transition(() => g.setMode(new PracticeMode(g, this.opts))) },
-      ...(this.ghostRec ? [{ label: `ゴースト：${this.ghostOn ? 'ON' : 'OFF'}`, sub: `${CARS[this.ghostRec.carId]?.name || ''} ${fmtTime(this.ghostRec.best)} のベストラップ（G キーでも切り替え）`, action: () => { this.ghostOn = !this.ghostOn; g.settings.taGhost = this.ghostOn; saveSettings(g.settings); this.paused = false; } }] : []),
+      ...(this.ghostRec ? [{ label: `ゴースト：${this.ghostOn ? 'ON' : 'OFF'}`, sub: `${CARS[this.ghostRec.carId]?.name || ''} ${fmtTime(this.ghostRec.best)} のベストラップ（${g.input.hintFor(`${keysOf('ghost', g.settings)} キー`, '右スティック←→')}でも切り替え）`, action: () => { this.ghostOn = !this.ghostOn; g.settings.taGhost = this.ghostOn; saveSettings(g.settings); this.paused = false; } }] : []),
       ...(this.ta ? [] : [{ label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECU（タイムアタック中は変更できません）', action: () => this.openSetting() }]),
       { label: 'PRACTICEメニューへ', action: () => g.transition(() => g.setMode(new TitleMode(g, 'practice'))) },
     ], () => { this.paused = false; });
