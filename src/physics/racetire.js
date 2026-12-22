@@ -93,8 +93,11 @@ export class RaceTires {
   avgLife() { return (this.life[0] + this.life[1] + this.life[2] + this.life[3]) / 4; }
 }
 
-// ARCADE の「タイヤの摩耗 ON」でストリートタイヤ（温度の計算をしないタイヤ）も減らす。
-// レーシングタイヤと同じすべりの仕事に比例した減り方（温まり具合は考えない。ミディアムと同じくらいの減り）と、同じグリップの落ち方
+// ストリートタイヤ（温度の計算をしないタイヤ）の摩耗。ARCADE の「タイヤの摩耗 ON」と、第五部より前の耐久レース（全車。B9）で使う。
+// レーシングタイヤと同じすべりの仕事に比例した減り方（温まり具合は考えない。ミディアムと同じくらいの減り）と、同じグリップの落ち方。
+// お手本 AI の走りで 1分に約 1.5〜2.2%（つくば・鈴鹿・富士・SUGO。重い車・パワーのある車ほど速い）→ 残り30%（グリップが急に落ちる所）まで
+// 約 32〜47分。1時間耐久では普通に走って1回の交換、24分耐久では交換なしで走りきれる。
+// タイヤマネジメントの難易度（mode）はレーシングタイヤと同じ（normal＝前輪の減り −15%、easy＝力から見積もった仕事）
 export class StreetWear {
   constructor() {
     this.street = true;
@@ -104,11 +107,17 @@ export class StreetWear {
     this.grip = [1, 1, 1, 1];
   }
 
-  step(dt, P, fz0 = null, wearK = 1) {
+  // 温度は計算しない（RaceAI がレーシングタイヤと同じ式で読むので 1 を返す）
+  tempGrip() { return 1; }
+  wearGrip(l) { return RaceTires.prototype.wearGrip(l); }
+
+  step(dt, P, fz0 = null, wearK = 1, mode = 'hard', E = null) {
+    const easy = mode === 'easy' && E;
     for (let i = 0; i < 4; i++) {
       const k = fz0 ? Math.max(0.5, fz0[i] / FZ_REF) : 1;
-      if (P[i] > 0 && wearK > 0) this.life[i] = Math.max(0, this.life[i] - P[i] * WEAR_K * COMPOUNDS.medium.wear * Math.pow(k, WEAR_LOAD - 1) * wearK * dt);
-      this.grip[i] = RaceTires.prototype.wearGrip(this.life[i]);
+      const W = easy ? E[i] * EASY_K : P[i] * (mode === 'normal' && i < 2 ? NORMAL_FRONT : 1);
+      if (W > 0 && wearK > 0) this.life[i] = Math.max(0, this.life[i] - W * WEAR_K * COMPOUNDS.medium.wear * Math.pow(k, WEAR_LOAD - 1) * wearK * dt);
+      this.grip[i] = this.wearGrip(this.life[i]);
     }
   }
 

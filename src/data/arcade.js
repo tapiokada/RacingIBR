@@ -3,6 +3,8 @@ import { LAYOUTS, STORY_CIRCUIT_LAYOUTS } from './map.js';
 import { ALL_RIVALS, RIVAL_BY_ID } from './rivals.js';
 import { RACE_FORMAT } from './races.js';
 import { buildSpec, refreshSpecStats } from '../physics/spec.js';
+import { CARS } from './cars.js';
+import { PITS } from './pits.js';
 
 // コース：実在のサーキット（ストーリーのサーキットレースと同じ）＋ ニュルブルクリンク（GP・北コース・24時間耐久の2種。メニューでは1つにまとめる）
 // ＋ 尼崎の SAKABE CIRCUIT・横浜GPコース（順走・逆走）
@@ -39,20 +41,25 @@ export function autoRivals(n, level, playerRating, keep = []) {
 
 // 強さの上乗せ（上位の Lv の区別）：自分の車が強いと、目安の戦闘力がライバルの最大（1622）を超えて同じ顔ぶれになり、
 // Lv9 と Lv10 が同じになる。選んだライバルの戦闘力の平均が目安に届かない分を Lv の段数で数え（目安の 1.1 倍ごとに 1 段。
-// 0.5 段までは誤差として数えない。最大 6 段）、その分だけ AI の腕前を上げ（1段 +0.006、上限 1.0）、
+// 0.5 段までは誤差として数えない。最大 BOOST_MAX＝8 段。以前は 6 段で Lv9 と Lv10 が同じ上乗せになることがあった）、その分だけ AI の腕前を上げ（1段 +0.006、上限 1.0）、
 // 他車との横の間隔の余裕を詰める（1段 −8%、下限 0.35＝攻撃的な性格と同じ）。顔ぶれが足りているときは 0（何も変えない）
+export const BOOST_MAX = 8;
 export function arcadeBoost(level, playerRating, rivals) {
   if (!rivals?.length) return 0;
   const avg = rivals.reduce((a, id) => a + rivalRating(id), 0) / rivals.length;
   const b = Math.log(levelTarget(playerRating, level) / avg) / Math.log(1.1) - 0.5;
-  return Math.round(Math.max(0, Math.min(6, b)) * 100) / 100;
+  return Math.round(Math.max(0, Math.min(BOOST_MAX, b)) * 100) / 100;
 }
 export const boostSkill = (skill, b) => (b > 0 ? Math.min(1, skill + 0.006 * b) : skill);
-// 腕前の上乗せだけでは速さがほとんど変わらない（再採点：+0.036 で 0.3% 未満）ので、車にも上乗せ：1段ごとにグリップ +1.2%・出力 +2%（最大 6 段で +7.2%・+12%）
+// 腕前の上乗せだけでは速さがほとんど変わらない（再採点：+0.036 で 0.3% 未満）ので、車にも上乗せ：1段ごとにグリップとブレーキの容量 ×1.05・トルク ×1.03（段数ぶん掛けていく）。
+// 以前は足していく +1.2%・+2%（6段まで）で、上位の Lv の1段が 0.5% 前後しか違わなかった。上位の Lv の1段で約1.5% 以上ラップが縮むように
+// （つくば：Lv6→7 2.1%・7→8 2.2%・8→9 1.9%・9→10 2.5%。node tools/arcade_level_test.mjs）。ブレーキはグリップに合わせないと上の段で先に頭打ちになる
+export const BOOST_MU = 0.05, BOOST_PWR = 0.03;
 export function boostSpec(sp, b) {
   if (!(b > 0)) return sp;
-  sp.mu *= 1 + 0.012 * b;
-  sp._bore *= 1 + 0.02 * b; // naTorque が読むトルクの倍率（同じ諸元を書き換える）
+  sp.mu *= Math.pow(1 + BOOST_MU, b); // 1段ごとに掛けていく（足していくと上の段ほど1段の割合が小さくなる）
+  sp.brakeTorque *= Math.pow(1 + BOOST_MU, b); // ブレーキの容量もグリップに合わせる（上げないと上の Lv でブレーキが先に頭打ちになり、差が縮んでいた）
+  sp._bore *= Math.pow(1 + BOOST_PWR, b); // naTorque が読むトルクの倍率（同じ諸元を書き換える）
   return refreshSpecStats(sp);
 }
 export const boostMargin = (margin, b) => (b > 0 ? Math.max(0.35, (margin ?? 0.8) * (1 - 0.08 * b)) : margin);
@@ -85,7 +92,24 @@ export const CONDS = [
   { id: 'wear', name: 'タイヤの摩耗', on: 'ON（全車のタイヤが減る。ストリートタイヤも）', off: 'OFF（減らない）' },
   { id: 'fuel', name: '燃料', on: 'ON（全車、満タンから実燃費で減る。ピットロードのあるコースは給油できる）', off: 'OFF（減らない）' },
 ];
-export const condText = (c) => [c.night ? '夜' : '昼', `摩耗${c.wear ? 'ON' : 'OFF'}`, `燃料${c.fuel ? 'ON' : 'OFF'}`].join('・');
+export const condText = (c) => [c.night ? '夜' : '昼', `摩耗${c.wear ? 'ON' : 'OFF'}`, `燃料${c.fuel ? `ON（${fuelLoadName(c.fuelLaps)}）` : 'OFF'}`].join('・');
+
+// ---------------- 燃料の積み込み（B12 #15） ----------------
+// 燃料 ON のとき、積む量を「X周分」から選ぶ（全車同じ）。2〜3周のカップでも給油（か燃費走行）の判断が要るように。0＝満タン。
+// ピットロードの無いコース（街のコース・ニュル北コースなど）は給油できないので満タン
+export const FUEL_LOADS = [0, 1.5, 2.5, 3.5, 5];
+export const fuelLoadName = (x) => (x ? `${x}周分` : '満タン');
+export const canRefuel = (L) => !!PITS[L.course.circuit];
+// 車種ごとの 1km あたりの燃料 [L/km]（純正・中級 AI の走り。つくばと鈴鹿の 2〜3周目の平均。tools/arcade_fuel_table.mjs で測った値）
+export const FUEL_KM = { '86-GR': 0.31, 'WRX-IMP': 0.492, 'RS-RS': 0.208, 'SWIFT-S': 0.27, '80-Supra': 0.497, 'BRZ-ZD': 0.313, 'S2K-AP': 0.298, 'EVO-IX': 0.456, 'Z-32': 0.465, 'R34-GTR': 0.496, 'RX7-FD': 0.429, 'RX7-FC': 0.357, 'NSX-NA1': 0.358, 'NSX-NA2': 0.368, 'R32-GTR': 0.471, 'R33-GTR': 0.484, 'R35-GTR': 0.666, '180-SX': 0.357, 'R30-RS': 0.326, 'EK9-CTR': 0.229, 'AE86-LV': 0.194, 'E30-325': 0.246, 'CAYMAN-S': 0.371, 'M3-E46': 0.417, 'MEGANE-RS': 0.432, 'GT3-997': 0.452, 'GOLF-GTI': 0.392, 'GOLF-R': 0.454 };
+const stockPS = {};
+// 1周あたりの燃料の見積もり [L]：車種の値 × 出力の比（チューンした車は多く使う。0.8 乗）× 1周目のスタートの分 4%
+export function fuelPerLapEst(carId, spec, lengthM) {
+  stockPS[carId] ??= buildSpec(carId, CARS[carId].stock, null).maxPowerPS;
+  return (FUEL_KM[carId] ?? 0.42) * Math.pow(spec.maxPowerPS / stockPS[carId], 0.8) * (lengthM / 1000) * 1.04;
+}
+// 積む量 [L]：X周分＋0.3L（タンクまで）。laps＝0 は満タン
+export const fuelLoad = (laps, perLap, tank) => (laps ? Math.min(tank, Math.round((laps * perLap + 0.3) * 10) / 10) : tank);
 
 // ---------------- メダル ----------------
 export const MEDALS = { 1: { id: 'gold', name: '金' }, 2: { id: 'silver', name: '銀' }, 3: { id: 'bronze', name: '銅' } };
@@ -158,4 +182,40 @@ export function cupStandings(cup) {
 export function cupGrid(cup) {
   if (!cup.results.length) return arcadeGrid('rating', cup.rivals, cup.playerRating);
   return cupStandings(cup).map((r) => r.id).reverse();
+}
+
+// ---------------- カップの解放とごほうび（B12 #39） ----------------
+// カップは上から順に開く：前のカップでメダル（銅以上。どのレベルでも）を取ると次のカップが開く。最初のカップはいつでも遊べる。
+// メダルを取ったカップは、そのカップのカラーリング（ゼッケン・帯の色・ボディの色）が ARCADE で使えるようになる。
+// メダルの記録（save.js の loadArcadeRecords().cup）から決めるので、以前のセーブでメダルを取っていたカップの次も開いている
+export const cupMedaled = (cupRec, id) => Object.values(cupRec?.[id] || {}).some((r) => r && r.pos >= 1 && r.pos <= 3);
+export function cupUnlocked(cupRec, id) {
+  const i = CUPS.findIndex((c) => c.id === id);
+  return i <= 0 || cupMedaled(cupRec, CUPS[i - 1].id);
+}
+// カラーリング（架空のスポンサー。render/livery.js の applyLivery の形）。color：ボディの色
+export const CUP_LIVERIES = {
+  kanto: { name: '関東サーキットカップ', color: '#f4f4f0', livery: { num: '7', team: 'KANTO CUP', main: 'HAYASE OIL', sponsors: ['HAYASE OIL', 'KANTO CUP', 'TSURUMI BRAKES'], stripe: '#1f6fe0', accent: '#0b1c3a' } },
+  street: { name: 'ストリートサーキットカップ', color: '#1b1d22', livery: { num: '23', team: 'STREET CUP', main: 'MINATOYA', sponsors: ['MINATOYA', 'STREET CUP', 'KOBAN WHEELS'], stripe: '#ff7a00', accent: '#ffd21a' } },
+  japan: { name: 'ジャパンサーキットシリーズ', color: '#c8102e', livery: { num: '1', team: 'JAPAN SERIES', main: 'SAKURADA', sponsors: ['SAKURADA', 'JAPAN SERIES', 'OHNUMA PARTS'], stripe: '#ffffff', accent: '#111111' } },
+  world: { name: 'ワールドチャレンジ', color: '#0f5132', livery: { num: '99', team: 'WORLD CHALLENGE', main: 'EIFEL-WERK', sponsors: ['EIFEL-WERK', 'WORLD CHALLENGE', 'NORDHAUS'], stripe: '#e8c15a', accent: '#0a0a0a' } },
+};
+export const unlockedLiveries = (cupRec) => CUPS.filter((c) => cupMedaled(cupRec, c.id) && CUP_LIVERIES[c.id]).map((c) => c.id);
+
+// ---------------- 遊んだ回数（B12 #16） ----------------
+// カップを始めた・最後まで走った回数、シングルレースを始めた・完走した回数（コースごと）。メダルの記録とは別のキー
+const STATS_KEY = 'ibr.arcade.stats.v1';
+export function loadArcadeStats() {
+  try {
+    const r = JSON.parse(globalThis.localStorage?.getItem(STATS_KEY) || '{}');
+    return { cup: r.cup || {}, single: r.single || {}, singleStarts: r.singleStarts || 0, singleFinishes: r.singleFinishes || 0 };
+  } catch (e) { return { cup: {}, single: {}, singleStarts: 0, singleFinishes: 0 }; }
+}
+// kind：'cupStart' | 'cupFinish'（key＝カップ id）・'singleStart' | 'singleFinish'（key＝レイアウト key）
+export function countArcade(kind, key) {
+  const S = loadArcadeStats();
+  if (kind === 'cupStart' || kind === 'cupFinish') { const c = (S.cup[key] ||= { starts: 0, finishes: 0 }); c[kind === 'cupStart' ? 'starts' : 'finishes']++; }
+  else { const c = (S.single[key] ||= { starts: 0, finishes: 0 }); if (kind === 'singleStart') { c.starts++; S.singleStarts++; } else { c.finishes++; S.singleFinishes++; } }
+  try { globalThis.localStorage?.setItem(STATS_KEY, JSON.stringify(S)); } catch (e) { /* */ }
+  return S;
 }

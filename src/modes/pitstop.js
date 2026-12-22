@@ -8,7 +8,7 @@ import { el, Menu, panel } from '../ui/ui.js';
 import { PIT_LIMIT_KMH, PIT_WALL_MIN, pitWorkTime, PIT_TIME, DRIVER_CHANGE_T } from '../data/pits.js';
 import { PARTS, PART_BY_ID } from '../data/parts.js';
 import { FUEL_PRICE } from '../data/cars.js';
-import { COMPOUNDS, RaceTires, AMBIENT } from '../physics/racetire.js';
+import { COMPOUNDS, RaceTires, AMBIENT, StreetWear } from '../physics/racetire.js';
 import { tireLife, freeCount, fmtMoney } from '../save.js';
 import { tireLifeText } from './tires.js';
 
@@ -103,8 +103,10 @@ export class PitStop {
   // タイヤ：交換しない／レーシングタイヤ（ストーリーは持っている種類だけ。ARCADE はすべて）
   tireOptions() {
     const m = this.m, mine = m.mine, st = m.game.story, arcade = !!(m.wk.arcade || m.wk.license); // ライセンス試験も無料・全種類
-    const cur = PART_BY_ID[mine.equipped.tire], rt = m.P.car.rt;
-    const opts = [{ id: null, label: '交換しない', sub: rt && rt.compound === 'wet' ? `${COMPOUNDS.wet.name}　残り ${tireLifeText(rt.life)}` : cur.race ? `${cur.name}　残り ${tireLifeText(tireLife(mine, cur.id))}` : cur.name }];
+    const cur = PART_BY_ID[mine.equipped.tire], rt = m.P.car.rt, sw = !rt && m.P.car.sw;
+    const opts = [{ id: null, label: '交換しない', sub: rt && rt.compound === 'wet' ? `${COMPOUNDS.wet.name}　残り ${tireLifeText(rt.life)}` : cur.race ? `${cur.name}　残り ${tireLifeText(tireLife(mine, cur.id))}` : sw ? `${cur.name}　残り ${tireLifeText(sw.life)}` : cur.name }];
+    // ストリートタイヤの摩耗（耐久・ARCADE の摩耗 ON）：同じ銘柄の新品に（ストーリーはパーツショップの値段の半額＝サーキットのタイヤ屋のレース特価）
+    if (sw) { const cost = arcade ? 0 : Math.round((cur.price || 0) / 2 / 1000) * 1000; opts.push({ id: 'street', street: true, name: cur.name, label: `${cur.name}（新品）に交換`, sub: `いまと同じ銘柄　${cost ? fmtMoney(cost) : '無料'}`, cost }); }
     for (const p of RACE_TIRES) {
       // レーシング仕様の 86（wk.raceCar）：どのコンパウンドもカルマのチームが用意している
       const have = arcade || m.wk.raceCar || mine.equipped.tire === p.id || (st && freeCount(st, p.id) > 0);
@@ -179,12 +181,13 @@ export class PitStop {
     this.zeroIn = false;
     this.work = pitWorkTime(!!tire, liters, swap);
     // 作業の順（pitWorkTime の内訳）：停止・ジャッキアップ → タイヤ交換 → 給油 → ドライバー交代
-    const cn = tire ? COMPOUNDS[tire.compound || PART_BY_ID[tire.id].race].name : '';
+    const tname = (t) => (t.street ? t.name : COMPOUNDS[t.compound || PART_BY_ID[t.id].race].name);
+    const cn = tire ? tname(tire) : '';
     this.tasks = !tire && !(liters > 0) && !swap ? [{ name: '停止・確認', t: this.work }]
       : [{ name: '停止・ジャッキアップ', t: PIT_TIME.base }, tire ? { name: `タイヤ交換（${cn}）`, t: PIT_TIME.tires } : null,
         liters > 0 ? { name: `給油 ${liters.toFixed(liters % 1 ? 1 : 0)}L`, t: liters / PIT_TIME.fuelLps, fuel: liters } : null, swap ? { name: 'ドライバー交代', t: DRIVER_CHANGE_T } : null].filter(Boolean);
     this.workTotal = this.work;
-    const cname = tire ? COMPOUNDS[tire.compound || PART_BY_ID[tire.id].race].name : '';
+    const cname = cn;
     this.workText = [tire ? `${cname}に交換` : '', liters > 0 ? `給油 ${liters.toFixed(liters % 1 ? 1 : 0)}L` : '', swap ? 'ドライバー交代' : ''].filter(Boolean).join('・') || '作業なし';
     this.state = 'service';
     m.game.audio.beep(700, 0.1, 0.12);
@@ -208,7 +211,8 @@ export class PitStop {
   finishService() {
     const m = this.m, s = m.session, e = m.P, car = e.car, { tire, liters, change } = this.job;
     if (liters > 0 && car.fuel) car.fuel.liters = Math.min(car.fuel.tank, car.fuel.liters + liters);
-    if (tire && tire.compound) { car.rt = new RaceTires(tire.compound).warm(); } // ウェット（ライセンス試験。タイヤウォーマーで温めてある）
+    if (tire && tire.street) car.sw = new StreetWear(); // ストリートタイヤの新品（耐久・ARCADE の摩耗 ON）
+    else if (tire && tire.compound) { car.rt = new RaceTires(tire.compound).warm(); } // ウェット（ライセンス試験。タイヤウォーマーで温めてある）
     else if (tire) {
       const p = PART_BY_ID[tire.id];
       if (m.mine.equipped.tire !== p.id) {
@@ -227,7 +231,7 @@ export class PitStop {
     // 作業の表示を消す（ドライバー交代のあとはチームメイトの周回の早送りで update が呼ばれないので、ここで）
     const pr = m.hud.prompt; pr.textContent = ''; pr.style.display = 'none'; pr.classList.remove('pit-work');
     if (m.onPitRepair) m.onPitRepair(); // ぶつけた損傷を直す（physics/driver.js）
-    if (m.onPitService) m.onPitService({ compound: tire ? tire.compound || PART_BY_ID[tire.id].race : null, liters, change: change || 0 });
+    if (m.onPitService) m.onPitService({ compound: tire ? (tire.street ? 'street' : tire.compound || PART_BY_ID[tire.id].race) : null, liters, change: change || 0 });
     m.hud.flash(change ? 'DRIVER CHANGE' : 'GO!', 0.8, this.workText);
     m.game.audio.beep(1100, 0.2, 0.2);
   }
