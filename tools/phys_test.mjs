@@ -19,3 +19,16 @@ for (const id of Object.keys(CARS)) {
   while(t<8){ v.input={throttle: v.kmh<60?0.6:0.2, brake:0, steer: 1}; v.step(dt); t+=dt; if(t>3) maxAy=Math.max(maxAy, Math.abs(v.vu*v.w)/9.81);} 
   console.log(id.padEnd(9), '0-100', t100?.toFixed(2), 's  400m', t400?.toFixed(2),'s  Vmax', vmax.toFixed(0), 'km/h  brake100', bd.toFixed(1),'m  latG', maxAy.toFixed(2), 'beta', (Math.atan2(v.vv,v.vu)*57.3).toFixed(1));
 }
+// 実車の目安との比較（B15 #29）：純正の定常円旋回（80km/h）の横G が、目安の範囲（tools/latg_fit.mjs の LATG_TARGET）±0.03G に入っているか。外れたら失敗
+{
+  const { latLimit, LATG_TARGET, LATG_TOL, balanceWord } = await import('./latg_fit.mjs');
+  const bad = [];
+  for (const id of Object.keys(CARS)) {
+    const T = LATG_TARGET[id]; if (!T) { bad.push(`${id}: 目安が無い`); continue; }
+    const r = latLimit(buildSpec(id, stockEquip(id)));
+    const ok = r.g >= T[0] - LATG_TOL && r.g <= T[1] + LATG_TOL;
+    console.log(id.padEnd(9), 'latG80', r.g.toFixed(3), `目安 ${T[0]}〜${T[1]}`, balanceWord(r.bal), ok ? 'OK' : 'NG');
+    if (!ok) bad.push(`${id}: ${r.g.toFixed(3)}G（目安 ${T[0]}〜${T[1]}G ±${LATG_TOL}）`);
+  }
+  if (bad.length) { console.error('横G が実車の目安から外れた:\n  ' + bad.join('\n  ')); process.exit(1); }
+}

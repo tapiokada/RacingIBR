@@ -12,7 +12,7 @@ const cache = new Map();
 // 諸元の指紋（同じ車・同じパーツ・同じセッティングなら同じ）
 function keyOf(s) {
   const t = s.trans || {};
-  return [s.mass, s.mu, s.muX, s.brakeTorque, s.brakeBias, s.clF, s.clR, s.cd, s.area, s.frontWeight, s.wheelbase, s.steerLock, s.peakAngle, s.steerRef, s.maxPowerPS, s.tireRadius, s.cgHeight, s.rollFront, s.tireC, s.fzN, t.id, s.susp ? JSON.stringify(s.susp) : '', s.tire?.race || ''].join('|');
+  return [s.mass, s.mu, s.muX, s.brakeTorque, s.brakeBias, s.clF, s.clR, s.cd, s.area, s.frontWeight, s.wheelbase, s.steerLock, s.peakAngle, s.steerRef, s.maxPowerPS, s.tireRadius, s.cgHeight, s.rollFront, s.tireC, s.fzN, s.fzNF, s.fzNR, s.muAxF, s.muAxR, s.camLossF, s.camLossR, t.id, s.susp ? JSON.stringify(s.susp) : '', s.tire?.race || ''].join('|');
 }
 
 // 速さを保つアクセル・ブレーキ（戻り値：アクセル開度）

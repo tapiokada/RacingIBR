@@ -2,6 +2,8 @@
 import { CARS } from '../data/cars.js';
 import { PART_BY_ID, partFits } from '../data/parts.js';
 import { applyChassis } from './setup.js';
+import { SUS_TYPE, SUS_TYPE_NAME } from '../data/cars.js';
+import { STOCK_LATG } from '../data/latg.js';
 
 const lerpTable = (tbl, x) => {
   if (x <= tbl[0][0]) return tbl[0][1];
@@ -72,6 +74,7 @@ export function tireShape(slide) {
 const LEGACY_TIRE = { tireB: 2.08, tireC: 1.4 };
 // 荷重感度の基準荷重：タイヤ幅 225mm あたり 3300N（約 1350kg の車の1輪。racetire.js の FZ_REF と同じ）。幅に比例
 export const FZ_N = 3300;
+export const AX_WIDTH_EXP = 0.18; // 純正のタイヤ幅による接地面の倍率（幅/225mm の何乗か。B15 #43）
 // ブレーキの熱容量 [J/°C]：86-GR の純正で 4.4kJ/°C。純正のブレーキの容量（車種の brakeTorque）の 1.5 乗に比例
 // （大きなブレーキの車はローターの径も厚みも大きい。車重に比例させると、重くて速い車（R35）が1周の途中でフェードしてコースの外へ出ていた）。
 // 1点の温度はパッドが当たる面の温度の代わりなので、ローターの重さ全体より小さい（2 倍では純正のブレーキでも 160→50km/h のフルブレーキの
@@ -126,6 +129,11 @@ export function buildSpec(carId, equipped, setup = null) {
   // 幅による荷重感度の差（同じ荷重でも幅の広いタイヤは荷重の割合が小さい）は vehicle.js で fzN（タイヤ幅に比例する基準荷重）から計算するので、
   // ここでは残りの接地面の分だけ（以前は荷重感度の分も含めて 0.25 乗。B15 で 0.18 乗）
   const widthGrip = Math.pow(Wn / W0, 0.18);
+  // 軸ごとのタイヤ幅（B15 #43。GT3 235/305 など前後で幅の違う車）：軸ごとの基準荷重（荷重感度）と、接地面の倍率（純正の幅の 0.18 乗、225mm で 1）。
+  // 以前は接地面の倍率が純正に対する比だけで、純正の幅の違い（AE86 185mm と R35 255/285mm）はグリップに出ていなかった。
+  // 幅のパーツ（tw）は前後に同じ幅を足し、その分は widthGrip（spec.mu）に入る
+  const WF = (car.tireWF || W0) + tw.dw, WR = (car.tireWR || W0) + tw.dw;
+  const axGrip = (w) => Math.pow(w / 225, AX_WIDTH_EXP);
   const inchGrip = 1 + 0.015 * wheel.inch - 0.0025 * wheel.inch * (wheel.inch - 1);
   const stiff = 1 / (1 + 0.07 * wheel.inch + 0.25 * (Wn / W0 - 1)); // ピークに達するスリップ角・スリップ率が小さく＝応答が鋭く
   const frontWeight = car.frontWeight + (eng.weight - (PART_BY_ID[car.stock.engine].weight || 0)) * 0.0006;
@@ -144,7 +152,8 @@ export function buildSpec(carId, equipped, setup = null) {
     idle: eng.idle, redline, limiter, engineInertia: eng.inertia * 0.75 * (et ? et.inertia : 1) * (pis?.inertia || 1),
     cylinders: eng.cylinders,
     loud: muf.loud,
-    mu: tire.mu * sus.grip * widthGrip * inchGrip, ...(tire.slide != null ? tireShape(tire.slide) : LEGACY_TIRE), fzN: FZ_N * (Wn / 225), muX: tire.muX || 1.12, peakAngle: tire.peakAngle * stiff, peakRatio: tire.peakRatio, steerRef: tire.peakAngle, // steerRef: 速度感応ステアの基準（タイヤ銘柄で決まり、扁平化では変えない）
+    mu: tire.mu * sus.grip * widthGrip * inchGrip, ...(tire.slide != null ? tireShape(tire.slide) : LEGACY_TIRE), fzN: FZ_N * (Wn / 225), fzNF: FZ_N * (WF / 225), fzNR: FZ_N * (WR / 225), muAxF: axGrip(car.tireWF || W0), muAxR: axGrip(car.tireWR || W0), tireWF: WF, tireWR: WR,
+    camLossF: SUS_TYPE[car.susF] ?? 0.35, camLossR: SUS_TYPE[car.susR] ?? 0.35, muX: tire.muX || 1.12, peakAngle: tire.peakAngle * stiff, peakRatio: tire.peakRatio, steerRef: tire.peakAngle, // steerRef: 速度感応ステアの基準（タイヤ銘柄で決まり、扁平化では変えない）
     // fzN：荷重感度の基準荷重[N]（タイヤ幅 225mm で 3300N。vehicle.js）、tireB・tireC：タイヤの曲線（銘柄の slide から）
     wheelPart: wheel, widthPart: tw, tireW: Wn, rimIn: (car.rimIn || 17) + wheel.inch, wheelMass,
     wheelInertiaK: wheel.inertia * (1 + 0.004 * tw.dw), // 回転慣性の倍率
@@ -205,12 +214,15 @@ export function refreshSpecStats(spec) {
 
 // 戦闘力（簡易指標）
 // 車高調の効き：物理では車高・キャンバーから横G が伸びる（spec.mu には sus.grip の 0〜1% しか入らない）。
-// 測った横G の伸び（parts.js の latG）を、タイヤの μ に直して足す。タイヤを替えたときは μ +1% で横G 約 +0.89%（tools/latg_probe.mjs・28車種の中央値）
-const LAT_PER_MU = 0.89;
+// 測った横G の伸び（parts.js の latG）を、タイヤの μ に直して足す。タイヤを替えたときは μ +1% で横G 約 +0.81%（tools/latg_fit.mjs の測り方・28車種の中央値。
+// B15 #43 の前は 0.89：荷重感度を強くした分、μ を上げても旋回の外輪で少し頭打ちになる）
+const LAT_PER_MU = 0.81;
 export function ratingOf(s) {
   const power = s.maxPowerPS / (s.mass / 1000); // PS/t
   const susK = (1 + (s.sus.latG || 0) / LAT_PER_MU) / (s.sus.grip || 1); // sus.grip は s.mu に入っているので、その分を除いた残り
-  const grip = s.mu * susK * (1 + (s.clF + s.clR) * 0.15);
+  // 純正のタイヤ幅による接地面の倍率（B15 #43。軸ごと：前後の重さの割合で平均）
+  const axK = (s.muAxF || 1) * s.frontWeight + (s.muAxR || 1) * (1 - s.frontWeight);
+  const grip = s.mu * axK * susK * (1 + (s.clF + s.clR) * 0.15);
   const brake = Math.min(1.3, s.brakeTorque / (s.mass * 3.4));
   return Math.round(power * 2.2 + grip * 220 + brake * 60 + (s.trans.close < 1 || s.trans.id === 'tm_full' ? 15 : 0) + (s.sus.custom ? 6 : 0));
 }
@@ -219,10 +231,20 @@ export function stockEquip(carId) {
   return { ...CARS[carId].stock };
 }
 
-// 例 225/40R18（外径は純正のまま、扁平率をリム径から逆算して5刻み）
+// 例 225/40R18（外径は純正のまま、扁平率をリム径から逆算して5刻み）。前後で幅の違う車は「前 / 後」（例 235/35R19 / 305/30R19）
 export function tireSize(spec) {
   const d = spec.tireRadius * 2000, rim = spec.rimIn * 25.4;
-  const aspect = Math.round((((d - rim) / 2) / spec.tireW) * 20) * 5;
-  return `${spec.tireW}/${aspect}R${spec.rimIn}`;
+  const one = (w) => `${w}/${Math.round((((d - rim) / 2) / w) * 20) * 5}R${spec.rimIn}`;
+  const wF = spec.tireWF ?? spec.tireW, wR = spec.tireWR ?? spec.tireW;
+  return wF === wR ? one(wF) : `${one(wF)} / ${one(wR)}`;
 }
+
+// 限界特性（B15 #29。ガレージ・ショップの諸元の表示）：純正の定常円旋回（80km/h）の横G と、限界でアンダーかオーバーか（data/latg.js。tools/latg_fit.mjs WRITE=1）と足回りの形式
+const BAL_WORD = (b) => (b > 0.19 ? '強アンダー' : b > 0.14 ? 'アンダー' : b > 0.08 ? '弱アンダー' : b > -0.03 ? 'ニュートラル' : b > -0.1 ? '弱オーバー' : 'オーバー');
+export function limitText(carId) {
+  const r = STOCK_LATG[carId], car = CARS[carId];
+  if (!r || !car) return '—';
+  return `横G ${r.g.toFixed(2)}G・${BAL_WORD(r.bal)}`;
+}
+export const suspText = (carId) => { const c = CARS[carId]; return c?.susF ? `${SUS_TYPE_NAME[c.susF]}／${SUS_TYPE_NAME[c.susR]}` : '—'; };
 

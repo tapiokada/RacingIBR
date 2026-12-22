@@ -355,18 +355,42 @@ const CHASSIS = {
 };
 for (const [id, c] of Object.entries(CHASSIS)) Object.assign(CARS[id], c);
 
-// 純正タイヤサイズ（公表値。前後異径は平均）：幅[mm]・リム径[inch]
-const TIRES = { '86-GR': [215, 18], 'BRZ-ZD': [215, 18], 'RS-RS': [205, 17], 'SWIFT-S': [195, 17], '80-Supra': [245, 17], 'S2K-AP': [230, 17], 'WRX-IMP': [245, 18], 'EVO-IX': [235, 17], 'Z-32': [235, 16], 'R34-GTR': [245, 18], 'RX7-FD': [245, 17], 'RX7-FC': [205, 15], 'NSX-NA1': [215, 16], 'NSX-NA2': [235, 17], 'R32-GTR': [225, 16], 'R33-GTR': [245, 17], 'R35-GTR': [270, 20], '180-SX': [205, 15], 'R30-RS': [195, 15], 'EK9-CTR': [195, 15], 'AE86-LV': [185, 14], 'E30-325': [195, 14], 'CAYMAN-S': [250, 18], 'M3-E46': [240, 18], 'MEGANE-RS': [235, 19], 'GT3-997': [270, 19], 'GOLF-GTI': [225, 18], 'GOLF-R': [225, 18] };
-for (const [id, [w, r]] of Object.entries(TIRES)) { CARS[id].tireW = w; CARS[id].rimIn = r; CARS[id].stock.wheel = 'wh_stock'; CARS[id].stock.tirewidth = 'tw_stock'; }
+// 純正タイヤサイズ（公表値）：幅[mm]・リム径[inch]、前後で幅の違う車は [前, 後] の幅（B15 #43。以前は前後の平均）。
+// tireW は前後の平均（重さ・前面投影面積・表示）、tireWF・tireWR は軸ごとの荷重感度の基準荷重とグリップ（spec.js）
+const TIRES = { '86-GR': [215, 18], 'BRZ-ZD': [215, 18], 'RS-RS': [205, 17], 'SWIFT-S': [195, 17], '80-Supra': [[235, 255], 17], 'S2K-AP': [[215, 245], 17], 'WRX-IMP': [245, 18], 'EVO-IX': [235, 17], 'Z-32': [[225, 245], 16], 'R34-GTR': [245, 18], 'RX7-FD': [235, 17], 'RX7-FC': [205, 15], 'NSX-NA1': [[205, 225], 16], 'NSX-NA2': [[215, 255], 17], 'R32-GTR': [225, 16], 'R33-GTR': [245, 17], 'R35-GTR': [[255, 285], 20], '180-SX': [205, 15], 'R30-RS': [195, 15], 'EK9-CTR': [195, 15], 'AE86-LV': [185, 14], 'E30-325': [195, 14], 'CAYMAN-S': [[235, 265], 18], 'M3-E46': [[225, 255], 18], 'MEGANE-RS': [235, 19], 'GT3-997': [[235, 305], 19], 'GOLF-GTI': [225, 18], 'GOLF-R': [225, 18] };
+for (const [id, [w, r]] of Object.entries(TIRES)) {
+  const [wF, wR] = Array.isArray(w) ? w : [w, w];
+  Object.assign(CARS[id], { tireW: (wF + wR) / 2, tireWF: wF, tireWR: wR, rimIn: r });
+  CARS[id].stock.wheel = 'wh_stock'; CARS[id].stock.tirewidth = 'tw_stock';
+}
+
+// 足回りの形（B15 #43）：純正のロール勾配[deg/g]と、前後のサスペンションの形式（キャンバー変化の係数 SUS_TYPE：
+// 車体が 1° ロールしたときに外輪の対地キャンバーがポジティブ側へ何度動くか）。
+// ストラットはロールでキャンバーが大きく逃げ、ダブルウィッシュボーンはあまり逃げない。リジッド（車軸式）はタイヤが路面に垂直のまま。
+// [ロール勾配, 前の形式, 後の形式, 前のキャンバー, 後のキャンバー]（キャンバーは純正の静的なネガティブ量[°]。以前は全車 前0.5°・後1.0°）
+// ロール勾配：70〜80年代の車 4〜5deg/g、90年代 3.5〜4、現代 2.5〜3、GT3 約 2（純正・ストリート車高調・サーキット車高調。フルカスタマイズは設定のばね・スタビから）
+export const SUS_TYPE = { strut: 0.6, dw: 0.25, multi: 0.35, semi: 0.5, beam: 0.15, rigid: 0.05 };
+export const SUS_TYPE_NAME = { strut: 'ストラット', dw: 'Wウィッシュボーン', multi: 'マルチリンク', semi: 'セミトレ', beam: 'トーションビーム', rigid: 'リジッド' }; // 表示用の短い名前（ダブルウィッシュボーン・セミトレーリングアーム・4リンクのリジッド）
+const GEOM = {
+  '86-GR': [2.9, 'strut', 'dw', 0.8, 1.3], 'BRZ-ZD': [2.9, 'strut', 'dw', 0.8, 1.3], 'RS-RS': [5.0, 'dw', 'multi', 0.1, 1.2], 'SWIFT-S': [4.2, 'strut', 'beam', 0.4, 1.2],
+  '80-Supra': [3.4, 'dw', 'dw', 0.7, 1.0], 'S2K-AP': [2.5, 'dw', 'dw', 1.3, 1.5], 'WRX-IMP': [3.1, 'strut', 'dw', 1.1, 1.0], 'EVO-IX': [3.1, 'strut', 'multi', 0.8, 1.2],
+  'Z-32': [3.6, 'multi', 'multi', 0.8, 1.0], 'R34-GTR': [3.2, 'multi', 'multi', 1.2, 1.3], 'RX7-FD': [3.4, 'dw', 'dw', 0.4, 1.2], 'RX7-FC': [4.0, 'strut', 'semi', 0.8, 1.0],
+  'NSX-NA1': [3.3, 'dw', 'dw', 0.4, 1.5], 'NSX-NA2': [3.1, 'dw', 'dw', 0.8, 1.8], 'R32-GTR': [4.6, 'multi', 'multi', 0.2, 1.0], 'R33-GTR': [4.2, 'multi', 'multi', 0.3, 1.2],
+  'R35-GTR': [2.4, 'dw', 'multi', 0.5, 1.5], '180-SX': [4.0, 'strut', 'multi', 0.8, 1.0], 'R30-RS': [4.9, 'strut', 'semi', 0.3, 0.8], 'EK9-CTR': [3.8, 'dw', 'dw', 0.5, 1.0],
+  'AE86-LV': [5.0, 'strut', 'rigid', 0.3, 0.0], 'E30-325': [4.6, 'strut', 'semi', 0.4, 1.6], 'CAYMAN-S': [3.0, 'strut', 'strut', 0.3, 1.6], 'M3-E46': [2.7, 'strut', 'multi', 1.6, 1.6],
+  'MEGANE-RS': [2.5, 'strut', 'beam', 1.2, 1.3], 'GT3-997': [2.0, 'strut', 'multi', 1.5, 1.8], 'GOLF-GTI': [3.0, 'strut', 'multi', 0.8, 1.2], 'GOLF-R': [2.9, 'strut', 'multi', 1.3, 1.3],
+};
+for (const [id, [rg, f, r, cF, cR]] of Object.entries(GEOM)) Object.assign(CARS[id], { rollGrad: rg, susF: f, susR: r, camberF: cF, camberR: cR });
 
 // 純正タイヤの銘柄（B15：車の個性）。以前は全車ストリートスポーツタイヤだった。
 // 年代と車の性格で決める：80年代〜90年代初めの車・実用寄りの車はコンフォート、スポーツカーはストリートスポーツ、
-// 2000年代以降の高性能車はハイグリップ、サーキット向けの限定車（メガーヌ R.S. トロフィー）は S タイヤ相当。
+// 2000年代以降の高性能車はハイグリップ（B15 #24：GR86 RZ・BRZ S はミシュラン パイロットスポーツ4、メガーヌ R.S. トロフィーは S タイヤ相当 → ハイグリップ、
+// M3 E46 はハイグリップ → ストリートスポーツ。以前のメガーヌは横G 1.094G で GT3・R35 より上だった）。
 // 荷重感度は荷重の絶対値とタイヤ幅が基準（spec.js の fzN）なので、重い車・細いタイヤほど不利
 const STOCK_TIRE = {
   'AE86-LV': 'tire_comfort', 'R30-RS': 'tire_comfort', 'E30-325': 'tire_comfort', 'RX7-FC': 'tire_comfort', '180-SX': 'tire_comfort', 'Z-32': 'tire_comfort',
-  'EVO-IX': 'tire_high', 'R35-GTR': 'tire_high', 'CAYMAN-S': 'tire_high', 'M3-E46': 'tire_high', 'GT3-997': 'tire_high',
-  'MEGANE-RS': 'tire_s',
+  'EVO-IX': 'tire_high', 'R35-GTR': 'tire_high', 'CAYMAN-S': 'tire_high', 'GT3-997': 'tire_high',
+  '86-GR': 'tire_high', 'BRZ-ZD': 'tire_high', 'MEGANE-RS': 'tire_high',
 };
 for (const [id, t] of Object.entries(STOCK_TIRE)) CARS[id].stock.tire = t;
 

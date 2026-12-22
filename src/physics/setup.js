@@ -183,7 +183,10 @@ export function applyChassis(spec, setup) {
     susp.rideF = stockRide - p.drop; susp.rideR = stockRide - p.drop + 3;
     susp.freqF = p.freq[0]; susp.freqR = p.freq[1];
     susp.dampCF = susp.dampCR = p.dampC; susp.dampEF = susp.dampER = p.dampE;
-    susp.camberF = p.camber[0]; susp.camberR = p.camber[1];
+    // キャンバー：純正は車ごとの値（B15 #43）、車高調は表の値（純正の方が大きければ純正）
+    const stockSus = spec.sus.id === 'sus_stock' || !SUS_PRESET[spec.sus.id];
+    susp.camberF = stockSus ? (car.camberF ?? p.camber[0]) : Math.max(p.camber[0], car.camberF ?? 0);
+    susp.camberR = stockSus ? (car.camberR ?? p.camber[1]) : Math.max(p.camber[1], car.camberR ?? 0);
     susp.toeF = p.toe[0]; susp.toeR = p.toe[1];
   }
   const w = (f) => (2 * Math.PI * f) ** 2;
@@ -203,7 +206,9 @@ export function applyChassis(spec, setup) {
     // 純正などは目標ロール勾配[deg/g]と前後配分(rollFront)から逆算
     const p = SUS_PRESET[spec.sus.id] || SUS_PRESET.sus_stock;
     const h = spec.cgHeight;
-    const Ktot = m * 9.81 * h / (p.rollGrad * Math.PI / 180) + m * 9.81 * h;
+    // 純正は車ごとのロール勾配（B15 #43。cars.js の rollGrad。以前は全車 3.0deg/g）。車高調はそれより小さい方
+    const rg = spec.sus.id === 'sus_stock' || !SUS_PRESET[spec.sus.id] ? (car.rollGrad || p.rollGrad) : Math.min(p.rollGrad, car.rollGrad || p.rollGrad);
+    const Ktot = m * 9.81 * h / (rg * Math.PI / 180) + m * 9.81 * h;
     const rf = spec.rollFront;
     KaF = Math.max(0.2 * unitF, Ktot * rf - KsF);
     KaR = Math.max(0.2 * unitR, Ktot * (1 - rf) - KsR);

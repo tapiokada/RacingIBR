@@ -1,7 +1,7 @@
 // チューニングショップ（パーツ交換・購入・売却）
 import { el, panel, hoverAllowed } from './ui.js';
 import { CATEGORIES, PARTS, PART_BY_ID, CATEGORY_NAME, RANK_STARS, partFits } from '../data/parts.js';
-import { buildSpec, tireSize } from '../physics/spec.js';
+import { buildSpec, tireSize, limitText, suspText } from '../physics/spec.js';
 import { freeCount, addPart, activeCar, fmtMoney } from '../save.js';
 import { CARS } from '../data/cars.js';
 import { dealerStock, dealerBuy, tradeInQuote, tradeInPrice, tradeBlock, tradeIn, TRADE_RATE, MARKET } from '../data/dealer.js';
@@ -88,6 +88,8 @@ export function specSummary(spec) {
     ['パワーウェイトレシオ', `${spec.pwr.toFixed(2)} kg/PS`],
     ['グリップ', spec.mu.toFixed(2)],
     ['タイヤサイズ', tireSize(spec)],
+    ['限界特性（純正）', limitText(spec.carId)],
+    ['足回り（前／後）', suspText(spec.carId)],
     ['ダウンフォース係数', (spec.clF + spec.clR).toFixed(2)],
     ['レブリミット', `${spec.redline} rpm`],
     ['100→0km/h 停止距離（目安）', `${stopDist(spec).toFixed(1)} m`],
