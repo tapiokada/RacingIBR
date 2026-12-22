@@ -2,7 +2,7 @@
 import { DriveSession } from '../session.js';
 import { Hud } from '../ui/hud.js';
 import { VIEW_NAMES } from '../render/cameras.js';
-import { pauseMenu } from './common.js';
+import { groupedPause } from './common.js';
 import { openSetup } from '../ui/setup.js';
 import { savePracticeSetup } from '../save.js';
 import { amagasakiMapLines, amaNearestRoad, AMA_PLACES } from '../render/amagasaki.js';
@@ -65,15 +65,18 @@ export class AmaFreeMode {
     this.hud.drawMap([{ x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }]);
   }
 
-  pause() {
+  pause(select) {
     const g = this.game;
     this.paused = true;
-    pauseMenu(g, 'PAUSE', [
-      { label: '再開', action: () => { this.paused = false; } },
-      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() },
-      ...AMA_SPOTS.map((sp, k) => ({ label: `${sp.label}へ`, sub: sp.sub, action: () => g.transition(() => g.setMode(new AmaFreeMode(g, { ...this.opts, spot: k }))) })),
-      { label: 'PRACTICEメニューへ', action: () => g.transition(() => g.setMode(new TitleMode(g, 'practice'))) },
-    ], () => { this.paused = false; });
+    // ポーズ（B4・#30）：街と同じグループ分け（common.js の groupedPause）
+    groupedPause(g, {
+      select, onResume: () => { this.paused = false; }, reopen: (label) => this.pause(label), info: [`FREE RUN（尼崎）　${this.nearPlace()}`],
+      groups: [
+        { id: 'run', sub: '尼崎の中で移動', items: AMA_SPOTS.map((sp, k) => ({ label: `${sp.label}へ`, sub: sp.sub, action: () => g.transition(() => g.setMode(new AmaFreeMode(g, { ...this.opts, spot: k }))) })) },
+        { id: 'team', sub: 'セッティング', items: [{ label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() }] },
+        { id: 'sys', sub: '操作一覧・PRACTICE メニューへ（共通設定はいちばん上）', items: [{ label: 'PRACTICEメニューへ', action: () => g.transition(() => g.setMode(new TitleMode(g, 'practice'))) }] },
+      ],
+    });
   }
 
   openSetting() {

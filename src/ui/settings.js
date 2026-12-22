@@ -1,9 +1,9 @@
 // CommonSetting（キー配置変更ほか）
 import { TIRE_MODES, TIRE_MODE_NAME } from '../physics/racetire.js';
 import { el, panel } from './ui.js';
-import { ACTIONS, DEFAULT_SETTINGS, keyLabel, saveSettings, PAD_BUTTONS, PAD_RSTICK } from '../input.js';
+import { ACTIONS, DEFAULT_SETTINGS, keyLabel, saveSettings, PAD_RSTICK, padButtonMap } from '../input.js';
 import { AI_LEVELS, AI_LEVEL_NAME, setAiLevel } from '../ai.js';
-import { setMapUp } from './hud.js';
+import { setMapUp, setLegendMode } from './hud.js';
 import { DIFFS, DIFF_IDS, applyDiff, diffOf } from '../data/difficulty.js';
 
 export function openSettings(game, onClose) {
@@ -99,10 +99,39 @@ export function openSettings(game, onClose) {
       opt('ハンドルの感度（中央付近のおだやかさ）', name, () => { const i = CURVES.findIndex((x) => x[0] === (s.padSteerCurve ?? 1.5)); s.padSteerCurve = CURVES[(i + 1) % CURVES.length][0]; });
     }
     level('振動の強さ', 'padRumble', '衝突・縁石。0＝OFF');
+    // 標準配置でないパッド・ボタンの入れ替え（A2b）
+    opt('トリガーの読み方', () => ({ auto: '自動', button: 'ボタン（標準配置）', axis: '軸（−1〜+1）' })[s.padTrig || 'auto'], () => { const L = ['auto', 'button', 'axis']; s.padTrig = L[(L.indexOf(s.padTrig || 'auto') + 1) % 3]; });
+    list.appendChild(el('div', { class: 'hint' }, '自動：標準配置のパッドはボタン（RT・LT）、標準配置でないパッドで LT・RT が軸（離すと −1）のときは軸で読みます（軸2＝LT・軸5＝RT。右スティックは軸3・4）。アクセルが半分踏んだままになる・効かないときは「軸」「ボタン」を試してください。下の入力メーターで確かめられます。'));
+    opt('シフト（LB・RB）', () => ((s.padShift || 'lbrb') === 'lbrb' ? 'LB ダウン・RB アップ' : 'LB アップ・RB ダウン'), () => { s.padShift = (s.padShift || 'lbrb') === 'lbrb' ? 'rblb' : 'lbrb'; setTimeout(build, 0); });
+    opt('X・Y の操作', () => (s.padSwapXY ? 'X バック・Y ハンドブレーキ' : 'X ハンドブレーキ・Y バック'), () => { s.padSwapXY = !s.padSwapXY; setTimeout(build, 0); });
+    {
+      // 入力メーター（A2b）：ハンドル・アクセル・ブレーキ（設定を通したあとの値）と、押しているボタン・生の軸の値
+      const mk = (cls) => { const f = el('span', { class: 'im-fill ' + cls }); return [el('span', { class: 'im-bar' }, f), f]; };
+      const [sb, sf] = mk('im-steer'), [tb, tf] = mk('im-thr'), [bb, bf] = mk('im-brk');
+      const sv = el('b'), tv = el('b'), bv = el('b'), raw = el('div', { class: 'im-raw' });
+      const box = el('div', { class: 'in-meter' },
+        el('div', { class: 'im-row' }, el('span', {}, 'ハンドル'), sb, sv),
+        el('div', { class: 'im-row' }, el('span', {}, 'アクセル'), tb, tv),
+        el('div', { class: 'im-row' }, el('span', {}, 'ブレーキ'), bb, bv), raw);
+      list.appendChild(el('div', { class: 'key-sep' }, '入力メーター（パッドを動かして確かめる）'));
+      list.appendChild(box);
+      const BN = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L押', 'R押', '↑', '↓', '←', '→', 'Home'];
+      const tick = () => {
+        if (!box.isConnected) return;
+        const P = game.input.pad, R = game.input.padRaw || {};
+        const st = P.steer || 0;
+        sf.style.left = `${50 + Math.min(0, st) * 50}%`; sf.style.width = `${Math.abs(st) * 50}%`;
+        tf.style.width = `${(P.throttle || 0) * 100}%`; bf.style.width = `${(P.brake || 0) * 100}%`;
+        sv.textContent = `${st >= 0 ? '+' : ''}${st.toFixed(2)}`; tv.textContent = `${Math.round((P.throttle || 0) * 100)}%`; bv.textContent = `${Math.round((P.brake || 0) * 100)}%`;
+        raw.textContent = !P.connected ? 'パッドが接続されていません' : `押しているボタン：${(R.buttons || []).map((v, i) => (v > 0.5 ? BN[i] || `#${i}` : null)).filter(Boolean).join(' ') || 'なし'}　｜　軸：${(R.axes || []).map((v, i) => `${i}:${(+v).toFixed(2)}`).join(' ')}　｜　トリガー：${R.axisTrig ? '軸で読んでいる' : 'ボタンで読んでいる'}${R.mapping === 'standard' ? '' : '（標準配置ではない）'}`;
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
     list.appendChild(el('div', { class: 'hint' }, '左スティックの左右でハンドル（倒した量に比例。感度が強いほど、少し倒したときの切れ角が小さく、端で一気に切れる）、RT でアクセル・LT でブレーキ（踏んだ量に比例）。パッドのときは、キー向けの「なめらか」（少しずつ切れる）は使いません。振動は Gamepad の振動に対応したブラウザ・パッドだけ。'));
     {
-      // ボタンの割り当て（標準配置。変更はできない）
-      const map = [['左スティック ←→', 'ハンドル'], ['RT（右トリガー）', 'アクセル'], ['LT（左トリガー）', 'ブレーキ'], ...PAD_BUTTONS.filter((m) => !m.repeat).map((m) => [m.label, m.what]), ['十字キー', 'メニューの選択（←→で値を変える）'], ...PAD_RSTICK.map((m) => [m.label, m.what])];
+      // ボタンの割り当て（標準配置。シフトの左右と X・Y の入れ替えだけ変えられる）
+      const map = [['左スティック ←→', 'ハンドル'], ['RT（右トリガー）', 'アクセル'], ['LT（左トリガー）', 'ブレーキ'], ...padButtonMap(s).filter((m) => !m.repeat).map((m) => [m.label, m.what]), ['十字キー', 'メニューの選択（←→で値を変える）'], ...PAD_RSTICK.map((m) => [m.label, m.what])];
       const box = el('div', { class: 'hint pad-map' });
       for (const [k, v] of map) box.appendChild(el('div', {}, el('b', {}, k), '：', v));
       list.appendChild(box);
@@ -143,6 +172,9 @@ export function openSettings(game, onClose) {
     list.appendChild(el('div', { class: 'hint' }, 'ON：速いとき・縁石や芝の上・壁や車に当たったときに、カメラが少し揺れます（ギャラリー視点は揺れません）。酔いやすい人は OFF に。'));
     opt('マップの向き', () => (s.mapUp === 'heading' ? '進行方向が上' : '北が上'), () => { s.mapUp = setMapUp(s.mapUp === 'heading' ? 'north' : 'heading'); });
     list.appendChild(el('div', { class: 'hint' }, '左下のマップ。走行中も「マップの向き」キー（初期値 O）で切り替えられます。拡大率は「マップの拡大率」キー（初期値 M）。'));
+    const LEG = { auto: '自動（最初の20秒と拡大中だけ）', always: 'いつも出す', off: '出さない' };
+    opt('マップの凡例', () => LEG[s.mapLegend || 'auto'], () => { s.mapLegend = setLegendMode({ auto: 'always', always: 'off', off: 'auto' }[s.mapLegend || 'auto']); });
+    list.appendChild(el('div', { class: 'hint' }, '自動：エリアに入って最初の20秒と、マップを拡大している間だけ色の意味を出します（ほかは「凡例：M」の1行）。'));
     list.appendChild(el('div', { class: 'key-sep' }, 'サウンド'));
     vol('BGM音量', 'bgm');
     vol('効果音・エンジン音量', 'se');

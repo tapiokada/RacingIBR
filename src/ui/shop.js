@@ -4,7 +4,7 @@ import { CATEGORIES, PARTS, PART_BY_ID, CATEGORY_NAME, RANK_STARS, partFits } fr
 import { buildSpec, tireSize } from '../physics/spec.js';
 import { freeCount, addPart, activeCar, fmtMoney } from '../save.js';
 import { CARS } from '../data/cars.js';
-import { dealerStock, dealerBuy, tradeInQuote, tradeBlock, tradeIn, TRADE_RATE } from '../data/dealer.js';
+import { dealerStock, dealerBuy, tradeInQuote, tradeInPrice, tradeBlock, tradeIn, TRADE_RATE, MARKET } from '../data/dealer.js';
 import { powerGraph } from './graph.js';
 import { CarPreview } from './carPreview.js';
 
@@ -20,10 +20,25 @@ export function partDelta(car, p) {
   const eq = { ...car.equipped, [p.cat]: p.id };
   if (p.cat === 'engine' && eq.piston && !partFits(PART_BY_ID[eq.piston], p.id)) eq.piston = null;
   const b = buildSpec(car.carId, eq, car.setup || null);
-  // 数値に出ないパーツは理由を添える（低-8）：NA にインタークーラー、ギア比（加速と最高速の配分）
-  const note = p.cat === 'intercooler' && !(b.boostMax > 0) ? 'ターボが無いので効かない（先にタービンを）'
-    : p.cat === 'transmission' ? `ギア比が変わる（${b.trans?.close < 1 ? 'クロス：加速寄り・最高速は下がる' : '純正の配分'}）` : null;
-  return { fits: true, same: car.equipped[p.cat] === p.id, ps: b.maxPowerPS - a.maxPowerPS, kg: b.mass - a.mass, mu: b.mu - a.mu, rating: b.rating - a.rating, note };
+  // 数値に出ないパーツは理由を添える（低-8）：NA にインタークーラー、ギア比（加速と最高速の配分）。
+  // 足回り・ブレーキは一言（B3）：ブレーキは 100→0km/h の停止距離の目安、サスペンションは応答とロール
+  const noEffect = p.cat === 'intercooler' && !(b.boostMax > 0); // 付けても何も変わらない（B3：暗くして、買う前に確認）
+  const note = noEffect ? 'ターボが無いので効かない（先にタービンを）'
+    : p.cat === 'transmission' ? `ギア比が変わる（${b.trans?.close < 1 ? 'クロス：加速寄り・最高速は下がる' : '純正の配分'}${p.custom ? '。LSD のイニシャル・加速・減速も調整できる' : ''}）`
+    : p.cat === 'brake' ? `100→0km/h 停止距離 ${stopDist(a).toFixed(1)}→${stopDist(b).toFixed(1)}m（目安）・熱に${b.brakeHeat.pad.fade > a.brakeHeat.pad.fade ? '強くなる' : b.brakeHeat.pad.fade < a.brakeHeat.pad.fade ? '弱くなる' : '同じ'}`
+    : p.cat === 'suspension' ? susNote(a, b) : null;
+  return { fits: true, same: car.equipped[p.cat] === p.id, ps: b.maxPowerPS - a.maxPowerPS, kg: b.mass - a.mass, mu: b.mu - a.mu, rating: b.rating - a.rating, note, noEffect, a, b };
+}
+// 100→0km/h の停止距離の目安[m]（B3）：減速度＝グリップ（μ）とブレーキの効き（制動トルク÷車重）の小さいほう、ABS の効率 92%
+export function stopDist(spec) {
+  const v = 100 / 3.6, dec = 9.81 * Math.min(spec.mu, spec.brakeTorque / (spec.mass * 3.4)) * 0.92;
+  return (v * v) / (2 * dec);
+}
+// サスペンションの一言（B3）：応答（荷重移動の時定数）と、車高（重心）・ロール
+function susNote(a, b) {
+  const t = `応答 ${a.loadTau.toFixed(3)}→${b.loadTau.toFixed(3)}秒`;
+  const lat = b.sus.latG - a.sus.latG, roll = (b.sus.rollFront || 0) - (a.sus.rollFront || 0);
+  return `${t}（${b.loadTau < a.loadTau ? '切り返しが速い' : b.loadTau > a.loadTau ? 'おだやか' : '同じ'}）・コーナーの限界 ${lat >= 0 ? '+' : '−'}${Math.abs(lat * 100).toFixed(1)}%${roll < 0 ? '・前のロールが減る（曲がりやすい）' : ''}`;
 }
 const sgn = (v, d = 0) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(d);
 export function deltaText(d) {
@@ -37,6 +52,32 @@ export function deltaText(d) {
   if (d.note) out.push(d.note);
   return `今の車に付けると：${out.join('・')}`;
 }
+// 中古車の相場（B18）：全車種（MARKET）の「純正の戦闘力 → 相場の中央（下限と上限の幾何平均）」を対数で回帰する。
+// コレクター印の車（人気・希少さの値段）が回帰を引っぱらないよう、相場の 1.6倍を超える車種を外して3回かけ直す（ロバスト回帰）。
+// 店に並んだ顔ぶれに左右されないよう、印は車種ごとに決める（相場の中央が回帰の COLLECTOR_K 倍以上）
+export const COLLECTOR_K = 2.0;
+let _fit = null;
+export function marketFit() {
+  if (_fit) return _fit;
+  const pts = Object.entries(MARKET).filter(([id]) => CARS[id]).map(([id, m]) => ({ id, r: buildSpec(id, { ...CARS[id].stock }).rating, p: Math.sqrt(m.low * m.high) }));
+  let use = pts, A = 0, B = 0;
+  for (let it = 0; it < 3; it++) {
+    const n = use.length, mx = use.reduce((a, q) => a + q.r, 0) / n, my = use.reduce((a, q) => a + Math.log(q.p), 0) / n;
+    B = use.reduce((a, q) => a + (q.r - mx) * (Math.log(q.p) - my), 0) / use.reduce((a, q) => a + (q.r - mx) ** 2, 0); A = my - B * mx;
+    use = pts.filter((q) => q.p / Math.exp(A + B * q.r) < 1.6);
+  }
+  const expect = (rating) => Math.exp(A + B * rating);
+  const ratio = Object.fromEntries(pts.map((q) => [q.id, q.p / expect(q.r)]));
+  return (_fit = { A, B, expect, ratio });
+}
+// その車種がコレクター価格か（相場の中央が、戦闘力から見た相場の COLLECTOR_K 倍以上）
+export const isCollector = (carId) => (marketFit().ratio[carId] || 0) >= COLLECTOR_K;
+// 予算内で最強（B18）：買える（所持金以内・在庫あり）車のうち、戦闘力がいちばん高い1台
+export function bestInBudget(listings, money) {
+  let best = null;
+  for (const L of listings) if (L.left > 0 && L.price <= money && (!best || L.rating > best.rating || (L.rating === best.rating && L.price < best.price))) best = L;
+  return best;
+}
 export const BUY_CONFIRM = 500000; // これ以上のパーツは確認してから買う
 
 export function specSummary(spec) {
@@ -49,6 +90,7 @@ export function specSummary(spec) {
     ['タイヤサイズ', tireSize(spec)],
     ['ダウンフォース係数', (spec.clF + spec.clR).toFixed(2)],
     ['レブリミット', `${spec.redline} rpm`],
+    ['100→0km/h 停止距離（目安）', `${stopDist(spec).toFixed(1)} m`],
     ['戦闘力', String(spec.rating)],
   ];
 }
@@ -60,6 +102,7 @@ export function openShop(game, state, area, onClose, opts = {}) {
   const shopId = area || 'west';
   const wrap = el('div', { class: 'screen shop' });
   let tab = opts.tab || 'equip';
+  let affordOnly = false; // 中古車：買える車だけ（B18。A キー／パッド Y）
   let carSort = 'none'; // 中古車の並べ替え（B18。S キー）：none 入荷順 / rating 戦闘力 / value 戦闘力あたりの価格
   let index = 0;
   let rows = [];
@@ -87,7 +130,7 @@ export function openShop(game, state, area, onClose, opts = {}) {
 
   const build = () => {
     wrap.innerHTML = '';
-    rows = [];
+    rows = []; sideKey = null;
     const spec = buildSpec(car.carId, car.equipped, car.setup || null);
     const tabs = el('div', { class: 'tabs' },
       ...[['equip', 'パーツ交換'], ['buy', 'パーツ購入'], ['sell', 'パーツ売却'], ['car', '中古車']].filter(([id]) => !free || id === 'equip').map(([id, name]) =>
@@ -107,10 +150,25 @@ export function openShop(game, state, area, onClose, opts = {}) {
           game.audio.beep(720, 0.04, 0.08);
           build();
         };
+        // 装着中のパーツの、純正（このカテゴリだけ純正に戻した仕様）との差（B3）
+        const st0 = CARS[car.carId].stock[c.id] ?? null, isStock = (cur || null) === st0 || (!st0 && !cur) || /_stock$/.test(cur || '');
+        let dTxt = '';
+        if (!isStock) {
+          const b0 = buildSpec(car.carId, { ...car.equipped, [c.id]: st0 }, car.setup || null);
+          const o = [];
+          if (Math.abs(spec.maxPowerPS - b0.maxPowerPS) >= 0.5) o.push(`${sgn(spec.maxPowerPS - b0.maxPowerPS)}PS`);
+          if (Math.abs(spec.mass - b0.mass) >= 0.5) o.push(`${sgn(spec.mass - b0.mass)}kg`);
+          if (Math.abs(spec.mu - b0.mu) >= 0.005) o.push(`グリップ${sgn(spec.mu - b0.mu, 2)}`);
+          if (c.id === 'brake') o.push(`停止距離 ${sgn(stopDist(spec) - stopDist(b0), 1)}m`);
+          if (c.id === 'suspension') o.push(`応答 ${b0.loadTau.toFixed(3)}→${spec.loadTau.toFixed(3)}秒`);
+          if (c.id === 'intercooler' && !(spec.boostMax > 0)) o.push('ターボが無いので効かない');
+          o.push(`戦闘力${sgn(spec.rating - b0.rating)}`);
+          dTxt = `純正比：${o.join('・')}`;
+        }
         const row = el('div', { class: 'part-row' },
           el('span', { class: 'cat' }, c.name),
           el('button', { class: 'arrow', onclick: () => shift(-1) }, '◀'),
-          el('span', { class: 'pname' }, p ? p.name : '（なし）', el('small', {}, p ? `　${RANK_STARS(p.rank)}　${p.desc}` : '')),
+          el('span', { class: 'pname' }, p ? p.name : '（なし）', el('small', {}, p ? `　${RANK_STARS(p.rank)}　${p.desc}` : ''), dTxt ? el('small', { class: 'delta' + (/効かない/.test(dTxt) ? ' nofit' : '') }, `　${dTxt}`) : null),
           el('button', { class: 'arrow', onclick: () => shift(1) }, '▶'),
           el('span', { class: 'cnt' }, `${opts.length - (c.required ? 0 : 1)}種${free ? '' : '所持'}`));
         rows.push({ row, left: () => shift(-1), right: () => shift(1), act: () => shift(1) });
@@ -123,31 +181,33 @@ export function openShop(game, state, area, onClose, opts = {}) {
         const can = state.money >= p.price;
         const buy = () => {
           if (state.money < p.price) { game.audio.beep(220, 0.12, 0.1); return; }
-          // 50万円以上は確認（もう一度 Enter／クリック）
-          if (p.price >= BUY_CONFIRM && confirmId !== p.id) { confirmId = p.id; game.audio.beep(520, 0.06, 0.1); build(); return; }
+          // 50万円以上と、今の車には効かないパーツ（B3：NA のインタークーラーなど）は確認（もう一度 Enter／クリック）
+          if ((p.price >= BUY_CONFIRM || d.noEffect || !d.fits) && confirmId !== p.id) { confirmId = p.id; game.audio.beep(520, 0.06, 0.1); build(); return; }
           confirmId = null;
           state.money -= p.price; addPart(state, p.id); game.audio.beep(1200, 0.08, 0.12); build();
         };
         const ask = confirmId === p.id;
-        const row = el('div', { class: 'part-row' + (can && d.fits ? '' : ' dim') },
+        const row = el('div', { class: 'part-row' + (can && d.fits && !d.noEffect ? '' : ' dim') + (d.noEffect ? ' noeffect' : '') },
           el('span', { class: 'cat' }, CATEGORY_NAME[p.cat]),
           el('span', { class: 'pname' }, p.name, el('small', {}, `　${RANK_STARS(p.rank)}　${p.desc}`), el('small', { class: 'delta' + (d.fits ? '' : ' nofit') }, `　${deltaText(d)}`)),
           el('span', { class: 'cnt' }, `所持 ${state.owned[p.id] || 0}`),
-          el('button', { class: 'buy' + (ask ? ' ask' : ''), onclick: buy }, ask ? `${fmtMoney(p.price)} 買う？（もう一度）` : fmtMoney(p.price)));
-        rows.push({ row, act: buy });
+          el('button', { class: 'buy' + (ask ? ' ask' : ''), onclick: buy }, ask ? (d.noEffect || !d.fits ? `今の車には効きません。買う？（もう一度）` : `${fmtMoney(p.price)} 買う？（もう一度）`) : fmtMoney(p.price)));
+        rows.push({ row, act: buy, part: p, d });
+        row.addEventListener('mouseenter', () => { if (!hoverAllowed()) return; index = rows.findIndex((x) => x.row === row); hl(); });
         list.appendChild(row);
       }
     } else if (tab === 'car') {
       // 中古車店：入店時期（バトル2回ごと）で在庫・色・走行距離が入れ替わる。スペシャルカーは別枠
       const stock = dealerStock(shopId, state);
       const swatch = (c) => { const i = el('i', { class: 'swatch' }); i.style.background = `#${c.toString(16).padStart(6, '0')}`; return i; };
-      // 戦闘力と、戦闘力あたりの価格（B18）。並んだ車の中央値の2倍を超えると「コレクター価格」
+      // 戦闘力と、戦闘力あたりの価格（B18）。コレクター印は全車種の相場の回帰で車種ごとに決める（marketFit）
       const all = [stock.special, ...stock.cars].filter(Boolean);
-      for (const L of all) { L.rating = buildSpec(L.carId, L.equipped).rating; L.per = L.price / Math.max(1, L.rating); }
-      const pers = all.map((L) => L.per).sort((a, b) => a - b), medPer = pers[Math.floor(pers.length / 2)] || 1;
+      const fit = marketFit();
+      for (const L of all) { L.rating = buildSpec(L.carId, L.equipped).rating; L.per = L.price / Math.max(1, L.rating); L.vsMarket = L.price / fit.expect(L.rating); }
+      const best = bestInBudget(all, state.money); // 予算内で最強（B18）
       const row = (L) => {
         const c = CARS[L.carId];
-        const collector = L.per > medPer * 2;
+        const collector = isCollector(L.carId);
         const can = state.money >= L.price && L.left > 0;
         const buy = () => {
           if (L.left <= 0 || state.money < L.price) { game.audio.beep(220, 0.12, 0.1); return; }
@@ -162,7 +222,7 @@ export function openShop(game, state, area, onClose, opts = {}) {
         const extra = L.special ? `　★${L.special}：${L.extras.map((pid) => PART_BY_ID[pid].name).join('・')}（パーツ定価 ${fmtMoney(L.partsValue)}相当）` : '';
         const r = el('div', { class: 'part-row car-row' + (can ? '' : ' dim') + (L.special ? ' special' : '') },
           el('span', { class: 'cat' }, swatch(L.color), ` ${L.colorName}`),
-          el('span', { class: 'pname' }, `${c.name}　${L.year}年式　${L.km.toLocaleString('ja-JP')}km`, collector ? el('b', { class: 'collector' }, '　コレクター価格') : null, el('small', {}, `　${c.ref}　${sp.maxPowerPS.toFixed(0)}PS・${c.driveName || c.drive}・${sp.mass.toFixed(0)}kg　戦闘力 ${L.rating}（戦闘力1あたり ${(L.per / 10000).toFixed(1)}万円）${collector ? '　※性能に比べて値段が高い（人気・希少さの値段）' : ''}${extra}`)),
+          el('span', { class: 'pname' }, `${c.name}　${L.year}年式　${L.km.toLocaleString('ja-JP')}km`, L === best ? el('b', { class: 'best-budget' }, '　予算内で最強') : null, collector ? el('b', { class: 'collector' }, '　コレクター価格') : null, el('small', {}, `　${c.ref}　${sp.maxPowerPS.toFixed(0)}PS・${c.driveName || c.drive}・${sp.mass.toFixed(0)}kg　戦闘力 ${L.rating}（戦闘力1あたり ${(L.per / 10000).toFixed(1)}万円・同じ戦闘力の相場の ${L.vsMarket.toFixed(1)}倍）${collector ? '　※性能に比べて値段が高い（人気・希少さの値段）' : ''}${extra}`)),
           el('span', { class: 'cnt' }, L.left > 0 ? `在庫 ${L.left}台` : 'SOLD OUT'),
           el('button', { class: 'buy', onclick: buy }, fmtMoney(L.price)));
         rows.push({ row: r, act: buy, preview: L });
@@ -175,8 +235,11 @@ export function openShop(game, state, area, onClose, opts = {}) {
         list.appendChild(row(stock.special));
       }
       const SORT_NAME = { none: '入荷順', rating: '戦闘力の高い順', value: '戦闘力あたりの安い順' };
-      list.appendChild(el('div', { class: 'key-sep' }, `在庫車（純正）　並べ替え：${SORT_NAME[carSort]}（${game.input.hintFor('S キー', 'X ボタン')}で切り替え）`));
-      const cars = [...stock.cars];
+      list.appendChild(el('div', { class: 'key-sep' }, '在庫車（純正）　',
+        el('button', { class: 'mini-btn', onclick: () => { const L2 = ['none', 'rating', 'value']; carSort = L2[(L2.indexOf(carSort) + 1) % 3]; index = 0; build(); } }, `並べ替え：${SORT_NAME[carSort]}（${game.input.hintFor('S', 'X')}）`), '　',
+        el('button', { class: 'mini-btn' + (affordOnly ? ' on' : ''), onclick: () => { affordOnly = !affordOnly; index = 0; build(); } }, `${affordOnly ? '買える車だけ' : 'すべての車'}（${game.input.hintFor('A', 'Y')}）`)));
+      const cars = stock.cars.filter((L) => !affordOnly || (L.price <= state.money && L.left > 0));
+      if (!cars.length) list.appendChild(el('div', { class: 'hint' }, affordOnly ? '所持金で買える在庫車はありません' : '在庫がありません'));
       if (carSort === 'rating') cars.sort((a, b) => b.rating - a.rating); else if (carSort === 'value') cars.sort((a, b) => a.per - b.per);
       for (const L of cars) list.appendChild(row(L));
       list.appendChild(el('div', { class: 'hint' }, '価格は実際の中古車相場（年式・走行距離で変動）を参考にしています。購入した車はパーツ付きでガレージに入り、乗り換えはポーズメニューの「ガレージ」から。'));
@@ -221,9 +284,34 @@ export function openShop(game, state, area, onClose, opts = {}) {
       el('div', { class: 'shop-head' }, el('span', {}, free ? '全パーツから自由に装着（無料）' : `所持金 ${fmtMoney(state.money)}`), el('span', { class: 'hint' }, game.input.hintFor(free ? '↑↓:選択　←→:パーツ変更　Esc/決定:セッティングへ' : 'Tab:タブ切替　↑↓:選択　←→:パーツ変更　Enter:購入/売却　Esc:出る',
         free ? '十字↑↓:選択　十字←→:パーツ変更　B:セッティングへ' : 'LB/RB:タブ切替　十字↑↓:選択　十字←→:パーツ変更　A:購入/売却　B:出る'))),
       tabs,
-      el('div', { class: 'shop-body' }, list, tab === 'car' ? el('div', { class: 'shop-side' }, previewBox()) : el('div', { class: 'shop-side' }, statsBox(spec, buildSpec(car.carId, CARS[car.carId].stock)), el('div', { class: 'key-sep' }, 'パワー・トルク曲線（点線：純正）'), powerGraph(spec, buildSpec(car.carId, CARS[car.carId].stock), { w: 330, h: 180 }))),
+      el('div', { class: 'shop-body' }, list, (side = tab === 'car' ? el('div', { class: 'shop-side' }, previewBox()) : el('div', { class: 'shop-side' }))),
       close));
     hl();
+  };
+  // 右の欄（数値・出力グラフ）：パーツ購入では選んだパーツを今の車に付けた仕様を重ねる（B3：変わった値を色付き、点線は今の車）。
+  // パーツ交換・売却では今の仕様（点線は純正）
+  let side = null, sideKey = null;
+  const sideFill = () => {
+    if (!side || tab === 'car') return;
+    const r = rows[index], cur = buildSpec(car.carId, car.equipped, car.setup || null);
+    const pick = tab === 'buy' && r?.d?.fits && !r.d.same ? r : null;
+    const key = `${tab}:${pick ? pick.part.id : ''}:${JSON.stringify(car.equipped)}`;
+    if (key === sideKey) return;
+    sideKey = key;
+    side.innerHTML = '';
+    if (pick) {
+      side.appendChild(el('div', { class: 'key-sep side-pick' }, `${pick.part.name} を付けると（色付き：変わる値）`));
+      side.appendChild(statsBox(pick.d.b, cur));
+      side.appendChild(el('div', { class: 'key-sep' }, 'パワー・トルク曲線（実線：付けたあと／点線：今の車）'));
+      side.appendChild(powerGraph(pick.d.b, cur, { w: 330, h: 170, baseLabel: '今の車' }));
+      if (pick.d.note) side.appendChild(el('div', { class: 'hint side-note' + (pick.d.noEffect ? ' nofit' : '') }, pick.d.note));
+    } else {
+      const stock = buildSpec(car.carId, CARS[car.carId].stock);
+      side.appendChild(el('div', { class: 'key-sep' }, tab === 'buy' ? '今の車（パーツを選ぶと、付けたあとの仕様を表示）' : '今の車（色付き：純正と違う値）'));
+      side.appendChild(statsBox(cur, stock));
+      side.appendChild(el('div', { class: 'key-sep' }, 'パワー・トルク曲線（点線：純正）'));
+      side.appendChild(powerGraph(cur, stock, { w: 330, h: 170 }));
+    }
   };
 
   // 中古車：選択中の車を3Dで表示
@@ -242,7 +330,7 @@ export function openShop(game, state, area, onClose, opts = {}) {
     for (const [k, v] of [['車種', `${c.name}（${c.ref}）`], ['年式・走行', `${L.year}年式　${L.km.toLocaleString('ja-JP')}km`], ['色', L.colorName], ['性能', `${sp.maxPowerPS.toFixed(0)}PS・${sp.mass.toFixed(0)}kg・${c.driveName || c.drive}　戦闘力 ${sp.rating}`], ['価格', fmtMoney(L.price)]])
       previewInfo.appendChild(el('div', { class: 'stat' }, el('span', {}, k), el('b', {}, v)));
   };
-  const hl = () => { rows.forEach((r, i) => r.row.classList.toggle('sel', i === index)); showPreview(); };
+  const hl = () => { rows.forEach((r, i) => r.row.classList.toggle('sel', i === index)); showPreview(); sideFill(); };
 
   const off = game.input.onKey((e) => {
     if (!wrap.isConnected) return;
@@ -253,6 +341,7 @@ export function openShop(game, state, area, onClose, opts = {}) {
     else if (e.code === 'ArrowLeft') rows[index]?.left?.();
     else if (e.code === 'ArrowRight') rows[index]?.right?.();
     else if (e.code === 'Enter') rows[index]?.act?.();
+    else if ((e.code === 'KeyA' || e.code === 'PadY') && tab === 'car') { affordOnly = !affordOnly; index = 0; build(); }
     else if ((e.code === 'KeyS' || e.code === 'PadX') && tab === 'car') { const L = ['none', 'rating', 'value']; carSort = L[(L.indexOf(carSort) + 1) % 3]; index = 0; build(); }
     else if (e.code === 'Escape') done();
   });

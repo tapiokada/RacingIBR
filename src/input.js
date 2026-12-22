@@ -43,6 +43,9 @@ export const DEFAULT_SETTINGS = {
   padDeadzone: 4, // 左スティックのデッドゾーン（0〜10。×2.5%：4＝10%）
   padSteerCurve: 1.5, // ハンドルの感度（非線形。切れ角＝スティックの倒し量^この値。1＝直線、大きいほど中央付近が穏やか）
   padRumble: 7, // 振動の強さ（0＝OFF〜10。衝突・縁石）
+  padTrig: 'auto', // トリガーの読み方（auto 自動 / button ボタン6・7 / axis 軸。標準配置でないパッドは軸で、離すと −1・押し切ると +1）
+  padShift: 'lbrb', // シフト（lbrb：LB ダウン・RB アップ / rblb：入れ替え）
+  padSwapXY: false, // X と Y の操作を入れ替える（X バック・Y ハンドブレーキ）
 };
 
 // ゲームパッド（標準配置 Gamepad.mapping === 'standard'）のボタンの割り当て。
@@ -75,6 +78,27 @@ export const PAD_RSTICK = [
   { axis: 3, dir: 1, action: 'mapZoom', label: '右スティック↓', what: 'マップの拡大率' },
   { axis: 2, dir: 0, action: 'ghost', label: '右スティック←→', what: 'ゴースト表示（TIME ATTACK）' },
 ];
+// 標準配置でないパッド（A2b）：トリガーが軸のパッドは多くが LT＝軸2・RT＝軸5（離すと −1、押し切ると +1）、右スティックは軸3・4
+export const PAD_TRIG_AXES = { brake: 2, throttle: 5 }, PAD_RSTICK_ALT = { 2: 3, 3: 4 };
+// 軸のトリガーの値（−1〜+1）→ 0〜1
+export const trigAxisValue = (v) => Math.max(0, Math.min(1, ((+v || 0) + 1) / 2));
+// ボタンの割り当て（A2b の最小限の変更）：シフトの左右、X と Y の操作の入れ替え。メニューの仮想コード（PadX など）はボタンの位置のまま
+export function padButtonMap(s = {}) {
+  const swap = { shiftDown: 'shiftUp', shiftUp: 'shiftDown', handbrake: 'reverse', reverse: 'handbrake' };
+  const NAME = { shiftDown: 'シフトダウン', shiftUp: 'シフトアップ', handbrake: 'ハンドブレーキ', reverse: 'バック' };
+  return PAD_BUTTONS.map((m) => {
+    const sw = (s.padShift === 'rblb' && (m.b === 4 || m.b === 5)) || (s.padSwapXY && (m.b === 2 || m.b === 3));
+    if (!sw) return m;
+    const action = swap[m.action];
+    return { ...m, action, what: m.what.replace(/^[^（]+/, NAME[action]) };
+  });
+}
+// トリガーを軸で読むか（auto：標準配置でなく、軸2・5 が −1（離した位置）にあるのを一度見たら）
+export function padUsesAxes(p, mode, seen) {
+  if (mode === 'axis') return true;
+  if (mode === 'button') return false;
+  return p.mapping !== 'standard' && !!seen?.[p.index];
+}
 // パッドで流す仮想のコード（キー割当の待ち受けでは無視する）
 export const isPadCode = (code) => typeof code === 'string' && /^Pad(LB|RB|X|Y)$/.test(code);
 
@@ -160,6 +184,8 @@ export class Input {
     this.padIds = new Set();
     this.device = 'key'; // 最後に使った入力（'key' / 'pad'）
     this.rumbleUntil = 0; this.rumbleLv = 0;
+    this.trigSeen = {}; // パッドの番号 → 軸のトリガーが離した位置（−1）にあるのを見た（A2b）
+    this.padRaw = { buttons: [], axes: [], axisTrig: false }; // 設定画面の入力メーター用（最後に読んだ生の値）
   }
 
   // ゲームパッドを読む（毎フレーム、モードの update の前に）。標準配置でなくても同じ番号で読む
@@ -182,14 +208,30 @@ export class Input {
     let used = false;
     const rax = { 2: 0, 3: 0 };
     const down = {};
+    const BTNS = padButtonMap(s), mode = s.padTrig || 'auto';
+    let axisTrig = false;
     for (const p of list) {
       const st = padSteerValue(p.axes?.[PAD_STEER_AXIS] || 0, s.padDeadzone ?? 4, s.padSteerCurve ?? 1.5);
       if (Math.abs(st) > Math.abs(P.steer)) P.steer = st;
-      P.throttle = Math.max(P.throttle, padPedalValue(btn(p, PAD_THROTTLE_BTN)));
-      P.brake = Math.max(P.brake, padPedalValue(btn(p, PAD_BRAKE_BTN)));
-      for (const ax of [2, 3]) { const v = p.axes?.[ax] || 0; if (Math.abs(v) > Math.abs(rax[ax])) rax[ax] = v; }
-      for (const m of PAD_BUTTONS) if (btn(p, m.b) > 0.5) down[m.b] = true;
+      // 軸のトリガー（A2b）：離した位置（−1）を一度見てから使う（見る前の 0 を半分踏んだことにしない）
+      const ax = p.axes || [];
+      if (ax.length > PAD_TRIG_AXES.throttle && ax[PAD_TRIG_AXES.throttle] <= -0.9 && ax[PAD_TRIG_AXES.brake] <= -0.9) this.trigSeen[p.index] = true;
+      const useAx = padUsesAxes(p, mode, this.trigSeen) && ax.length > PAD_TRIG_AXES.throttle;
+      if (useAx) {
+        axisTrig = true;
+        P.throttle = Math.max(P.throttle, padPedalValue(trigAxisValue(ax[PAD_TRIG_AXES.throttle])));
+        P.brake = Math.max(P.brake, padPedalValue(trigAxisValue(ax[PAD_TRIG_AXES.brake])));
+      }
+      if (!useAx) { // 軸で読むときは、ボタン6・7 は読まない（標準配置でないパッドでは別のボタンのことがある）
+        P.throttle = Math.max(P.throttle, padPedalValue(btn(p, PAD_THROTTLE_BTN)));
+        P.brake = Math.max(P.brake, padPedalValue(btn(p, PAD_BRAKE_BTN)));
+      }
+      // 右スティック：軸のトリガーのパッドは軸3・4
+      for (const a of [2, 3]) { const v = ax[useAx ? PAD_RSTICK_ALT[a] : a] || 0; if (Math.abs(v) > Math.abs(rax[a])) rax[a] = v; }
+      for (const m of BTNS) if (btn(p, m.b) > 0.5) down[m.b] = true;
     }
+    const p0 = list[0];
+    this.padRaw = { buttons: (p0.buttons || []).map((_, i) => btn(p0, i)), axes: [...(p0.axes || [])], axisTrig, mapping: p0.mapping };
     if (P.steer || P.throttle || P.brake) used = true;
     // 右スティック（倒したときに1回）
     for (const m of PAD_RSTICK) {
@@ -199,7 +241,7 @@ export class Input {
       down[key] = on;
     }
     const codes = [];
-    for (const m of PAD_BUTTONS) {
+    for (const m of BTNS) {
       const on = !!down[m.b], was = !!this.padPrev[m.b];
       if (!on) continue;
       used = true;

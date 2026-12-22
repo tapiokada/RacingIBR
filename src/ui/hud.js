@@ -11,6 +11,10 @@ export function setMapZoomLevel(lv) { mapZoomLv = Math.max(0, Math.min(7, lv | 0
 // マップの向き：'north'＝北が上、'heading'＝進行方向が上
 let mapUp = 'north';
 export function setMapUp(v) { mapUp = v === 'heading' ? 'heading' : 'north'; return mapUp; }
+// マップの凡例の出し方（B4）：'auto'＝最初の20秒とマップを拡大している間だけ（ほかは「凡例：M」の1行）／'always'＝いつも／'off'＝出さない
+let legendMode = 'auto';
+export function setLegendMode(v) { legendMode = ['always', 'off'].includes(v) ? v : 'auto'; return legendMode; }
+export const LEGEND_SECONDS = 20;
 export function nextMapZoomLevel() { return setMapZoomLevel(Math.min(mapZoomLv, mapLevels - 1) + 1 >= mapLevels ? 0 : Math.min(mapZoomLv, mapLevels - 1) + 1); }
 
 // マップの印の色：自車＝赤（大きめ・白い縁取り）。ライバル＝まだ戦っていない青・倒した濃い緑・倒しておらず負けたことがあるオレンジ
@@ -45,11 +49,23 @@ export class Hud {
 
   destroy() { this.root.remove(); }
 
-  // マップの凡例（B4。街のモードで使う）：[[色, 文字, 形('dot'|'ring'|'sq')], ...]
-  setLegend(items) {
+  // マップの凡例（B4。街・首都高・横浜・ニュルで使う）：[[色, 文字, 形('dot'|'ring'|'sq')], ...]。key：マップの拡大率のキーの表示（畳んだときの1行）
+  // 最初の20秒と、マップを拡大している間だけ全部を出す（ほかは「凡例：M」の1行。共通設定の「マップの凡例」で いつも／出さない）
+  setLegend(items, key = 'M') {
     this.legend?.remove();
-    this.legend = el('div', { class: 'hud-legend' }, ...items.map(([c, t, k = 'dot']) => el('div', {}, el('i', { class: k, style: k === 'ring' ? { borderColor: c } : { background: c } }), t)));
+    this.legendFull = el('div', { class: 'legend-full' }, ...items.map(([c, t, k = 'dot']) => el('div', {}, el('i', { class: k, style: k === 'ring' ? { borderColor: c } : { background: c } }), t)));
+    this.legendMini = el('div', { class: 'legend-mini' }, `凡例：${key}（マップを拡大）`);
+    this.legend = el('div', { class: 'hud-legend' }, this.legendFull, this.legendMini);
+    this.legendT = 0;
     this.root.appendChild(this.legend);
+    this.updateLegend(0);
+  }
+  updateLegend(dt) {
+    if (!this.legend) return;
+    this.legendT += dt;
+    const full = legendMode === 'always' || (legendMode === 'auto' && (this.legendT < LEGEND_SECONDS || mapZoomLv > 0));
+    this.legend.style.display = legendMode === 'off' ? 'none' : '';
+    this.legend.classList.toggle('mini', !full);
   }
 
   flash(text, sec = 1.5, sub = '') {
@@ -64,6 +80,7 @@ export class Hud {
   }
 
   update(dt) {
+    this.updateLegend(dt);
     if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) { this.msg.textContent = ''; this.sub.textContent = ''; } }
   }
 
@@ -262,9 +279,25 @@ export class Hud {
       }
     }
     for (const p of pois) {
-      const [x, y] = P(p.x, p.z);
+      let [x, y] = P(p.x, p.z);
+      if (p.goal) {
+        // 目標の点（B4）：脈打つオレンジの輪。マップの外なら縁に矢印
+        const m = 12, out = x < m || x > W - m || y < m || y > H - m;
+        if (out) {
+          const a = Math.atan2(y - H / 2, x - W / 2), k = Math.min((W / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(a) || 1e-6));
+          x = W / 2 + Math.cos(a) * k; y = H / 2 + Math.sin(a) * k;
+          c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = p.color; c.beginPath(); c.moveTo(8, 0); c.lineTo(-5, 6); c.lineTo(-5, -6); c.closePath(); c.fill(); c.restore();
+        } else {
+          const r = 7 + 3 * (0.5 + 0.5 * Math.sin(performance.now() / 220));
+          c.strokeStyle = p.color; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke();
+          c.fillStyle = p.color; c.beginPath(); c.arc(x, y, 3, 0, Math.PI * 2); c.fill();
+        }
+        c.fillStyle = '#ffd08a'; c.font = 'bold 10px sans-serif'; c.textAlign = 'center'; c.fillText(p.label, Math.max(16, Math.min(W - 16, x)), y > 20 ? y - 12 : y + 20);
+        continue;
+      }
       c.fillStyle = p.color; c.beginPath(); c.arc(x, y, 6, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#fff'; c.font = 'bold 10px sans-serif'; c.textAlign = 'center'; c.fillText(p.label, x, y - 9);
+      if (p.ring) { c.strokeStyle = '#ffd54a'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 10, 0, Math.PI * 2); c.stroke(); } // 手がかりの依頼（B7。噂の相手と同じ黄色の輪）
+      c.fillStyle = '#fff'; c.font = 'bold 10px sans-serif'; c.textAlign = 'center'; c.fillText(p.label, x, y - (p.ring ? 13 : 9));
     }
     // 自車（self）は最後に、大きく白い縁取りで
     for (const car of [...cars.filter((k) => !k.self), ...cars.filter((k) => k.self)]) {

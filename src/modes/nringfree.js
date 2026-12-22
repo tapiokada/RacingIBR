@@ -6,9 +6,10 @@
 import { tuneSpecFn } from '../data/tune86.js';
 import { DriveSession } from '../session.js';
 import { el, panel, Menu } from '../ui/ui.js';
-import { Hud, rivalMapColor } from '../ui/hud.js';
+import { Hud, rivalMapColor, MAP_COLORS } from '../ui/hud.js';
+import { keysOf } from '../ui/guide.js';
 import { VIEW_NAMES } from '../render/cameras.js';
-import { pauseMenu, subMenuItem } from './common.js';
+import { pauseMenu, subMenuItem, groupedPause, goalInfo, goalHtml, goalPoi } from './common.js';
 import { openSetup } from '../ui/setup.js';
 import { openShop } from '../ui/shop.js';
 import { activeCar, fuelState, fmtMoney, fmtTime, saveGame, autoSave } from '../save.js';
@@ -72,6 +73,7 @@ export class NringFreeMode {
     g.rig.reset();
     this.hud = new Hud(g.ui);
     this.hud.setMapCourse(this.path, NRING_AREA);
+    this.hud.setLegend([[MAP_COLORS.self, '自車'], [MAP_COLORS.fresh, '未対戦'], [MAP_COLORS.defeated, '倒した'], [MAP_COLORS.lost, '負けた'], ['#6bff9a', 'T13（GS・ショップ）'], ['#ff8c1a', '目標', 'ring']], keysOf('mapZoom', g.settings)); // マップの凡例（B4）
     this.session.onReset = () => this.hud.flash('RESET', 0.8);
     this.session.onResetDenied = () => this.hud.flash('', 1.2, 'バトル中のリセットは10km/h以下で使用できます');
     this.hud.flash(o.message || 'ニュルブルクリンク 北コース', 2.2, `北コースを流すドイツ人ドライバーの後ろでパッシング（${keyName(g, 'flash')}）して SP バトル　T13 の駐車場で止まると GS・ショップ`);
@@ -187,7 +189,8 @@ export class NringFreeMode {
     this.session.updateAudio(this.P);
     this.hud.update(dt);
     this.hud.drawTach(this.P.car);
-    this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${this.pick.name || CARS[this.P.carId].name}</span></div><div>北コース　${this.sectionName()}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>戦績 <b>${st.wins}</b>勝 ${st.losses}敗</div>`;
+    this.goal = this.bt ? null : goalInfo(st, { area: NRING_AREA, entries: this.session.entries }); // 今の目標（B4。バトル中は出さない）
+    this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${this.pick.name || CARS[this.P.carId].name}</span></div><div>北コース　${this.sectionName()}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>戦績 <b>${st.wins}</b>勝 ${st.losses}敗</div>${goalHtml(this.goal, this.P.car)}`;
     const inRace = this.bt && this.bt.phase === 'race';
     this.hud.tc.innerHTML = inRace ? `<div class="lap">BATTLE</div><div class="time">${fmtTime(this.bt.t)}</div>` : '';
     const tr = inRace ? this.gaugeHtml() : '';
@@ -195,7 +198,7 @@ export class NringFreeMode {
     this.hud.mapZoom = this.bt ? 600 : 2600; this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
     const dots = this.session.entries.filter((e) => e.rival).map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, color: rivalMapColor(this.game.story, e.rival.id) }));
     const t13 = lanePose(this.path.C, this.path.length - 60);
-    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }], [{ x: t13.x, z: t13.z, color: '#6bff9a', label: 'T13' }]);
+    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }], [{ x: t13.x, z: t13.z, color: '#6bff9a', label: 'T13' }, ...goalPoi(this.goal)]);
     this.updateLabels();
   }
 
@@ -203,35 +206,42 @@ export class NringFreeMode {
     const g = this.game, st = g.story;
     this.paused = true;
     const resume = () => { this.paused = false; };
+    const reopen = (label) => this.pause(label);
+    // ポーズ（B4・#30）：街と同じ「走る／車・チーム／物語／システム」（common.js の groupedPause）
     if (this.bt && this.bt.phase === 'race') {
-      pauseMenu(g, 'PAUSE', [
-        { label: '再開', action: resume },
-        { label: 'リタイア', sub: '敗北扱い', action: () => { this.paused = false; this.endBattle('lose'); } },
-      ], resume);
+      groupedPause(g, { reopen, select, onResume: resume, info: ['バトル中'], groups: [{ id: 'run', sub: 'リタイア', items: [{ label: 'リタイア', sub: '敗北扱い', action: () => { this.paused = false; this.endBattle('lose'); } }] }, { id: 'sys', sub: '操作一覧', items: [] }] });
       return;
     }
     const go = (make) => { this.leaving = true; g.transition(() => g.setMode(make()), 300); };
-    const reopen = (label) => this.pause(label);
     const abroad = seasonOn(st) && whereNow(st) === 'de'; // スケジュールのドイツ行きの週（日本へは週を終えて帰国）
-    pauseMenu(g, 'PAUSE', [
-      { label: '再開', action: resume },
-      ...scheduleMenuItem(g, this, () => {}),
-      ...(abroad ? [{ label: 'ライセンスセンター', sub: 'ニュル走行適性・DMSB Permit・NLS・24時間（スケジュールで選んだ週に受けられる）', action: () => this.openLicense({}) }] : []),
-      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() },
-      { label: 'T13 の駐車場へ戻る', sub: 'GS（給油・セーブ）・ショップ・中古車店', action: () => go(() => new NringFreeMode(g, { pose: nringStartPose() })) },
-      ...(abroad ? [] : [subMenuItem(g, {
-        label: 'エリア切り替え', sub: '首都高 大黒PA・C1・南横浜・西池袋・東池袋・榛名山などへ移動', reopen,
-        items: [
-          { label: '首都高 新環状 大黒PA', sub: 'GS（給油・セーブ）・パーツショップ・中古車店', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: paPose(), speed: 0 })) },
-          ...(c1Visited(st) ? ['c1_outer', 'c1_inner'].map((lane) => ({ label: `首都高 C1 ${lane === 'c1_outer' ? '外回り' : '内回り'}`, sub: 'スタート地点（江戸橋JCT付近）へ移動', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'c1', lane, pose: c1StartPose(lane), speed: 0 })) })) : []),
-          ...(shutoOpen(st) ? [{ label: '南横浜', sub: '新山下（首都高 新環状の出入口）へ移動', action: () => go(() => new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })) }] : []),
-          ...Object.values(AREAS).filter((a) => !a.hidden && (a.id !== 'haruna' || areaOpen(st, a.id))).flatMap((a) => (a.starts || [null]).map((sp) => ({
-            label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id, sp?.id) })),
-          }))),
-        ],
-      })]),
-      { label: 'タイトルへ戻る', sub: `未セーブの進行は失われます　（所持金 ${fmtMoney(st.money)}　${st.wins}勝${st.losses}敗）`, action: () => go(() => new TitleMode(g)) },
-    ], resume, { select });
+    groupedPause(g, {
+      reopen, select, onResume: resume,
+      info: [`所持金 ${fmtMoney(st.money)}　/　${st.wins}勝${st.losses}敗　/　現在地：北コース ${this.sectionName()}　／　セーブは T13 の GS`],
+      groups: [
+        { id: 'run', sub: 'T13 の駐車場・ライセンスセンター・エリア切り替え', items: [
+          { label: 'T13 の駐車場へ戻る', sub: 'GS（給油・セーブ）・ショップ・中古車店', action: () => go(() => new NringFreeMode(g, { pose: nringStartPose() })) },
+          ...(abroad ? [{ label: 'ライセンスセンター', sub: 'ニュル走行適性・DMSB Permit・NLS・24時間（スケジュールで選んだ週に受けられる）', action: () => this.openLicense({}) }] : []),
+          ...(abroad ? [] : [subMenuItem(g, {
+            label: 'エリア切り替え', sub: '首都高 大黒PA・C1・南横浜・西池袋・東池袋・榛名山などへ移動', reopen,
+            items: [
+              { label: '首都高 新環状 大黒PA', sub: 'GS（給油・セーブ）・パーツショップ・中古車店', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: paPose(), speed: 0 })) },
+              ...(c1Visited(st) ? ['c1_outer', 'c1_inner'].map((lane) => ({ label: `首都高 C1 ${lane === 'c1_outer' ? '外回り' : '内回り'}`, sub: 'スタート地点（江戸橋JCT付近）へ移動', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'c1', lane, pose: c1StartPose(lane), speed: 0 })) })) : []),
+              ...(shutoOpen(st) ? [{ label: '南横浜', sub: '新山下（首都高 新環状の出入口）へ移動', action: () => go(() => new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })) }] : []),
+              ...Object.values(AREAS).filter((a) => !a.hidden && (a.id !== 'haruna' || areaOpen(st, a.id))).flatMap((a) => (a.starts || [null]).map((sp) => ({
+                label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id, sp?.id) })),
+              }))),
+            ],
+          })]),
+        ] },
+        { id: 'team', sub: 'セッティング・スケジュール', items: [
+          { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() },
+          ...scheduleMenuItem(g, this, () => {}),
+        ] },
+        { id: 'sys', sub: '操作一覧・タイトルへ（共通設定はいちばん上）', items: [
+          { label: 'タイトルへ戻る', sub: `未セーブの進行は失われます　（所持金 ${fmtMoney(st.money)}　${st.wins}勝${st.losses}敗）`, action: () => go(() => new TitleMode(g)) },
+        ] },
+      ],
+    });
   }
 
   openSetting() {

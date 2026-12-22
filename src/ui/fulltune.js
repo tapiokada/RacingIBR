@@ -25,8 +25,9 @@ export function saveFullTune(carId, equipped, color) {
 export const fullTuneSetupKey = (carId) => `full_${carId}`;
 
 // パーツ → セッティング → onDone({ carId, equipped, color, setup, setupKey })。パーツ画面で Esc でも次へ進む（戻るときは onCancel）
-export function openFullTune(game, carId, onDone) {
+export function openFullTune(game, carId, onDone, color = null) {
   const t = loadFullTune(carId);
+  if (color != null) t.color = color; // 車種選択で色を選び直した（B14。C キー）：その色で組んで保存
   const car = { carId, equipped: t.equipped, color: t.color, setup: loadPracticeSetup(fullTuneSetupKey(carId)) };
   const state = { garage: [car], active: 0, owned: {}, money: 0 };
   openShop(game, state, null, () => {

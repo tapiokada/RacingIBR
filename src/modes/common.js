@@ -2,6 +2,9 @@
 import { el, Menu, panel } from '../ui/ui.js';
 import { openKeyList } from '../ui/guide.js';
 import { openSettings } from '../ui/settings.js';
+import { AREAS } from '../data/map.js';
+import { currentEQ } from './story.js';
+import { storyPart, clueCount, CLUE_NEED, rumorRival, PARTS as STORY_PARTS } from '../data/storyparts.js';
 
 export class LapTracker {
   constructor(path, startDist = 0) {
@@ -150,3 +153,79 @@ export function raceStartS(path, { KEEP = 120, MIN_RUN = 250, GRID = 70 } = {}) 
   startCache.set(path, best);
   return best;
 }
+
+// ===== ポーズメニューのグループ分け（B4・#30）=====
+// 「走る／車・チーム／物語／システム」の4つに分け、同じ画面の中で切り替える（街のポーズから一般化して、首都高・横浜・ニュル・尼崎・FREE RUN にも）。
+// 最上段は「再開」と「共通設定」（よく使う設定はすぐ届く所に）。システムには「操作一覧」を自動で加える。
+// opts：{ title, info: [説明の行], groups: [{ id, label, sub, items }], onResume, select（開き直すときにカーソルを置く項目のラベル）, reopen }
+// 各項目の action の前にこのメニューは閉じる（項目の中から別のメニューを開いてよい。「戻る」は reopen(label) で開き直す）
+export const PAUSE_GROUPS = { run: '走る', team: '車・チーム', story: '物語', sys: 'システム' };
+export function groupedPause(game, opts) {
+  const { title = 'PAUSE', info = [], onResume = () => {} } = opts;
+  const reopen = opts.reopen || ((label) => groupedPause(game, { ...opts, select: label }));
+  const groups = opts.groups.filter((G) => G.items.length).map((G) => ({ ...G, label: G.label || PAUSE_GROUPS[G.id] }));
+  const sys = groups.find((G) => G.id === 'sys');
+  const keyItem = { label: '操作一覧', sub: '全部の操作と、割り当てたキー', action: () => openKeyList(game, () => reopen('操作一覧')) };
+  if (sys && !sys.items.some((it) => it.label === '操作一覧')) sys.items = [keyItem, ...sys.items];
+  const box = panel(title, ...info.filter(Boolean).map((t) => (typeof t === 'string' ? el('div', { class: 'hint' }, t) : t)));
+  const dlg = el('div', { class: 'screen dialog pause-grouped' }, box);
+  let menu = null, closed = false;
+  const close = () => { if (closed) return; closed = true; game.input.pressed.clear(); menu?.destroy(); dlg.remove(); };
+  const resume = () => { close(); onResume(); };
+  const wrap = (it) => ({ ...it, action: it.action ? () => { close(); it.action(); } : it.action });
+  const top = () => [
+    { label: '再開', action: resume },
+    wrap(settingsItem(game, reopen)),
+    ...groups.map((G) => ({ label: `${G.label}　▶`, sub: G.sub, action: () => render(G) })),
+  ];
+  const render = (G, sel) => {
+    menu?.destroy();
+    const items = G ? [...G.items.map(wrap), { label: '戻る', action: () => render(null, `${G.label}　▶`) }] : top();
+    menu = new Menu(game, items, { onBack: G ? () => render(null, `${G.label}　▶`) : resume, index: sel });
+    menu.root.classList.toggle('pause-group', !!G);
+    if (G) menu.root.prepend(el('div', { class: 'pause-group-title' }, `${G.label}`));
+    box.appendChild(menu.root);
+  };
+  const home = opts.select != null && groups.find((G) => G.items.some((it) => it.label === opts.select));
+  render(home || null, opts.select);
+  game.ui.appendChild(dlg);
+  return close;
+}
+
+// ===== 今の目標（B4・#30）：街・首都高・横浜・ニュルの HUD 左上と、ミニマップの目標の点 =====
+// ctx：{ area, quest: { q, goal }, eqMarker: { eq, x, z }, entries（ライバル。噂の相手を探す）}
+// 戻り値：{ t: 文, x, z }（x・z があれば方向と距離を出し、ミニマップに目標の点）／ null
+export function goalInfo(st, ctx) {
+  if (!st) return null;
+  if (ctx.quest) return { t: `依頼「${ctx.quest.q.title}」の目的地`, x: ctx.quest.goal.x, z: ctx.quest.goal.z };
+  const eq = currentEQ(st);
+  if (eq && ctx.eqMarker) return { t: `本編「${eq.title}」`, x: ctx.eqMarker.x, z: ctx.eqMarker.z };
+  if (eq && !eq.spot.anywhere && eq.spot.area !== ctx.area) return { t: `本編「${eq.title}」：${AREAS[eq.spot.area]?.name || ''}「${eq.spot.name}」（エリア切り替えで移動）` };
+  if (eq) return { t: `本編「${eq.title}」` };
+  const n = storyPart(st), P = STORY_PARTS[n - 1];
+  let t = P ? P.gate : '';
+  if (n === 1) {
+    t += `（手がかり ${Math.min(clueCount(st), CLUE_NEED)}/${CLUE_NEED}）`;
+    // いちばん近い「手がかりを持つ相手」（マップの黄色の輪）の方向（低-6）
+    let best = null, bd = 1e9;
+    const me = (ctx.entries || []).find((e) => e.isPlayer)?.car;
+    for (const e of ctx.entries || []) if (me && e.rival && !e.sleep && rumorRival(st, e.rival.id)) { const d = Math.hypot(e.car.x - me.x, e.car.z - me.z); if (d < bd) { bd = d; best = e; } }
+    if (best) return { t: `${t}　噂の相手 ${best.rival.name}`, x: best.car.x, z: best.car.z, rival: true };
+    t += ctx.area === 'west' || ctx.area === 'east' ? '　マップの黄色い輪（噂の相手・手がかりの依頼）を探す' : '　西池袋・東池袋の噂の相手・依頼を探す';
+  }
+  return t ? { t } : null;
+}
+// 方向（自車から見た矢印）と距離
+export function goalDir(car, x, z) {
+  const dx = x - car.x, dz = z - car.z, [f0, f1] = car.fwd(), [r0, r1] = car.right();
+  const a = Math.atan2(dx * r0 + dz * r1, dx * f0 + dz * f1);
+  const d = Math.hypot(dx, dz);
+  return `${'↑↗→↘↓↙←↖'[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8]} ${d >= 1000 ? `${(d / 1000).toFixed(1)}km` : `${Math.round(d / 10) * 10}m`}`;
+}
+export function goalHtml(info, car) {
+  if (!info?.t) return '';
+  const w = info.x != null ? goalDir(car, info.x, info.z) : '';
+  return `<div class="hud-goal">目標：${info.t}${w ? `　<b>${w}</b>` : ''}</div>`;
+}
+// ミニマップの目標の点（ライバル自身が目標のときは車の印に輪が付くので出さない）
+export const goalPoi = (info) => (info && info.x != null && !info.rival ? [{ x: info.x, z: info.z, color: '#ff8c1a', label: '目標', goal: true }] : []);

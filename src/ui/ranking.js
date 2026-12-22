@@ -22,6 +22,24 @@ export function rankingFor(layoutKey, story) {
   return rows;
 }
 
+// 街・峠のコースのライバルの参考タイム（B2）：TIME ATTACK の記録の表と HUD の「次の目標」用に、1周あたりに直す。
+// REF_TIMES はバトルと同じ周回数をスタートから走りきった時間なので、周回数で割る（スタンディングスタートの分だけ、フライングラップより少し遅め）。
+// サーキット（筑波など。ガレージのタイムランキング）は対象外。戻り値：[{ rival, name, team, car, lap }]（速い順）
+export function refLaps(layoutKey) {
+  const L = LAYOUTS.find((l) => l.key === layoutKey);
+  const ref = REF_TIMES[layoutKey];
+  if (!L || !ref || L.course.circuit) return [];
+  const area = areaOfLayout(L), n = L.course.laps || 1;
+  return ALL_RIVALS.filter((r) => r.area === area && ref[r.id])
+    .map((r) => ({ rival: r, name: r.name, team: r.team, car: CARS[r.car].name, lap: ref[r.id] / n }))
+    .sort((a, b) => a.lap - b.lap);
+}
+// 次の目標：自分のベスト（無ければ null）より速い中で、いちばん遅いライバル（全員より速ければ null）
+export function nextRefTarget(rows, best) {
+  const faster = rows.filter((r) => best == null || r.lap < best - 0.0005);
+  return faster.length ? faster[faster.length - 1] : null;
+}
+
 export function openRanking(game, area, onClose) {
   const st = game.story;
   const layouts = LAYOUTS.filter((l) => areaOfLayout(l) === area);

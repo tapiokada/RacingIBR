@@ -3,7 +3,7 @@ import { DriveSession } from '../session.js';
 import { Hud } from '../ui/hud.js';
 import { AREAS, areaStart, arriveSpot } from '../data/map.js';
 import { VIEW_NAMES } from '../render/cameras.js';
-import { pauseMenu, subMenuItem } from './common.js';
+import { subMenuItem, groupedPause } from './common.js';
 import { TitleMode } from './title.js';
 import { openSetup } from '../ui/setup.js';
 import { savePracticeSetup } from '../save.js';
@@ -62,19 +62,25 @@ export class TownFreeMode {
   pause(select) {
     const g = this.game;
     this.paused = true;
-    pauseMenu(g, 'PAUSE', [
-      { label: '再開', action: () => { this.paused = false; } },
-      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() },
-      { label: 'スタート地点へ戻る', action: () => g.transition(() => g.setMode(new TownFreeMode(g, { ...this.opts, pos: null }))) },
-      subMenuItem(g, {
-        label: 'エリア切り替え', sub: '西池袋・東池袋・榛名山・首都高 C1 などへ移動', reopen: (label) => this.pause(label),
-        items: [
-          ...Object.values(AREAS).filter((a) => a.id !== this.area && !a.hidden).flatMap((a) => (a.starts || [null]).map((sp) => ({ label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : '', action: () => this.changeArea(a.id, areaStart(a.id, sp?.id)) }))),
-          ...(practiceC1Visited() ? ['c1_outer', 'c1_inner'].map((lane) => ({ label: `首都高 C1 ${lane === 'c1_outer' ? '外回り' : '内回り'}`, sub: 'スタート地点（江戸橋JCT付近）', action: () => this.toC1(lane) })) : []),
-        ],
-      }),
-      { label: 'PRACTICEメニューへ', action: () => g.transition(() => g.setMode(new TitleMode(g, 'practice'))) },
-    ], () => { this.paused = false; }, { select });
+    // ポーズ（B4・#30）：街と同じグループ分け（common.js の groupedPause）
+    const reopen = (label) => this.pause(label);
+    groupedPause(g, {
+      select, reopen, onResume: () => { this.paused = false; }, info: [`FREE RUN（${AREAS[this.area].name}）`],
+      groups: [
+        { id: 'run', sub: 'スタート地点へ戻る・エリア切り替え', items: [
+          { label: 'スタート地点へ戻る', action: () => g.transition(() => g.setMode(new TownFreeMode(g, { ...this.opts, pos: null }))) },
+          subMenuItem(g, {
+            label: 'エリア切り替え', sub: '西池袋・東池袋・榛名山・首都高 C1 などへ移動', reopen,
+            items: [
+              ...Object.values(AREAS).filter((a) => a.id !== this.area && !a.hidden).flatMap((a) => (a.starts || [null]).map((sp) => ({ label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : '', action: () => this.changeArea(a.id, areaStart(a.id, sp?.id)) }))),
+              ...(practiceC1Visited() ? ['c1_outer', 'c1_inner'].map((lane) => ({ label: `首都高 C1 ${lane === 'c1_outer' ? '外回り' : '内回り'}`, sub: 'スタート地点（江戸橋JCT付近）', action: () => this.toC1(lane) })) : []),
+            ],
+          }),
+        ] },
+        { id: 'team', sub: 'セッティング', items: [{ label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() }] },
+        { id: 'sys', sub: '操作一覧・PRACTICE メニューへ（共通設定はいちばん上）', items: [{ label: 'PRACTICEメニューへ', action: () => g.transition(() => g.setMode(new TitleMode(g, 'practice'))) }] },
+      ],
+    });
   }
 
   openSetting() {
