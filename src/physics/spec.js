@@ -204,9 +204,13 @@ export function refreshSpecStats(spec) {
 }
 
 // 戦闘力（簡易指標）
+// 車高調の効き：物理では車高・キャンバーから横G が伸びる（spec.mu には sus.grip の 0〜1% しか入らない）。
+// 測った横G の伸び（parts.js の latG）を、タイヤの μ に直して足す。タイヤを替えたときは μ +1% で横G 約 +0.89%（tools/latg_probe.mjs・28車種の中央値）
+const LAT_PER_MU = 0.89;
 export function ratingOf(s) {
   const power = s.maxPowerPS / (s.mass / 1000); // PS/t
-  const grip = s.mu * (1 + (s.clF + s.clR) * 0.15);
+  const susK = (1 + (s.sus.latG || 0) / LAT_PER_MU) / (s.sus.grip || 1); // sus.grip は s.mu に入っているので、その分を除いた残り
+  const grip = s.mu * susK * (1 + (s.clF + s.clR) * 0.15);
   const brake = Math.min(1.3, s.brakeTorque / (s.mass * 3.4));
   return Math.round(power * 2.2 + grip * 220 + brake * 60 + (s.trans.close < 1 || s.trans.id === 'tm_full' ? 15 : 0) + (s.sus.custom ? 6 : 0));
 }

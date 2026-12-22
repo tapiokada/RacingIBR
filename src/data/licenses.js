@@ -5,9 +5,11 @@
 // ゴールドの基準：AI で走る試験は、超級（車の限界から曲がれる速度とブレーキポイントを計算した走り。ultraAny）が試験の車で同じ条件で走った記録（tools/license_cal.mjs）。
 // 燃料・タイヤ・ペースの管理の試験（demoPlan: false）は、以前の超級の走り（計算した目標速度を使わない）で決めた記録。
 // 決めた経路をなぞる試験（停止・スラローム・ジムカーナ・ピット）は、経路のお手本の攻め具合（demo）を合格できる限界まで上げた記録（tools/license_route_opt.mjs）。
+// 展開で記録が変わる試験（A-08・IC-06・DPN-04）は、ほかの車の位置・速さを少しずらした数回の中央値（SEEDS=7 node tools/license_cal.mjs）。ブロンズは B15 の前より厳しくしない（PRE_B15_BRONZE）。
 
 import { CARS } from './cars.js';
 import { RACE_KIT } from './racekit.js';
+import { PHYS_VER, oldRule } from './physver.js';
 
 export const LICENSE_CAR = '86-GR'; // 試験車両：ノーマル GR86（固定性能。チューニング・セッティングは使わない）
 export const LICENSE_LAYOUT = 'tsukuba_2000';
@@ -66,7 +68,7 @@ const NR = 'nring_24h'; // ニュルの試験の会場：24時間耐久コース
 const NT = (g) => T(g, +(g * 1.03).toFixed(1), +(g * 1.07).toFixed(1));
 // DMSB Permit の試験（ゴールド＝超級のお手本・シルバー＋4%・ブロンズ＋10%）
 const DT = (g) => T(g, +(g * 1.04).toFixed(1), +(g * 1.1).toFixed(1));
-const DPT = { 'DPN-02': DT(85.51), 'DPN-03': DT(56.65), 'DPN-04': DT(225.38), 'DPN-05': DT(49.22), 'DPN-06': NT(502.34), 'DPN-07': NT(527.72), 'DPN-08': DT(216.01), 'DPN-09': DT(159.49), 'DPN-10': DT(674.9) };
+const DPT = { 'DPN-02': DT(85.51), 'DPN-03': DT(56.65), 'DPN-04': DT(226.44), 'DPN-05': DT(49.22), 'DPN-06': NT(502.34), 'DPN-07': NT(527.72), 'DPN-08': DT(216.01), 'DPN-09': DT(159.49), 'DPN-10': DT(674.9) };
 // 耐久適性（つくば・GR86 レース仕様）：ゴールド＝お手本（超級）・シルバー＋2%・ブロンズ＋5%
 const EZ = (g) => T(g, +(g * 1.02).toFixed(2), +(g * 1.05).toFixed(2));
 const ET = { 'E-01': EZ(65.68), 'E-02': EZ(68.55), 'E-03': EZ(68.5), 'E-04': EZ(71.95), 'E-05': EZ(68.39), 'E-06': EZ(68.18), 'E-07': EZ(441.97), 'E-08': EZ(359.59), 'E-09': EZ(506.1) }; // 超級のお手本（tools/license_cal.mjs）
@@ -165,7 +167,7 @@ export const TESTS = [
     brief: '黄旗の先には止まった車がいる。赤旗は「レースを止める」合図だ。速さを競う場面ではない。' },
   { id: 'A-08', stage: 'A', name: '先行車の追い越し', kind: 'overtake', pass: '接触なしで3台を抜く（3周以内）',
     start: { s: 1990, lat: -2, v: 100 }, cars: [{ s: 2124 + 40, lat: 2 }, { s: 2124 + 120, lat: -2 }, { s: 2124 + 240, lat: 2 }], laps: 3,
-    medal: T(148.97, 196.03, 224.86), demoMargin: 2.0, ghost: 'ai', // demoMargin：足回りの振動を直したあと 1.6・1.8 は接触（1.4 も合格するが 2.0 の展開が以前に近い）
+    medal: T(148.93, 195.98, 224.8), demoMargin: 2.0, ghost: 'ai', // demoMargin：足回りの振動を直したあと 1.6・1.8 は接触（1.4 も合格するが 2.0 の展開が以前に近い）
     brief: '抜くのは速さではなく判断だ。並んだら相手の居場所を残すこと。触れたら失格。' },
   { id: 'A-09', stage: 'A', name: 'サーキット全周走行', kind: 'laps', laps: 1, pass: '1周のタイム（重大なコースアウトは無効）',
     start: { s: 1700, lat: 'line', v: 110 }, medal: T(77.48, 85.83, 89.24), ghost: 'ai', exemptBy: 'circuitLap',
@@ -197,7 +199,7 @@ export const TESTS = [
     brief: '守るのは「位置」であって「進路をふさぐこと」ではない。ラインを変えるのは一度だけだ。' },
   { id: 'IC-06', stage: 'IC', name: '周回遅れの処理', kind: 'overtake', layout: SZ, car: 'race', pass: '接触せずに周回遅れ4台を抜く（2周以内。タイムでメダル）',
     start: { s: 5600, lat: 'line', v: 150 }, cars: [{ s: 5760 }, { s: 6080 }, { s: 6450 }, { s: 6800 }].map((c) => ({ ...c, lat: 0, v: 100, level: 'pro', skill: 0.9, boost: 0.72, margin: 1.2, vmax: 125, car: 'race' })), laps: 2, lapped: true, demoOvt: false, demoSkill: 0.96, // 0.97・0.98 は接触
-    medal: T(131.72, 177.18, 185.81), ghost: 'ai',
+    medal: T(139.38, 187.48, 196.62), ghost: 'ai',
     brief: '周回遅れの車はこちらを待ってはくれない。どこで抜くかを先に決めて、時間を失わずに抜く。' },
   { id: 'IC-07', stage: 'IC', name: '上位クラス車両への対応', kind: 'blue', layout: SZ, car: 'race', pass: '青旗が出たら進路を譲り（直線ですぐ後ろに付かれたまま 6秒以上ふさがない）、上位クラス5台を先に行かせる',
     start: { s: 3950, lat: 'line', v: 140 }, cars: [60, 140, 230, 330, 430].map((d) => ({ s: 3950 - d, lat: 0, v: 110, /* 150 では 3台目の置き場所（スプーンの途中）で曲がりきれずコース外へ出て、4台目とぶつかった */ level: 'pro', skill: 0.95, vmax: 400, car: 'fast', role: 'fast' })), finishS: 3950 + 5782, blueMax: 6, demoOvt: false, demoSkill: 0.95,
@@ -360,6 +362,10 @@ export const TESTS = [
     medal: { type: 'pos', gold: 1, silver: 2, bronze: 3 },
   },
 ];
+// ブロンズ（＝合格の基準）は B15 の前より厳しくしない：時間で決める試験のブロンズは max（測り直した値, B15 の前の値）。
+// B15 のあとのお手本の記録でゴールド・シルバーは動いたが、以前に合格できた走りは今も合格できるように（以下は B15 の前のブロンズのほうが緩い試験）
+export const PRE_B15_BRONZE = { 'A-06': 62, 'IC-01': 36.02, 'IC-03': 17.51, 'IC-05': 165.8, 'IC-06': 208.85, 'IC-07': 200.04, 'IC-08': 185.26, 'IC-10': 171.65, 'N-03': 23.5, 'N-04': 28.8, 'N-08': 28.6, 'N-09': 23.4, 'N-11': 497.3, 'DPN-04': 328.4, 'DPN-05': 54.2, 'DPN-06': 538.1, 'DPN-07': 565, 'DPN-08': 237.8, 'DPN-09': 175.5, 'DPN-10': 745.2, 'E-01': 69.03, 'E-02': 72.07, 'E-03': 72.08, 'E-04': 75.58, 'E-05': 71.95, 'E-06': 71.76, 'E-07': 464.99, 'E-08': 377.91, '24H-01': 673.2 };
+for (const t of TESTS) if (t.medal.type === 'time' && PRE_B15_BRONZE[t.id] > t.medal.bronze) t.medal = { ...t.medal, bronze: PRE_B15_BRONZE[t.id] };
 export const TEST_BY_ID = Object.fromEntries(TESTS.map((t) => [t.id, t]));
 export const stageTests = (stage) => TESTS.filter((t) => t.stage === stage);
 
@@ -388,6 +394,11 @@ export function fmtMedalValue(test, v) {
   if (v >= 60) { const mm = Math.floor(v / 60); return `${mm}:${(v - mm * 60).toFixed(3).padStart(6, '0')}`; }
   return `${v.toFixed(3)}秒`;
 }
+
+// 自己ベストが旧ルール（B15 の前の物理）の記録か。筆記（quiz）は物理と関係ないので分けない
+export const bestOld = (test, r) => r?.best != null && test.kind !== 'quiz' && oldRule(r);
+// 自己ベストの表示（旧ルールの記録には印）
+export const fmtBest = (test, r) => `${fmtMedalValue(test, r.best)}${bestOld(test, r) ? '（旧ルール）' : ''}`;
 
 // ---------------- 記録（story.licenses） ----------------
 export function licState(st) {
@@ -432,8 +443,11 @@ export function recordResult(st, test, res) {
   if (medal) {
     r.passes++;
     if (test.medal.type === 'tire' && r.best > 1) r.best = null; // IC-09 は以前タイムでメダルを決めていた（記録のタイムは比べられないので捨てる）
-    const better = r.best == null || (higherBetter(test) ? res.value > r.best : res.value < r.best);
-    if (better) { r.best = res.value; r.detail = res.detail || null; r.date = new Date().toISOString(); improved = true; }
+    // 旧ルール（B15 の前の物理）の自己ベストは、今のルールで合格した記録に置き換える（前の値は oldBest に残す。メダルはそのまま）
+    const old = bestOld(test, r);
+    const better = r.best == null || old || (higherBetter(test) ? res.value > r.best : res.value < r.best);
+    if (old) r.oldBest = r.best;
+    if (better) { r.best = res.value; r.pv = PHYS_VER; r.detail = res.detail || null; r.date = new Date().toISOString(); improved = true; }
     if (!r.medal || MEDAL_RANK[medal] > MEDAL_RANK[r.medal]) { r.medal = medal; improved = true; }
     r.exempt = false;
   }

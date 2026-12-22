@@ -34,7 +34,7 @@ import { logTeamEvent } from './teamui.js';
 import { tuneSpecFn } from '../data/tune86.js';
 import { newCond, drainStamina, restStamina, fatigueFilter, hitDamage, repairDamage, condText } from '../physics/driver.js';
 import { raceCar, raceLivery, RACE_CAR_NAME, RIVAL_RACE_KIT, RIVAL_RACE_K } from '../data/racecar.js';
-import { recordRaceFinish, grantInfo, recordResult, testRec, MEDAL_NAME, HIDDEN_TITLE, teamRatings } from '../data/licenses.js';
+import { recordRaceFinish, grantInfo, recordResult, testRec, bestOld, MEDAL_NAME, HIDDEN_TITLE, teamRatings } from '../data/licenses.js';
 import { prepLicenseCar, teammateAIOpts, teammateMistakeRate } from '../license/engine.js';
 import { FIELD_BY_ID, fieldColor, RacePenalty, RACE_RULES, offTrack, suspendRace, restoreRace, clearSuspend, licenseTest } from '../license/race.js';
 
@@ -717,14 +717,14 @@ export class RaceWeekendMode {
     reasons.push(...this.pen.list.map((x) => `ペナルティ：${x}`));
     const pass = !retired && pos <= T.medal.bronze && !this.pen.list.length && !stopsNg;
     const res = { pass, value: pass ? pos : null, reasons: pass ? [] : reasons, detail: { t: +this.raceT.toFixed(3), maxV: 0, laps: po.laps.map((x) => +x.toFixed(3)), hits: 0 }, incident: !pass && this.pen.list.length > 0, stats: { pos, pen: this.pen.list.length, warn: this.pen.warn } };
-    const prev = testRec(st, T.id)?.best ?? null;
+    const prev = testRec(st, T.id)?.best ?? null, prevOld = bestOld(T, testRec(st, T.id));
     const out = recordResult(st, T, res);
     const rows = [
       el('tr', {}, el('th', {}, '結果'), el('td', {}, pass ? `合格　${pos}位${out.medal ? `　${MEDAL_NAME[out.medal]}` : ''}` : `不合格　${reasons.join(' / ')}`)),
       el('tr', {}, el('th', {}, '走路外走行'), el('td', {}, `${this.pen.warn}回（3回までは警告）`)),
       T.minStops ? el('tr', {}, el('th', {}, 'ピットストップ'), el('td', {}, `${this.myStops || 0}回（${T.minStops}回以上が必要）`)) : null,
       po.laps.length ? el('tr', {}, el('th', {}, 'ベストラップ'), el('td', {}, fmtTime(Math.min(...po.laps)))) : null,
-      prev != null ? el('tr', {}, el('th', {}, '自己ベスト'), el('td', {}, `${prev}位`)) : null,
+      prev != null ? el('tr', {}, el('th', {}, '自己ベスト'), el('td', {}, `${prev}位${prevOld ? '（旧ルール）' : ''}`)) : null,
     ];
     const grants = [];
     for (const sid of out.granted || []) { const S = grantInfo(sid); grants.push(el('div', { class: 'lic-grant' }, `${S.name} 取得！`, S.unlock ? el('div', { class: 'hint' }, `解放：${S.unlock}`) : null)); }

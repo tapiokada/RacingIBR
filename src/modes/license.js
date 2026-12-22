@@ -26,7 +26,7 @@ import { RaceAI } from '../ai.js';
 import { buildSpec } from '../physics/spec.js';
 import {
   STAGES, STAGE_TEST_COUNT, TOTAL_TESTS, HIDDEN_TITLE, INSTRUCTOR, LICENSE_CAR, LICENSE_LAYOUT, TEST_BY_ID, stageTests, testLocked, grantInfo,
-  MEDALS, MEDAL_NAME, MEDAL_COLOR, medalOf, higherBetter, fmtMedalValue, licState, testRec, hasLicense, stageOpen, testPassed,
+  MEDALS, MEDAL_NAME, MEDAL_COLOR, medalOf, higherBetter, fmtMedalValue, fmtBest, bestOld, licState, testRec, hasLicense, stageOpen, testPassed,
   recordResult, checkExempt, SKILLS, driverRatings, teamRatings, makeQuiz, FLAGS, testCar, carDef, licenseChassis, testLayoutKey, h24Grid,
 } from '../data/licenses.js';
 import { LicenseRun, DemoSim, carsOverlap, pitBoxPose, makeDemoDriver, prepLicenseCar, fuelOf, otherAI, LodTraffic, suspendState, restoreState, SC_GAP } from '../license/engine.js';
@@ -220,7 +220,7 @@ export function openLicenseCenter(g, ctx) {
       const r = testRec(st, t.id);
       return {
         label: `${t.id}　${t.name}　${medalText(r?.medal, r?.exempt)}`,
-        sub: `${KIND_NAME[t.kind]}：${t.pass}${r?.best != null ? `　自己ベスト ${fmtMedalValue(t, r.best)}` : ''}${r?.tries ? `　挑戦${r.tries}回` : ''}`,
+        sub: `${KIND_NAME[t.kind]}：${t.pass}${r?.best != null ? `　自己ベスト ${fmtBest(t, r)}` : ''}${r?.tries ? `　挑戦${r.tries}回` : ''}`,
         action: () => brief(t.id),
       };
     });
@@ -238,8 +238,8 @@ export function openLicenseCenter(g, ctx) {
         el('tr', {}, el('th', {}, '合格条件'), el('td', {}, t.pass)),
         el('tr', {}, el('th', {}, 'メダル'), el('td', {}, medalLine(t))),
         t.kind !== 'quiz' ? el('tr', {}, el('th', {}, '車両・会場'), el('td', {}, carText(t))) : null,
-        t.gridFrom ? el('tr', {}, el('th', {}, 'グリッド'), el('td', {}, testRec(st, t.gridFrom)?.medal ? `クラス ${gridOf(st, t)}番手（${t.gridFrom} 予選の自己ベスト ${fmtMedalValue(TEST_BY_ID[t.gridFrom], testRec(st, t.gridFrom).best)}）` : `クラス ${t.grid.me}番手（${t.gridFrom} 予選に合格すると、そのタイムで決まります）`)) : null,
-        el('tr', {}, el('th', {}, '記録'), el('td', {}, r?.exempt && !r.medal ? '免除（走行会・レースの記録）　' : '', r?.best != null ? `自己ベスト ${fmtMedalValue(t, r.best)}` : '', r?.medal ? medalBadge(r.medal) : '', r?.tries ? `　挑戦 ${r.tries}回・合格 ${r.passes}回` : r?.exempt ? '' : '未挑戦')),
+        t.gridFrom ? el('tr', {}, el('th', {}, 'グリッド'), el('td', {}, testRec(st, t.gridFrom)?.medal ? `クラス ${gridOf(st, t)}番手（${t.gridFrom} 予選の自己ベスト ${fmtBest(TEST_BY_ID[t.gridFrom], testRec(st, t.gridFrom))}）` : `クラス ${t.grid.me}番手（${t.gridFrom} 予選に合格すると、そのタイムで決まります）`)) : null,
+        el('tr', {}, el('th', {}, '記録'), el('td', {}, r?.exempt && !r.medal ? '免除（走行会・レースの記録）　' : '', r?.best != null ? `自己ベスト ${fmtBest(t, r)}${r.oldBest != null && !bestOld(t, r) ? `（旧ルールの記録 ${fmtMedalValue(t, r.oldBest)}）` : ''}　` : '', r?.medal ? medalBadge(r.medal) : '', r?.tries ? `　挑戦 ${r.tries}回・合格 ${r.passes}回` : r?.exempt ? '' : '未挑戦')),
         t.exemptBy ? el('tr', {}, el('th', {}, '免除'), el('td', {}, `走行会・サーキットレースでノーマル ${CARS[LICENSE_CAR].name} の筑波のベストが ${fmtMedalValue(t, t.medal.bronze)} 以内なら免除`)) : null),
       t.kind === 'race' ? el('div', { class: 'hint' }, 'ペナルティ：フライング・走路外走行（4輪とも白線の外。3回までは警告）・自分から当てた接触。ペナルティが1つでもあれば、その時点で失格（不合格）') : t.raceRules ? el('div', { class: 'hint' }, `失格：重大な接触（自分の責任で強く当てた）・壁に強く当たった・規則違反（Code 60・黄旗・青旗）・リセット。軽い接触・壁に触れた・走路外走行は警告（${t.warnMax ?? 4}回まで）。ピットロードの入口はコース右側（給油・タイヤ・ドライバー交代）`) : t.pits ? el('div', { class: 'hint' }, '失格になる行為：コースアウト（4輪とも白線の外）・壁や他車との接触・リセット。ピットロードの入口はコース右側（最終コーナーの先）。ボックスで止まると作業を選べます') : t.kind !== 'quiz' ? el('div', { class: 'hint' }, '失格になる行為：コースアウト（4輪とも白線の外）・壁や他車との接触・リセット。いつでもポーズメニューからやり直せます') : null,
     ];
@@ -769,7 +769,7 @@ export class LicenseTestMode {
     this.session.controlsEnabled = false;
     this.session.coastBrake = 0.6;
     const prev = testRec(st, T.id);
-    const prevBest = prev?.best ?? null;
+    const prevBest = prev?.best ?? null, prevOld = bestOld(T, prev); // prevOld：前の自己ベストが旧ルール（B15 の前の物理）の記録
     if (this.opts.cpUsed && res.pass) res.medalCap = 'silver'; // チェックポイントから再開した走り
     if (!res.pass && res.reasons?.[0] === 'リセットした' && (this.run.t || 0) < 10) { this.retryQuiet = true; } // 走り出して10秒以内のリセット（R長押しのやり直し）は挑戦に数えない
     const out = this.retryQuiet ? { medal: null, quiet: true } : recordResult(st, T, res);
@@ -779,11 +779,11 @@ export class LicenseTestMode {
     if (isBest) { putReplay('lic_' + T.id, replay).then((ok) => { if (ok) testRec(st, T.id).replay = true; }); }
     g.audio.beep(res.pass ? 1200 : 300, 0.3, 0.2);
     this.hud.flash(res.pass ? (out.medal ? MEDAL_NAME[out.medal] : '合格') : '不合格', 2, res.pass ? fmtMedalValue(T, res.value) : res.reasons[0]);
-    setTimeout(() => { if (g.mode === this) this.showResult(res, out, prevBest, isBest); }, 1400);
+    setTimeout(() => { if (g.mode === this) this.showResult(res, out, prevBest, isBest, prevOld); }, 1400);
   }
 
   // 結果と分析
-  showResult(res, out, prevBest, isBest) {
+  showResult(res, out, prevBest, isBest, prevOld = false) {
     this.resultShown = true;
     const g = this.game, st = g.story, T = this.test;
     const d = res.detail || {}, s = res.stats || {};
@@ -796,7 +796,7 @@ export class LicenseTestMode {
         const tgt = T.medal[nextM], diff = higherBetter(T) ? tgt - res.value : res.value - tgt;
         row(`${MEDAL_NAME[nextM]} まで`, T.medal.type === 'tire' ? `タイヤ残りあと ${(diff * 100).toFixed(1)}%` : T.medal.type === 'score' ? `あと ${diff.toFixed(1)}点` : T.medal.type === 'err' ? `あと ${diff.toFixed(2)}m` : T.medal.type === 'pos' ? `あと ${diff}位` : `あと ${diff.toFixed(3)}秒`);
       }
-      if (prevBest != null) row('自己ベスト', `${fmtMedalValue(T, prevBest)}${isBest ? '　→ 更新！' : ''}`);
+      if (prevBest != null) row('自己ベスト', `${fmtMedalValue(T, prevBest)}${prevOld ? '（旧ルール）' : ''}${isBest ? (prevOld ? '　→ 今のルールの記録に' : '　→ 更新！') : ''}`);
     } else {
       row('不合格の理由', res.reasons.join(' / '));
       row('アドバイス', advice(T, res.reasons[0] || ''));
