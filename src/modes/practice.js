@@ -17,6 +17,7 @@ import { areaOfLayout } from '../data/map.js';
 import { TitleMode } from './title.js';
 import { ReplayMode } from './replay.js';
 import { eqDriveDone, eqFailDialog } from './story.js';
+import { goalText, goalCheck, GOAL_HIT_DV } from '../data/eventquest_setup.js';
 
 const TA_LAPS = 3;
 
@@ -63,6 +64,7 @@ export class PracticeMode {
     // 本編の走行（opts.story）：決まった周回を走る。ta は目標タイム（ベストラップ）を上回れば成功
     this.sd = this.opts.story?.eq.drive || null;
     if (this.sd) this.laps = this.sd.laps;
+    this.goalHits = []; this.hitT = -9; // 短い走行の課題（sd.goal）：周ごとの壁への強い接触の回数
     const sp = path.posAt((path.open ? path.startS : 0) - 8, 0);
     P.car.place(sp.x, sp.z, sp.h, 0);
     this.P = P;
@@ -169,6 +171,11 @@ export class PracticeMode {
     if (this.state === 'run') this.t += dt;
     this.session.update(dt);
     if (this.recorder && this.state === 'run') this.recorder.sample(dt, this.P.car);
+    if (this.sd?.goal) { // 壁への強い接触を周ごとに数える（1秒以内の続けての接触は1回）
+      const dv = this.P.impactDv || 0; this.P.impactDv = 0; this.P.impact = 0;
+      if (this.state === 'run' && dv > GOAL_HIT_DV && this.t - this.hitT > 1) { const k = this.tracker.lap; this.goalHits[k] = (this.goalHits[k] || 0) + 1; this.hud.flash('', 1, '壁に接触！'); }
+      if (dv > GOAL_HIT_DV) this.hitT = this.t;
+    }
     const ev = this.tracker.update(this.P.car, this.t);
     if (ev && this.state === 'run') this.onEvent(ev);
     this.updateGhost();
@@ -197,7 +204,8 @@ export class PracticeMode {
     }
     const rec = this.sd ? (this.sd.target ? `<div class="lbl">${this.sd.targetName} ${fmtTime(this.sd.target)}</div>` : '') : this.ta ? `<div class="lbl">RECORD ${fmtTime(this.recordBest)}</div><div class="lbl">${CARS[this.opts.carId].name}${this.tk === 'stock' ? '（ノーマル）' : '（チューン）'} ${fmtTime(this.carBest)}</div>${gh}${nx}` : '';
     this.hud.tr.innerHTML = `<div class="lbl">BEST</div><div class="big">${fmtTime(tr.best)}</div>${rec}<div class="laps">${rows}</div>`;
-    this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">${this.sd ? `本編：${this.sd.label}` : this.ta ? (this.path.open ? 'TIME ATTACK' : 'TIME ATTACK ' + this.laps + '周') : 'FREE RUN　Escでメニュー'}</div>`;
+    const gl = this.sd?.goal ? `<div class="hint eq-goal">課題：${goalText(this.sd.goal)}${this.sd.goal.type === 'clean' && this.goalHits.some((x) => x) ? `　接触 ${this.goalHits.reduce((a, x) => a + (x || 0), 0)}回` : ''}</div>` : '';
+    this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">${this.sd ? `本編：${this.sd.label}` : this.ta ? (this.path.open ? 'TIME ATTACK' : 'TIME ATTACK ' + this.laps + '周') : 'FREE RUN　Escでメニュー'}</div>${gl}`;
     const gc = this.ghostModel?.visible ? this.ghostCar : null;
     this.hud.drawMap([...(gc ? [{ x: gc.x, z: gc.z, h: gc.h, color: 'rgba(255,102,204,0.7)' }] : []), { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }]);
   }
@@ -245,23 +253,26 @@ export class PracticeMode {
     this.state = 'done';
     this.session.controlsEnabled = false;
     this.session.coastBrake = 0.6;
-    const ok = !sd.target || tr.best <= sd.target;
     const laps = tr.laps.slice(0, this.laps);
+    const gc = goalCheck(sd.goal, { laps, hits: laps.map((_, i) => this.goalHits[i] || 0) }); // 短い走行の課題（B17）
+    const ok = (!sd.target || tr.best <= sd.target) && gc.ok;
     const spread = laps.length > 1 ? Math.max(...laps) - Math.min(...laps) : 0;
     const table = el('table', { class: 'rec-table' }, el('tr', {}, el('th', {}, 'LAP'), el('th', {}, 'TIME'), el('th', {}, 'ベストとの差')),
       ...laps.map((l, i) => el('tr', { class: l === tr.best ? 'best' : '' }, el('td', {}, String(i + 1)), el('td', { class: 'hl' }, fmtTime(l)), el('td', {}, l === tr.best ? '—' : `+${(l - tr.best).toFixed(3)}`))));
     setTimeout(() => {
       if (g.mode !== this) return;
       if (!ok) {
-        eqFailDialog(g, story, `ベストラップ ${fmtTime(tr.best)}　${sd.targetName} ${fmtTime(sd.target)} に届かなかった…（あと ${(tr.best - sd.target).toFixed(3)} 秒）`, () => g.transition(() => g.setMode(new PracticeMode(g, this.opts))));
+        const why = sd.target && tr.best > sd.target ? `ベストラップ ${fmtTime(tr.best)}　${sd.targetName} ${fmtTime(sd.target)} に届かなかった…（あと ${(tr.best - sd.target).toFixed(3)} 秒）` : `課題「${goalText(sd.goal)}」：${gc.msg}`;
+        eqFailDialog(g, story, why, () => g.transition(() => g.setMode(new PracticeMode(g, this.opts))));
         return;
       }
       const box = panel(`本編 ${story.eq.id} — 走行記録`,
         el('div', { class: 'reward' }, sd.target ? `ベストラップ ${fmtTime(tr.best)}　${sd.targetName} ${fmtTime(sd.target)} を上回った！` : `${this.laps}周を走りきった　ベスト ${fmtTime(tr.best)}`),
+        sd.goal ? el('div', { class: 'hint' }, `課題クリア：${gc.msg}`) : null,
         table,
         sd.consistency ? el('div', { class: 'hint' }, `周回のばらつき（最速と最遅の差）${spread.toFixed(3)} 秒`) : null);
       const dlg = el('div', { class: 'screen dialog result' }, box);
-      const menu = new Menu(g, [{ label: '次へ', sub: 'ピットへ戻る', action: () => { menu.destroy(); dlg.remove(); eqDriveDone(g, story, sd.target ? '基準タイムを上回った！' : `${this.laps}周を走りきった`); } }]);
+      const menu = new Menu(g, [{ label: '次へ', sub: 'ピットへ戻る', action: () => { menu.destroy(); dlg.remove(); eqDriveDone(g, story, sd.target ? '基準タイムを上回った！' : sd.goal ? '課題をクリアした！' : `${this.laps}周を走りきった`); } }]);
       box.appendChild(menu.root);
       g.ui.appendChild(dlg);
     }, 1500);

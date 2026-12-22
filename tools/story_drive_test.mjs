@@ -1,8 +1,10 @@
 // 本編の「走る話」の割合と、読むだけの話の連続を測る（B17・#44）：node tools/story_drive_test.mjs
 //   基準：走る話 35%以上・読むだけの話が3話以上続かない。走行回の設定（preUntil・コース・街の経路）も確かめる
+//   短い走行の課題（drive.goal。第5段階 B17）：足した6話（EQ005・EQ008・EQ011・S301・EQ019・EQ032）に課題があり、説明の一文があり、
+//   ゆるい条件（ふつうに走れば通る例）で成功・失敗の例で失敗になる
 import { EVENT_QUESTS } from '../src/data/eventquests.js';
 import { EXTRA_QUESTS } from '../src/data/story_extra.js';
-import { EQ_SETUP, EQ_SPOTS, eqParas } from '../src/data/eventquest_setup.js';
+import { EQ_SETUP, EQ_SPOTS, eqParas, goalText, goalCheck } from '../src/data/eventquest_setup.js';
 import { EQ_ORDER, EQ_PART } from '../src/data/storyparts.js';
 import { LAYOUTS, TOUGE_LAYOUTS } from '../src/data/map.js';
 import { CARS } from '../src/data/cars.js';
@@ -42,5 +44,25 @@ for (const id of EQ_ORDER) {
   if (d.car && !CARS[d.car]) ng(`${id}: 車 ${d.car} が無い`);
   if (!(S.reward > 0)) ng(`${id}: 報酬が無い`);
 }
+// 短い走行の課題（B17）
+const SHORT = ['EQ005', 'EQ008', 'EQ011', 'S301', 'EQ019', 'EQ032'];
+const kinds = new Set();
+for (const id of SHORT) {
+  const g = EQ_SETUP[id]?.drive?.goal;
+  if (!g) { ng(`${id}: 課題（drive.goal）が無い`); continue; }
+  kinds.add(g.type);
+  const txt = goalText(g);
+  if (!txt) ng(`${id}: 課題の一文が無い`);
+  if (/完走で成功/.test(EQ_SETUP[id].objective)) ng(`${id}: 目的が「完走で成功」のまま`);
+  // 成功の例（ふつうのペース）と失敗の例
+  const good = { consist: { laps: [74.2, 73.1], hits: [0, 0] }, lap: { laps: [86.5, 84.0, 85.2], hits: [0, 0, 0] }, clean: { laps: [74, 73], hits: [2, 0] }, hits: { hitsTotal: 1 } }[g.type];
+  const bad = { consist: { laps: [80.5, 73.1], hits: [0, 0] }, lap: { laps: [99, 98.5, 97], hits: [0, 0, 0] }, clean: { laps: [74, 73], hits: [1, 1] }, hits: { hitsTotal: 3 } }[g.type];
+  if (g.type === 'clean' && !g.laps) good.hits = [0, 0];
+  const a = goalCheck(g, good), b = goalCheck(g, bad);
+  console.log(`  ${id} 課題「${txt}」　成功の例：${a.ok ? '○' : '×'} ${a.msg}　失敗の例：${b.ok ? '○' : '×'} ${b.msg}`);
+  if (!a.ok) ng(`${id}: ふつうに走った例で失敗になる（${a.msg}）`);
+  if (b.ok) ng(`${id}: 失敗の例で成功になる（${b.msg}）`);
+}
+if (kinds.size < 3) ng(`課題の種類が少ない（${[...kinds].join('・')}）`);
 if (fail) { console.log(`${fail} 件 NG`); process.exit(1); }
 console.log('OK');

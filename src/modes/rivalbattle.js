@@ -64,28 +64,71 @@ export function spStep(bt, dt, impP = 0, impR = 0) {
   return out;
 }
 
-// 抜かれたライバルの抜き返し・ラインを塞ぐ動き（第5段階 #36。SP バトルの相手だけ。RaceAI の boost・holdLat を使い、ai.js は変えない）
-//   攻め：抜かれてから SP_CRAFT.attackT 秒、または後ろ 25m 以内 → 目標速度を少し上げ（attack / chase）、10m 以内なら相手の横（すいている側）へ並びにいく
-//   守り：前にいて、後ろ 15m 以内に迫られた → 相手の横の位置の 60% へ寄せる（一度決めたら hold 秒は変えない＝蛇行しない）。60km/h 未満では何もしない
-//   c：状態（bt.craft）。ctx：{ gap（+ = 相手（プレイヤー）が前）, latMe, latOpp（コースの中心からの横の位置。+ が右）, hw（道の半幅）, v [m/s], swap（このフレームの入れ替わり：-1 = 自分が抜かれた）, W（車幅） }
-export const SP_CRAFT = { attackT: 12, attack: 1.03, chase: 1.01, side: 8, defend: 15, hold: 3, minV: 60 / 3.6 };
+// 抜かれたライバルの抜き返し・ラインを塞ぐ動き（第5段階 #36。SP バトルの相手だけ。RaceAI の boost・holdLat・spAttack を使う）
+//   攻め（相手が前。draft m 以内で RaceAI の spAttack：並びにいく側を前の車の今の位置で選び、横の余裕を詰める。ai.js の説明）：
+//     ・ブレーキの区間（この先にコーナーがあり、いまはコーナーの中ではない）で、後ろ close m 以内 → 目標速度を少し上げる＝ブレーキを遅らせる
+//       （抜かれてから attackT 秒は attack、そのあとは chase。直線の最高速・コーナーの中の速さは変えない。離れたら上げない＝ラバーバンドにしない）
+//     ・side m まで詰めたら仕掛ける（c.dive）：コーナーの手前で相手がアウト側ならイン側へ、それ以外は空いている側の車線（中心から lane m）へ diveT 秒。
+//       横にずれきって（車幅＋0.4m）、イン側のブレーキの区間なら dive まで上げる
+//     ・食らいつく（tow）：抜かれてから attackT 秒、draft m 以内なら後流の空気抵抗の減りを tow より弱くしない（draft.js の draftMin。下の説明）
+//   守り：前にいて、後ろ defend m 以内に迫られた → 相手の横の位置の 60% へ寄せる（一度決めたら hold 秒は変えない＝蛇行しない）。60km/h 未満では何もしない
+//   c：状態（bt.craft）。ctx：{ gap（+ = 相手（プレイヤー）が前）, latMe, latOpp（コースの中心からの横の位置。+ が右）, hw（道の半幅）, v [m/s], swap（このフレームの入れ替わり：-1 = 自分が抜かれた）, W（車幅）,
+//     path・i（自分のコースと点の番号。この先のコーナーを見る。省略可） }
+//   tools/sp_battle_test.mjs --pass で抜き返しの割合（15〜35% が目安。0% か 60% 超で失敗）を測る
+export const SP_CRAFT = { attackT: 16, tow: 0.3, attack: 1.02, chase: 1.01, dive: 1.06, diveT: 5, lane: 1.75, close: 25, side: 12, defend: 15, hold: 3, minV: 60 / 3.6, cornerAhead: 110, cornerK: 0.006, draft: 35 };
+// この先 dist m 以内の最初のコーナー（|曲率| > k）のイン側（+1 = 右、-1 = 左、0 = 無し）
+// d0：これより手前（m）のコーナーは数えない（いまコーナーの中にいるかは spCornerAhead(path, i, 15)）
+export function spCornerAhead(path, i, dist = SP_CRAFT.cornerAhead, k = SP_CRAFT.cornerK, d0 = 0) {
+  if (!path || i == null || i < 0 || !path.curv) return 0;
+  const n = path.curv.length;
+  for (let d = 0, j = i; d < dist; ) {
+    const c = path.curv[j];
+    if (Math.abs(c) > k && d >= d0) return Math.sign(c);
+    d += path.lseg[j];
+    if (path.open) { if (j >= n - 1) break; j++; } else j = (j + 1) % n;
+  }
+  return 0;
+}
 export function spCraft(c, dt, ctx) {
   c.attackT = Math.max(0, (c.attackT || 0) - dt); c.holdT = Math.max(0, (c.holdT || 0) - dt);
   if (ctx.swap === -1) c.attackT = SP_CRAFT.attackT;
-  const W = ctx.W || 1.8, lim = Math.max(0, ctx.hw - W / 2 - 0.4);
+  const W = ctx.W || 1.8, lim = Math.max(0, ctx.hw - W / 2 - 0.3), cl = (x) => Math.max(-lim, Math.min(lim, x));
   if (ctx.v < SP_CRAFT.minV) { c.hold = null; return { boost: 1, holdLat: null }; }
   if (ctx.gap > 0) { // 相手が前：抜き返し
-    const boost = c.attackT > 0 ? SP_CRAFT.attack : ctx.gap < 25 ? SP_CRAFT.chase : 1;
-    let holdLat = null;
-    if (ctx.gap < SP_CRAFT.side) {
-      if (c.holdT <= 0 || c.mode !== 'atk') { const room = (x) => lim - Math.abs(x); const r = ctx.latOpp + W + 1.2, l = ctx.latOpp - W - 1.2; c.hold = room(r) >= room(l) ? r : l; c.holdT = SP_CRAFT.hold; c.mode = 'atk'; }
-      holdLat = Math.max(-lim, Math.min(lim, c.hold));
-    } else c.mode = null;
-    return { boost, holdLat };
+    const off = W + 1.4, ins = spCornerAhead(ctx.path, ctx.i), spAttack = ctx.gap < SP_CRAFT.draft;
+    // 目標速度を上げるのはブレーキの区間（この先にコーナーがあって、いまはコーナーの中ではない）だけ＝ブレーキを遅らせる。
+    // コーナーの中で上げると、曲がる速さが上がってはらみ、壁に当たった（直線は最高速で決まるので上げても変わらない）
+    const cNow = spCornerAhead(ctx.path, ctx.i, 12), inCorner = cNow !== 0, brakeZone = !!ins && !inCorner;
+    let holdLat = null, boost = ctx.gap > SP_CRAFT.close || !brakeZone ? 1 : c.attackT > 0 ? SP_CRAFT.attack : SP_CRAFT.chase;
+    if (spAttack) {
+      // 仕掛ける（c.dive：側と残りの秒）。それまではラインどおり（相手もラインを走るので、直線では真後ろ＝スリップストリームに入る。
+      // ラインから外して横へ寄せ続けると、コーナーでラインを外れて壁に当たり、かえって遅かった）
+      //   コーナーの手前：side m 以内で、相手がアウト側（ラインの入口）にいてイン側が空いている → イン側へ（ブレーキを遅らせて並びかける）
+      //   直線：8m 以内に詰めたら、空いている側へ出る（スリップストリームから横へ）
+      // 入る幅＝相手の中心から道の端の手前（0.3m）まで、車幅＋0.3m
+      const fits = (sg) => lim - sg * ctx.latOpp >= W + 0.3;
+      if (!c.dive && ctx.gap < SP_CRAFT.side) {
+        if (ins && ins * ctx.latOpp < 0.2 && fits(ins)) c.dive = { sg: ins, t: SP_CRAFT.diveT };
+        else { const sg = -Math.sign(ctx.latOpp) || Math.sign(ctx.latMe) || 1; if (fits(sg)) c.dive = { sg, t: SP_CRAFT.diveT }; }
+      }
+      // コーナーの中でアウト側の車線にいたらやめる（ラインより外をラインの速さで回ると、はらんで壁に当たり SP を失っていた）
+      if (c.dive && ((c.dive.t -= dt) <= 0 || ctx.gap > SP_CRAFT.side + 6 || (inCorner && c.dive.sg !== cNow))) c.dive = null;
+      if (c.dive) {
+        // 決めた側の車線（道の中心から 1.75m・端の手前まで）を走る。相手がラインどおり反対側へ寄った所で横が空き、前へ出られる
+        // （相手の横の位置に合わせて動くと、相手がラインで左右へ振れるたびに自分も振れて遅かった）
+        holdLat = c.dive.sg * Math.min(lim, SP_CRAFT.lane);
+        // 横にずれきってから（相手と車幅＋0.4m 以上）だけ目標速度を上げる（真後ろで上げると追突する）。コーナーのアウト側からは上げない
+        if (brakeZone && c.dive.sg * (ctx.latMe - ctx.latOpp) >= W + 0.4 && c.dive.sg === ins) boost = Math.max(boost, SP_CRAFT.dive);
+      }
+      c.mode = 'atk';
+    } else { c.mode = null; c.dive = null; }
+    // 食らいつく（tow）：抜かれてから attackT 秒の間、相手の draft m 以内なら、後流の空気抵抗の減り（draft.js の draftMin）を tow より弱くしない。
+    // 真後ろから横へ出ても少しの間は後流の勢いが残る、の誇張（後流の最大 0.42 の約7割）。同じ車・同じ腕前では、抜いた側が立ち上がりで離すと二度と追いつけなかった
+    return { boost, holdLat, spAttack, tow: spAttack && c.attackT > 0 ? SP_CRAFT.tow : 0 };
   }
   if (-ctx.gap < SP_CRAFT.defend) { // 自分が前：ラインを塞ぐ
     if (c.holdT <= 0 || c.mode !== 'def') { c.hold = ctx.latOpp * 0.6 + ctx.latMe * 0.4; c.holdT = SP_CRAFT.hold; c.mode = 'def'; }
-    return { boost: 1, holdLat: Math.max(-lim, Math.min(lim, c.hold)) };
+    return { boost: 1, holdLat: cl(c.hold) };
   }
   c.mode = null;
   return { boost: 1, holdLat: null };
@@ -257,8 +300,8 @@ export const RIVAL_METHODS = {
       const T = R.track, C = (bt.craft ||= {}), pP = T.project(P.car.x, P.car.z, C.hP ?? -1), pR = T.project(R.car.x, R.car.z, C.hR ?? -1);
       C.hP = pP.i; C.hR = pR.i; // 前回の点から探す（毎フレームの全体の探索を避ける）
       // project の lat と RaceAI の横の位置（holdLat）は同じ向き（+ が右）
-      const c = spCraft(C, dt, { gap: bt.gap, latMe: pR.lat, latOpp: pP.lat, hw: T.hw[pR.i], v: R.car.speed, swap: r.swap > 0 ? -1 : 0, W: R.car.spec.car.width });
-      R.ai.boost = c.boost; R.ai.holdLat = c.holdLat;
+      const c = spCraft(C, dt, { gap: bt.gap, latMe: pR.lat, latOpp: pP.lat, hw: T.hw[pR.i], v: R.car.speed, swap: r.swap > 0 ? -1 : 0, W: R.car.spec.car.width, path: T, i: pR.i });
+      R.ai.boost = c.boost; R.ai.holdLat = c.holdLat; R.ai.spAttack = !!c.spAttack; R.car.draftMin = c.tow || 0;
     }
     if (r.end) return this.endBattle(r.end);
     return this.battleCheck(bt);
@@ -271,7 +314,7 @@ export const RIVAL_METHODS = {
     g.audio.playBgm('town');
     e.cool = 60;
     e.ai.vmax = res === 'win' ? 60 / 3.6 : e.cruise; // 負けたライバルはペースを落として離れていく
-    e.ai.boost = 1; e.ai.holdLat = null; // 抜き返し・塞ぐ動き（#36）はバトルの間だけ
+    e.ai.boost = 1; e.ai.holdLat = null; e.ai.spAttack = false; e.car.draftMin = 0; // 抜き返し・塞ぐ動き（#36）はバトルの間だけ
     if (res === 'draw') {
       this.hud.flash('DRAW', 2.5, drawMsg || `${r.name}と別の方向へ分かれた（引き分け）`);
       g.audio.beep(800, 0.4, 0.25);

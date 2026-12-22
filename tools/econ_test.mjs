@@ -159,11 +159,13 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++
   ok(r.swap === 1 && bt.swaps === 2, '#14 前後の入れ替わりを数える');
   const S = TM.battleStats({ log: [{ kind: 'battle', how: 'sp', dur: 50, swaps: 1 }, { kind: 'battle', how: 'sp', dur: 30, swaps: 0 }, { kind: 'battle', how: 'sp', dur: 70, swaps: 0 }, { kind: 'battle', how: 'finish', win: true, passed: 1 }, { kind: 'battle', how: 'two', win: true, passed: 0, two: 1 }, { kind: 'battle', how: 'two', win: false, two: 1, draw: 1 }] });
   ok(S.sp === 3 && S.med === 50 && Math.abs(S.inBand - 2 / 3) < 1e-9 && S.passWins === 1 && S.wins === 2 && S.two === 2 && S.draws === 1, '#14 チーム画面の集計（時間の中央値・45〜90秒・抜いて勝った・2本勝負・引き分け）');
-  // #36 抜き返し：抜かれた直後は速さを上げ、前にいて迫られたら相手の側へ寄る（蛇行しない）
-  const c = {}; const a = RB.spCraft(c, 0.1, { gap: 5, latMe: 0, latOpp: 0.5, hw: 5.5, v: 30, swap: -1, W: 1.8 });
+  // #36 抜き返し：抜かれた直後は（この先にコーナーがあるブレーキの区間で）速さを上げ、空いている側へ並びにいき、後流に食らいつく（tow）。
+  // 前にいて迫られたら相手の側へ寄る（蛇行しない）
+  const n = 40, path = { open: false, curv: Float64Array.from({ length: n }, (_, i) => (i >= 6 && i < 12 ? 0.02 : 0)), lseg: new Float64Array(n).fill(5) }; // 30m 先に右コーナー
+  const c = {}; const a = RB.spCraft(c, 0.1, { gap: 5, latMe: 0, latOpp: 0.5, hw: 5.5, v: 30, swap: -1, W: 1.8, path, i: 0 });
   const d1 = RB.spCraft({}, 0.1, { gap: -8, latMe: 1, latOpp: -2, hw: 5.5, v: 30, swap: 0, W: 1.8 });
   const slow = RB.spCraft({}, 0.1, { gap: 5, latMe: 0, latOpp: 0, hw: 5.5, v: 10, swap: -1, W: 1.8 });
-  ok(a.boost > 1 && a.holdLat != null && Math.abs(a.holdLat - 0.5) >= 1.8 && d1.holdLat < 0 && slow.boost === 1 && slow.holdLat == null, '#36 抜き返し（攻め・守り・低速では何もしない）');
+  ok(a.boost > 1 && a.tow > 0 && a.spAttack && a.holdLat != null && Math.abs(a.holdLat - 0.5) >= 1.8 && d1.holdLat < 0 && slow.boost === 1 && slow.holdLat == null && !slow.tow, '#36 抜き返し（攻め・守り・低速では何もしない）');
 }
 
 // #17・#37 2本勝負：本当の先行・後追い。同点は3本目、3本目も引き分けなら引き分け

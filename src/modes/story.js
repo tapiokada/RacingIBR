@@ -10,7 +10,7 @@ import { el, Menu, panel } from '../ui/ui.js';
 import { saveSettings } from '../input.js';
 import { EVENT_QUESTS } from '../data/eventquests.js';
 import { EXTRA_QUESTS } from '../data/story_extra.js';
-import { EQ_SETUP, EQ_SPOTS, eqParas } from '../data/eventquest_setup.js';
+import { EQ_SETUP, EQ_SPOTS, eqParas, goalText, goalCheck, GOAL_HIT_DV } from '../data/eventquest_setup.js';
 import { AREAS, LAYOUTS, TOUGE_LAYOUTS, laneSpot, areaStart } from '../data/map.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { RIVAL_BY_ID } from '../data/rivals.js';
@@ -159,7 +159,7 @@ function driveInfo(eq) {
   const d = eq.drive;
   if (d.kind === 'street') {
     const r = townRoute(d.area, d.from, d.to);
-    return [`目的：${eq.objective}`, `走行：${d.label}`, `目的地：${d.goalLabel}（約${(r.dist / 1000).toFixed(1)}km）　制限時間：${fmtTime(streetLimit(d))}（ゆっくりでも間に合います）`, '時間切れのときは再挑戦できます', `報酬：${fmtMoney(eq.reward || 0)}`];
+    return [`目的：${eq.objective}`, `走行：${d.label}`, `目的地：${d.goalLabel}（約${(r.dist / 1000).toFixed(1)}km）　制限時間：${fmtTime(streetLimit(d))}（ゆっくりでも間に合います）`, ...(d.goal ? [`課題：${goalText(d.goal)}`] : []), `時間切れ${d.goal ? '・課題を満たせなかった' : ''}ときは再挑戦できます`, `報酬：${fmtMoney(eq.reward || 0)}`];
   }
   const L = layoutOf(d.layout);
   const out = [`目的：${eq.objective}`, `走行：${d.label}　コース：${L.name}`];
@@ -170,6 +170,7 @@ function driveInfo(eq) {
   if (d.beat) out.push(`${eqRival(d.beat).name}（${CARS[eqRival(d.beat).car].name}）も出走。${eqRival(d.beat).name}より前でゴールすれば成功`);
   if (d.mode === 'final') out.push(`${d.gap}m 後ろからスタート。ゴールで前に出れば優勝`);
   if (d.kind === 'race' && !d.beat) out.push('8台で決勝。完走すれば成功（順位は問いません）');
+  if (d.goal) out.push(`課題：${goalText(d.goal)}（満たせなかったときは再挑戦できます）`); // 短い走行の課題（B17）
   out.push(`報酬：${fmtMoney(eq.reward || 0)}`);
   return out;
 }
@@ -251,7 +252,9 @@ function startStreet(g, town, eq, ret) {
   const d = eq.drive, s = town.session;
   if (town.area !== d.area) { town.hud.flash(`本編 ${eq.id}`, 2.5, `${AREAS[d.area].name}で始めます`); return; }
   const route = townRoute(d.area, d.from, d.to);
+  let R = null; // 走行中の QuestRunner（終わったときには town.quest が片付いているので、ここに持っておく）
   const q = streetQuest(eq, (res) => {
+    if (res.ok && d.goal) { const gc = goalCheck(d.goal, { hitsTotal: R?.eqHits || 0 }); if (!gc.ok) res = { ok: false, reason: `着いたが、課題「${goalText(d.goal)}」：${gc.msg}` }; } // 短い走行の課題（B17）
     if (res.ok) { const P = s.player.car; eqDriveDone(g, { eq, ret: { x: P.x, z: P.z, h: P.h, area: town.area } }, `${d.goalLabel}に着いた`); return; } // 走行後の本文は着いた場所から
     if (town.leaving || g.mode !== town) return; // エリアの移動（目的は未達成のまま）
     s.controlsEnabled = false; s.frozen = true;
@@ -265,8 +268,14 @@ function startStreet(g, town, eq, ret) {
   // 依頼の種類の表示（HUD の見出し・色）と判定（ゲージなし・停車は不要）を本編用に
   town.quest.runner.T = { name: `本編 ${eq.id}`, color: EQ_COLOR, stop: false };
   town.quest.runner.rule = {};
-  const R = town.quest.runner, draw = R.drawHud.bind(R);
-  R.drawHud = () => { draw(); const c = town.hud.tr.querySelector('.q-cl'); if (c) c.textContent = `本編「${eq.title}」`; }; // 「依頼主：」の行を本編の題に
+  R = town.quest.runner; const draw = R.drawHud.bind(R);
+  R.drawHud = () => { draw(); const c = town.hud.tr.querySelector('.q-cl'); if (c) c.textContent = `本編「${eq.title}」${d.goal ? `　課題：${goalText(d.goal)}（接触 ${R.eqHits || 0}回）` : ''}`; }; // 「依頼主：」の行を本編の題に
+  // 課題（強い接触の回数）：QuestRunner は接触の続くフレームを毎回数えるので、1秒以内の続けての接触は1回にまとめる（速度の変化 GOAL_HIT_DV m/s 超）
+  if (d.goal) {
+    const up = R.update.bind(R), E = R.o.entry;
+    R.eqHits = 0; R.eqHitT = -9;
+    R.update = (dt) => { const dv = E.impactDv || 0; E.impactDv = 0; if (dv > GOAL_HIT_DV) { if (R.t - R.eqHitT > 1) R.eqHits++; R.eqHitT = R.t; } return up(dt); };
+  }
   town.hud.flash(`本編 ${eq.id}`, 1.8, `${d.label}：${d.goalLabel}へ`);
 }
 

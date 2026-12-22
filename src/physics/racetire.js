@@ -98,11 +98,13 @@ export class RaceTires {
 // お手本 AI の走りで 1分に約 1.5〜2.2%（つくば・鈴鹿・富士・SUGO。重い車・パワーのある車ほど速い）→ 残り30%（グリップが急に落ちる所）まで
 // 約 32〜47分。1時間耐久では普通に走って1回の交換、24分耐久では交換なしで走りきれる。
 // タイヤマネジメントの難易度（mode）はレーシングタイヤと同じ（normal＝前輪の減り −15%、easy＝力から見積もった仕事）
+// life：各輪の残りの配列（省略時は新品）。ストーリーの耐久ではガレージの車の rec.tireLife[タイヤのパーツ] をそのまま渡す
+// （レーシングタイヤと同じ置き場所。走った分の減りがそのままガレージに残る。save.js の tireLife）
 export class StreetWear {
-  constructor() {
+  constructor(life = null) {
     this.street = true;
     this.c = { key: 'N', name: 'ストリート', color: '#cfd6e0', lo: -1e9, hi: 1e9 };
-    this.life = [1, 1, 1, 1];
+    this.life = life || [1, 1, 1, 1];
     this.T = [AMBIENT, AMBIENT, AMBIENT, AMBIENT];
     this.grip = [1, 1, 1, 1];
   }

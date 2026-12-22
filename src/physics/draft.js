@@ -27,9 +27,10 @@ export function draftTarget(car, cars) {
   }
   return best;
 }
+// draftMin：これより弱くしない（SP バトルで抜かれた直後のライバルが、抜いた車の後ろに食らいつく間。rivalbattle.js の SP_CRAFT.tow）
 export function updateDraft(cars, dt) {
   for (const c of cars) {
-    const t = cars.length > 1 ? draftTarget(c, cars) : 0;
+    const t = Math.max(cars.length > 1 ? draftTarget(c, cars) : 0, c.draftMin || 0);
     const k = Math.min(1, dt * (t > (c.draft || 0) ? DRAFT.rise : DRAFT.fall));
     c.draft = (c.draft || 0) + (t - (c.draft || 0)) * k;
   }

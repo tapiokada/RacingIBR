@@ -3,7 +3,7 @@
 // ・COMPRESS=K：燃料の減り（fuelRate）とタイヤの減り（tireWearK）を K 倍にして、レースの時間を 60/K 分にする
 //   （1周あたりの減りが K 倍なので、タンク・タイヤ1セットで走れる周回は 1時間耐久の 1/K。ピットの判断は周回で数えるので同じ形になる。
 //    ピットの作業時間・ピットロードの時間は縮めないので、ピットで失う時間の割合は本物より大きい）
-// ・合格：タイヤを替えた車が 60% 以上、ガス欠 0台、全車がチェッカーを受ける
+// ・合格：タイヤを替えた車が 40% 以上、ガス欠 0台、全車がチェッカーを受ける、作戦の違いが出る（ピット・タイヤ交換の回数が 2通り以上、燃費走行（温存）が 5% を超える車がいる）
 // usage: node tools/endu_ai_test.mjs   （KEY=suzuka_gp CLS=C COMPRESS=4 MIN=60 SEED=1 VERBOSE=1。COMPRESS の既定は縮めたレースが約11周になる倍率）
 import { LAYOUTS } from '../src/data/map.js';
 import { getCoursePath, resolveWalls } from '../src/physics/track.js';
@@ -17,7 +17,7 @@ import { CARS } from '../src/data/cars.js';
 import { RIVAL_BY_ID } from '../src/data/rivals.js';
 import { pickEntrants, refLap } from '../src/data/races.js';
 import { LapTracker } from '../src/modes/common.js';
-import { AIPit, EnduStrategy, saveDrive } from '../src/modes/aipit.js';
+import { AIPit, EnduStrategy, saveDrive, STRATS } from '../src/modes/aipit.js';
 
 const KEY = process.env.KEY || 'tsukuba_2000', CLS = process.env.CLS || 'C', MIN = +(process.env.MIN || 60);
 const SEED = +(process.env.SEED || 1), VERBOSE = !!process.env.VERBOSE;
@@ -38,8 +38,8 @@ const cars = ids.map((id, k) => {
   car.place(p.x, p.z, p.h, 0);
   const e = { id, k, car, ai: new RaceAI(car, path, r.skill, { margin: r.margin, rid: r.id, hazard: true, racecraft: true }), tr: new LapTracker(path, s), laps: [], fin: null, dry: 0, saveT: 0, log: [] };
   e.pit = new AIPit(path, e, P.boxes[0] + (P.boxes[1] - P.boxes[0]) * AI_BOX[k]);
-  e.strat = new EnduStrategy(e, k);
-  e.pit.onService = (job) => e.log.push(`L${e.tr.lap}:${job.liters > 0 ? `給油${job.liters.toFixed(1)}L` : ''}${job.compound ? '+タイヤ' : ''}(残${(Math.min(...e.lifeAtPit) * 100).toFixed(0)}%)`);
+  e.strat = new EnduStrategy(e, k, { grid: { pos: k + 1, n: ids.length } }); // 作戦（引っ張り・早めのピット・温存・普通）は id とグリッドで決まる
+  e.pit.onService = (job) => (e.firstPit ??= e.tr.lap, e.log.push(`L${e.tr.lap}:${job.liters > 0 ? `給油${job.liters.toFixed(1)}L` : ''}${job.compound ? '+タイヤ' : ''}(残${(Math.min(...e.lifeAtPit) * 100).toFixed(0)}%)`));
   return e;
 });
 cars.forEach((c) => c.tr.start(0));
@@ -79,9 +79,15 @@ const changed = cars.filter((c) => c.pit.tireStops > 0).length, dry = cars.filte
 console.log(`${KEY} クラス${CLS} ${MIN}分耐久（${K}倍に縮めて ${(dur / 60).toFixed(1)}分）  計算 ${wall.toFixed(0)}秒`);
 res.forEach((c, i) => {
   const r = RIVAL_BY_ID[c.id];
-  console.log(`${i + 1}. ${r.name.padEnd(8)} ${r.car.padEnd(9)} ${String(c.finLaps ?? c.tr.lap).padStart(3)}周  ピット${c.pit.stops}回（タイヤ${c.pit.tireStops}）  ゴールのタイヤ ${c.endLife != null ? (c.endLife * 100).toFixed(0) : '--'}%  燃料 ${c.car.fuel.liters.toFixed(1)}L  燃費走行 ${(c.saveT / Math.max(1, c.fin ?? t) * 100).toFixed(0)}%  ${c.dry > 0.5 ? `ガス欠 ${c.dry.toFixed(1)}s ` : ''}${c.log.join(' ')}`);
+  console.log(`${i + 1}. ${r.name.padEnd(8)} ${r.car.padEnd(9)} [${(STRATS[c.strat.type] || '普通').padEnd(6, '　')}] ${String(c.finLaps ?? c.tr.lap).padStart(3)}周  ピット${c.pit.stops}回（タイヤ${c.pit.tireStops}）  ゴールのタイヤ ${c.endLife != null ? (c.endLife * 100).toFixed(0) : '--'}%  燃料 ${c.car.fuel.liters.toFixed(1)}L  燃費走行 ${(c.saveT / Math.max(1, c.fin ?? t) * 100).toFixed(0)}%  ${c.dry > 0.5 ? `ガス欠 ${c.dry.toFixed(1)}s ` : ''}${c.log.join(' ')}`);
   if (VERBOSE) console.log('   ', c.laps.map((x) => x.toFixed(1)).join(' '));
 });
-const ok = changed / cars.length >= 0.6 && dry === 0 && unfinished === 0;
-console.log(`STAT tireChanged=${changed}/${cars.length} (${Math.round((changed / cars.length) * 100)}%) dry=${dry} unfinished=${unfinished} → ${ok ? 'OK' : 'NG'}`);
+// 作戦の違いが実際に出ているか：ピットの回数・タイヤ交換の回数・燃費走行の割合の分布
+const hist = (f) => { const m = {}; for (const c of cars) { const v = f(c); m[v] = (m[v] || 0) + 1; } return Object.entries(m).sort().map(([k, v]) => `${k}:${v}台`).join(' '); };
+const saveP = (c) => c.saveT / Math.max(1, c.fin ?? t);
+console.log(`作戦 ${hist((c) => STRATS[c.strat.type] || '普通')}`);
+console.log(`ピットの回数 ${hist((c) => c.pit.stops)}　タイヤ交換 ${hist((c) => c.pit.tireStops)}　燃費走行 ${cars.map((c) => `${(saveP(c) * 100).toFixed(0)}%`).join(' ')}　最初のピットの周 ${cars.map((c) => c.firstPit ?? '-').join(' ')}`);
+const variety = new Set(cars.map((c) => `${c.pit.stops}/${c.pit.tireStops}`)).size >= 2 && cars.some((c) => saveP(c) > 0.05);
+const ok = changed / cars.length >= 0.4 && dry === 0 && unfinished === 0 && variety;
+console.log(`STAT tireChanged=${changed}/${cars.length} (${Math.round((changed / cars.length) * 100)}%) dry=${dry} unfinished=${unfinished} variety=${variety} → ${ok ? 'OK' : 'NG'}`);
 process.exit(ok ? 0 : 1);

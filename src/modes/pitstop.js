@@ -211,7 +211,11 @@ export class PitStop {
   finishService() {
     const m = this.m, s = m.session, e = m.P, car = e.car, { tire, liters, change } = this.job;
     if (liters > 0 && car.fuel) car.fuel.liters = Math.min(car.fuel.tank, car.fuel.liters + liters);
-    if (tire && tire.street) car.sw = new StreetWear(); // ストリートタイヤの新品（耐久・ARCADE の摩耗 ON）
+    if (tire && tire.street) { // ストリートタイヤの新品（耐久・ARCADE の摩耗 ON）。ストーリーの耐久はガレージの車の配列を新品に（替えた新品の減りがガレージに残る）
+      const life = m.streetKeep ? tireLife(m.mine, m.mine.equipped.tire) : null;
+      if (life) life.fill(1);
+      car.sw = new StreetWear(life);
+    }
     else if (tire && tire.compound) { car.rt = new RaceTires(tire.compound).warm(); } // ウェット（ライセンス試験。タイヤウォーマーで温めてある）
     else if (tire) {
       const p = PART_BY_ID[tire.id];
