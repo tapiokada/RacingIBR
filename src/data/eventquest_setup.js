@@ -4,6 +4,7 @@
 //   drive：走行回の内容（無いものは会話・読み物の回）。preUntil：この一文までを走行前に読む（以降は走行後）
 //   reward：走行回の少額報酬（会話回は無し）。スポンサーの支援金は参戦資金へ（src/data/team.js。EQ020 で最初の契約）
 //   milestone：チームの記録に残る到達点
+//   type・objective：原稿の種類・目的を、足した走行に合わせて上書き（本文の画面の見出しと目的の表示）
 //   bridge：原稿に無い、走行への橋渡しの本文（B17・#44）。{ pre：走行の直前に読む段落, post：走行のすぐあとに読む段落 }
 //     原稿（eventquests.js は自動生成）には手を入れず、preUntil の位置に差し込む（preUntil が無ければ本文の頭）。eqParas() で合わせる
 //   短い走行（B17・#44）：読むだけの回が3話以上続かないよう、6話に慣らし・試し・デモの短い走行を足した。どれも条件はゆるく、失敗は再挑戦
@@ -25,7 +26,8 @@ export const EQ_SETUP = {
   EQ003: { at: 'circuit' },
   EQ004: { at: 'garage' },
   // ゼロ視点。何も買わずに話したあと、今の車のまま慣らしの2周（話の最後の「合鍵」の前）
-  EQ005: { at: 'garage', drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '今の車のまま慣らし（2周）' }, preUntil: '「これ、次にあたしが来たときの分ね」', reward: 30000,
+  EQ005: { at: 'garage', type: '会話・走行', objective: 'ゼロとチューニングの構想を話し合い、今の車のまま慣らしの2周を走る（完走で成功）。',
+    drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '今の車のまま慣らし（2周）' }, preUntil: '「これ、次にあたしが来たときの分ね」', reward: 30000,
     bridge: {
       pre: [
         'その週末、彼の土曜の二十五分に、あたしもついていった。',
@@ -42,7 +44,8 @@ export const EQ_SETUP = {
   EQ006: { at: 'circuit' },
   EQ007: { at: 'garage' },
   // カルマが「曲がらない」の場所を見るための確認走行（最初の段落のあと）
-  EQ008: { at: 'garage', drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '曲がり方の確認走行（2周）' }, preUntil: 'どう動いたかを順に聞く。', reward: 30000,
+  EQ008: { at: 'garage', type: '整備相談・走行', objective: 'カルマの前で確認の2周を走り、車の曲がり方について整備方針の説明を聞く（完走で成功）。',
+    drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '曲がり方の確認走行（2周）' }, preUntil: 'どう動いたかを順に聞く。', reward: 30000,
     bridge: {
       pre: [
         '「言葉だけだと、半分しかわかりません。二周、走ってもらえますか。私はピットで見ています」',
@@ -57,7 +60,8 @@ export const EQ_SETUP = {
   EQ009: { at: 'garage', milestone: '天城カルマに整備を正式に依頼した' },
   EQ010: { at: 'garage' },
   // 役割表を書く前に、二人で交代して走ってみる（本文の頭）
-  EQ011: { at: 'garage', drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '交代の試し走行（2周）' }, reward: 30000,
+  EQ011: { at: 'garage', type: '調査・走行', objective: '二人で交代して2周ずつ走ってみてから、役割表の不足を確認し、カルマから兄の手掛かりを聞く（完走で成功）。',
+    drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '交代の試し走行（2周）' }, reward: 30000,
     bridge: {
       pre: [
         '役割表を作る前に、確かめておきたいことがあった。二人で交代して、二周ずつ。降りたあと、どれだけ休みが要るか。',
@@ -78,7 +82,8 @@ export const EQ_SETUP = {
   EQ017: { at: 'circuit', drive: { kind: 'ta', layout: 'tsukuba_2000', laps: 3, car: '86-GR', target: 81.5, targetName: 'ノアの基準タイム', label: '比較テスト（GR86・3周）' }, reward: 100000, milestone: '当面の主力車両を GR86 に決めた' },
   EQ018: { at: 'garage', milestone: 'TEAM OVERTAKE を結成した' },
   // 資料を直したあと、話の前に走りを見たいという会社へのデモ走行（袖ヶ浦 2周）
-  EQ019: { at: 'office', drive: { kind: 'laps', layout: 'sodegaura_gp', laps: 2, label: 'スポンサーへのデモ走行（2周）' }, preUntil: 'テストでわかったことを足した。', reward: 50000,
+  EQ019: { at: 'office', type: '営業・走行', objective: '初回の営業で指摘を受け、資料を直す。走りを見たいという会社の前で、デモ走行の2周を走る（完走で成功）。',
+    drive: { kind: 'laps', layout: 'sodegaura_gp', laps: 2, label: 'スポンサーへのデモ走行（2周）' }, preUntil: 'テストでわかったことを足した。', reward: 50000,
     bridge: {
       pre: [
         '十一社目の担当者は、資料を受け取る前に言った。「一度、走るところを見せてもらえますか」',
@@ -100,7 +105,8 @@ export const EQ_SETUP = {
   EQ026: { at: 'circuit', drive: { kind: 'race', layout: 'tsukuba_2000', laps: 3, with: 'noa', beat: 'noa', label: 'ノアと走るレース（8台・3周）' }, reward: 200000 },
   // 第三部の追加の話（src/data/story_extra.js）
   // 試験のあと、ノアの見ている前で「決めたブレーキ」の1周（ベストラップで 1'28.000 を切る。試験車と同じノーマル GR86）
-  S301: { at: 'circuit', drive: { kind: 'ta', layout: 'tsukuba_2000', laps: 3, car: '86-GR', target: 88.0, targetName: 'ノアの目安', label: '決めたブレーキで（3周・ベストラップ）' }, preUntil: '「なら次は決めて」', reward: 50000,
+  S301: { at: 'circuit', type: '会話・走行', objective: 'ライセンス試験の合間に、パドックで待っていたノアと話す。ノアの前で、決めたブレーキの1周（ベストラップ 1分28秒以内）を見せる。',
+    drive: { kind: 'ta', layout: 'tsukuba_2000', laps: 3, car: '86-GR', target: 88.0, targetName: 'ノアの目安', label: '決めたブレーキで（3周・ベストラップ）' }, preUntil: '「なら次は決めて」', reward: 50000,
     bridge: {
       pre: [
         '「走行枠、まだ十五分残ってる。決めたブレーキで、一周だけ見せて。1分28秒を切れたら、決めたってことにしてあげる」',
@@ -122,7 +128,8 @@ export const EQ_SETUP = {
   EQ030: { at: 'circuit', drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 4, consistency: true, label: '専用テスト（4周・ペースを揃える）' }, reward: 100000 },
   EQ031: { at: 'office' },
   // 面談のあと、劇場通りから山手通りのガレージまで車で帰る（街の中の短い走行。依頼と同じ仕組み）
-  EQ032: { at: 'street', drive: { kind: 'street', area: 'west', from: 'G1', to: 'Y2', goalLabel: 'ガレージ（山手通り沿い）', pace: 18, extra: 60, label: 'ガレージまで帰る（池袋の街）' }, preUntil: '考えると、誰の顔も浮かばなくなった。', reward: 30000,
+  EQ032: { at: 'street', type: '交流・走行', objective: '面談のあと、池袋の街からガレージまで車で帰り（制限時間内に着けば成功）、ゼロへ現状を連絡する。',
+    drive: { kind: 'street', area: 'west', from: 'G1', to: 'Y2', goalLabel: 'ガレージ（山手通り沿い）', pace: 18, extra: 60, label: 'ガレージまで帰る（池袋の街）' }, preUntil: '考えると、誰の顔も浮かばなくなった。', reward: 30000,
     bridge: {
       pre: [
         '冷めたコーヒーを飲み干して、車に戻った。遠回りはしない。ガレージまで、まっすぐ帰る。',

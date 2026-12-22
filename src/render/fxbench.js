@@ -1,6 +1,7 @@
 // 走りの演出の重さの A/B（#23）：index.html?bench=fx
 // つくばの FREE RUN で、自車の前後 300m に 60台ぶんの「すべっている車」（演出のための形だけの車。描画はしない）を並べ、
-//   A：演出あり（乾いた路面：スモーク・スキッドマーク・赤熱／雨：水しぶき・赤熱）
+//   A：演出すべて（乾いた路面：スモーク・スキッドマーク・赤熱／雨：スモーク・水しぶき・赤熱）
+//   O：以前の演出（スモーク・火花）だけ（#42 で足したスキッドマーク・水しぶき・赤熱を外す）
 //   B：演出なし（CarFx を止めて描画から外す）
 // を同じ視点で1フレームずつ交互に FRAMES 回描き、1フレームの時間（gl.finish まで待つ）・描画呼び出し数・三角形数を比べる。
 // 結果は画面の右上と console（'FXBENCH {...}'）、window.__fxBench。ヘッドレス（ソフトウェア描画）の値は実 GPU より大きく出るので、比を見る
@@ -45,31 +46,32 @@ export async function runFxBench(game) {
   // A と B を1フレームずつ交互に描く（ソフトウェア描画は時間の揺れが大きいので、交互にして揺れを両方に等しく入れる）
   const med = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
   const sum = (label, out) => ({ label, ms: +med(out.map((o) => o.ms)).toFixed(2), calls: Math.round(med(out.map((o) => o.calls))), tris: Math.round(med(out.map((o) => o.tris))) });
-  const pair = (rain) => {
+  // 3通りを1フレームずつ順に描く：A すべて／O 以前の演出（スモーク・火花）だけ／B なし
+  const set = (k) => { fx.setEnabled(k !== 'B'); fx.setExtras(k === 'A'); };
+  const trio = (rain) => {
     scene.userData.rainOn = rain;
-    fx.clear(); fx.setEnabled(true);
+    fx.clear(); set('A');
     for (let i = 0; i < 30; i++) frame(i * DT, true); // 温める（スキッドマークを伸ばす・水しぶきを満たす）
-    const A = [], B = [];
-    for (let i = 0; i < FRAMES; i++) {
-      fx.setEnabled(true); A.push(frame((30 + i) * DT, true));
-      fx.setEnabled(false); B.push(frame((30 + i) * DT, false));
-    }
-    fx.setEnabled(true);
-    const a = sum(rain ? 'A 雨' : 'A 乾いた路面', A), b = sum('B 演出なし', B);
+    const R = { A: [], O: [], B: [] };
+    for (let i = 0; i < FRAMES; i++) for (const k of ['A', 'O', 'B']) { set(k); R[k].push(frame((30 + i) * DT, k !== 'B')); }
+    set('A'); frame((30 + FRAMES) * DT, true); // 数を読むため、最後に A を1フレーム
+    const a = sum(rain ? 'A 雨・すべて' : 'A 乾・すべて', R.A), o = sum('O スモーク・火花だけ', R.O), b = sum('B 演出なし', R.B);
     Object.assign(a, { smoke: fx.smoke.n, spray: fx.spray.n, skid: fx.skid.count, glow: fx.glow.n });
-    return [a, b, +(a.ms / b.ms).toFixed(3)];
+    return { rows: [b, o, a], all: +(a.ms / b.ms).toFixed(3), extra: +(a.ms / o.ms).toFixed(3), addCalls: a.calls - o.calls, addTris: a.tris - o.tris };
   };
   r.info.autoReset = false;
-  const [dA, dB, ratioDry] = pair(false), [wA, wB, ratioWet] = pair(true);
+  const dry = trio(false), wet = trio(true);
   r.info.autoReset = true;
-  scene.userData.rainOn = false; fx.clear(); fx.setEnabled(true); mode.paused = false;
-  const rows = [dB, dA, wB, wA];
-  const res = { cars: N, frames: FRAMES, rows, ratioDry, ratioWet, addCalls: dA.calls - dB.calls, addTris: dA.tris - dB.tris, addCallsWet: wA.calls - wB.calls, addTrisWet: wA.tris - wB.tris, renderer: gl.getParameter(gl.RENDERER) };
+  scene.userData.rainOn = false; fx.clear(); set('A'); mode.paused = false;
+  const rows = [...dry.rows, ...wet.rows];
+  const res = { cars: N, frames: FRAMES, rows, dry: { all: dry.all, extra: dry.extra, addCalls: dry.addCalls, addTris: dry.addTris }, wet: { all: wet.all, extra: wet.extra, addCalls: wet.addCalls, addTris: wet.addTris }, renderer: gl.getParameter(gl.RENDERER) };
   window.__fxBench = res;
   console.log('FXBENCH ' + JSON.stringify(res));
   const box = document.createElement('pre');
   box.style.cssText = 'position:fixed;right:8px;top:8px;z-index:99;background:rgba(0,0,0,.8);color:#9f9;font:12px monospace;padding:8px;white-space:pre';
-  box.textContent = `?bench=fx（${N}台・A/B 交互に各${FRAMES}フレーム・中央値）\n` + rows.map((x) => `${x.label.padEnd(8)} ${x.ms}ms  calls ${x.calls}  tris ${x.tris}${x.smoke != null ? `  smoke ${x.smoke} spray ${x.spray} skid ${x.skid} glow ${x.glow}` : ''}`).join('\n') + `\nフレーム時間の比 A/B：乾 ${ratioDry} ／ 雨 ${ratioWet}　描画呼び出し +${res.addCalls}（雨 +${res.addCallsWet}）　三角形 +${res.addTris}（雨 +${res.addTrisWet}）`;
+  box.textContent = `?bench=fx（${N}台・3通りを交互に各${FRAMES}フレーム・中央値）\n` + rows.map((x) => `${x.label.padEnd(12, '　')} ${x.ms}ms  calls ${x.calls}  tris ${x.tris}${x.smoke != null ? `  smoke ${x.smoke} spray ${x.spray} skid ${x.skid} glow ${x.glow}` : ''}`).join('\n')
+    + `\n乾：すべて/なし ${dry.all}　追加分（スキッド・赤熱）/以前 ${dry.extra}（描画 +${dry.addCalls}・三角形 +${dry.addTris}）`
+    + `\n雨：すべて/なし ${wet.all}　追加分（水しぶき・赤熱）/以前 ${wet.extra}（描画 +${wet.addCalls}・三角形 +${wet.addTris}）`;
   document.body.appendChild(box);
   return res;
 }

@@ -14,7 +14,7 @@ const SMOKE_MAX = 360, SPARK_MAX = 192;
 const SMOKE_FAR = 110, SMOKE_NEAR = 45, SPARK_FAR = 150;
 export const SKID_MAX = 2400; // スキッドマークの帯の数（1本 0.3〜1m。古いものから上書き）
 const SKID_FAR = 90, SKID_LIFE = 40, SKID_W = 0.22, SKID_STEP = 0.35; // 帯を出す距離[m]・消えるまで[s]・幅[m]・1本の長さ[m]
-const SPRAY_MAX = 420, SPRAY_FAR = 130;
+const SPRAY_MAX = 300, SPRAY_FAR = 120;
 const GLOW_MAX = 128, GLOW_FAR = 140, GLOW_T0 = 380, GLOW_T1 = 760; // 赤熱が見え始める温度・いちばん明るい温度[°C]
 
 // ---- 影（共有） ----
@@ -82,6 +82,10 @@ void main() {
   #include <fog_fragment>
 }`;
 
+// 先頭から n 要素を GPU へ（毎フレームの配列を作らない）
+const POOL_KEYS = ['px', 'py', 'pz', 'vx', 'vy', 'vz', 'age', 'life', 's0', 's1', 'a0', 'cr', 'cg', 'cb'];
+const upd0 = (a, n) => { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; };
+
 class Pool {
   constructor(max, { additive = false, stretch = 0, fog = true }) {
     this.max = max; this.n = 0;
@@ -115,7 +119,7 @@ class Pool {
   kill(i) {
     const j = --this.n;
     if (i === j) return;
-    for (const k of ['px', 'py', 'pz', 'vx', 'vy', 'vz', 'age', 'life', 's0', 's1', 'a0', 'cr', 'cg', 'cb']) this[k][i] = this[k][j];
+    for (let q = 0; q < POOL_KEYS.length; q++) { const a = this[POOL_KEYS[q]]; a[i] = a[j]; }
   }
   // drag：空気の抵抗[1/s]、grav：重力[m/s²]（下向き正）、rise：浮き上がり[m/s²]、fadeIn：出始めに濃くなるまでの割合
   step(dt, drag, grav, rise, fadeIn) {
@@ -135,9 +139,7 @@ class Pool {
       i++;
     }
     this.geo.instanceCount = this.n;
-    if (this.n > 0) for (const [a, w] of [[this.aPos, 3], [this.aCol, 4], [this.aVel, 3], [this.aSize, 1]]) {
-      a.clearUpdateRanges(); a.addUpdateRange(0, this.n * w); a.needsUpdate = true;
-    }
+    if (this.n > 0) { upd0(this.aPos, this.n * 3); upd0(this.aCol, this.n * 4); upd0(this.aVel, this.n * 3); upd0(this.aSize, this.n); }
   }
   clear() { this.n = 0; this.geo.instanceCount = 0; }
   dispose() { this.geo.dispose(); this.mat.dispose(); }
@@ -164,7 +166,7 @@ varying float vA; varying float vSide;
 #include <fog_pars_fragment>
 void main() {
   float e = 1.0 - smoothstep(0.55, 1.0, abs(vSide)); // 縁をぼかす
-  gl_FragColor = vec4(0.035, 0.035, 0.04, vA * e);
+  gl_FragColor = vec4(0.02, 0.02, 0.025, vA * e);
   #include <fog_fragment>
 }`;
 export class SkidMarks {
@@ -192,7 +194,10 @@ export class SkidMarks {
     this.mesh = new THREE.Mesh(g, this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2; // 車の影（1）のあと、スモーク（5）の前
-    this.lo = -1; this.hi = -1; this.wrapped = false; // このフレームに書いた範囲
+    // まだ GPU へ送っていない帯の範囲。描画（onBeforeRender は送ったあとに呼ばれる）で空にする
+    // （描かずに何フレームも進めるとき＝デバッグの debugStep でも、書いた帯を取りこぼさない）
+    this.lo = -1; this.hi = -1; this.wrapped = false;
+    this.mesh.onBeforeRender = () => { this.lo = this.hi = -1; this.wrapped = false; };
   }
   // 1本の帯：(x0,y0,z0)→(x1,y1,z1)、濃さ a、時刻 t
   add(x0, y0, z0, x1, y1, z1, a, t) {
@@ -215,15 +220,15 @@ export class SkidMarks {
   flush(t) {
     this.mat.uniforms.uTime.value = t;
     if (this.lo < 0) return;
-    for (const [a, w] of [[this.pos, 12], [this.birth, 4], [this.alpha, 4]]) {
-      a.clearUpdateRanges();
-      if (this.wrapped) a.addUpdateRange(0, this.max * w);
-      else a.addUpdateRange(this.lo * w, (this.hi - this.lo + 1) * w);
-      a.needsUpdate = true;
-    }
-    this.lo = this.hi = -1; this.wrapped = false;
+    this.upd(this.pos, 12); this.upd(this.birth, 4); this.upd(this.alpha, 4);
   }
-  clear() { this.w = 0; this.count = 0; this.geo.setDrawRange(0, 0); }
+  upd(a, w) {
+    a.clearUpdateRanges();
+    if (this.wrapped) a.addUpdateRange(0, this.max * w);
+    else a.addUpdateRange(this.lo * w, (this.hi - this.lo + 1) * w);
+    a.needsUpdate = true;
+  }
+  clear() { this.w = 0; this.count = 0; this.geo.setDrawRange(0, 0); this.lo = this.hi = -1; this.wrapped = false; }
   dispose() { this.geo.dispose(); this.mat.dispose(); }
 }
 
@@ -244,7 +249,7 @@ class Glow {
   end() {
     const p = this.pool;
     p.geo.instanceCount = this.n;
-    if (this.n > 0) for (const [a, w] of [[p.aPos, 3], [p.aCol, 4], [p.aSize, 1]]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * w); a.needsUpdate = true; }
+    if (this.n > 0) { upd0(p.aPos, this.n * 3); upd0(p.aCol, this.n * 4); upd0(p.aSize, this.n); }
   }
   dispose() { this.pool.dispose(); }
 }
@@ -269,6 +274,11 @@ export class CarFx {
     this.baseEnv = scene.environmentIntensity ?? 1;
     this.t = 0; // スキッドマークの時刻[s]
     this.enabled = true; // ?bench=fx の比較で切る
+    this.extras = true; // スキッドマーク・水しぶき・赤熱（#42）だけを切る（?bench=fx で、以前の演出＝スモーク・火花だけとの比較）
+  }
+  setExtras(on) {
+    this.extras = on;
+    for (const m of [this.spray.mesh, this.skid.mesh, this.glow.mesh]) m.visible = on && this.enabled;
   }
   setEnabled(on) {
     this.enabled = on;
@@ -289,15 +299,16 @@ export class CarFx {
       if (e.fxDv) { if (d2 < SPARK_FAR * SPARK_FAR) this.emitSparks(c, e.fxDv); e.fxDv = 0; }
       const vis = e.model?.visible !== false;
       if (d2 < SMOKE_FAR * SMOKE_FAR && vis) this.emitSmoke(e, dt, d2 < SMOKE_NEAR * SMOKE_NEAR ? 1 : 0.45);
+      if (!this.extras) continue;
       if (!wet && d2 < SKID_FAR * SKID_FAR) this.emitSkid(e); else if (e.fxSkid) e.fxSkid[12] = 0;
-      if (wet && d2 < SPRAY_FAR * SPRAY_FAR && vis) this.emitSpray(e, dt, d2 < SMOKE_NEAR * SMOKE_NEAR ? 1 : 0.4);
+      if (wet && d2 < SPRAY_FAR * SPRAY_FAR && vis) this.emitSpray(e, dt, d2 < SMOKE_NEAR * SMOKE_NEAR ? 1 : 0.3);
       if (c.brakeT > GLOW_T0 && d2 < GLOW_FAR * GLOW_FAR && vis) this.addDiscGlow(c);
     }
     // 夜（night.js が環境光を落とす）はスモークも暗く。赤熱は暗いほど目立つ
     const env = this.scene.environmentIntensity ?? 1, light = Math.max(0.12, Math.min(1, env / (this.baseEnv || 1)));
     this.smoke.mat.uniforms.uLight.value = light;
     this.spray.mat.uniforms.uLight.value = light;
-    this.glow.mat.uniforms.uLight.value = 1.25 - 0.55 * light;
+    this.glow.mat.uniforms.uLight.value = 1.6 - 0.6 * light;
     this.smoke.step(dt, 1.1, 0, 0.5, 0.12);
     this.sparks.step(dt, 1.2, 9.8, 0, 0);
     this.spray.step(dt, 2.2, 3.5, 0, 0.08);
@@ -317,13 +328,13 @@ export class CarFx {
       const s = c.wheelSlip[i] || 0, rr = c.surfRr?.[i] || 0;
       const k = rr < 0.03 ? Math.min(1, Math.max(0, (s - 1.3) / 1.2)) : 0;
       const wh = c.wheels[i];
-      const x = c.x + f0 * wh.pu + r0 * wh.pv, z = c.z + f1 * wh.pu + r1 * wh.pv, y = (c.yr ? c.yr[i] : c.gy || 0) + 0.012;
+      const x = c.x + f0 * wh.pu + r0 * wh.pv, z = c.z + f1 * wh.pu + r1 * wh.pv, y = (c.yr ? c.yr[i] : c.gy || 0) + 0.035; // 路面の絵は物理の路面より少し高い所があるので、少し浮かせる（重なりは polygonOffset）
       const o = i * 3;
       if (k <= 0 || !S[12] || !S[13 + i]) { S[o] = x; S[o + 1] = y; S[o + 2] = z; S[13 + i] = k > 0 ? 1 : 0; continue; }
       const d = Math.hypot(x - S[o], z - S[o + 2]);
       if (d > 4) { S[o] = x; S[o + 1] = y; S[o + 2] = z; continue; } // 瞬間移動（リセット）はつながない
       if (d < SKID_STEP) continue;
-      this.skid.add(S[o], S[o + 1], S[o + 2], x, y, z, 0.25 + 0.5 * k, this.t);
+      this.skid.add(S[o], S[o + 1], S[o + 2], x, y, z, 0.4 + 0.5 * k, this.t);
       S[o] = x; S[o + 1] = y; S[o + 2] = z;
     }
     S[12] = 1;
@@ -339,13 +350,13 @@ export class CarFx {
     const acc = (e.fxSpray ||= [0, 0]);
     for (let j = 0; j < 2; j++) {
       const i = 2 + j, wh = c.wheels[i];
-      acc[j] += (6 + 30 * sp) * lod * dt;
+      acc[j] += (14 + 60 * sp) * lod * dt;
       const x = c.x + f0 * (wh.pu - 0.35) + r0 * wh.pv, z = c.z + f1 * (wh.pu - 0.35) + r1 * wh.pv, y = (c.yr ? c.yr[i] : c.gy || 0) + 0.15;
       while (acc[j] >= 1) {
         acc[j] -= 1;
         const up = rnd(0.8, 2.2) + 4.5 * sp; // 後ろ上へ
         if (!this.spray.spawn(x + rnd(-0.2, 0.2), y, z + rnd(-0.2, 0.2), wx * 0.55 - f0 * rnd(1, 3) + rnd(-0.7, 0.7), up, wz * 0.55 - f1 * rnd(1, 3) + rnd(-0.7, 0.7),
-          rnd(0.45, 0.85), 0.35, rnd(1.6, 2.6) + 1.2 * sp, 0.11 + 0.12 * sp, 0.78, 0.8, 0.84)) { acc[j] = 0; break; }
+          rnd(0.45, 0.85), 0.45, rnd(1.8, 2.8) + 1.4 * sp, 0.2 + 0.2 * sp, 0.82, 0.85, 0.9)) { acc[j] = 0; break; }
       }
     }
   }
@@ -357,7 +368,7 @@ export class CarFx {
     const f0 = Math.sin(c.h), f1 = Math.cos(c.h), r0 = -f1, r1 = f0;
     const R = c.spec?.tireRadius || 0.32;
     for (let i = 0; i < 2; i++) {
-      const wh = c.wheels[i], pv = wh.pv * 1.04;
+      const wh = c.wheels[i], pv = wh.pv + Math.sign(wh.pv) * 0.17; // ホイールの面の少し外（タイヤに隠れないように）
       const x = c.x + f0 * wh.pu + r0 * pv, z = c.z + f1 * wh.pu + r1 * pv, y = (c.yr ? c.yr[i] : c.gy || 0) + R;
       this.glow.add(x, y, z, R * (1.0 + 0.5 * G.k), G.r, G.g, G.b, 0.35 + 0.65 * G.k);
     }
