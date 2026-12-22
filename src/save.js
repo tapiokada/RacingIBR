@@ -4,8 +4,8 @@ import { CATEGORIES } from './data/parts.js';
 import { TUNE_K, TUNE_COST, cornerGain } from './data/tune86.js';
 import { teamState } from './data/team.js';
 
-// セーブの版（version）。2：B15（車の個性とパーツの効き方の調整）。古い版のセーブは repairState で移行する
-export const SAVE_VERSION = 2;
+// セーブの版（version）。2：B15（車の個性とパーツの効き方の調整）。3：第5段階の純正タイヤの見直し。古い版のセーブは repairState で移行する
+export const SAVE_VERSION = 3;
 // 物理の版：TIME ATTACK の記録に付ける（rec.pv）。これより古い（無い）記録は「旧ルール」：表に残すが、コースの1位・自己ベストとは分ける（B15）
 import { PHYS_VER, oldRule } from './data/physver.js';
 export { PHYS_VER, oldRule };
@@ -73,6 +73,7 @@ export function repairState(st) {
   for (const c of st.garage || []) if (!Number.isFinite(c.fuel)) delete c.fuel;
   if (st.pos && !(Number.isFinite(st.pos.x) && Number.isFinite(st.pos.z))) { st.pos = null; if (st.area === 'shinkan' || st.area === 'nring_ns') st.area = 'west'; }
   if ((st.version || 1) < 2) migrateB15(st);
+  if ((st.version || 1) < 3) migrateStockTire(st);
   st.version = Math.max(st.version || 1, SAVE_VERSION);
   return st;
 }
@@ -80,7 +81,7 @@ export function repairState(st) {
 // 版1 → 2（B15）：カルマのチューンの「コーナリング重視」は、以前は1回ごとに +7% のまま減らなかったのを、回を重ねるほど小さくした（data/tune86.js の CORNER_STEPS）。
 // 2回目より後の上がり幅が減った分を、払った費用（1回 TUNE_COST）の割合で参戦資金に返す。
 // 例：2回 → 以前 +14%・今 +12%（1.71回分）で ¥290,000、3回 → +21%・+15.5% で ¥790,000、5回 → +35%・+19.5% で ¥2,210,000
-// ガレージの車のタイヤは替えない（純正タイヤの銘柄が変わった車種も、装着しているストリートタイヤのまま）
+// ガレージの車のタイヤはここでは替えない（版3の migrateStockTire で、純正が上の銘柄になった車だけ替える）
 export function cornerRefund(c) {
   if (!(c > 1)) return 0;
   const eff = (cornerGain(c) - 1) / TUNE_K.corner; // 今の上がり幅は以前の何回分か
@@ -93,6 +94,22 @@ function migrateB15(st) {
     T.fund += refund;
     st.sched.tune86.refundB15 = refund;
     T.inbox.push({ title: 'カルマのチューンの見直し', lines: [`コーナリング重視（${c}回）の効き方が変わり、2回目からの上がり幅が小さくなった`, `差額として参戦資金に ¥${refund.toLocaleString()} が戻った（代わりにタイヤの減りは速くなる）`], fund: refund });
+  }
+}
+
+// 版2 → 3（第5段階 #24）：純正タイヤが上の銘柄に変わった車（GR86・BRZ：ストリートスポーツ → ハイグリップ）は、
+// 以前の純正（ストリートスポーツ）を付けたままなら新しい純正に替える。同じ車種のライバルだけ速くなるのを防ぐ。
+// 純正が下の銘柄に変わった車（M3 E46・メガーヌ）は、付けているタイヤのまま（良いタイヤを取り上げない）
+export const STOCK_TIRE_UPGRADE = { '86-GR': 'tire_street', 'BRZ-ZD': 'tire_street' };
+export function migrateStockTire(st) {
+  const owned = st.owned || (st.owned = {});
+  for (const c of st.garage || []) {
+    const old = STOCK_TIRE_UPGRADE[c.carId], now = CARS[c.carId]?.stock?.tire;
+    if (!old || !now || !c.equipped || c.equipped.tire !== old) continue;
+    c.equipped.tire = now;
+    if ((owned[old] || 0) > 0) owned[old]--;
+    if (!owned[old]) delete owned[old];
+    owned[now] = (owned[now] || 0) + 1;
   }
 }
 

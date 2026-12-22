@@ -42,13 +42,16 @@ ok(S.recordArcade('course', 'suzuka_gp', 7, 3) && S.loadArcadeRecords().course.s
 ok(JSON.stringify([S.loadSlot(1), S.loadSlot(2), S.loadSlot(3)]) === before && mem.has('ibr.arcade.v1'), 'セーブ枠は変わらない（ibr.arcade.v1 に保存）');
 // B15：版1のセーブでコーナリング重視を重ねていたら、上がり幅が減った分を参戦資金に返す（1回だけ）。新しいセーブは版2
 {
-  const o = S.newGameState(); ok(o.version === S.SAVE_VERSION && S.SAVE_VERSION === 2, '新しいセーブは版2');
+  const o = S.newGameState(); ok(o.version === S.SAVE_VERSION && S.SAVE_VERSION === 3, '新しいセーブは版3');
+  { const v2 = S.newGameState(); v2.version = 2; const c = v2.garage[0]; c.equipped.tire = 'tire_street'; v2.owned = { ...v2.owned, tire_street: 1 }; delete v2.owned.tire_high;
+    v2.garage.push({ carId: 'M3-E46', equipped: { tire: 'tire_high' } }); S.repairState(v2);
+    ok(v2.version === 3 && c.equipped.tire === 'tire_high' && v2.owned.tire_high === 1 && !v2.owned.tire_street && v2.garage[1].equipped.tire === 'tire_high', '版2→3：GR86 の旧純正ストリートはハイグリップへ、M3 はそのまま'); }
   const v1 = S.newGameState(); v1.version = 1; v1.team = { fund: 1000000 }; v1.sched = { tune86: { power: 0, corner: 5, stable: 0, asked: {}, log: [] } };
   S.repairState(v1);
-  ok(v1.version === 2 && v1.team.fund === 1000000 + 2210000 && v1.team.inbox.length === 1 && v1.sched.tune86.refundB15 === 2210000, '版1・コーナリング5回：¥2,210,000 を返す');
+  ok(v1.version === 3 && v1.team.fund === 1000000 + 2210000 && v1.team.inbox.length === 1 && v1.sched.tune86.refundB15 === 2210000, '版1・コーナリング5回：¥2,210,000 を返す');
   S.repairState(v1); ok(v1.team.fund === 3210000, '2回読んでも返すのは1回だけ');
   ok(S.cornerRefund(1) === 0 && S.cornerRefund(2) === 290000 && S.cornerRefund(3) === 790000, '1回は変わらない・2回 ¥290,000・3回 ¥790,000');
-  const v1b = S.newGameState(); v1b.version = 1; S.repairState(v1b); ok(v1b.version === 2 && !v1b.team, 'チューンしていないセーブはお金を足さない');
+  const v1b = S.newGameState(); v1b.version = 1; S.repairState(v1b); ok(v1b.version === 3 && !v1b.team, 'チューンしていないセーブはお金を足さない');
   // TIME ATTACK の記録：版の無い記録は旧ルール。今のルールの記録が先
   S.addRecord('t_b15', { id: 'a', best: 60, carId: '86-GR', pv: 1 });
   S.addRecord('t_b15', { id: 'b', best: 62, carId: '86-GR' });
