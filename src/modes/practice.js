@@ -172,7 +172,7 @@ export class PracticeMode {
     this.session.update(dt);
     if (this.recorder && this.state === 'run') this.recorder.sample(dt, this.P.car);
     if (this.sd?.goal) { // 壁への強い接触を周ごとに数える（1秒以内の続けての接触は1回）
-      const dv = this.P.impactDv || 0; this.P.impactDv = 0; this.P.impact = 0;
+      const dv = this.P.impactDv || 0; this.P.impactDv = 0;
       if (this.state === 'run' && dv > GOAL_HIT_DV && this.t - this.hitT > 1) { const k = this.tracker.lap; this.goalHits[k] = (this.goalHits[k] || 0) + 1; this.hud.flash('', 1, '壁に接触！'); }
       if (dv > GOAL_HIT_DV) this.hitT = this.t;
     }

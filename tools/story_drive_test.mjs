@@ -55,8 +55,8 @@ for (const id of SHORT) {
   if (!txt) ng(`${id}: 課題の一文が無い`);
   if (/完走で成功/.test(EQ_SETUP[id].objective)) ng(`${id}: 目的が「完走で成功」のまま`);
   // 成功の例（ふつうのペース）と失敗の例
-  const good = { consist: { laps: [74.2, 73.1], hits: [0, 0] }, lap: { laps: [86.5, 84.0, 85.2], hits: [0, 0, 0] }, clean: { laps: [74, 73], hits: [2, 0] }, hits: { hitsTotal: 1 } }[g.type];
-  const bad = { consist: { laps: [80.5, 73.1], hits: [0, 0] }, lap: { laps: [99, 98.5, 97], hits: [0, 0, 0] }, clean: { laps: [74, 73], hits: [1, 1] }, hits: { hitsTotal: 3 } }[g.type];
+  const good = { consist: { laps: [78.9, 74.3], hits: [0, 0] }, lap: { laps: [86.5, 84.0, 85.2], hits: [0, 0, 0] }, clean: { laps: [74, 73], hits: [2, 0] }, hits: { hitsTotal: 1 } }[g.type];
+  const bad = { consist: { laps: [84.5, 73.1], hits: [0, 0] }, lap: { laps: [99, 98.5, 97], hits: [0, 0, 0] }, clean: { laps: [74, 73], hits: [1, 1] }, hits: { hitsTotal: 3 } }[g.type];
   if (g.type === 'clean' && !g.laps) good.hits = [0, 0];
   const a = goalCheck(g, good), b = goalCheck(g, bad);
   console.log(`  ${id} 課題「${txt}」　成功の例：${a.ok ? '○' : '×'} ${a.msg}　失敗の例：${b.ok ? '○' : '×'} ${b.msg}`);

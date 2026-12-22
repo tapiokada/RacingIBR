@@ -32,8 +32,8 @@ export const EQ_SETUP = {
   EQ003: { at: 'circuit' },
   EQ004: { at: 'garage' },
   // ゼロ視点。何も買わずに話したあと、今の車のまま慣らしの2周（話の最後の「合鍵」の前）
-  EQ005: { at: 'garage', type: '会話・走行', objective: 'ゼロとチューニングの構想を話し合い、今の車のまま慣らしの2周を、一定のペース（2周のタイム差 3秒以内。1周目はスタートの分だけ遅くてよい）で走る。',
-    drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '今の車のまま慣らし（2周）', goal: { type: 'consist', tol: 3.0, text: '慣らし：2周のタイム差を 3秒以内に（攻めずに、同じペースで）' } }, preUntil: '「これ、次にあたしが来たときの分ね」', reward: 30000,
+  EQ005: { at: 'garage', type: '会話・走行', objective: 'ゼロとチューニングの構想を話し合い、今の車のまま慣らしの2周を、一定のペース（2周のタイム差 3秒以内。1周目はスタートの 5秒を引いて比べる）で走る。',
+    drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '今の車のまま慣らし（2周）', goal: { type: 'consist', tol: 3.0, startLoss: 5.0, text: '慣らし：2周のタイム差を 3秒以内に（攻めずに、同じペースで。1周目はスタートの 5秒を引いて比べる）' } }, preUntil: '「これ、次にあたしが来たときの分ね」', reward: 30000,
     bridge: {
       pre: [
         'その週末、彼の土曜の二十五分に、あたしもついていった。',
@@ -187,8 +187,11 @@ export function goalCheck(g, run) {
   if (!g) return { ok: true, msg: '' };
   const laps = run.laps || [], hits = run.hits || [];
   if (g.type === 'consist') {
-    const sp = laps.length > 1 ? Math.max(...laps) - Math.min(...laps) : 0;
-    return { ok: laps.length > 1 && sp <= g.tol + 1e-9, msg: `周回のタイム差 ${sp.toFixed(2)}秒（${g.tol}秒以内で成功）` };
+    // 1周目は止まった状態からのスタートを含む（つくばの慣らしで 4.5〜5.3 秒遅い。車種と腕前によらずほぼ同じ）。
+    //   startLoss を引いてから比べるので、普通に一定のペースで回れば通る（以前は1周目の加速の分で必ず失敗していた）
+    const adj = laps.map((x, i) => (i === 0 ? x - (g.startLoss || 0) : x));
+    const sp = adj.length > 1 ? Math.max(...adj) - Math.min(...adj) : 0;
+    return { ok: adj.length > 1 && sp <= g.tol + 1e-9, msg: `周回のタイム差 ${sp.toFixed(2)}秒${g.startLoss ? `（1周目はスタートの ${g.startLoss}秒を引く）` : ''}（${g.tol}秒以内で成功）` };
   }
   if (g.type === 'lap') {
     const x = g.lap ? laps[g.lap - 1] : laps.length ? Math.min(...laps) : null;

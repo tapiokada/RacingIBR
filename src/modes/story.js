@@ -273,7 +273,7 @@ function startStreet(g, town, eq, ret) {
   // 課題（強い接触の回数）：QuestRunner は接触の続くフレームを毎回数えるので、1秒以内の続けての接触は1回にまとめる（速度の変化 GOAL_HIT_DV m/s 超）
   if (d.goal) {
     const up = R.update.bind(R), E = R.o.entry;
-    R.eqHits = 0; R.eqHitT = -9;
+    R.eqHits = 0; R.eqHitT = -9; E.impactDv = 0; // 街で前にぶつけた分（session は最大値を残す）を数えない
     R.update = (dt) => { const dv = E.impactDv || 0; E.impactDv = 0; if (dv > GOAL_HIT_DV) { if (R.t - R.eqHitT > 1) R.eqHits++; R.eqHitT = R.t; } return up(dt); };
   }
   town.hud.flash(`本編 ${eq.id}`, 1.8, `${d.label}：${d.goalLabel}へ`);
