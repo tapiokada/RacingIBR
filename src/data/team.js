@@ -2,6 +2,7 @@
 //   参戦資金（st.team.fund）は所持金とは別。ニュル参戦に必要な FUND_GOAL を貯めると第四部の関門の一つを越える
 //   戦績（バトル・レース・依頼）は第四部より前から記録する（評価・人気に数える）。支援金・支援者が入るのは第四部から
 //   会社名・人物名はすべて架空
+import { totalWins, defeatedCount } from './record.js';
 import { licState, TESTS } from './licenses.js';
 
 export const FUND_GOAL = 30000000;
@@ -53,17 +54,17 @@ export function licenseMedals(st) {
 }
 // 各項目 0〜20 点、合計 100 点
 export function teamEval(st) {
-  // 勝利（点）は初めて倒した相手だけ（st.wins）。勝率は再戦の勝ち（st.rematchWins）も入れる（再戦の負けは losses に入るため。第5段階 #1）
-  const T = teamState(st), wins = st.wins || 0, rw = st.rematchWins || 0, losses = st.losses || 0, n = wins + rw + losses;
+  // 「撃破」の点は倒したライバルの人数（defeatedCount。再戦では増えない）。勝率は再戦も含む勝ち負け（totalWins・losses）
+  const T = teamState(st), beat = defeatedCount(st), won = totalWins(st), losses = st.losses || 0, n = won + losses;
   const recent = T.log.slice(-RECENT), races = T.log.filter((e) => e.kind === 'race').slice(-10);
-  const rate = n ? (wins + rw) / n : 0;
+  const rate = n ? won / n : 0;
   const k = Math.max(0, 5 - recent.length); // 戦数が少ないうちは 1戦0.3回に寄せる（1戦だけで満点・零点にならない）
   const pen = recent.length ? (recent.reduce((a, e) => a + (e.pen || 0), 0) + 0.3 * k) / (recent.length + k) : null;
   const med = licenseMedals(st), medPts = med.gold * 3 + med.silver * 2 + med.bronze;
   const raceAvg = races.length ? races.reduce((a, e) => a + raceScore(e.pos, e.n), 0) / races.length : 0;
   const items = [
-    { id: 'wins', name: 'バトルの勝利', pt: clamp(wins / 40 * 20, 0, 20), text: `${wins}勝${rw ? `（ほかに再戦の勝ち ${rw}。数えない）` : ''}` },
-    { id: 'rate', name: '勝率', pt: n >= 5 ? clamp((rate - 0.3) / 0.6 * 20, 0, 20) : 0, text: n ? `${(rate * 100).toFixed(0)}%（${wins + rw}勝${losses}敗）${n < 5 ? '　5戦から評価' : ''}` : '—' },
+    { id: 'wins', name: 'ライバルの撃破', pt: clamp(beat / 40 * 20, 0, 20), text: `撃破 ${beat}人（再戦を含む勝ち ${won}）` },
+    { id: 'rate', name: '勝率', pt: n >= 5 ? clamp((rate - 0.3) / 0.6 * 20, 0, 20) : 0, text: n ? `${(rate * 100).toFixed(0)}%（${won}勝${losses}敗）${n < 5 ? '　5戦から評価' : ''}` : '—' },
     { id: 'race', name: 'レースの順位', pt: raceAvg * 20, text: races.length ? `直近${races.length}戦：優勝${races.filter((e) => e.pos === 1).length}・表彰台${races.filter((e) => e.pos && e.pos <= 3).length}・リタイア${races.filter((e) => !e.pos).length}` : 'まだレースに出ていない' },
     { id: 'clean', name: 'クリーンさ（ペナルティ）', pt: pen == null ? 10 : clamp((1.5 - pen) / 1.5 * 20, 0, 20), text: pen == null ? '—' : `直近${recent.length}戦で ${recent.reduce((a, e) => a + (e.pen || 0), 0)} 回（1戦あたり ${pen.toFixed(2)}）` },
     { id: 'lic', name: 'ライセンスのトロフィー', pt: clamp(medPts / 90 * 20, 0, 20), text: `GOLD ${med.gold}・SILVER ${med.silver}・BRONZE ${med.bronze}` },

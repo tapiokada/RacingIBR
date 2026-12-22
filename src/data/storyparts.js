@@ -10,6 +10,7 @@
 //   第五部〜第八部          ：国際C-C → ニュル走行適性 → NLS → ニュル24h（ライセンスセンターの段階）
 import { hasLicense } from './licenses.js';
 import { ALL_RIVALS } from './rivals.js';
+import { defeatedCount } from './record.js';
 import { teamState, FUND_GOAL } from './team.js';
 import { NOA_REMARKS } from './story_extra.js';
 
@@ -146,10 +147,10 @@ export function areaBeaten(st, areas) { return ALL_RIVALS.filter((r) => areas.in
 //   以前のセーブ（st.winsB6：この決まりに変わったときの勝利数）は、そのとき開いていた相手をそのまま残す
 export const TOWN_PAIR = { west: 'east', east: 'west' };
 export function rivalWins(st, area) {
-  const w = st.wins || 0;
+  const w = defeatedCount(st); // 撃破数（再戦では増えない）
   if (area === 'haruna' && harunaOpen(st)) return 10 + areaBeaten(st, ['haruna']);
   if (SHUTO_GROUP.includes(area) && shutoOpen(st)) return 12 + areaBeaten(st, SHUTO_GROUP);
-  if (TOWN_PAIR[area]) return Math.max(st.winsB6 || 0, areaBeaten(st, [area]) + Math.floor(areaBeaten(st, [TOWN_PAIR[area]]) / 2));
+  if (TOWN_PAIR[area]) return Math.max((st.winsB6 || 0), areaBeaten(st, [area]) + Math.floor(areaBeaten(st, [TOWN_PAIR[area]]) / 2));
   return w;
 }
 // 街のライバルの出現の段（第5段階 #35）：data の minWins と「そのエリアで minWins の小さい相手の人数」の小さい方。

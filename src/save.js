@@ -401,12 +401,13 @@ export function fmtTime(t) {
 }
 
 export function fmtMoney(v) { return '¥' + Math.round(v).toLocaleString('ja-JP'); }
-// 戦績の表示（第5段階 #1 の続き）：再戦の勝ち（st.rematchWins）も勝ちに入れて見せる。解放（ライバルの出現・中古車・依頼）は st.wins だけを使う
-//   例：souma に3回勝って再戦で1回負けると「3勝1敗（再戦2）」。以前は再戦の勝ちが表示から抜けて「1勝1敗」だった
-export const totalWins = (st) => (st?.wins || 0) + (st?.rematchWins || 0);
-export const winsText = (st) => `${totalWins(st)}勝${st?.rematchWins ? `（再戦${st.rematchWins}）` : ''}`;
-export const recordText = (st) => `${totalWins(st)}勝${st?.losses || 0}敗${st?.rematchWins ? `（再戦${st.rematchWins}）` : ''}`;
-export const recordHtml = (st) => `戦績 <b>${totalWins(st)}</b>勝 ${st?.losses || 0}敗${st?.rematchWins ? `<span style="opacity:.7">（再戦${st.rematchWins}）</span>` : ''}`;
+// 戦績の表示（第5段階 #1 の続き）：「3勝1敗・撃破1人」。以前は再戦の勝ちが表示から抜けて、負けだけ数えて「1勝1敗」になっていた
+//   勝ち負けは再戦を含む。撃破（倒したライバルの人数）は別に出す（data/record.js）
+import { totalWins, defeatedCount } from './data/record.js';
+export { totalWins, defeatedCount };
+export const winsText = (st) => `${totalWins(st)}勝・撃破${defeatedCount(st)}人`;
+export const recordText = (st) => `${totalWins(st)}勝${st?.losses || 0}敗・撃破${defeatedCount(st)}人`;
+export const recordHtml = (st) => `戦績 <b>${totalWins(st)}</b>勝 ${st?.losses || 0}敗　撃破 <b>${defeatedCount(st)}</b>人`;
 
 // サーキット（筑波・鈴鹿・富士）の自己ベストラップ（ガレージのタイムランキング用）
 // src: 'trackday'（走行会）／'practice'・'qualify'・'race'（サーキットレース）。pwr はその時の車のパワーウェイトレシオ（クラス表示）

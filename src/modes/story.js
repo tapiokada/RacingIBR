@@ -5,6 +5,7 @@
 //   走行の回：（走行前の本文 →）走行 → 目的達成で objective を記録（ここで報酬・オートセーブ）→ 街に戻って走行後の本文 → 完了
 //   目的達成後に中断しても、次に始めると未読の本文から（走り直し・報酬の重複なし）。本文のスキップは既読扱い
 //   回想（読み返し）は完了・報酬の処理をしない
+import { defeatedCount } from '../data/record.js';
 import { el, Menu, panel } from '../ui/ui.js';
 import { saveSettings } from '../input.js';
 import { EVENT_QUESTS } from '../data/eventquests.js';
@@ -217,7 +218,7 @@ export async function launchDrive(g, eq, ret) {
     const { TownMode } = await import('./town.js');
     const mine = activeCar(st);
     const cls = classOfPwr(pwrOf(mine.carId, mine.equipped, mine.setup)).id;
-    const entrants = pickEntrants(cls, st.wins || 0, 24);
+    const entrants = pickEntrants(cls, defeatedCount(st), 24);
     if (d.with && !entrants.includes(d.with)) entrants[entrants.length - 1] = d.with; // 話の相手を必ず出走させる
     // 予選は省略：ライバルの参考タイム順に並べ、自分は真ん中のグリッド
     const qualify = Object.fromEntries(entrants.map((id) => [id, refLap(L.key, id) || 99]));

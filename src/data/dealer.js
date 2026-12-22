@@ -1,5 +1,6 @@
 // 中古車店の在庫（入店時期＝バトル数・ストーリーの進み具合で入れ替わる）
 // 価格は実際の中古車相場（2020年代中頃の国内相場・6MT/該当グレード）を参考にした目安。
+import { totalWins } from './record.js';
 import { CARS } from './cars.js';
 import { PARTS, PART_BY_ID, CATEGORIES } from './parts.js';
 
@@ -72,7 +73,7 @@ export const COLOR_POOL = {
 // 店ごとの入店時期（バトル2回ごとに入荷が入れ替わる。勝ち・再戦の勝ち・負けのどれも1戦）
 //   第5段階 #1 の続き：再戦の勝ち（st.rematchWins）も数える（以前は wins + losses だけで、再戦で勝ち続けると入荷が止まっていた）
 //   dealerRw0：この決まりになる前のセーブにあった再戦の勝ちの数（save.js の repairState）。差し引いて、読み込んだときに在庫が入れ替わらないようにする
-export const dealerBattles = (st) => (st.wins || 0) + (st.losses || 0) + Math.max(0, (st.rematchWins || 0) - (st.dealerRw0 || 0));
+export const dealerBattles = (st) => totalWins(st) + (st.losses || 0) - Math.min(st.rematchWins || 0, st.dealerRw0 || 0);
 export const dealerPeriod = (st) => Math.floor(dealerBattles(st) / 2);
 
 function seeded(str) {
@@ -121,7 +122,7 @@ export const SPECIAL_SETS = [
 export function dealerStock(shopId, st) {
   const period = dealerPeriod(st);
   const r = seeded(`${shopId}|${period}`);
-  const wins = st.wins || 0;
+  const wins = totalWins(st); // 中古車の入荷は再戦も含む勝利数（オーナー指示）
   // ニュルブルクリンクの店はドイツ車・欧州車（import）だけ、ほかの店は国産車だけ
   const imp = shopId === 'nring';
   const avail = Object.keys(MARKET).filter((id) => MARKET[id].minWins <= wins && !!MARKET[id].import === imp);

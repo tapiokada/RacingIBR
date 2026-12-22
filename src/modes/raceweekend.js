@@ -6,6 +6,7 @@
 // 途中で終えたとき・省略したときは、残り時間にライバルが走る分を見積もってタイムに反映する（ライバルがタイムを上げて順位が入れ替わることがある）
 // ノアのレースの観戦（wk.spectate。第五部のスケジュールで、ノアの行動「レースに出る」の週）：自分の車はノアのエボ（AI）。操作はなし。
 //   予選は見積もり（グリッドだけ）→ 決勝を観戦。F で早送り（×1・×3・×6）、ポーズメニューから結果までスキップ（残りはペースから見積もる）
+import { defeatedCount } from '../data/record.js';
 import { attachSpeaker, zeroCheer } from '../ui/portrait.js';
 import { zeroDefeated } from '../data/storyparts.js';
 import { DriveSession } from '../session.js';
@@ -84,7 +85,7 @@ function openEntry(game, L, cls, pwr, money, { returnPos, townMode, onCancel, en
   const rc = raceCar(st);
   const mine = rc || activeCar(st);
   const seed = (st.raceCount || 0) + 1;
-  const entrants = pickEntrants(cls.id, st.wins || 0, seed + L.key.length * 31);
+  const entrants = pickEntrants(cls.id, defeatedCount(st), seed + L.key.length * 31);
   const rows = entrants.map((id) => { const r = RIVAL_BY_ID[id]; const p = pwrOf(r.car, r.parts, r.setup || null); return el('tr', {}, el('td', {}, r.name), el('td', {}, r.team), el('td', {}, CARS[r.car].name), el('td', {}, `${p.toFixed(2)}kg/PS`), el('td', {}, classOfPwr(p).id)); });
   const E = endurance && ENDURANCE.find((x) => x.min === endurance.min);
   const box = panel(title || `${L.course.name}${E ? `　${E.name}` : ''} — エントリー`,

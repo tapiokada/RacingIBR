@@ -1,4 +1,5 @@
 // GS：その街のコースの参考タイムランキング（ライバルの参考タイム＋自分の完走タイム）
+import { rivalOpen } from '../data/storyparts.js';
 import { el, Menu, panel } from './ui.js';
 import { LAYOUTS, areaOfLayout, AREAS, STORY_RACE_LAYOUTS } from '../data/map.js';
 import { CLASSES, classOfPwr } from '../data/races.js';
@@ -14,7 +15,7 @@ export function rankingFor(layoutKey, story) {
   const rows = [];
   for (const r of ALL_RIVALS.filter((x) => x.area === area)) {
     const t = REF_TIMES[layoutKey]?.[r.id];
-    if (t) rows.push({ name: r.name, team: r.team, car: CARS[r.car].name, time: t, rival: r, defeated: !!story.defeated[r.id], appeared: r.minWins <= story.wins });
+    if (t) rows.push({ name: r.name, team: r.team, car: CARS[r.car].name, time: t, rival: r, defeated: !!story.defeated[r.id], appeared: rivalOpen(story, r) });
   }
   const me = story.bestTimes?.[layoutKey];
   if (me) rows.push({ name: PLAYER.name, team: 'YOU', car: CARS[me.carId].name, time: me.time, player: true });
@@ -101,7 +102,7 @@ export function circuitRanking(layoutKey, story) {
   const rows = [];
   for (const r of ALL_RIVALS) {
     const t = REF_TIMES[layoutKey]?.[r.id];
-    if (t) rows.push({ name: r.name, team: r.team, car: CARS[r.car].name, time: t, cls: classOfPwr(rivalPwr(r)).id, defeated: !!story.defeated[r.id], appeared: r.minWins <= story.wins });
+    if (t) rows.push({ name: r.name, team: r.team, car: CARS[r.car].name, time: t, cls: classOfPwr(rivalPwr(r)).id, defeated: !!story.defeated[r.id], appeared: rivalOpen(story, r) });
   }
   // 自己ベスト（古いセーブは走行会のベストだけ）
   let me = story.circuitLaps?.[layoutKey];

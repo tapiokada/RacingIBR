@@ -227,7 +227,7 @@ export function rumorGoalText(st, area) {
   const Q = CLUES.filter((c) => c.quest && !prog(st).clues[c.id]).map((c) => QUEST_BY_ID[c.quest]).filter((q) => q && (st.quests?.posted || []).includes(q.id)); // 届いている手がかりの依頼
   const qt = Q.length ? `　／　依頼「${Q[0].title}」（${aName(Q[0].area)}）でも聞ける` : '';
   const near = R.find((x) => x.need != null);
-  if (near) return `　噂の相手 ${near.r.name}は${aName(near.r.area)}であと${near.need}勝で現れる${qt}`;
+  if (near) return `　噂の相手 ${near.r.name}は${aName(near.r.area)}で、まだ倒していない相手をあと${near.need}人倒すと現れる${qt}`;
   return Q.length ? `　手がかりの依頼「${Q[0].title}」（${aName(Q[0].area)}）` : '';
 }
 // 方向（自車から見た矢印）と距離

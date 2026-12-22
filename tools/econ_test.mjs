@@ -24,8 +24,12 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++
   SV.repairState(old);
   ok(old.wins === 17 && old.rematchWins === 0 && old.winsB6 === 17, '#1 以前のセーブ：勝利数はそのまま・再戦の勝ちは 0 から・winsB6 に控える');
   RM.recordRivalWin(old, r); ok(old.wins === 17 && old.rematchWins === 1, '#1 以前のセーブでも、その後の再戦は分ける');
-  const E = TM.teamEval({ ...SV.newGameState(), wins: 4, rematchWins: 4, losses: 2 });
-  ok(Math.abs(E.rate - 0.8) < 1e-9 && E.items[0].text.includes('再戦の勝ち 4'), `#1 チーム評価：勝利数は初勝利だけ、勝率は再戦も（${(E.rate * 100).toFixed(0)}%）`);
+  const E = TM.teamEval({ ...SV.newGameState(), wins: 4, rematchWins: 4, losses: 2, defeated: { a: 2, b: 1, c: 3, d: 2 } });
+  ok(Math.abs(E.rate - 0.8) < 1e-9 && E.items[0].text.includes('撃破 4人') && E.items[0].text.includes('勝ち 8'), `#1 チーム評価：撃破は人数、勝率は再戦も（${(E.rate * 100).toFixed(0)}%）`);
+  // 撃破数と勝利数を分ける（オーナー指示）：再戦だけを繰り返しても撃破数は増えず、新しいライバルは出ない。勝利数・中古車の入荷は進む
+  { const s2 = SV.newGameState(), rr = RIVAL_BY_ID.souma; RM.recordRivalWin(s2, rr); const d0 = SV.defeatedCount(s2), p0 = DL.dealerBattles(s2);
+    for (let i = 0; i < 6; i++) RM.recordRivalWin(s2, rr);
+    ok(SV.defeatedCount(s2) === d0 && d0 === 1 && SV.totalWins(s2) === 7 && DL.dealerBattles(s2) === p0 + 6, `撃破数と勝利数：再戦6勝 → 撃破 ${SV.defeatedCount(s2)}人のまま・勝利 ${SV.totalWins(s2)}・入荷の数 +${DL.dealerBattles(s2) - p0}`); }
 }
 
 // #1 の続き：戦績の表示は再戦の勝ちも入れる（解放は st.wins だけ）。中古車の入荷は再戦の勝ちでも進み、以前のセーブは読み込んでも入れ替わらない
@@ -33,8 +37,8 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++
   const st = SV.newGameState(), r = RIVAL_BY_ID.souma;
   for (let i = 0; i < 3; i++) RM.recordRivalWin(st, r);
   st.losses = 1;
-  ok(SV.recordText(st) === '3勝1敗（再戦2）' && SV.totalWins(st) === 3 && st.wins === 1, `#1 戦績の表示：${SV.recordText(st)}（以前は「1勝1敗」）`);
-  ok(SV.recordText(SV.newGameState()) === '0勝0敗' && SV.winsText({ wins: 5 }) === '5勝', '#1 再戦がなければ（再戦…）は付けない');
+  ok(SV.recordText(st) === '3勝1敗・撃破1人' && SV.totalWins(st) === 3 && st.wins === 1, `#1 戦績の表示：${SV.recordText(st)}（以前は「1勝1敗」）`);
+  ok(SV.recordText(SV.newGameState()) === '0勝0敗・撃破0人' && SV.winsText({ wins: 5, defeated: { a: 1, b: 2 } }) === '5勝・撃破2人', '#1 撃破は倒した人数');
   const d = SV.newGameState(), p0 = DL.dealerPeriod(d);
   RM.recordRivalWin(d, r); RM.recordRivalWin(d, r); RM.recordRivalWin(d, r); RM.recordRivalWin(d, r); // 初勝利1・再戦3
   ok(DL.dealerPeriod(d) === p0 + 2, `#1 入荷：再戦の勝ちも1戦に数える（4戦で ${DL.dealerPeriod(d) - p0} 回入れ替わり）`);
@@ -54,7 +58,7 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++
   ok(R.filter((x) => !x.open).every((x) => x.need >= 1), '#3 出ていない相手はあと1勝以上');
   const CM = await import('../src/modes/common.js');
   const g0 = CM.goalInfo(st, { area: 'west', entries: [] }).t;
-  ok(!R[0].open && !/黄色い輪/.test(g0) && /あと\d+勝で現れる/.test(g0), `#3 目標：まだ出ていない噂の相手は「黄色い輪を探す」でなく ${g0}`);
+  ok(!R[0].open && !/黄色い輪/.test(g0) && /あと\d+人倒すと現れる/.test(g0), `#3 目標：まだ出ていない噂の相手は「黄色い輪を探す」でなく ${g0}`);
   const o = SV.newGameState(); const so = R[0].r; o.wins = 5; o.winsB6 = 5;
   const g1 = CM.goalInfo(o, { area: 'west', entries: [] }).t;
   ok(SP.rivalOpen(o, so) && /黄色い輪/.test(g1) && g1.includes(so.name), `#3 目標：出ている噂の相手は黄色い輪（${g1}）`);
