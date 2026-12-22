@@ -197,7 +197,7 @@ export function groupedPause(game, opts) {
 // 戻り値：{ t: 文, x, z }（x・z があれば方向と距離を出し、ミニマップに目標の点）／ null
 export function goalInfo(st, ctx) {
   if (!st) return null;
-  if (ctx.quest) return { t: `依頼「${ctx.quest.q.title}」の目的地`, x: ctx.quest.goal.x, z: ctx.quest.goal.z };
+  if (ctx.quest) return { t: ctx.quest.q.eq ? `${ctx.quest.q.title}：${ctx.quest.q.goal.label}` : `依頼「${ctx.quest.q.title}」の目的地`, x: ctx.quest.goal.x, z: ctx.quest.goal.z };
   const eq = currentEQ(st);
   if (eq && ctx.eqMarker) return { t: `本編「${eq.title}」`, x: ctx.eqMarker.x, z: ctx.eqMarker.z };
   if (eq && !eq.spot.anywhere && eq.spot.area !== ctx.area) return { t: `本編「${eq.title}」：${AREAS[eq.spot.area]?.name || ''}「${eq.spot.name}」（エリア切り替えで移動）` };

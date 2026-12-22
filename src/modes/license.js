@@ -10,6 +10,7 @@ import { h24EvoResult } from './scheduleui.js';
 import { evoTimeline, evoAwards, evoResume } from '../data/schedule.js';
 import { noaRemark } from '../data/storyparts.js';
 import { attachSpeaker, portraitStage, zeroCheer, zeroCheerText } from '../ui/portrait.js';
+import { teamPhotos, photoCard, savePhoto } from '../ui/photo.js';
 import * as THREE from 'three';
 import { DriveSession, Recorder } from '../session.js';
 import { Hud } from '../ui/hud.js';
@@ -27,7 +28,7 @@ import { buildSpec } from '../physics/spec.js';
 import {
   STAGES, STAGE_TEST_COUNT, TOTAL_TESTS, HIDDEN_TITLE, INSTRUCTOR, LICENSE_CAR, LICENSE_LAYOUT, TEST_BY_ID, stageTests, testLocked, grantInfo,
   MEDALS, MEDAL_NAME, MEDAL_COLOR, medalOf, higherBetter, fmtMedalValue, fmtBest, bestOld, licState, testRec, hasLicense, stageOpen, testPassed,
-  recordResult, checkExempt, SKILLS, driverRatings, teamRatings, makeQuiz, FLAGS, testCar, carDef, licenseChassis, testLayoutKey, h24Grid,
+  recordResult, checkExempt, SKILLS, driverRatings, teamRatings, makeQuiz, quizReview, quizKey, FLAGS, testCar, carDef, licenseChassis, testLayoutKey, h24Grid,
 } from '../data/licenses.js';
 import { LicenseRun, DemoSim, carsOverlap, pitBoxPose, makeDemoDriver, prepLicenseCar, fuelOf, otherAI, LodTraffic, suspendState, restoreState, SC_GAP } from '../license/engine.js';
 import { saveGame as saveGame0, autoSave } from '../save.js';
@@ -66,6 +67,7 @@ function flashMsg(hud, m) {
   const k = m.indexOf('：');
   if (/^警告/.test(m) && k > 0) hud.flash(m.slice(0, k), 1.8, m.slice(k + 1)); else hud.flash(m, 1.2);
 }
+const CODE60_COLOR = '#7b3fc4'; // Code 60 の旗の色（紫）
 const KIND_NAME = { quiz: '筆記', stop: '制動・停止', slalom: 'スラローム', section: '区間タイム', gymkhana: 'ジムカーナ', line: 'ライン評価', pit: 'ピット', flags: 'フラッグ', overtake: '追い越し', laps: '周回', start: 'スタート', rolling: 'ローリングスタート', defend: 'ディフェンス', blue: '青旗', sc: 'セーフティカー', race: '模擬レース', mixed: '混走・連続周回', endu: '耐久', nls: 'NLS 決勝' };
 
 // ニュル24h の決勝：予選（gridFrom）の自己ベストからクラスのグリッド（予選の記録がなければ test.grid.me）
@@ -195,6 +197,8 @@ export function openLicenseCenter(g, ctx) {
         action: () => stage(S.id),
       };
     });
+    const photos = teamPhotos(st); // 記念写真（B11・#40）
+    if (photos.length) items.push({ label: `記念写真（${photos.length}枚）`, sub: photos.map((p) => `「${p.title}」`).join(''), action: () => album() });
     items.push({ label: 'ドライバー評価（5項目）', sub: 'スピード・バトル・安定性・管理能力・安全性。TEAM OVERTAKE のメンバーとの比較', action: () => ratings() });
     items.push({ label: '戻る', action: close });
     show('ライセンスセンター', body, items, close, { index: sel });
@@ -246,7 +250,11 @@ export function openLicenseCenter(g, ctx) {
     const items = [];
     const sLock = ctx.challenge ? null : scheduleTestLock(st, t); // 第五部からのスケジュール：試験を受けられる週（取得済みの段階の再挑戦は対象外）
     if (sLock) items.push({ label: '受験できません', sub: sLock, action: () => {} });
-    else if (t.kind === 'quiz') items.push({ label: '筆記試験を始める', sub: `${t.count}問。${t.needAll ? '全問正解が必要（解答時間でメダル）' : '正解数でメダル'}`, action: () => quiz(t) });
+    else if (t.kind === 'quiz') {
+      items.push({ label: '筆記試験を始める', sub: `${t.count}問。${t.needAll ? '全問正解が必要（解答時間でメダル）' : '正解数でメダル'}`, action: () => quiz(t) });
+      const nm = licState(st).quizMiss?.[t.id]?.length || 0;
+      if (nm) items.push({ label: `間違えた問題の復習（${nm}問）`, sub: '前に間違えた問題だけを解き直す（記録・メダルには数えません）', action: () => quiz(t, true) });
+    }
     else if (t.kind === 'race') {
       // 模擬レース（決勝だけ）。中断セーブがあれば続きから
       if (hasSuspend(st, t.id)) {
@@ -303,21 +311,25 @@ export function openLicenseCenter(g, ctx) {
   };
 
   // 筆記試験（その場で。走らない）
-  const quiz = (t) => {
-    const qs = makeQuiz(t);
+  // 間違えた問題は licState(st).quizMiss[試験ID] に残し（次の本番で正解すると消える）、「間違えた問題の復習」でそれだけを解き直せる（B8・#41。記録・メダルには数えない）
+  const missOf = (t) => ((licState(st).quizMiss ||= {})[t.id] ||= []);
+  const quiz = (t, review = false) => {
+    const qs = review ? quizReview(t, missOf(t)) : makeQuiz(t);
+    if (!qs.length) { brief(t.id); return; }
     let k = 0, correct = 0, t0 = performance.now();
     const wrong = [];
     let last = null; // 直前の問題の正誤と解説（次の問題の画面に1行で出す。止まらないので解答時間は変わらない）
+    const srcEl = (q) => (q.src ? el('div', { class: 'lic-src hint' }, `出典：${q.src}`) : null);
     const feedback = () => last && el('div', { class: 'lic-why', style: { color: last.ok ? '#7fdc8a' : '#ff8a80' } },
-      last.ok ? `○ 正解　${last.q.why}` : `× 不正解（正解は ${'ABCD'[last.q.answer]}. ${last.q.choices[last.q.answer]}）　${last.q.why}`);
+      last.ok ? `○ 正解　${last.q.why}` : `× 不正解（正解は ${'ABCD'[last.q.answer]}. ${last.q.choices[last.q.answer]}）　${last.q.why}`, srcEl(last.q));
     const ask = () => {
       const q = qs[k];
-      const body = [el('div', { class: 'hint' }, `問 ${k + 1} / ${qs.length}　正解 ${correct}　（1〜4 または A〜D キーですぐ解答）`)];
+      const body = [el('div', { class: 'hint' }, `${review ? '復習　' : ''}問 ${k + 1} / ${qs.length}　正解 ${correct}　（1〜4 または A〜D キーですぐ解答）`)];
       if (last) body.push(feedback());
       if (q.flag) body.push(el('div', { class: 'lic-flagbox' }, flagEl(q.flag)));
       body.push(el('div', { class: 'lic-q' }, q.q));
       const abort = () => brief(t.id);
-      show(t.name, body, q.choices.map((c, i) => ({
+      show(review ? `${t.name}　— 間違えた問題の復習` : t.name, body, q.choices.map((c, i) => ({
         label: `${'ABCD'[i]}. ${c}`,
         action: () => {
           const ok = i === q.answer;
@@ -328,8 +340,30 @@ export function openLicenseCenter(g, ctx) {
         },
       })), abort, { wide: true, hotkeys: QUIZ_KEYS });
     };
+    // 間違えた問題の記録：今回間違えた問題を足し、正解した問題を消す
+    const keepMiss = () => {
+      const M = missOf(t), right = new Set(qs.filter((q) => !wrong.includes(q)).map(quizKey));
+      const next = [...new Set([...M.filter((x) => !right.has(x)), ...wrong.map(quizKey)])];
+      M.length = 0; M.push(...next);
+    };
+    const wrongList = () => wrong.length ? el('div', { class: 'lic-wrong' }, el('div', { class: 'hint' }, '間違えた問題'), ...wrong.map((q) => el('div', {}, `・${q.flag ? `${q.flagName}：` : `${q.q}　→ `}${q.choices[q.answer]}`, q.why ? el('div', { class: 'hint' }, `　${q.why}`) : null, q.src ? el('div', { class: 'hint lic-src' }, `　出典：${q.src}`) : null))) : null;
+    const reviewItem = () => missOf(t).length ? [{ label: `間違えた問題の復習（${missOf(t).length}問）`, sub: '記録・メダルには数えません。正解した問題は復習の一覧から消えます', action: () => quiz(t, true) }] : [];
     const done = () => {
       const sec = (performance.now() - t0) / 1000;
+      keepMiss();
+      if (review) {
+        show(`${t.id}　復習の結果`, [
+          el('div', { class: 'lic-result ' + (wrong.length ? 'ng' : 'ok') }, wrong.length ? `復習 ${correct} / ${qs.length}` : '全問正解'),
+          feedback(),
+          wrongList(),
+          el('div', { class: 'hint' }, missOf(t).length ? `まだ ${missOf(t).length}問 残っています` : '間違えた問題はもうありません。本番の試験で確かめよう'),
+        ], [
+          ...reviewItem(),
+          { label: '本番の試験を受ける', action: () => quiz(t) },
+          { label: '試験の一覧へ', action: () => stage(t.stage) },
+        ], () => stage(t.stage));
+        return;
+      }
       const pass = t.needAll ? correct === qs.length : correct >= t.medal.bronze;
       const value = t.medal.type === 'time' ? +sec.toFixed(2) : correct;
       const res = { pass, value: pass ? value : null, incident: false, detail: { correct, n: qs.length, t: +sec.toFixed(1) } };
@@ -339,15 +373,35 @@ export function openLicenseCenter(g, ctx) {
         el('div', {}, `正解 ${correct} / ${qs.length}　解答時間 ${sec.toFixed(1)}秒`),
         feedback(),
         !pass ? el('div', { class: 'lic-reason' }, t.needAll ? '全問正解が必要です' : `${t.medal.bronze}問以上の正解が必要です`) : null,
-        wrong.length ? el('div', { class: 'lic-wrong' }, el('div', { class: 'hint' }, '間違えた問題'), ...wrong.map((q) => el('div', {}, `・${q.flag ? `${q.flagName}：` : `${q.q}　→ `}${q.choices[q.answer]}`, q.why ? el('div', { class: 'hint' }, `　${q.why}`) : null))) : null,
+        wrongList(),
         ...grantEls(out, st, pass),
       ];
       show(`${t.id}　結果`, body, [
+        ...reviewItem(),
         { label: 'もう一度', action: () => quiz(t) },
         { label: '試験の一覧へ', action: () => stage(t.stage) },
       ], () => stage(t.stage));
     };
     ask();
+  };
+
+  // 記念写真のアルバム（B11・#40）：一覧（小さく）→ 1枚を大きく・PNG で保存
+  const album = (sel = 0) => {
+    const photos = teamPhotos(st);
+    show('記念写真', [
+      el('div', { class: 'hint' }, 'チームの記録に残った写真。選ぶと大きく見られ、画像（PNG）として保存できます'),
+      el('div', { class: 'photo-grid' }, ...photos.map((p) => photoCard(p))),
+    ], [
+      ...photos.map((p, i) => ({ label: `「${p.title}」`, action: () => photoBig(p, i) })),
+      { label: '戻る', action: () => main() },
+    ], () => main(), { wide: true, index: sel });
+  };
+  const photoBig = (p, i) => {
+    const card = photoCard(p, { big: true });
+    show(`記念写真「${p.title}」`, [card], [
+      { label: '画像として保存（PNG）', action: async () => { await card.ready; savePhoto(card.firstChild, `TEAM_OVERTAKE_${p.title}`); } },
+      { label: '戻る', action: () => album(i) },
+    ], () => album(i), { wide: true });
   };
 
   const ratings = () => {
@@ -478,16 +532,16 @@ export class LicenseTestMode {
       pole.position.set(p.x, y + 1.1, p.z); this.objs.add(pole);
       const cv = document.createElement('canvas'); cv.width = 128; cv.height = 96;
       const c = cv.getContext('2d'); c.fillStyle = color; c.fillRect(0, 0, 128, 96);
-      if (text) { c.fillStyle = '#000'; c.font = 'bold 60px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 64, 50); }
+      if (text) { c.fillStyle = color === CODE60_COLOR ? '#fff' : '#000'; c.font = 'bold 60px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 64, 50); }
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.9), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), side: THREE.DoubleSide }));
       sign.position.set(p.x, y + 2.4, p.z); sign.rotation.y = p.h; this.objs.add(sign);
     };
     const hw = (s) => path.hw[path.posAt(s).i];
     if (T.board) post(T.board.s, -(hw(T.board.s) + 1.5), '#ffffff', '100');
     if (T.yellow) { post(T.yellow.from, -(hw(T.yellow.from) + 1.5), '#ffd400'); post(T.yellow.to, -(hw(T.yellow.to) + 1.5), '#1fae3a'); }
-    // Code 60（ピンクの「60」）・黄旗の看板：区間の 250m 手前と入口、出口に緑
+    // Code 60（紫の地に白い「60」。NLS・24時間の旗と同じ）・黄旗の看板：区間の 250m 手前と入口、出口に緑
     for (const z of T.zones || []) {
-      const c = z.type === 'code60' ? '#ff4fb0' : '#ffd400', tx = z.type === 'code60' ? '60' : '';
+      const c = z.type === 'code60' ? CODE60_COLOR : '#ffd400', tx = z.type === 'code60' ? '60' : '';
       post(z.from - 250, -(hw(z.from - 250) + 1.5), c, tx); post(z.from, -(hw(z.from) + 1.5), c, tx); post(z.to, -(hw(z.to) + 1.5), '#1fae3a');
     }
     if (T.from != null && T.kind === 'section') { post(T.from, -(hw(T.from) + 1.5), '#ffffff', 'S'); post(T.to, -(hw(T.to) + 1.5), '#ffffff', 'F'); }

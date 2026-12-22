@@ -9,7 +9,7 @@ import { el, Menu, panel } from '../ui/ui.js';
 import { saveSettings } from '../input.js';
 import { EVENT_QUESTS } from '../data/eventquests.js';
 import { EXTRA_QUESTS } from '../data/story_extra.js';
-import { EQ_SETUP, EQ_SPOTS } from '../data/eventquest_setup.js';
+import { EQ_SETUP, EQ_SPOTS, eqParas } from '../data/eventquest_setup.js';
 import { AREAS, LAYOUTS, TOUGE_LAYOUTS, laneSpot } from '../data/map.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { RIVAL_BY_ID } from '../data/rivals.js';
@@ -19,6 +19,7 @@ import { raceCarOpen, raceCar, RACE_CAR_NAME } from '../data/racecar.js';
 import { activeCar, fmtMoney, fmtTime, saveGame } from '../save.js';
 import { EQ_ORDER, EQ_PART, EQ_NEED, EQ_VISITS, LIC_NAME, PARTS, CLUES, CLUE_NEED, prog, storyPart, partLabel, partOf, partGates, eqDone, syncClues, clueCount, zeroDefeated, clueGroup } from '../data/storyparts.js';
 import { QUEST_BY_ID } from '../data/quests.js';
+import { townRoute, questLimit } from './quest.js';
 import { hasLicense } from '../data/licenses.js';
 import { teamNotices } from './teamui.js';
 import { scheduleNotices } from './scheduleui.js';
@@ -30,8 +31,8 @@ export const EQ_START_R = 9;
 
 export const EQS = [...EVENT_QUESTS, ...EXTRA_QUESTS].map((e) => {
   const S = EQ_SETUP[e.id] || { at: 'garage' };
-  const pre = S.preUntil ? e.paras.findIndex((p) => p.includes(S.preUntil)) + 1 : 0;
-  return { ...e, ...S, spot: EQ_SPOTS[S.at], pre };
+  const { paras, pre } = eqParas(e, S); // 走行への橋渡しの本文（bridge）を差し込む
+  return { ...e, ...S, paras, spot: EQ_SPOTS[S.at], pre };
 });
 export const EQ_BY_ID = Object.fromEntries(EQS.map((e) => [e.id, e]));
 for (const e of EQS) { e.part = EQ_PART[e.id]; e.need = EQ_NEED[e.id] || null; e.visits = EQ_VISITS[e.id] || 0; }
@@ -129,7 +130,21 @@ function sceneDialog(g, eq, paras, end, { replay = false, part = '', offset = 0 
     else if (e.code === 'ArrowUp' || e.code === 'PageUp' || e.code === 'PadLB') { log.scrollTop -= e.code === 'ArrowUp' ? 60 : log.clientHeight * 0.8; stopAuto(); } // パッド：LB／RB で1ページ
     else if (e.code === 'ArrowDown' || e.code === 'PageDown' || e.code === 'PadRB') { log.scrollTop += e.code === 'ArrowDown' ? 60 : log.clientHeight * 0.8; if (!timer && log.scrollTop + log.clientHeight >= log.scrollHeight - 4) arm(); } // いちばん下まで戻ったら自動送りを再開
   });
-  dlg.addEventListener('click', (e) => { if (!menu && !e.target.closest('.menu')) next(); });
+  // ホイール・スクロールバーで読み返す（B17・#11）：上へ動かすと自動送りを止め、いちばん下まで戻ると再開
+  const atBottom = () => log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+  log.addEventListener('wheel', (e) => { if (e.deltaY < 0) stopAuto(); }, { passive: true });
+  log.addEventListener('scroll', () => { if (!atBottom()) stopAuto(); else if (!timer) arm(); }, { passive: true });
+  // クリックで次へ。スクロールバーのクリック・ドラッグ（押した位置がバーの上・押してから動いた・その間にスクロールした）では送らない
+  let down = null;
+  dlg.addEventListener('pointerdown', (e) => {
+    const onBar = e.target === log && (e.offsetX >= log.clientWidth || e.offsetY >= log.clientHeight);
+    down = { x: e.clientX, y: e.clientY, onBar, top: log.scrollTop };
+  });
+  dlg.addEventListener('click', (e) => {
+    const d = down; down = null;
+    if (d && (d.onBar || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || Math.abs(log.scrollTop - d.top) > 1)) return;
+    if (!menu && !e.target.closest('.menu')) next();
+  });
   next();
   return dlg;
 }
@@ -139,7 +154,12 @@ export const seasonScene = (g, eq, end) => sceneDialog(g, eq, eq.paras, end);
 
 // 走行の説明（目的・コース・車・報酬）
 function driveInfo(eq) {
-  const d = eq.drive, L = layoutOf(d.layout);
+  const d = eq.drive;
+  if (d.kind === 'street') {
+    const r = townRoute(d.area, d.from, d.to);
+    return [`目的：${eq.objective}`, `走行：${d.label}`, `目的地：${d.goalLabel}（約${(r.dist / 1000).toFixed(1)}km）　制限時間：${fmtTime(streetLimit(d))}（ゆっくりでも間に合います）`, '時間切れのときは再挑戦できます', `報酬：${fmtMoney(eq.reward || 0)}`];
+  }
+  const L = layoutOf(d.layout);
   const out = [`目的：${eq.objective}`, `走行：${d.label}　コース：${L.name}`];
   if (d.kind === 'battle') { const r = eqRival(d.rival); out.push(`相手：${r.name}（${CARS[r.car].name}）`); }
   if (d.kind === 'ta') out.push(`車：${CARS[d.car].name}（ガレージに無ければチームの車を借ります）　${d.targetName}：${fmtTime(d.target)}`);
@@ -172,7 +192,8 @@ export function openEQ(g, town) {
     }, { part: eq.drive ? '走行のあと' : '', offset: eq.drive ? eq.pre : 0 });
     return;
   }
-  const go = () => { release(); town.leaving = true; s.controlsEnabled = false; launchDrive(g, eq, ret); };
+  const go = eq.drive.kind === 'street' ? () => { release(); startStreet(g, town, eq, ret); } // 街の中の走行：エリアを出ずにこの場で
+    : () => { release(); town.leaving = true; s.controlsEnabled = false; launchDrive(g, eq, ret); };
   town.dialog = sceneDialog(g, eq, eq.paras.slice(0, eq.pre), {
     info: driveInfo(eq),
     items: [
@@ -210,6 +231,41 @@ export async function launchDrive(g, eq, ret) {
     if (d.car && car.carId !== d.car) car = st.garage.find((c) => c.carId === d.car) || { carId: d.car, equipped: { ...CARS[d.car].stock }, color: PLAYER.color, setup: null };
     g.transition(() => g.setMode(new PracticeMode(g, { layout: L, carId: car.carId, equipped: car.equipped, setup: car.setup || null, color: car.color, kind: d.kind === 'ta' ? 'ta' : 'free', story })), 450);
   }
+}
+
+// ---------------- 街の中の走行（kind 'street'。B17・#44） ----------------
+// 依頼と同じ QuestRunner で目的地まで走る（目的地の光の輪・ミニマップの GOAL・残り時間・ひとこと）。ゲージ・減点はなし
+// 終わりは town.endQuest → q.onEnd（依頼の結果画面・報酬・達成記録は通さない）。時間切れ・あきらめた → 再挑戦／街に戻る
+export const streetLimit = (d) => questLimit(townRoute(d.area, d.from, d.to).dist, { pace: d.pace, extra: d.extra });
+export function streetQuest(eq, onEnd) {
+  const d = eq.drive;
+  return {
+    id: `eq_${eq.id}`, type: 'taxi', title: `本編 ${eq.id}「${eq.title}」`, area: d.area,
+    start: { node: d.from }, goal: { node: d.to, label: d.goalLabel },
+    client: { name: PLAYER.name, desc: '' }, chat: eq.chat || {}, eq: true, onEnd,
+  };
+}
+function startStreet(g, town, eq, ret) {
+  const d = eq.drive, s = town.session;
+  if (town.area !== d.area) { town.hud.flash(`本編 ${eq.id}`, 2.5, `${AREAS[d.area].name}で始めます`); return; }
+  const route = townRoute(d.area, d.from, d.to);
+  const q = streetQuest(eq, (res) => {
+    if (res.ok) { const P = s.player.car; eqDriveDone(g, { eq, ret: { x: P.x, z: P.z, h: P.h, area: town.area } }, `${d.goalLabel}に着いた`); return; } // 走行後の本文は着いた場所から
+    if (town.leaving || g.mode !== town) return; // エリアの移動（目的は未達成のまま）
+    s.controlsEnabled = false; s.frozen = true;
+    town.dialog = eqFailDialog(g, { eq, ret }, `${res.reason}。${d.goalLabel}まで、もう一度。`, () => {
+      town.dialog = null; s.controlsEnabled = true; s.frozen = false;
+      s.player.car.place(ret.x, ret.z, ret.h, 0); g.rig.reset?.(); // 開始の場所から走り直す
+      startStreet(g, town, eq, ret);
+    });
+  });
+  town.startQuest(q, route, streetLimit(d));
+  // 依頼の種類の表示（HUD の見出し・色）と判定（ゲージなし・停車は不要）を本編用に
+  town.quest.runner.T = { name: `本編 ${eq.id}`, color: EQ_COLOR, stop: false };
+  town.quest.runner.rule = {};
+  const R = town.quest.runner, draw = R.drawHud.bind(R);
+  R.drawHud = () => { draw(); const c = town.hud.tr.querySelector('.q-cl'); if (c) c.textContent = `本編「${eq.title}」`; }; // 「依頼主：」の行を本編の題に
+  town.hud.flash(`本編 ${eq.id}`, 1.8, `${d.label}：${d.goalLabel}へ`);
 }
 
 // 走行の目的を達成した：記録・報酬・オートセーブ → 街に戻って走行後の本文

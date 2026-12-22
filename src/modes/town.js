@@ -794,6 +794,7 @@ export class TownMode {
     disposeMarker(this.qGoalMarker); this.qGoalMarker = null;
     this.hud.tc.innerHTML = ''; this.hud.tr.innerHTML = '';
     if (Q.q.car) { const mine = activeCar(g.story); this.swapPlayerCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, fuel: fuelState(mine) }); }
+    if (Q.q.onEnd) { Q.q.onEnd(res); return; } // 本編の街の中の走行（story.js の startStreet。依頼の結果・報酬は通さない）
     if (this.leaving) { showQuestResult(g, Q.q, res, () => {}); return; } // エリア移動中（結果だけ反映）
     s.controlsEnabled = false; s.frozen = true;
     this.hud.prompt.style.display = 'none';
