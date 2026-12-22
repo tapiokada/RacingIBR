@@ -204,35 +204,60 @@ export class AIPit {
 // ・タイヤ：いまの減り方（1周あたり）でゴールまで走ると残りが限度を切るなら、残り 30%（グリップが急に落ちる所）の手前で替える。
 //   給油と同時に替えて、新品がゴールまでもつなら一緒に替える（ピットが1回で済む）。残りが少ない（3周以下）なら替えない
 // ・順位で少し変える（控えめ）：上位は安全側（限度が高く、早めに替え、燃費走行で引っ張らない）。下位は賭ける（限度が低い・燃費走行で給油を省く）
+// ・作戦（type。車ごとに決まる：stratType）：
+//     'std'      … 上のとおり
+//     'stretch'  … 引っ張る：タイヤを限度ぎりぎり（ゴールで 18%）まで使い、もつならタイヤを替えずに走りきる（上位の車。グリップが落ちて終盤は遅い）
+//     'undercut' … 早めのピット：替えればゴールまでもつようになったら、まだ残っていても早めに新品へ（前の車がピットに入る前に、新品のペースで前へ出る）
+//     'save'     … 温存：燃料・タイヤを労わる走り（saveDrive。アクセルとコーナーの速さを抑える）で、ピットを1回省くのを狙う（下位の車）。
+//                  もたないと分かったら（減りの見込みが限度を切る）普通に入る（ガス欠・タイヤの限度割れはしない）
 // 戻り値：{ pit, liters, tires, save }
-export function pitPlan({ liters, tank, perLap, lapsLeft, life = 1, wearLap = 0, wear = false, pos = 1, n = 8, k = 0 }) {
+export const STRATS = { std: '', stretch: '引っ張り', undercut: '早めのピット', save: '温存' };
+export function pitPlan({ liters, tank, perLap, lapsLeft, life = 1, wearLap = 0, wear = false, pos = 1, n = 8, k = 0, type = 'std' }) {
   const rank = n > 1 ? clamp((pos - 1) / (n - 1), 0, 1) : 0.5; // 0＝トップ、1＝最後尾
-  const th = 0.34 - 0.08 * rank + (((k * 3) % 5) - 2) * 0.005; // ゴールの時点で残したいタイヤ（0.26〜0.35）
-  const saveMax = 0.03 + 0.07 * rank; // 燃費走行で補う不足の割合の上限（上位 3%・最後尾 10%）
+  let th = 0.34 - 0.08 * rank + (((k * 3) % 5) - 2) * 0.005; // ゴールの時点で残したいタイヤ（0.26〜0.35）
+  let nowAt = 0.3 + 0.06 * (1 - rank); // 次の周の終わりまでにこれを切りそうなら入る
+  if (type === 'stretch') { th = 0.18; nowAt = 0.2; }
+  const saveMax = type === 'save' ? 0.15 : 0.03 + 0.07 * rank; // 燃費走行で補う不足の割合の上限（上位 3%・最後尾 10%・温存 15%）
   const need = lapsLeft * perLap * 1.04, short = need - liters;
-  let tyreNeed = false, tyreNow = false, freshOk = false;
+  let tyreNeed = false, tyreNow = false, freshOk = false, tyreSave = false;
   if (wear && wearLap > 0 && lapsLeft > 3) {
     tyreNeed = life - wearLap * lapsLeft < th;
-    tyreNow = tyreNeed && life - wearLap * 2 < 0.3 + 0.06 * (1 - rank); // 次の周の終わりに入る：それまでに限度を切りそう
     freshOk = 1 - wearLap * lapsLeft >= th; // いま替えればゴールまでもつ
+    tyreNow = tyreNeed && life - wearLap * 2 < nowAt;
+    if (type === 'undercut' && tyreNeed && freshOk && life < 0.62) tyreNow = true; // 早めに替える
+    // 温存：労わって走れば（減りが SAVE_WEAR 倍）限度の 20% を切らずに走りきれる → 入らずに労わる。限度の手前（25%）まで来たら普通に入る
+    if (type === 'save' && tyreNeed && life - wearLap * SAVE_WEAR * lapsLeft >= 0.2 && life - wearLap * 2 >= 0.25) { tyreNeed = false; tyreNow = false; tyreSave = true; }
   }
   const fuelNow = short > 0 && liters < perLap * 2 + 0.8;
-  const save = short > 0 && !fuelNow && short <= need * saveMax && !tyreNeed;
+  const save = tyreSave || (short > 0 && !fuelNow && short <= need * saveMax && !tyreNeed);
   if (!fuelNow && !tyreNow) return { pit: false, liters: 0, tires: false, save };
   const tires = tyreNow || (tyreNeed && freshOk && life < 0.85);
   const add = short > 0 ? clamp(short + perLap * 0.5, 2, Math.max(0, tank - liters)) : 0;
   return { pit: true, liters: Math.round(add * 10) / 10, tires, save: false };
+}
+// 作戦を車ごとに決める（ライバルの id から決まった値＝毎回同じ。スタートの順位で向き不向きを変える）
+//   前の 3分の1：引っ張り 55%・普通。中団：早めのピット 50%・引っ張り 15%・普通。後ろの 3分の1：温存 60%・早めのピット 25%・普通
+export function stratType(id, pos = 1, n = 8) {
+  let h = 2166136261;
+  for (const ch of String(id)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  const u = (h % 1000) / 1000, rank = n > 1 ? (pos - 1) / (n - 1) : 0.5;
+  if (rank < 0.34) return u < 0.55 ? 'stretch' : 'std';
+  if (rank < 0.67) return u < 0.5 ? 'undercut' : u < 0.65 ? 'stretch' : 'std';
+  return u < 0.6 ? 'save' : u < 0.85 ? 'undercut' : 'std';
 }
 
 // 1台ぶんの戦略（1周あたりの燃料・タイヤの減りを測り、pitPlan で決める）。
 // e：{ car, pit: AIPit, ai }。onLap({ lapsLeft, pos, n }) をコントロールラインの通過ごと（とスタート前に1回）呼ぶ。
 // perLapEst：測る前の1周あたりの燃料の見込み（ARCADE の「X周分」の積み込みでは1周目の前に決める必要がある）
 export class EnduStrategy {
-  constructor(e, k = 0, { perLapEst = null, wear = null } = {}) {
+  // type：作戦（STRATS。省略時は e.id とスタートの順位 grid（{ pos, n }）から stratType で決める。id の無い車は 'std'）
+  constructor(e, k = 0, { perLapEst = null, wear = null, type = null, grid = null } = {}) {
     this.e = e; this.k = k; this.perLap = perLapEst; this.measured = false; this.wearLap = 0; this.save = false;
+    this.type = type || (e.id ? stratType(e.id, grid?.pos ?? k + 1, grid?.n ?? 8) : 'std');
     this.wear = wear ?? !!(e.car.rt || e.car.sw);
     this.fuel0 = e.car.fuel?.liters ?? null; this.life0 = this.life(); this.stops0 = e.pit?.stops ?? 0;
   }
+  get label() { return STRATS[this.type] || ''; } // 順位表に出す作戦の名前（普通は空）
   life() { const t = this.e.car.rt || this.e.car.sw; return t ? Math.min(...t.life) : 1; }
   // 中断セーブからの再開：測る基準をいまの燃料・タイヤに（1周あたりの燃料は保存した値）
   rebase(perLap = null) { this.fuel0 = this.e.car.fuel?.liters ?? null; this.life0 = this.life(); this.stops0 = this.e.pit?.stops ?? 0; if (perLap) { this.perLap = perLap; this.measured = true; } }
@@ -248,7 +273,7 @@ export class EnduStrategy {
     }
     this.fuel0 = f.liters; this.life0 = life; this.stops0 = pit.stops;
     if ((e.car.fuel && !this.perLap) || pit.state !== 'none') return null;
-    const plan = pitPlan({ liters: f.liters, tank: f.tank, perLap: this.perLap || 0, lapsLeft, life, wearLap: this.wearLap, wear: this.wear && !!(e.car.rt || e.car.sw), pos, n, k: this.k });
+    const plan = pitPlan({ liters: f.liters, tank: f.tank, perLap: this.perLap || 0, lapsLeft, life, wearLap: this.wearLap, wear: this.wear && !!(e.car.rt || e.car.sw), pos, n, k: this.k, type: this.type });
     this.save = plan.save;
     if (plan.pit) {
       const rt = e.car.rt;
@@ -258,10 +283,14 @@ export class EnduStrategy {
   }
 }
 
-// 燃費走行：RaceAI の運転のあと、アクセルを抑える（直線の終わりの手前で早めに戻すのに近い。1周 数% 遅く、燃料は1割ほど少なく）
-export const SAVE_THROTTLE = 0.8;
+// 燃費走行（温存）：アクセルを抑え（直線の終わりの手前で早めに戻すのに近い）、コーナーの速さも少し落とす（SAVE_PACE。タイヤのすべりが減る）。
+// 1周 数% 遅く、燃料は1割ほど少なく、タイヤの減りは SAVE_WEAR 倍くらい（tools/endu_ai_test.mjs で測る）
+export const SAVE_THROTTLE = 0.8, SAVE_PACE = 0.97, SAVE_WEAR = 0.85;
 export function saveDrive(e, dt, others) {
+  const b = e.ai.boost;
+  e.ai.boost = b * SAVE_PACE;
   e.ai.update(dt, others);
+  e.ai.boost = b;
   const i = e.car.input;
   if (i.throttle > SAVE_THROTTLE) e.car.input = { ...i, throttle: SAVE_THROTTLE };
   return true;

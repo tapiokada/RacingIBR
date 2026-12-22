@@ -9,6 +9,12 @@
 //     原稿（eventquests.js は自動生成）には手を入れず、preUntil の位置に差し込む（preUntil が無ければ本文の頭）。eqParas() で合わせる
 //   短い走行（B17・#44）：読むだけの回が3話以上続かないよう、6話に慣らし・試し・デモの短い走行を足した。どれも条件はゆるく、失敗は再挑戦
 //     kind 'street'：街の中を目的地まで走る（依頼と同じ QuestRunner。制限時間はゆるめ、ゲージなし）
+//   drive.goal：短い走行の課題（第5段階 B17。「2周走るだけ」にしない）。条件はゆるく、走行前の説明・走行中の HUD に出し、満たせなければ再挑戦。
+//     判定は goalCheck（tools/story_drive_test.mjs で確かめる）。type：
+//       'consist' { tol }       … 周回のタイムの差（最速と最遅）が tol 秒以内（一定のペースで回る）
+//       'lap'     { max, lap? } … ベストラップ（lap を書けばその周）が max 秒以内
+//       'clean'   { laps? }     … 指定の周（省略で全部の周）に壁へ強く当てない（速度の変化 GOAL_HIT_DV m/s を超える接触が無い）
+//       'hits'    { max }       … 街の走行：強い接触が max 回まで（1秒以内の続けての接触は1回）
 
 // 開始マーカーを置く場所（街のエリア・道路ノード）。名前は架空
 export const EQ_SPOTS = {
@@ -26,8 +32,8 @@ export const EQ_SETUP = {
   EQ003: { at: 'circuit' },
   EQ004: { at: 'garage' },
   // ゼロ視点。何も買わずに話したあと、今の車のまま慣らしの2周（話の最後の「合鍵」の前）
-  EQ005: { at: 'garage', type: '会話・走行', objective: 'ゼロとチューニングの構想を話し合い、今の車のまま慣らしの2周を走る（完走で成功）。',
-    drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '今の車のまま慣らし（2周）' }, preUntil: '「これ、次にあたしが来たときの分ね」', reward: 30000,
+  EQ005: { at: 'garage', type: '会話・走行', objective: 'ゼロとチューニングの構想を話し合い、今の車のまま慣らしの2周を、一定のペース（2周のタイム差 3秒以内。1周目はスタートの分だけ遅くてよい）で走る。',
+    drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '今の車のまま慣らし（2周）', goal: { type: 'consist', tol: 3.0, text: '慣らし：2周のタイム差を 3秒以内に（攻めずに、同じペースで）' } }, preUntil: '「これ、次にあたしが来たときの分ね」', reward: 30000,
     bridge: {
       pre: [
         'その週末、彼の土曜の二十五分に、あたしもついていった。',
@@ -44,8 +50,8 @@ export const EQ_SETUP = {
   EQ006: { at: 'circuit' },
   EQ007: { at: 'garage' },
   // カルマが「曲がらない」の場所を見るための確認走行（最初の段落のあと）
-  EQ008: { at: 'garage', type: '整備相談・走行', objective: 'カルマの前で確認の2周を走り、車の曲がり方について整備方針の説明を聞く（完走で成功）。',
-    drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '曲がり方の確認走行（2周）' }, preUntil: 'どう動いたかを順に聞く。', reward: 30000,
+  EQ008: { at: 'garage', type: '整備相談・走行', objective: 'カルマの前で確認の2周を走り（2周目は壁に当てずに）、車の曲がり方について整備方針の説明を聞く。',
+    drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '曲がり方の確認走行（2周）', goal: { type: 'clean', laps: [2], text: '確認走行：計測の2周目は壁に当てない（データを取る周）' } }, preUntil: 'どう動いたかを順に聞く。', reward: 30000,
     bridge: {
       pre: [
         '「言葉だけだと、半分しかわかりません。二周、走ってもらえますか。私はピットで見ています」',
@@ -60,8 +66,8 @@ export const EQ_SETUP = {
   EQ009: { at: 'garage', milestone: '天城カルマに整備を正式に依頼した' },
   EQ010: { at: 'garage' },
   // 役割表を書く前に、二人で交代して走ってみる（本文の頭）
-  EQ011: { at: 'garage', type: '調査・走行', objective: '二人で交代して2周ずつ走ってみてから、役割表の不足を確認し、カルマから兄の手掛かりを聞く（完走で成功）。',
-    drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '交代の試し走行（2周）' }, reward: 30000,
+  EQ011: { at: 'garage', type: '調査・走行', objective: '二人で交代して2周ずつ走ってみて（カケルの2周目は 1分35秒以内）、役割表の不足を確認し、カルマから兄の手掛かりを聞く。',
+    drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '交代の試し走行（2周）', goal: { type: 'lap', lap: 2, max: 95, text: '交代の試し：疲れてきた2周目も 1分35秒以内で' } }, reward: 30000,
     bridge: {
       pre: [
         '役割表を作る前に、確かめておきたいことがあった。二人で交代して、二周ずつ。降りたあと、どれだけ休みが要るか。',
@@ -82,8 +88,8 @@ export const EQ_SETUP = {
   EQ017: { at: 'circuit', drive: { kind: 'ta', layout: 'tsukuba_2000', laps: 3, car: '86-GR', target: 81.5, targetName: 'ノアの基準タイム', label: '比較テスト（GR86・3周）' }, reward: 100000, milestone: '当面の主力車両を GR86 に決めた' },
   EQ018: { at: 'garage', milestone: 'TEAM OVERTAKE を結成した' },
   // 資料を直したあと、話の前に走りを見たいという会社へのデモ走行（袖ヶ浦 2周）
-  EQ019: { at: 'office', type: '営業・走行', objective: '初回の営業で指摘を受け、資料を直す。走りを見たいという会社の前で、デモ走行の2周を走る（完走で成功）。',
-    drive: { kind: 'laps', layout: 'sodegaura_gp', laps: 2, label: 'スポンサーへのデモ走行（2周）' }, preUntil: 'テストでわかったことを足した。', reward: 50000,
+  EQ019: { at: 'office', type: '営業・走行', objective: '初回の営業で指摘を受け、資料を直す。走りを見たいという会社の前で、デモ走行の2周を壁に当てずに走る。',
+    drive: { kind: 'laps', layout: 'sodegaura_gp', laps: 2, label: 'スポンサーへのデモ走行（2周）', goal: { type: 'clean', text: 'デモ走行：2周とも壁に当てずに帰ってくる（速さは問わない）' } }, preUntil: 'テストでわかったことを足した。', reward: 50000,
     bridge: {
       pre: [
         '十一社目の担当者は、資料を受け取る前に言った。「一度、走るところを見せてもらえますか」',
@@ -106,7 +112,7 @@ export const EQ_SETUP = {
   // 第三部の追加の話（src/data/story_extra.js）
   // 試験のあと、ノアの見ている前で「決めたブレーキ」の1周（ベストラップで 1'28.000 を切る。試験車と同じノーマル GR86）
   S301: { at: 'circuit', type: '会話・走行', objective: 'ライセンス試験の合間に、パドックで待っていたノアと話す。ノアの前で、決めたブレーキの1周（ベストラップ 1分28秒以内）を見せる。',
-    drive: { kind: 'ta', layout: 'tsukuba_2000', laps: 3, car: '86-GR', target: 88.0, targetName: 'ノアの目安', label: '決めたブレーキで（3周・ベストラップ）' }, preUntil: '「なら次は決めて」', reward: 50000,
+    drive: { kind: 'ta', layout: 'tsukuba_2000', laps: 3, car: '86-GR', target: 88.0, targetName: 'ノアの目安', label: '決めたブレーキで（3周・ベストラップ）', goal: { type: 'lap', max: 88.0, text: '決めたブレーキ：3周のうちベストラップ 1分28秒以内（ノアの目安）' } }, preUntil: '「なら次は決めて」', reward: 50000,
     bridge: {
       pre: [
         '「走行枠、まだ十五分残ってる。決めたブレーキで、一周だけ見せて。1分28秒を切れたら、決めたってことにしてあげる」',
@@ -128,8 +134,8 @@ export const EQ_SETUP = {
   EQ030: { at: 'circuit', drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 4, consistency: true, label: '専用テスト（4周・ペースを揃える）' }, reward: 100000 },
   EQ031: { at: 'office' },
   // 面談のあと、劇場通りから山手通りのガレージまで車で帰る（街の中の短い走行。依頼と同じ仕組み）
-  EQ032: { at: 'street', type: '交流・走行', objective: '面談のあと、池袋の街からガレージまで車で帰り（制限時間内に着けば成功）、ゼロへ現状を連絡する。',
-    drive: { kind: 'street', area: 'west', from: 'G1', to: 'Y2', goalLabel: 'ガレージ（山手通り沿い）', pace: 18, extra: 60, label: 'ガレージまで帰る（池袋の街）' }, preUntil: '考えると、誰の顔も浮かばなくなった。', reward: 30000,
+  EQ032: { at: 'street', type: '交流・走行', objective: '面談のあと、池袋の街からガレージまで車で帰り（制限時間内・強い接触は2回まで）、ゼロへ現状を連絡する。',
+    drive: { kind: 'street', area: 'west', from: 'G1', to: 'Y2', goalLabel: 'ガレージ（山手通り沿い）', pace: 18, extra: 60, label: 'ガレージまで帰る（池袋の街）', goal: { type: 'hits', max: 2, text: '帰り道：考えごとをしていても、強い接触は2回まで' } }, preUntil: '考えると、誰の顔も浮かばなくなった。', reward: 30000,
     bridge: {
       pre: [
         '冷めたコーヒーを飲み干して、車に戻った。遠回りはしない。ガレージまで、まっすぐ帰る。',
@@ -160,4 +166,43 @@ export function eqParas(e, S = EQ_SETUP[e.id] || {}) {
   }
   const B = S.bridge || {}, bp = B.pre || [], bq = B.post || [];
   return { paras: [...e.paras.slice(0, pre), ...bp, ...bq, ...e.paras.slice(pre)], pre: pre + bp.length };
+}
+
+// ---------------- 短い走行の課題（drive.goal。第5段階 B17） ----------------
+export const GOAL_HIT_DV = 2.5; // 「強い接触」：壁に当たったときの速度の変化 [m/s]（こすった程度は数えない）
+const t2 = (x) => `${Math.floor(x / 60)}分${(x % 60).toFixed(x % 1 ? 1 : 0).padStart(2, '0')}秒`;
+// 走行前の説明・HUD に出す一文
+export function goalText(g) {
+  if (!g) return '';
+  if (g.text) return g.text;
+  if (g.type === 'consist') return `周回のタイム差 ${g.tol}秒以内`;
+  if (g.type === 'lap') return `${g.lap ? `${g.lap}周目` : 'ベストラップ'} ${t2(g.max)}以内`;
+  if (g.type === 'clean') return `${g.laps ? g.laps.map((n) => `${n}周目`).join('・') : '全部の周'}は壁に当てない`;
+  if (g.type === 'hits') return `強い接触は ${g.max}回まで`;
+  return '';
+}
+// 判定。run：{ laps：周回のタイム[秒], hits：周ごとの強い接触の回数（laps と同じ並び）, hitsTotal（街の走行） }
+// 戻り値 { ok, msg（結果の一文） }
+export function goalCheck(g, run) {
+  if (!g) return { ok: true, msg: '' };
+  const laps = run.laps || [], hits = run.hits || [];
+  if (g.type === 'consist') {
+    const sp = laps.length > 1 ? Math.max(...laps) - Math.min(...laps) : 0;
+    return { ok: laps.length > 1 && sp <= g.tol + 1e-9, msg: `周回のタイム差 ${sp.toFixed(2)}秒（${g.tol}秒以内で成功）` };
+  }
+  if (g.type === 'lap') {
+    const x = g.lap ? laps[g.lap - 1] : laps.length ? Math.min(...laps) : null;
+    const ok = x != null && x <= g.max + 1e-9;
+    return { ok, msg: x == null ? '計測できなかった' : `${g.lap ? `${g.lap}周目` : 'ベストラップ'} ${x.toFixed(3)}秒（${t2(g.max)}以内で成功${ok ? '' : `。あと ${(x - g.max).toFixed(2)}秒`}）` };
+  }
+  if (g.type === 'clean') {
+    const idx = g.laps ? g.laps.map((n) => n - 1) : laps.map((_, i) => i);
+    const n = idx.reduce((a, i) => a + (hits[i] || 0), 0);
+    return { ok: n === 0, msg: n ? `${g.laps ? g.laps.map((k) => `${k}周目`).join('・') : '周回中'}に壁へ強く当てた（${n}回）` : '壁に当てずに走りきった' };
+  }
+  if (g.type === 'hits') {
+    const n = run.hitsTotal || 0;
+    return { ok: n <= g.max, msg: `強い接触 ${n}回（${g.max}回まで）` };
+  }
+  return { ok: true, msg: '' };
 }

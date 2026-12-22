@@ -224,7 +224,7 @@ export class RaceWeekendMode {
     items.push({ label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECU', action: () => this.openSetting(() => this.refreshHub()) });
     items.push({ label: '棄権して街へ戻る', sub: '参加費は戻りません', action: () => this.leave('レースを棄権した') });
     const box = panel(`${wk.layout.course.name}　${wk.endurance ? `${enduName(wk)}　` : ''}${CLASSES.find((c) => c.id === wk.cls).name}`,
-      el('div', { class: 'hint' }, `プラクティス：${wk.done.practice ? (wk.practice ? '走行済み' : '省略') : '—'}　／　予選：${wk.done.qualify ? (wk.qualify?.player != null ? '走行済み' : '省略（最後尾）') : '—'}　／　燃料 ${this.mine.fuel.toFixed(1)}L${PART_BY_ID[this.mine.equipped.tire]?.race ? `　／　タイヤ ${tireLifeText(tireLife(this.mine, this.mine.equipped.tire))}` : ''}`),
+      el('div', { class: 'hint' }, `プラクティス：${wk.done.practice ? (wk.practice ? '走行済み' : '省略') : '—'}　／　予選：${wk.done.qualify ? (wk.qualify?.player != null ? '走行済み' : '省略（最後尾）') : '—'}　／　燃料 ${this.mine.fuel.toFixed(1)}L${PART_BY_ID[this.mine.equipped.tire]?.race || this.mine.tireLife?.[this.mine.equipped.tire] ? `　／　タイヤ ${tireLifeText(tireLife(this.mine, this.mine.equipped.tire))}` : ''}`),
       this.standingsTable(wk.qualify || wk.practice, wk.qualify ? '予選結果（決勝グリッド）' : wk.practice ? 'プラクティス結果' : 'エントリー'));
     const dlg = el('div', { class: 'screen dialog' }, box);
     const menu = new Menu(g, items);
@@ -368,6 +368,7 @@ export class RaceWeekendMode {
     const g = this.game, wk = this.wk, path = this.path;
     g.audio.playBgm('battle');
     this.endu = wk.endurance || null;
+    this.streetKeep = !!(this.endu && g.story && !wk.spectate && !wk.arcade && !wk.license); // 耐久のストリートタイヤの減りをガレージの車に残す
     this.dur = this.endu ? this.endu.min * 60 : 0;
     // 燃料計：耐久・ピット作業のある試験だけ常に。スプリントでは残りが少ないときだけ（A14）
     { const T = wk.license ? licenseTest(wk) : null; this.fuelHud = !!(this.endu || this.arcFuel || T?.minStops || T?.aiPit || T?.raceFuel != null); this.hud.noFuel = !this.fuelHud; }
@@ -403,7 +404,8 @@ export class RaceWeekendMode {
     // ARCADE の「タイヤの摩耗」：OFF は全車減らない。ON はストリートタイヤも減る（レーシングタイヤは温度・摩耗の計算どおり）
     if (wk.arcade) for (const e of this.cars) { e.car.tireWearK = wk.arcade.cond?.wear ? 1 : 0; if (wk.arcade.cond?.wear && !e.car.rt) e.car.sw = new StreetWear(); }
     // 耐久レース（第五部より前はストリートタイヤ）：全車のストリートタイヤも減る（B9。1時間で1回替えるくらい。レーシングタイヤは温度・摩耗の計算どおり）
-    else if (this.endu) for (const e of this.cars) if (!e.car.rt) e.car.sw = new StreetWear();
+    // プレイヤーの車（ストーリー）：ガレージの車のタイヤの残り（rec.tireLife。レーシングタイヤと同じ置き場所）をそのまま使う＝レースの減り・ピットで替えた新品がガレージに残る（第5段階 B9）
+    else if (this.endu) for (const e of this.cars) if (!e.car.rt) e.car.sw = new StreetWear(e === this.P && this.streetKeep ? tireLife(this.mine, this.mine.equipped.tire) : null);
     // ARCADE の燃料 ON の積み込み「X周分」（B12 #15）：全車、車ごとの燃費の見積もり（data/arcade.js の fuelPerLapEst）で X周分＋0.3L。
     // 給油できない（ピットロードの無い）コースは満タン
     if (this.arcFuel && path.C.pit) {
@@ -424,7 +426,7 @@ export class RaceWeekendMode {
         const pit = new AIPit(path, e, P.boxes[0] + (P.boxes[1] - P.boxes[0]) * AI_BOX[k % AI_BOX.length]);
         e.pit = pit;
         // ピット戦略（給油・タイヤ交換・燃費走行。aipit.js の EnduStrategy）：耐久と ARCADE の燃料 ON
-        if ((this.endu && !LTp?.aiPit) || arcPit) e.strat = new EnduStrategy(e, k, { perLapEst: e.fuelEst || null, wear: this.endu ? null : !!wk.arcade?.cond?.wear });
+        if ((this.endu && !LTp?.aiPit) || arcPit) e.strat = new EnduStrategy(e, k, { perLapEst: e.fuelEst || null, wear: this.endu ? null : !!wk.arcade?.cond?.wear, grid: { pos: grid.indexOf(e.id) + 1, n: this.cars.length } }); // 作戦（引っ張り・早めのピット・温存）は id とグリッドで決まる
         const hold = e.aiOverride; // シグナル消灯までブレーキ（ライセンス試験）
         e.aiOverride = (dt, others) => (hold ? hold(dt, others) : false) || pit.update(dt, others) || (e.strat?.save && this.trk.get(e)?.finish == null ? saveDrive(e, dt, others) : false);
       });
@@ -536,7 +538,7 @@ export class RaceWeekendMode {
     const rows = [];
     rank.forEach((x, i) => {
       if (!show[i]) { if (show[i - 1]) rows.push('<div class="skip">…</div>'); return; }
-      rows.push(`<div class="${x.e === this.P ? 'best' : ''}">${i + 1}. ${this.nameOf(x.e.id)}${x.e.pit?.active ? ` <span class="behind">${x.e.pit.label}</span>` : x.e.strat?.save ? ' <span class="behind">燃費走行</span>' : ''}${x.e === this.P ? '' : ((g) => ` <span class="${g[0] === '+' ? 'behind' : 'ahead'}">${g}</span>`)(gapOf(x))}${x.o.finish != null ? ' 🏁' : ''}</div>`);
+      rows.push(`<div class="${x.e === this.P ? 'best' : ''}">${i + 1}. ${this.nameOf(x.e.id)}${x.e.pit?.active ? ` <span class="behind">${x.e.pit.label}</span>` : x.e.strat?.save ? ' <span class="behind">燃費走行</span>' : x.e.strat?.label && this.endu ? ` <span class="hint">${x.e.strat.label}</span>` : ''}${x.e === this.P ? '' : ((g) => ` <span class="${g[0] === '+' ? 'behind' : 'ahead'}">${g}</span>`)(gapOf(x))}${x.o.finish != null ? ' 🏁' : ''}</div>`);
     });
     this.hud.tr.innerHTML = `<div class="pos ${pi === 0 ? 'p1' : 'p2'}${this.posFx ? (this.posFx.up ? ' gain' : ' lose') : ''}">P${pi + 1}<small>/${this.cars.length}</small></div><div class="laps standings">${rows.join('')}</div>`;
     if (wk.license) {

@@ -273,6 +273,11 @@ export class RaceAI {
     this.holdLat = null; // 外から指定する横の位置（青旗で譲る）
     this.laneK = null; // 走る車線（左から 0, 1, …。首都高を流しているライバル。null：ライン取りどおり）
     this.boost = 1;
+    // spAttack（SP バトルで抜き返しにいく相手だけ。第5段階 #36）：①抜く側を、前の車の今の位置で選ぶ（この先のラインへ寄ってくる分を見ると、2車線の首都高では
+    // どちらの側も「入らない」になり、中級は前の車を抜けなかった）②横の位置をコースの中心から測って保つ（ラインの横の流れにつられて並んだ車へ寄り、自分から下がっていた）
+    // ③横の間隔の余裕（margin）を 0.4m までに詰め、横へ出るときは白線の近くまで寄る（下の lim）④もう横にずれきっていれば後ろで待たない⑤横の位置は holdLat（ほかの車を避ける判断より優先。速さの制限＝追突しない判断はそのまま）
+    // ⑦後ろにつく間隔を詰める ⑧並んだときに下がるのは、実際の横の間隔が車幅＋0.2m を切ったときだけ（道の端の手前の位置で測ると、白線の近くで並んでいても下がっていた）
+    this.spAttack = false;
     this.margin = opts.margin ?? 0.8;
     this.vmax = opts.vmax ?? Infinity; // 速度の上限[m/s]（首都高の巡航・バトル前の自動走行）
     // ミスの起こりやすさ（コーナー1つあたり）：腕が上がるほど減り、トップクラス（0.955以上）はほぼゼロ
@@ -306,7 +311,7 @@ export class RaceAI {
     const v = car.speed;
     // ---- 他車の回避（ぶつけない・追い抜きは横に間隔を空ける）----
     const W = car.spec.car.width, CL = car.spec.car.length;
-    const G = W + this.margin; // 中心間で確保したい横の間隔
+    const G = W + (this.spAttack ? Math.min(this.margin, 0.4) : this.margin); // 中心間で確保したい横の間隔（spAttack：抜き返しにいく SP バトルの相手は詰めて並ぶ）
     const hwNow = path.hw[pr.i];
     let want = 0, conflict = false, vCap = 1e9, hazCap = false, passing = false, besideYield = false;
     this.clockT = (this.clockT || 0) + dt;
@@ -399,7 +404,7 @@ export class RaceAI {
       // 相手はこの先レーシングラインへ寄っていく（プレイヤーも大抵ライン取りをする）ので、その位置とも間隔を取れる側を選ぶ
       let pred = po.lat;
       const Gs = odd ? Math.max(G, W / 2 + ext + this.margin) : G; // 横を向いた車はその車の幅（車長）の分だけ離れる
-      if (o.yieldLat == null && !odd) for (let k = 2; k <= 12; k += 2) { const j = path.open ? Math.min(n - 1, po.i + k) : (po.i + k) % n; const L2 = path.lineOff[j]; if (Math.abs(L2 - po.lat) > Math.abs(pred - po.lat)) pred = L2; } // yieldLat：道を譲って端に寄っている車（ラインへ戻ってこない）
+      if (o.yieldLat == null && !odd && !this.spAttack) for (let k = 2; k <= 12; k += 2) { const j = path.open ? Math.min(n - 1, po.i + k) : (po.i + k) % n; const L2 = path.lineOff[j]; if (Math.abs(L2 - po.lat) > Math.abs(pred - po.lat)) pred = L2; } // yieldLat：道を譲って端に寄っている車（ラインへ戻ってこない）
       const okSide = (x) => Math.abs(x) <= lim && Math.abs(x - pred) >= Gs - 0.2 && !blocked(x, o);
       const lo = Math.min(po.lat, pred) - Gs, hi = Math.max(po.lat, pred) + Gs;
       const sides = [lo, hi].filter(okSide);
@@ -421,7 +426,7 @@ export class RaceAI {
         let yieldMe;
         if (yp && yp.o === o && Math.abs(ds) < 1.5) yieldMe = yp.y;
         else { yieldMe = Math.abs(ds) < 0.5 ? (car.aiNo ?? 0) > (o.aiNo ?? 0) : ds > 0; this.yieldPair = { o, y: yieldMe }; }
-        if (Math.abs(tgt - po.lat) < G - 0.3 && yieldMe) vCap = Math.min(vCap, Math.max(0, vAlong) - 2.5);
+        if ((this.spAttack ? Math.abs(pr.lat - po.lat) < W + 0.2 : Math.abs(tgt - po.lat) < G - 0.3) && yieldMe) vCap = Math.min(vCap, Math.max(0, vAlong) - 2.5);
       }
       if (tgt != null) {
         want = tgt - path.lineOff[pr.i];
@@ -442,9 +447,10 @@ export class RaceAI {
         continue;
       }
       // 横に並べない／まだ横にずれきっていないときは後ろで待つ（追突しない）
-      if (ds > 0 && (tgt == null || Math.abs(dlat) < Gs - 0.2)) {
+      // spAttack（SP バトルの抜き返し）：もう横にずれきっていれば、抜く側の位置（tgt）が道幅の内に取れなくても待たない（白線の近くまで寄って並んでいるのに「入る幅が無い」で下がっていた）
+      if (ds > 0 && ((tgt == null && !(this.spAttack && Math.abs(dlat) >= Gs - 0.2)) || Math.abs(dlat) < Gs - 0.2)) {
         const vo = Math.max(0, vAlong);
-        const gap = Math.min(ds, u > 0 ? u : ds) - (CL + 1.0 + this.margin + v * 0.12);
+        const gap = Math.min(ds, u > 0 ? u : ds) - (CL + 1.0 + (this.spAttack ? 0.3 + v * 0.05 : this.margin + v * 0.12)); // spAttack：抜き返しにいく SP バトルの相手は詰めてつく（100km/h で約 7m→6m 後ろ）
         // 間隔が詰まっていれば比例で、離れていても止まれる速さ（減速 6m/s²）まで
         let cap = Math.min(vo + Math.max(-3, gap) * 0.9, gap > 0 && crawl ? Math.sqrt(vo * vo + 12 * gap) : 1e9);
         if (odd && crawl && cap < v - 1) { car.hazardT = 1.2; if (cap < vCap) hazCap = true; } // hazardT は Vehicle.step で減る // 止まった車のために減速している（後ろの車にも早めに減速させる）
@@ -457,7 +463,7 @@ export class RaceAI {
       const f0 = Math.sin(car.h), f1 = Math.cos(car.h);
       const rx0 = o.x - car.x, rz0 = o.z - car.z;
       const u = rx0 * f0 + rz0 * f1, w = rx0 * -f1 + rz0 * f0;
-      const q = creep.size || this.hazardOn ? projOf(o) : null, wo = q?.odd ? W / 2 + q.ext + (v < 4 ? 0.12 : 0.35) : W + 0.35; // 横を向いた車はその幅で見る（歩く速さで横をすり抜けるときは 0.12m の間隔でよい）
+      const q = creep.size || this.hazardOn ? projOf(o) : null, wo = q?.odd ? W / 2 + q.ext + (v < 4 ? 0.12 : 0.35) : W + (this.spAttack ? 0.2 : 0.35); // spAttack：並びにいく SP バトルの相手は 0.2m の間隔まで // 横を向いた車はその幅で見る（歩く速さで横をすり抜けるときは 0.12m の間隔でよい）
       const cr = creep.has(o) && (Math.abs(w) >= W / 2 + q.ext + 0.1 || (v < 2.5 && u - CL / 2 - q.extU > 0.8)); // 横へ抜けている途中（もう横にずれている・前に余地があって歩く速さ）
       if (!cr && u > 0 && u < CL + 4 + v * 0.3 && Math.abs(w) < wo) vCap = Math.min(vCap, Math.max(0, o.vu * Math.cos(o.h - car.h)) + Math.max(-3, u - CL - 1.2) * 0.8);
       // closeBrake（ライセンス試験のお手本・ニュルの混走）：ずっと遅い車へ速く近づいているときは、遠くから止まれる速さ（減速 6.5m/s²）に抑える。
@@ -510,8 +516,9 @@ export class RaceAI {
     // holdLat（青旗で譲る：コースの中心からの横の位置）：避ける車がいなければ、その位置へ寄って走る
     // laneK（首都高を流す）：車線の中央（幅員を 3.25m 前後の車線に分け、左から laneK 番目。横の位置は + が右）
     const hold = this.laneK != null ? laneLat(hwNow, this.laneK) : this.holdLat;
-    const holdAbs = hold != null && !conflict && this.laneK == null; // holdLat：コースの中心から測った位置で止まる（下の lsh）
-    if (hold != null && !conflict) want = clamp(hold, -(hwNow - W / 2 - 0.4), hwNow - W / 2 - 0.4) - path.lineOff[pr.i];
+    const holdOn = hold != null && (!conflict || (this.spAttack && this.laneK == null && !passing)); // spAttack：SP バトルの抜き返しは、並びにいく横の位置（holdLat）を外（rivalbattle.js の spCraft）が決める
+    const holdAbs = holdOn && this.laneK == null; // holdLat：コースの中心から測った位置で止まる（下の lsh）
+    if (holdOn) want = clamp(hold, -(hwNow - W / 2 - 0.4), hwNow - W / 2 - 0.4) - path.lineOff[pr.i];
     {
       let d = (want - this.offTarget) * Math.min(1, dt * (passing ? 6 : conflict ? 3 : 1.2)); // 止まった車を避けるときは早く寄せる
       // 特級・超級：横へ動く速さを速度に応じて制限する（高速の S 字で左右へ大きく振ると姿勢を崩す。170km/h で約 1.4m/s）
@@ -531,7 +538,7 @@ export class RaceAI {
       lsh = this.laneK != null ? (laneLat(path.hw[ti], this.laneK) - path.lineOff[ti]) - (laneLat(hwNow, this.laneK) - path.lineOff[pr.i]) : 0;
       // 止まった車の横を抜けている間（passing）：横の位置をコースの中心から測って保つ（ラインに沿うと、ヘアピンではラインがイン側へ寄るので止まった車へ向かっていった）
       // holdLat（青旗で端に寄って譲る）も同じ：ラインに沿ってずらすと、ラインがコースを横切る所で端から内側へ戻っていき、並んだ GT3 に寄って接触した（B15 #25）
-      if ((passing || besideYield || holdAbs) && this.laneK == null) lsh = path.lineOff[pr.i] - path.lineOff[ti];
+      if ((passing || besideYield || holdAbs || this.spAttack) && this.laneK == null) lsh = path.lineOff[pr.i] - path.lineOff[ti];
       let tgt = path.lineOff[ti] + this.offTarget + lsh;
       const mv = tgt - pr.lat;
       this.sideHeld = false;
@@ -563,7 +570,8 @@ export class RaceAI {
     }
     const [rx, rz] = path.normal(ti);
     // 横の車から離れているとき（sideHeld）は、端の近く（白線まで 0.1m）まで寄ってよい（端から 1.4m の制限で相手の方へ戻されて当たった）
-    const lim = Math.max(0, path.hw[ti] - 1.4, this.sideHeld ? Math.min(path.hw[ti] - W / 2 - 0.1, Math.abs(path.lineOff[ti] + this.offTarget)) : 0);
+    // spAttack（SP バトルの抜き返し）：横へ出るときは白線まで 0.3m まで（2車線の首都高で、端から 1.4m の制限では前の車の横に並ぶ幅が無かった）
+    const lim = Math.max(0, path.hw[ti] - 1.4, this.sideHeld ? Math.min(path.hw[ti] - W / 2 - 0.1, Math.abs(path.lineOff[ti] + this.offTarget)) : 0, this.spAttack ? path.hw[ti] - W / 2 - 0.3 : 0);
     let wob = 0;
     if (this.level === 'easy') {
       // 2〜5 秒ごとに次のずれの目標を決め、そこへゆっくり寄せる（道の余裕の AI_EASY.wander 倍まで）
