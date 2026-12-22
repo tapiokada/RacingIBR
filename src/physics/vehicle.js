@@ -63,6 +63,9 @@ export const FUEL_DENSITY = 0.74; // ガソリン [kg/L]（車重に燃料の重
 
 export const MANUAL_HOLD = 4; // AT の手動変速を保つ時間[s]
 
+// ライバルの燃料（B9）：耐久でないレース・バトルは 45〜85% を積んで出る（自分の車だけが燃料の分軽くならないように）
+export const rivalFuel = (tank, k = 0) => tank * (0.45 + 0.4 * (((k * 0.618034) % 1 + 1) % 1));
+
 export class Vehicle {
   constructor(spec, opts = {}) {
     this.om = new Float64Array(4); // 各輪の角速度

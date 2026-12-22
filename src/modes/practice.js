@@ -2,7 +2,7 @@
 import { DriveSession, Recorder } from '../session.js';
 import { Hud } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
-import { fmtTime, addRecord, putReplay, getReplay, loadRecords, savePracticeSetup, ruleRecords } from '../save.js';
+import { fmtTime, addRecord, putReplay, getReplay, loadRecords, savePracticeSetup, ruleRecords, tuneKey, sameTune } from '../save.js';
 import { saveSettings } from '../input.js';
 import { buildCarModel, syncCarModel } from '../render/carModel.js';
 import { CARS } from '../data/cars.js';
@@ -53,11 +53,12 @@ export class PracticeMode {
     this.session.frozen = true;
     this.session.controlsEnabled = false;
     const all = loadRecords()[layout.key] || [], list = ruleRecords(all); // コースレコード・自己ベストは今のルールの記録だけ（旧ルールは B15 の物理の変更より前）
-    const prev = list[0], mine = list.find((r) => r.carId === carId);
+    this.tk = tuneKey(carId, equipped);
+    const prev = list[0], mine = list.find((r) => sameTune(r, carId, this.tk)); // 同じ車種・同じ仕様（ノーマル／チューン）の記録
     this.recordBest = prev ? prev.best : null;
     this.carBest = mine ? mine.best : null; // 同じ車種の記録（B2）
     // ゴースト（B2）：TIME ATTACK で、同じ車種の記録（無ければコースレコード）のベストラップを毎周なぞる。G キー・ポーズで ON/OFF
-    if (this.ta && !this.sd) this.setupGhost(mine || prev || all.find((r) => r.carId === carId) || all[0]); // 今のルールの記録が無ければ旧ルールの走りをゴーストに
+    if (this.ta && !this.sd) this.setupGhost(mine || prev || all.find((r) => sameTune(r, carId, this.tk)) || all[0]); // 今のルールの記録が無ければ旧ルールの走りをゴーストに
     this.lastLap = null;
     this.sectorFlash = '';
     this.hud.flash(this.sd ? `本編 ${this.opts.story.eq.id}` : this.ta ? 'TIME ATTACK' : 'FREE RUN', 1.4, this.sd ? `${this.sd.label}　${layout.name}` : layout.name);
@@ -201,7 +202,7 @@ export class PracticeMode {
     const id = `${this.opts.layout.key}_${Date.now()}`;
     const rec = {
       id, date: new Date().toISOString(), laps: tr.laps, sectors: tr.sectors, best: tr.best,
-      total: tr.laps.reduce((a, b) => a + b, 0), carId: this.opts.carId,
+      total: tr.laps.reduce((a, b) => a + b, 0), carId: this.opts.carId, tune: this.tk,
     };
     const replay = this.recorder.finish({ carId: this.opts.carId, equipped: this.opts.equipped, setup: this.opts.setup || null, color: this.opts.color, layoutKey: this.opts.layout.key });
     const rank = addRecord(this.opts.layout.key, rec);
@@ -262,7 +263,11 @@ export class PracticeMode {
   }
 
   exit() {
-    if (this.ghostModel) this.game.world.scene.remove(this.ghostModel);
+    if (this.ghostModel) { // 複製した素材を返す（低-1：やり直すたびにたまらないように）
+      this.game.world.scene.remove(this.ghostModel);
+      this.ghostModel.traverse((o) => { if (o.isMesh && o.material) for (const m of [].concat(o.material)) m.dispose(); }); // 複製した素材だけ（形とテクスチャは他の車と共有なので返さない）
+      this.ghostModel = null;
+    }
     this.session.dispose();
     this.hud.destroy();
     this.game.world.setCourse(null);

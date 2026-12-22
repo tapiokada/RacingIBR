@@ -168,10 +168,15 @@ export function tradeBlock(st, i) {
   if (i === 0) return 'カケルの 86-GR（思い出の車なので売らない）';
   return null;
 }
-// 売る：付けているチューニングパーツは外して手元に残す（純正に戻して売る）
+// 売る：付けているチューニングパーツは外して手元に残す（純正に戻して売る）。
+// 純正パーツは車といっしょに引き取る（下取り価格に入っているので、手元の数から引く。残すと売却で二重に稼げた）
 export function tradeIn(st, i) {
   if (tradeBlock(st, i)) return 0;
-  const price = tradeInPrice(st.garage[i]);
+  const rec = st.garage[i], price = tradeInPrice(rec), stock = CARS[rec.carId]?.stock || {};
+  for (const c of CATEGORIES) {
+    const pid = rec.equipped?.[c.id];
+    if (pid && pid === stock[c.id] && st.owned[pid] > 0) st.owned[pid]--;
+  }
   st.garage.splice(i, 1);
   if (st.active > i) st.active--;
   st.money += price;

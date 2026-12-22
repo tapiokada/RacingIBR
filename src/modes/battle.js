@@ -5,6 +5,7 @@ import { DriveSession } from '../session.js';
 import { Hud, rivalMapColor } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
 import { RaceAI } from '../ai.js';
+import { rivalFuel } from '../physics/vehicle.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { PART_BY_ID, CATEGORY_NAME, RANK_STARS } from '../data/parts.js';
 import { activeCar, addPart, fmtMoney, fmtTime } from '../save.js';
@@ -49,7 +50,7 @@ export class BattleMode {
     this.session = new DriveSession(g, { corridor: path.corridor, path });
     const mine = activeCar(g.story);
     const P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine) });
-    const R = this.session.addCar({ carId: rival.car, equipped: rival.parts, setup: rival.setup || null, color: rival.color, name: rival.name });
+    const R = this.session.addCar({ carId: rival.car, equipped: rival.parts, setup: rival.setup || null, color: rival.color, name: rival.name, fuel: { liters: rivalFuel(CARS[rival.car].tank || 50, 0), tank: CARS[rival.car].tank || 50 } });
     // 本編（opts.story）：mode = lead（相手が先着する専用バトル）/ win（先着で成功）/ final（後方からの最終周チャレンジ）
     const SD = this.opts.story?.eq.drive || null;
     this.sd = SD;
@@ -111,7 +112,7 @@ export class BattleMode {
     { const c = activeCar(g.story); c.km = (c.km || 0) + this.P.car.speed * dt / 1000; }
     this.tp.update(this.P.car, this.raceT);
     this.tr.update(this.R.car, this.raceT);
-    if (this.state === 'race') { this.checkPenalty(dt, gap); this.checkPass(gap); }
+    if (this.state === 'race') { this.checkPenalty(dt, gap); if (this.raceT > 6) this.checkPass(gap); } // 発進直後の前後の入れ替わりは数えない（低-3）
     if (g.input.hit('view')) this.hud.setView(VIEW_NAMES[g.rig.cycle(['chase', 'near', 'cockpit', 'hood'])]);
     if (g.input.hit('mirror')) g.mirrorOn = !g.mirrorOn;
     this.hud.mirrorFrame.style.display = g.mirrorOn ? 'block' : 'none';
@@ -307,7 +308,10 @@ export class BattleMode {
         el('div', { class: 'hint' }, '2本目は後追い。先に出た相手を追いかけます。1勝1敗なら、2本の差の合計で決着'));
       const dlg = el('div', { class: 'screen dialog result' }, box);
       g.ui.appendChild(dlg);
-      const menu = new Menu(g, [{ label: '2本目へ', action: () => { menu.destroy(); g.transition(() => g.setMode(new BattleMode(g, { ...this.opts, run: 2, runLog: log }))); } }]);
+      const menu = new Menu(g, [
+        { label: '2本目へ', action: () => { menu.destroy(); g.transition(() => g.setMode(new BattleMode(g, { ...this.opts, run: 2, runLog: log }))); } },
+        { label: '2本目を走らずに降りる（この勝負は負け）', action: () => { menu.destroy(); dlg.remove(); this.result = { how: 'retire', win: false }; this.showResult(); } },
+      ]);
       box.appendChild(menu.root);
       return false;
     }

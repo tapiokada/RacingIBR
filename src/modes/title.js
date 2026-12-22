@@ -25,7 +25,7 @@ function TitleBack(g, o) { if (g.story) licSave(g.story); return new TitleMode(g
 import { PracticeMode } from './practice.js';
 import { TownFreeMode } from './townfree.js';
 import { ReplayMode } from './replay.js';
-import { getReplay, putReplay, addRecord, oldRule, ruleRecords } from '../save.js';
+import { getReplay, putReplay, addRecord, oldRule, ruleRecords, validGhostRecord } from '../save.js';
 import { CARS, PLAYER, CAR_IDS, CAR_COLORS } from '../data/cars.js';
 import { ShutoFreeMode } from './shutofree.js';
 import { AmaFreeMode } from './amafree.js';
@@ -110,6 +110,7 @@ export class TitleMode {
     if (!save) return;
     g.story = structuredClone(save);
     g.story._chAuto = !!save.autoAt;
+    g.story._ch = true; // タイトルからの挑戦：本編の「挑戦回数」に数えない（第五部の週の行動が済んだことにならないように）
     if (this.menu) { this.menu.destroy(); this.menu = null; }
     this.menuWrap.innerHTML = '';
     openLicenseCenter(g, {
@@ -119,11 +120,13 @@ export class TitleMode {
   }
 
   showMain() {
+    let chOk = false; // 取得済みの段階が1つも無ければ LICENSE CHALLENGE は選べない（低-2）
+    try { const sv = hasSave() ? loadGame() : null; chOk = !!sv && Object.values(sv.licenses?.granted || {}).some(Boolean); } catch (e) { /* */ }
     this.setMenu([
       { label: 'STORY', sub: 'レーシングRPGモード', action: () => this.showStory() },
       { label: 'ARCADE', sub: '好きなサーキットでストーリーのライバル最大7台とレース／3〜5戦のカップ戦', action: () => this.arcadeTop() },
       { label: 'PRACTICE', sub: 'タイムアタック／フリーラン', action: () => this.showPractice() },
-      { label: 'LICENSE CHALLENGE', sub: hasSave() ? '取得済みの段階の試験に再挑戦（記録はいちばん新しいセーブと共通）' : 'ストーリーのセーブが必要です', disabled: !hasSave(), action: () => this.licenseChallenge({}) },
+      { label: 'LICENSE CHALLENGE', sub: !hasSave() ? 'ストーリーのセーブが必要です' : !chOk ? 'ライセンスの段階を1つ取ると挑戦できます' : '取得済みの段階の試験に再挑戦（記録はいちばん新しいセーブと共通）', disabled: !chOk, action: () => this.licenseChallenge({}) },
       { label: 'COMMON SETTING', sub: 'キー配置・操作設定', action: () => this.showSettings() },
       { label: 'CREDITS', sub: '3Dモデルの出典', action: () => this.showCredits() },
     ]);
@@ -223,7 +226,7 @@ export class TitleMode {
   startStory(state) {
     const g = this.game;
     g.story = structuredClone(state);
-    delete g.story._chAuto;
+    delete g.story._chAuto; delete g.story._ch;
     // 大黒PA（首都高 新環状）でセーブしたときは PA から
     if (g.story.area === 'shinkan' && g.story.pos) { const p = g.story.pos; g.story.area = 'west'; g.transition(() => g.setMode(new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: p, speed: 0 }))); return; }
     // ニュルブルクリンク 北コース（T13 の GS）でセーブしたときは T13 から
@@ -523,7 +526,7 @@ export class TitleMode {
 
   // 記録（B2）：車種で絞り込み（◀▶）、ゴーストの書き出し・読み込み（JSON。友だちの走りと競える）
   showRecords(L, carF = null) {
-    const all = loadRecords()[L.key] || [];
+    const all = (loadRecords()[L.key] || []).filter((r) => Array.isArray(r?.laps) && Array.isArray(r.sectors) && Number.isFinite(r.best)); // 壊れた記録は出さない（中-4）
     const cars = [...new Set(all.map((r) => r.carId))];
     const list = carF ? all.filter((r) => r.carId === carF) : all;
     if (this.menu) this.menu.destroy();
@@ -549,10 +552,10 @@ export class TitleMode {
         const blob = new Blob([JSON.stringify({ kind: 'ibr-ghost', v: 1, layoutKey: L.key, record: r, replay: { ...rep, data: Array.from(rep.data, (x) => Math.round(x * 1000) / 1000) } })], { type: 'application/json' });
         const a = el('a', { href: URL.createObjectURL(blob), download: `ghost_${L.key}_${r.carId}_${r.best.toFixed(3)}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
       };
-      table.appendChild(el('tr', {}, el('td', {}, oldRule(r) ? '旧' : String(ruleRecords(all).indexOf(r) + 1)), el('td', {}, (CARS[r.carId]?.name || r.carId) + (r.imported ? '（読込）' : '')), el('td', { class: 'hl' }, fmtTime(r.best)), el('td', {}, fmtTime(sec[0])), el('td', {}, fmtTime(sec[1])), el('td', {}, fmtTime(sec[2])), el('td', {}, fmtTime(r.total)), el('td', {}, new Date(r.date).toLocaleString('ja-JP')), el('td', {}, btn, ex)));
+      table.appendChild(el('tr', {}, el('td', {}, oldRule(r) ? '旧' : String(ruleRecords(all).indexOf(r) + 1)), el('td', {}, (CARS[r.carId]?.name || r.carId) + (r.tune === 'stock' ? '（ノーマル）' : r.tune ? '（チューン）' : '') + (r.imported ? '（読込）' : '')), el('td', { class: 'hl' }, fmtTime(r.best)), el('td', {}, fmtTime(sec[0])), el('td', {}, fmtTime(sec[1])), el('td', {}, fmtTime(sec[2])), el('td', {}, fmtTime(r.total)), el('td', {}, new Date(r.date).toLocaleString('ja-JP')), el('td', {}, btn, ex)));
     });
     const cycle = (d) => { const opts = [null, ...cars], i = opts.indexOf(carF); off(); this.showRecords(L, opts[(i + d + opts.length) % opts.length]); };
-    const filt = el('div', { class: 'hint' }, el('button', { class: 'mini-btn', onclick: () => cycle(-1) }, '◀'), `　車種：${carF ? CARS[carF]?.name || carF : 'すべて'}（${list.length}件）　`, el('button', { class: 'mini-btn', onclick: () => cycle(1) }, '▶'), '　ゴースト：TIME ATTACK で同じ車種の1位（無ければコースレコード）のベストラップが走ります（G キーで ON/OFF）');
+    const filt = el('div', { class: 'hint' }, el('button', { class: 'mini-btn', onclick: () => cycle(-1) }, '◀'), `　車種：${carF ? CARS[carF]?.name || carF : 'すべて'}（${list.length}件）　`, el('button', { class: 'mini-btn', onclick: () => cycle(1) }, '▶'), '　ゴースト：TIME ATTACK で同じ車種・同じ仕様（ノーマル／チューン）の1位（無ければコースレコード）のベストラップが走ります（G キーで ON/OFF）');
     const msg = el('div', { class: 'hint' });
     const imp = el('button', { class: 'mini-btn' }, 'ゴーストを読み込む');
     imp.onclick = () => {
@@ -563,7 +566,10 @@ export class TitleMode {
           if (o.kind !== 'ibr-ghost' || !o.record || !o.replay?.data) throw new Error('ゴーストのファイルではありません');
           if (o.layoutKey !== L.key) throw new Error(`別のコースのゴーストです（${o.layoutKey}）`);
           if (!CARS[o.record.carId]) throw new Error('知らない車種です');
-          const id = `${L.key}_imp_${Date.now()}`, rec = { ...o.record, id, imported: true };
+          if (!validGhostRecord(o.record)) throw new Error('記録の中身が壊れています');
+          if (o.replay.carId && o.replay.carId !== o.record.carId) throw new Error('記録とリプレイの車種が違います');
+          if (!Array.isArray(o.replay.data) || o.replay.data.length < 16 || !o.replay.data.every((x) => typeof x === 'number')) throw new Error('リプレイの中身が壊れています');
+          const id = `${L.key}_imp_${Date.now()}`, rec = { ...o.record, id, imported: true, laps: o.record.laps.slice(), sectors: o.record.sectors.map((q) => q.slice()) };
           await putReplay(id, { ...o.replay, data: new Float32Array(o.replay.data) });
           addRecord(L.key, rec);
           off(); this.showRecords(L, carF);

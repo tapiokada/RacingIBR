@@ -420,8 +420,7 @@ export function testPassed(st, id) { const r = testRec(st, id); return !!(r && (
 // 試験の結果を記録する。res = { value, pass, incident, detail }。戻り値：{ medal, improved, granted（新たに取得した段階）, title }
 export function recordResult(st, test, res) {
   const L = licState(st);
-  L.stats.attempts++;
-  if (res.incident) L.stats.incidents++;
+  if (!st._ch) { L.stats.attempts++; if (res.incident) L.stats.incidents++; } // タイトルからの挑戦（B1）は本編の挑戦回数に数えない
   const r = (L.tests[test.id] ||= { tries: 0, passes: 0 });
   r.tries++;
   let medal = res.pass ? medalOf(test, res.value) : null;

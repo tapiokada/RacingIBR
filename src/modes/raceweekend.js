@@ -17,6 +17,7 @@ import { RIVAL_BY_ID } from '../data/rivals.js';
 import { activeCar, fuelState, fmtMoney, fmtTime, recordCircuitLap, recordCircuitAvg, saveGame, recordArcade } from '../save.js';
 import { Night } from '../render/night.js';
 import { StreetWear } from '../physics/racetire.js';
+import { rivalFuel } from '../physics/vehicle.js';
 import { addCupResult, cupDone, racePoints, medalOf, CUP_BY_ID } from '../data/arcade.js';
 import { openSetup } from '../ui/setup.js';
 import { VIEW_NAMES } from '../render/cameras.js';
@@ -164,7 +165,7 @@ export class RaceWeekendMode {
       // 耐久レースの決勝：ライバルも燃料が減る（満タンでスタート）
       const endu = this.phase === 'race' && (this.wk.endurance || this.arcFuel); // ARCADE の「燃料 ON」も
       const tank = CARS[r.car].tank || 50;
-      const e = this.session.addCar({ carId: r.car, equipped: this.rivalParts(r), setup: r.setup || null, color: r.color, name: r.name, fuel: endu ? { liters: tank, tank } : null });
+      const e = this.session.addCar({ carId: r.car, equipped: this.rivalParts(r), setup: r.setup || null, color: r.color, name: r.name, fuel: { liters: endu ? tank : rivalFuel(tank, k), tank } }); // 耐久でないときも燃料を持たせる（自分の車だけ減って軽くならないように。B9）
       if (endu) e.car.fuelRate = 1;
       e.id = id;
       const p = placeFn(k);

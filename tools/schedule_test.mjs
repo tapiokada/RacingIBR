@@ -235,7 +235,7 @@ ok(!r.fail && st.sched.twoClass === true && st.sched.evoOnly24, 'エボが NLS �
 {
   const TM = await import('../src/data/team.js'), DL = await import('../src/data/dealer.js'), TU = await import('../src/data/tune86.js'), SV = await import('../src/save.js');
   const st = SV.newGameState(); st.money = 1000000;
-  const a = TM.donate(st, 500000), room0 = TM.donateRoom(st); TM.teamState(st).log.push({}); const room1 = TM.donateRoom(st);
+  const a = TM.donate(st, 500000), room0 = TM.donateRoom(st); TM.recordEvent(st, { kind: 'battle', win: true }); const room1 = TM.donateRoom(st);
   ok(a === TM.DONATE_CAP && room0 === 0 && room1 === TM.DONATE_CAP && st.money === 1000000 - a && TM.teamState(st).fund === a, `B10：寄付 ${a}、区切りの後 ${room1}`);
   const id = Object.keys(DL.MARKET)[0];
   st.garage.push({ carId: id, year: DL.MARKET[id].years[1], km: 1000, equipped: {} });
@@ -243,6 +243,16 @@ ok(!r.fail && st.sched.twoClass === true && st.sched.evoOnly24, 'エボが NLS �
   ok(DL.tradeBlock(st, 0) && !DL.tradeBlock(st, 1) && p > 0 && p <= DL.MARKET[id].high * DL.TRADE_RATE, `B10：下取り ${id} ¥${p}`);
   const before = st.money; DL.tradeIn(st, 1);
   ok(st.garage.length === 1 && st.money === before + p, 'B10：売ると所持金が増え、ガレージから消える');
+  // 純正パーツは車と一緒に引き取る（残すと売却で二重に稼げる）。チューニングパーツは手元に残る
+  {
+    const cid = 'RX7-FC' in DL.MARKET ? 'RX7-FC' : id, stk = (await import('../src/data/cars.js')).CARS[cid].stock;
+    const eq = { ...stk, muffler: 'muf_sport' };
+    for (const pid of Object.values(eq)) if (pid) SV.addPart(st, pid);
+    st.garage.push({ carId: cid, year: DL.MARKET[cid].years[1], km: 1000, equipped: eq });
+    DL.tradeIn(st, st.garage.length - 1);
+    const left = Object.entries(stk).filter(([, pid]) => pid && pid !== eq.muffler && (st.owned[pid] || 0) - (st.garage.some((g) => Object.values(g.equipped).includes(pid)) ? 1 : 0) > 0);
+    ok(!left.length && (st.owned.muf_sport || 0) >= 1, `B10：下取りで純正パーツは残らない（残り ${left.map((x) => x[1]).join(',') || 'なし'}）・社外マフラーは残る`);
+  }
   st.owned.sus_race = 3; st.owned.brk_big = 1;
   const D = TU.tuneDiscount(st), S = { week: 4 }, T = TM.teamState(st); T.fund = 2000000;
   TU.chooseTune(S, T, 'corner', st, true);

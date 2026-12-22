@@ -65,7 +65,8 @@ export function eqRival(id) { return id === 'eq_final' ? FINAL_RIVAL() : RIVAL_B
 // ---------------- 本文の画面 ----------------
 // paras を一段落ずつ表示（Enter / クリックで次へ、Esc で最後まで＝既読）。読み終えたら end（{info, items}）のメニュー
 // 自動送り（B17）：A キーで 切 → 遅い → ふつう → 速い。段落の長さで待ち時間を変える [秒 = base + 1文字あたり]
-export const AUTO_SPEEDS = [null, { name: '遅い', base: 1.8, perChar: 0.1 }, { name: 'ふつう', base: 1.2, perChar: 0.065 }, { name: '速い', base: 0.7, perChar: 0.035 }];
+// 1字あたりの秒：遅い 0.15（400字/分）・ふつう 0.11（約550字/分）・速い 0.075（800字/分）。日本語の平均は 400〜600字/分（低-4）
+export const AUTO_SPEEDS = [null, { name: '遅い', base: 2.0, perChar: 0.15 }, { name: 'ふつう', base: 1.5, perChar: 0.11 }, { name: '速い', base: 1.0, perChar: 0.075 }];
 export const autoWait = (lv, text) => { const a = AUTO_SPEEDS[lv]; return a ? a.base + a.perChar * text.length : null; };
 function sceneDialog(g, eq, paras, end, { replay = false, part = '', offset = 0 } = {}) {
   const log = el('div', { class: 'eq-log' });
@@ -123,7 +124,7 @@ function sceneDialog(g, eq, paras, end, { replay = false, part = '', offset = 0 
     else if (e.code === 'Escape' || e.code === 'Backspace') skip();
     else if (e.code === 'KeyA') { g.settings.storyAuto = (autoLv() + 1) % AUTO_SPEEDS.length; saveSettings(g.settings); setHint(); arm(); }
     else if (e.code === 'ArrowUp' || e.code === 'PageUp') { log.scrollTop -= e.code === 'PageUp' ? log.clientHeight * 0.8 : 60; stopAuto(); }
-    else if (e.code === 'ArrowDown' || e.code === 'PageDown') { log.scrollTop += e.code === 'PageDown' ? log.clientHeight * 0.8 : 60; }
+    else if (e.code === 'ArrowDown' || e.code === 'PageDown') { log.scrollTop += e.code === 'PageDown' ? log.clientHeight * 0.8 : 60; if (!timer && log.scrollTop + log.clientHeight >= log.scrollHeight - 4) arm(); } // いちばん下まで戻ったら自動送りを再開
   });
   dlg.addEventListener('click', (e) => { if (!menu && !e.target.closest('.menu')) next(); });
   next();

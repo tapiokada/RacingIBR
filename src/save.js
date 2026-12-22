@@ -180,6 +180,24 @@ export function loadRecords() {
 
 // 今のルール（物理の版）の記録だけ（rule：true）／旧ルールの記録だけ（false）
 export const ruleRecords = (list, rule = true) => (list || []).filter((r) => oldRule(r) !== rule);
+// 記録の仕様の印（中-5）：純正のままなら 'stock'、パーツを替えていれば装着の指紋。同じ車種でもチューンの違う記録を混ぜない
+export function tuneKey(carId, equipped) {
+  const stock = CARS[carId]?.stock || {}, eq = equipped || {};
+  const cats = [...new Set([...Object.keys(stock), ...Object.keys(eq)])].sort();
+  if (cats.every((c) => (eq[c] || null) === (stock[c] || null))) return 'stock';
+  let h = 0; for (const ch of cats.map((c) => `${c}=${eq[c] || ''}`).join(';')) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return 't' + (h >>> 0).toString(36);
+}
+export const sameTune = (r, carId, tk) => r.carId === carId && (r.tune == null || tk == null || r.tune === tk);
+
+// 読み込んだゴーストの記録が使える形か（中-4：壊れたファイルで記録画面が落ちないように）
+export function validGhostRecord(r) {
+  const fin = (x) => Number.isFinite(x) && x > 0;
+  return !!r && fin(r.best) && fin(r.total) && Array.isArray(r.laps) && r.laps.length > 0 && r.laps.length <= 50 && r.laps.every(fin)
+    && Array.isArray(r.sectors) && r.sectors.length === r.laps.length && r.sectors.every((q) => Array.isArray(q) && q.length <= 8 && q.every((x) => x == null || Number.isFinite(x)))
+    && r.laps.includes(r.best) && !!CARS[r.carId];
+}
+
 export function addRecord(layoutKey, rec) {
   const all = loadRecords();
   const list = all[layoutKey] || [];
@@ -188,7 +206,13 @@ export function addRecord(layoutKey, rec) {
   list.sort((a, b) => oldRule(a) - oldRule(b) || a.best - b.best); // 今のルールの記録が先、旧ルールは後ろ
   // 全体の上位20件に加えて、車種ごとの上位5件も残す（車種で絞り込めるように。B2）
   const per = {}, keep = [], removed = [];
-  list.forEach((r, i) => { const n = (per[r.carId] = (per[r.carId] || 0) + 1); (i < 20 || n <= 5 ? keep : removed).push(r); });
+  // 読み込んだゴーストは別枠（最新の5件まで）：自分の記録の枠を押し出さない
+  let own = 0;
+  const impKeep = new Set(list.filter((r) => r.imported).sort((a, b) => String(b.id).localeCompare(String(a.id))).slice(0, 5));
+  list.forEach((r) => {
+    if (r.imported) { (impKeep.has(r) ? keep : removed).push(r); return; }
+    const n = (per[r.carId] = (per[r.carId] || 0) + 1); (own++ < 20 || n <= 5 ? keep : removed).push(r);
+  });
   list.length = 0; list.push(...keep);
   all[layoutKey] = list;
   try { localStorage.setItem(REC_KEY, JSON.stringify(all)); } catch (e) { /* */ }

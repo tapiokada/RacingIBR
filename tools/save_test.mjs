@@ -56,4 +56,18 @@ ok(JSON.stringify([S.loadSlot(1), S.loadSlot(2), S.loadSlot(3)]) === before && m
   ok(L[0].id === 'b' && S.oldRule(L[1]) && S.ruleRecords(L).length === 1 && S.ruleRecords(L, false)[0].id === 'a', '旧ルールの記録は後ろに分ける');
 }
 
+// 批評の修正：読み込むゴーストの確認（中-4）・仕様の印（中-5）・読み込んだ記録は別枠
+{
+  const good = { best: 60, total: 125, laps: [65, 60], sectors: [[20, 20, 25], [19, 20, 21]], carId: '86-GR' };
+  ok(S.validGhostRecord(good) && !S.validGhostRecord({ best: 60, carId: '86-GR' }) && !S.validGhostRecord({ ...good, laps: [65, 'x'] }) && !S.validGhostRecord({ ...good, best: 59 }) && !S.validGhostRecord({ ...good, carId: 'NOPE' }), '壊れたゴーストの記録は通さない');
+  const { CARS } = await import('../src/data/cars.js');
+  const st = CARS['86-GR'].stock;
+  ok(S.tuneKey('86-GR', { ...st }) === 'stock' && S.tuneKey('86-GR', { ...st, muffler: 'muf_sport' }) !== 'stock' && S.tuneKey('86-GR', { ...st, muffler: 'muf_sport' }) === S.tuneKey('86-GR', { muffler: 'muf_sport', ...Object.fromEntries(Object.entries(st).filter(([k]) => k !== 'muffler')) }), '仕様の印：純正は stock、パーツを替えると別の印（並び順によらない）');
+  ok(S.sameTune({ carId: '86-GR', tune: 'stock' }, '86-GR', 'stock') && !S.sameTune({ carId: '86-GR', tune: 'tx' }, '86-GR', 'stock') && S.sameTune({ carId: '86-GR' }, '86-GR', 'stock'), '同じ仕様の記録だけ（印の無い以前の記録は同じ車種なら使う）');
+  for (let k = 0; k < 22; k++) S.addRecord('t_imp', { id: `own${k}`, best: 60 + k, total: 120, laps: [60 + k], sectors: [[]], carId: k % 2 ? '86-GR' : 'RS-RS' });
+  for (let k = 0; k < 7; k++) S.addRecord('t_imp', { id: `t_imp_imp_${1000 + k}`, best: 50, total: 100, laps: [50], sectors: [[]], carId: '86-GR', imported: true });
+  const L = S.loadRecords().t_imp, own = L.filter((r) => !r.imported), imp = L.filter((r) => r.imported);
+  ok(own.length >= 20 && own.some((r) => r.id === 'own0') && imp.length === 5 && imp.every((r) => +r.id.slice(-4) >= 1002), `読み込んだ記録は別枠（自分 ${own.length}件・読込 ${imp.length}件）`);
+}
+
 if (fails) { console.log(`${fails} 件失敗`); process.exit(1); }

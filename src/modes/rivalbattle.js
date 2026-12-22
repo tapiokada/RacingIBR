@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { el, Menu, panel } from '../ui/ui.js';
 import { RaceAI, laneLat } from '../ai.js';
 import { ALL_RIVALS } from '../data/rivals.js';
+import { rivalFuel } from '../physics/vehicle.js';
 import { CARS } from '../data/cars.js';
 import { PART_BY_ID, CATEGORY_NAME, RANK_STARS } from '../data/parts.js';
 import { buildSpec } from '../physics/spec.js';
@@ -74,7 +75,7 @@ export const RIVAL_METHODS = {
       const pos = { x: lp.x + Math.cos(lp.h) * lat, z: lp.z - Math.sin(lp.h) * lat, h: lp.h, y: lp.y };
       if (s.entries.some((e) => Math.hypot(e.car.x - pos.x, e.car.z - pos.z) < 40)) continue;
       const cruise = (c0 + Math.random() * (c1 - c0)) / 3.6;
-      const e = s.addCar({ carId: r.car, equipped: r.parts, setup: r.setup || null, color: r.color, name: r.name });
+      const e = s.addCar({ carId: r.car, equipped: r.parts, setup: r.setup || null, color: r.color, name: r.name, fuel: { liters: rivalFuel(CARS[r.car].tank || 50, tries), tank: CARS[r.car].tank || 50 } });
       e.car.place(pos.x, pos.z, pos.h, cruise, pos.y);
       e.ai = new RaceAI(e.car, track, r.skill, { margin: r.margin, vmax: cruise });
       e.track = track; e.cruise = cruise; e.rival = r; e.cool = 0; e.laneK = laneK; e.ai.laneK = laneK;

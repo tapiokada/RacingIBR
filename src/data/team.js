@@ -192,7 +192,7 @@ export function recordEvent(st, ev, { hasLic = () => false, rand = Math.random }
   const T = teamState(st);
   const { plays, tags } = playsOf(ev);
   const e = { ...ev, plays, t: Date.now() };
-  T.log.push(e);
+  T.log.push(e); T.logSeq = (T.logSeq || T.log.length - 1) + 1; // 通し番号（ログは200件で切り詰めるので件数は区切りに使えない）
   if (T.log.length > 200) { const k = T.log.length - 200; T.log.splice(0, k); for (const c of T.sponsors) c.start = Math.max(0, c.start - k); if (T.cf) T.cf.start = Math.max(0, T.cf.start - k); for (const h of Object.values(T.history)) if (h.at != null) h.at -= k; }
   T.popularity += plays / 1000 + (ev.win ? 1 : 0);
   const note = { title: ev.kind === 'race' ? `レース ${ev.pos ? `${ev.pos}位` : 'リタイア'}` : `バトル ${ev.win ? '勝利' : '敗北'}${ev.rival ? `（${ev.rival}）` : ''}`, lines: [`再生数 ${plays.toLocaleString()}${tags.length ? `（${tags.join('・')}）` : ''}${ev.pen ? `　ペナルティ ${ev.pen}` : ''}`], fund: 0 };
@@ -242,7 +242,7 @@ function trimInbox(T) { if (T.inbox.length > 8) T.inbox.splice(0, T.inbox.length
 
 // 所持金から参戦資金への寄付（B10）：1区切りあたり DONATE_CAP まで（第五部のシーズン中は1週、それまでは1戦＝バトル・レース1回）
 export const DONATE_CAP = 300000;
-export const donateKey = (st) => (st.sched?.state === 'season' ? `w${st.sched.year}-${st.sched.week}` : `e${teamState(st).log.length}`);
+export const donateKey = (st) => (st.sched?.state === 'season' ? `w${st.sched.year}-${st.sched.week}` : `e${teamState(st).logSeq || 0}`);
 export function donateRoom(st) {
   const T = teamState(st), k = donateKey(st), used = T.donated?.k === k ? T.donated.n : 0;
   return Math.max(0, DONATE_CAP - used);
