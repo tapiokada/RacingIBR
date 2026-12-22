@@ -51,15 +51,18 @@ export function arcadeBoost(level, playerRating, rivals) {
   return Math.round(Math.max(0, Math.min(BOOST_MAX, b)) * 100) / 100;
 }
 export const boostSkill = (skill, b) => (b > 0 ? Math.min(1, skill + 0.006 * b) : skill);
-// 腕前の上乗せだけでは速さがほとんど変わらない（再採点：+0.036 で 0.3% 未満）ので、車にも上乗せ：1段ごとにグリップとブレーキの容量 ×1.05・トルク ×1.03（段数ぶん掛けていく）。
-// 以前は足していく +1.2%・+2%（6段まで）で、上位の Lv の1段が 0.5% 前後しか違わなかった。上位の Lv の1段で約1.5% 以上ラップが縮むように
-// （つくば：Lv6→7 2.1%・7→8 2.2%・8→9 1.9%・9→10 2.5%。node tools/arcade_level_test.mjs）。ブレーキはグリップに合わせないと上の段で先に頭打ちになる
-export const BOOST_MU = 0.05, BOOST_PWR = 0.03;
+// 腕前の上乗せだけでは速さがほとんど変わらない（再採点：+0.036 で 0.3% 未満）ので、車にも上乗せ：1段ごとにトルク ×(1+BOOST.pwr)（段数ぶん掛けていく）と
+// 軽量化（車重 −BOOST.mass×段数。−15%＝BOOST.massMax まで）。グリップ・ブレーキの容量は上げない：以前は 1段ごとに ×1.05 で 8段 ×1.48 になり、
+// ストリートタイヤで 1.4G 曲がる車になっていた（実車で無理のない「パワーと軽さ」の差にする。軽いぶん曲がる・止まる速さも少し上がる）。
+// 1段の差（つくば・node tools/arcade_level_test.mjs）：Lv6→7 1.0%・7→8 0.8%・8→9 0.8%・9→10 0.5%。グリップを上げていたとき（約 2%）より小さく、
+// 目安の 1.5% には届かない（上位のライバルの車はコーナーで決まり、トルク +30% でもつくばのラップは 0.6〜3%、車重 −15% で約 2% しか縮まない）
+export const BOOST = { pwr: 0.08, mass: 0.033, massMax: 0.15 };
+export const boostPower = (b) => (b > 0 ? Math.pow(1 + BOOST.pwr, b) : 1);
+export const boostMass = (b) => (b > 0 ? 1 - Math.min(BOOST.massMax, BOOST.mass * b) : 1);
 export function boostSpec(sp, b) {
   if (!(b > 0)) return sp;
-  sp.mu *= Math.pow(1 + BOOST_MU, b); // 1段ごとに掛けていく（足していくと上の段ほど1段の割合が小さくなる）
-  sp.brakeTorque *= Math.pow(1 + BOOST_MU, b); // ブレーキの容量もグリップに合わせる（上げないと上の Lv でブレーキが先に頭打ちになり、差が縮んでいた）
-  sp._bore *= Math.pow(1 + BOOST_PWR, b); // naTorque が読むトルクの倍率（同じ諸元を書き換える）
+  sp._bore *= boostPower(b); // naTorque が読むトルクの倍率（同じ諸元を書き換える）
+  sp.mass *= boostMass(b); // 軽量化（車体の重さ。ばね・ダンパーは純正のまま）
   return refreshSpecStats(sp);
 }
 export const boostMargin = (margin, b) => (b > 0 ? Math.max(0.35, (margin ?? 0.8) * (1 - 0.08 * b)) : margin);

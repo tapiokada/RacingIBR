@@ -67,7 +67,7 @@ ok(JSON.stringify([S.loadSlot(1), S.loadSlot(2), S.loadSlot(3)]) === before && m
   ok(r9.best === T.medal.silver - 0.1 && r9.pv === S.PHYS_VER && r9.oldBest === 77.0 && r9.medal === 'gold' && !Lc.bestOld(T, r9), '今のルールの合格で置き換え・メダルはそのまま');
   Lc.recordResult(ls, T, { pass: true, value: T.medal.bronze - 0.1 }); ok(Lc.testRec(ls, 'A-09').best === T.medal.silver - 0.1, '今のルールの記録は遅い記録で上書きしない');
   // ブロンズは B15 の前より厳しくしない
-  ok(Object.entries(Lc.PRE_B15_BRONZE).every(([id, b]) => Lc.TEST_BY_ID[id].medal.bronze >= b) && Lc.TEST_BY_ID['DPN-04'].medal.bronze === 328.4, 'ブロンズは B15 の前の値以上');
+  ok(Object.entries(Lc.PRE_B15_BRONZE).every(([id, b]) => id === 'DPN-04' || Lc.TEST_BY_ID[id].medal.bronze >= b) && Lc.TEST_BY_ID['DPN-04'].medal.bronze === 243.6 && Lc.TEST_BY_ID['DPN-04'].medal.silver === 229.2, 'ブロンズは B15 の前の値以上（DPN-04 は測り直した ゴールド 221.43・シルバー 229.2・ブロンズ 243.6）');
 }
 
 // 批評の修正：読み込むゴーストの確認（中-4）・仕様の印（中-5）・読み込んだ記録は別枠

@@ -448,7 +448,7 @@ export class TitleMode {
       { get label() { return `周回数：◀ ${A.laps}周 ▶`; }, sub: '←→で変更', adjust: (d) => { A.laps = cl(A.laps + d, 1, 20); } },
       { get label() { return `スタート位置：◀ ${gm().name} ▶`; }, get sub() { return gm().desc; }, adjust: (d) => { const i = GRID_MODES.indexOf(gm()); A.grid = GRID_MODES[(i + d + GRID_MODES.length) % GRID_MODES.length].id; } },
       { label: `ライバルの台数：◀ ${A.rivals.length}台 ▶`, sub: `1〜${MAX_RIVALS}台（増やした分は自動で選ぶ）`, adjust: (d) => { const n = cl(A.rivals.length + d, 1, MAX_RIVALS); A.count = n; A.rivals = n < A.rivals.length ? A.rivals.slice(0, n) : autoRivals(n, A.level, pr, A.rivals); if (A.rivalsLv !== A.level) A.rivalsLv = null; setTimeout(() => re(`ライバルの台数：◀ ${n}台 ▶`)); } },
-      { get label() { return `自動で選ぶ強さ：◀ Lv${A.level} ▶`; }, get sub() { const b = boost(); return `Lv5 が自分の車（戦闘力 ${pr}）と同じくらい。目安の戦闘力 ${Math.round(levelTarget(pr, A.level))}${b > 0 ? `（ライバルの戦闘力が目安に届かない分、AI の腕前と攻めを上乗せ ＋${b.toFixed(1)}段）` : ''}`; }, adjust: (d) => { A.level = cl(A.level + d, 1, 10); } },
+      { get label() { return `自動で選ぶ強さ：◀ Lv${A.level} ▶`; }, get sub() { const b = boost(); return `Lv5 が自分の車（戦闘力 ${pr}）と同じくらい。目安の戦闘力 ${Math.round(levelTarget(pr, A.level))}${b > 0 ? `（ライバルの戦闘力が目安に届かない分、上乗せ ＋${b.toFixed(1)}段：AI の腕前・攻めと、車の出力・軽量化。グリップは上げない）` : ''}`; }, adjust: (d) => { A.level = cl(A.level + d, 1, 10); } },
       ...this.condItems(A.cond),
       this.liveryItem(),
       { label: 'ライバルを自動で選ぶ', sub: `強さ Lv${A.level} で ${A.rivals.length}台を選び直す${A.rivalsLv !== A.level ? '（今のライバルは別の強さか手動で選んだもの）' : ''}`, action: () => { A.rivals = autoRivals(A.rivals.length, A.level, pr); A.rivalsLv = A.level; re('ライバルを自動で選ぶ'); } },
@@ -598,7 +598,7 @@ export class TitleMode {
     } else {
       const R = C.races[cup.idx], L = cupLayout(R.key);
       items = [
-        { label: `第${cup.idx + 1}戦 ${L.name}（${R.laps}周）スタート`, sub: `グリッド ${cupGrid(cup).indexOf('player') + 1}番手　スタンディングスタート`, action: () => { close(); this.cupGo(); } },
+        { label: `第${cup.idx + 1}戦 ${L.name}（${R.laps}周）スタート`, sub: `グリッド ${cupGrid(cup).indexOf('player') + 1}番手　スタンディングスタート${(() => { const b = arcadeBoost(cup.lv, cup.playerRating, cup.rivals); return b > 0 ? `　ライバルに上乗せ ＋${b.toFixed(1)}段（出力・軽量化）` : ''; })()}`, action: () => { close(); this.cupGo(); } },
         { label: 'ARCADE のメニューへ', sub: 'カップはそのまま。「カップの続き」から再開できます', action: toTop },
         { label: 'カップをやめる', sub: 'ここまでの結果は記録されません', action: () => { this.cupMenu.destroy(); this.cupMenu = new Menu(g, [
           { label: 'やめる（記録しない）', action: () => { A.cup = null; toTop(); } },
