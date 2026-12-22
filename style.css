@@ -585,3 +585,13 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .carsel .cs-pv::before { content: none; }
 .carsel .cs-info > .hint { font-size: 10px; margin-top: 2px; }
 .carsel .cs-dsub { margin: 2px 0 4px; }
+/* 共通設定：パッドの入力メーター（A2b） */
+.in-meter { padding: 6px 10px; background: rgba(255,255,255,.04); border-radius: 6px; margin: 4px 0 8px; }
+.im-row { display: grid; grid-template-columns: 80px 1fr 60px; gap: 8px; align-items: center; font-size: 12px; margin: 3px 0; }
+.im-row b { text-align: right; font-variant-numeric: tabular-nums; }
+.im-bar { position: relative; height: 10px; background: rgba(255,255,255,.08); border-radius: 5px; overflow: hidden; }
+.im-fill { position: absolute; top: 0; bottom: 0; left: 0; width: 0; border-radius: 5px; }
+.im-steer { background: var(--cyan); }
+.im-thr { background: #41ff8a; }
+.im-brk { background: var(--pink); }
+.im-raw { font-size: 11px; color: var(--dim); margin-top: 4px; font-variant-numeric: tabular-nums; word-break: break-all; }
