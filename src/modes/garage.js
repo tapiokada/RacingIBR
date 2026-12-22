@@ -179,14 +179,14 @@ export class GarageMode {
     ];
     // ストリートタイヤの残り（耐久レースで減った分。rec.tireLife。第5段階 B9）：グリップに効くのは耐久レースだけ（街・バトル・タイムアタック・スプリントのレースは新品と同じ）
     const worn = !this.isRace() && streetWorn(car);
-    if (worn) rows.push(['タイヤ', ''], ['ストリートタイヤの残り', tireLifeText(worn)]);
+    if (worn) rows.push(['タイヤ', ''], [`${PART_BY_ID[car.equipped.tire]?.name || 'タイヤ'}の残り`, tireLifeText(worn)]);
     const info = el('div', { class: 'stats garage-spec' }, ...rows.map(([k, v]) => (v === '' ? el('div', { class: 'key-sep' }, k) : el('div', { class: 'stat' }, el('span', {}, k), el('b', {}, v)))));
     const parts = el('div', { class: 'garage-parts' }, ...CATEGORIES.map((c) => { const p = car.equipped[c.id] ? PART_BY_ID[car.equipped[c.id]] : null; return p ? el('span', {}, `${c.name}：${p.name}`) : ''; }));
     const left = panel(`GARAGE（${st.garage.length}台${rc ? '＋レーシングマシン' : ''}）`, list,
       el('div', { class: 'hint' }, '↑↓：車を選ぶ　Enter：乗り換え／セッティング／タイムランキング　T（パッドは Y）：サーキットのタイムランキング　Esc：街へ戻る'),
       el('div', { class: 'hint' }, '←→：回転　Z/X：上下　C/V：寄る/離れる　1〜6：前/後/左/右/真上/真下　G（パッドは X）：シャシー表示　ドラッグ・ホイールでも操作'));
     const right = panel(this.nameAt(), el('div', { class: 'hint' }, this.isRace() ? 'サーキットレース・耐久レースはこの車で出る。サーキット走行会では公道仕様と選べる。パーツはカルマが決める（セッティングとタイヤのコンパウンドは変えられる）' : def.ref), info,
-      worn ? el('div', { class: 'hint' }, '耐久レースで減ったストリートタイヤ。減ったグリップが効くのは次の耐久レースだけで、街・バトル・タイムアタック・スプリントのレースでは新品と同じに走れる。新品への交換はレースのピット・街の GS の「タイヤ交換」（半額）') : '',
+      worn ? el('div', { class: 'hint' }, '耐久レースで減ったタイヤ（公道用）。減ったグリップが効くのは次の耐久レースだけで、街・バトル・タイムアタック・スプリントのレースでは新品と同じに走れる。新品への交換はレースのピット・街の GS の「タイヤ交換」（半額）') : '',
       el('div', { class: 'key-sep' }, 'パワー・トルク曲線（点線：純正）'), powerGraph(sp, buildSpec(car.carId, def.stock), { w: 300, h: 140 }), parts,
       el('div', { class: 'hint legend' }, '黄：重心　水色：車軸　緑：駆動輪　矢印：空力（青＝ダウンフォース、赤＝揚力）'));
     left.classList.add('garage-left'); right.classList.add('garage-right');

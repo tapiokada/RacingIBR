@@ -14,7 +14,8 @@ export const REMATCH_K = [1, 0.5, 0.25];
 export const rematchK = (st, r) => REMATCH_K[Math.min(2, st?.defeated?.[r.id] || 0)];
 export const rematchReward = (st, r) => Math.round(r.reward * rematchK(st, r) / 1000) * 1000;
 // 勝ちの記録（B6・第5段階 #1）：初めて倒した相手の勝ちだけ st.wins に数える。再戦の勝ちは st.rematchWins に分ける。
-// st.wins はライバルの出現（rivalWins）・中古車の入荷（MARKET.minWins・dealerPeriod）・依頼に使うので、弱い相手を繰り返し倒しても先へは進まない。
+// ライバルの出現・依頼は撃破数（data/record.js の defeatedCount＝倒したライバルの人数）で決まるので、再戦を繰り返しても先へは進まない。
+// 戦績の表示・勝率・中古車の入れ替わりと入荷は、再戦も含む勝利数（totalWins＝st.wins＋st.rematchWins）。
 // 以前のセーブの st.wins はそのまま（それまでの再戦の勝ちも含む）。戻り値：再戦だったか
 export function recordRivalWin(st, r) {
   const re = (st.defeated?.[r.id] || 0) > 0;

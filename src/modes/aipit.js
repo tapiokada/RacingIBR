@@ -251,7 +251,9 @@ export function pitPlan({ liters, tank, perLap, lapsLeft, life = 1, wearLap = 0,
     return { ...pitPlan({ liters, tank, perLap, lapsLeft, life, wearLap, wear, pos, n, k, type: 'std' }), giveUp: true };
   }
   const save = short > 0 && !fuelNow && short <= need * saveMax && !tyreNeed;
-  if (!fuelNow && !tyreNow) return { pit: false, liters: 0, tires: false, save, giveUp: false };
+  // 早めのピット：ゴールまでタイヤがもつ（替える必要が無い）と分かったら、普通の作戦に切り替える（表示も。ピット0回のまま「早めのピット」と出さない）
+  const ucDone = type === 'undercut' && tyreOn && !tyreNeed;
+  if (!fuelNow && !tyreNow) return { pit: false, liters: 0, tires: false, save, giveUp: ucDone };
   const tires = tyreNow || (tyreNeed && freshOk && life < 0.85);
   const add = short > 0 ? clamp(short + perLap * 0.5, 2, Math.max(0, tank - liters)) : 0;
   return { pit: true, liters: Math.round(add * 10) / 10, tires, save: false, giveUp: false };
@@ -300,6 +302,8 @@ export class EnduStrategy {
     const plan = pitPlan({ liters: f.liters, tank: f.tank, perLap: this.perLap || 0, lapsLeft, life, wearLap: this.wearLap, wear: this.wear && !!(e.car.rt || e.car.sw), pos, n, k: this.k, type: this.type });
     this.save = plan.save;
     if (plan.giveUp && this.type === 'save' && (this.wearN || 0) < 2 && !plan.pit) plan.giveUp = false; // 減りを2周測るまでは決めない（1周目はスタートの分で多めに出る）
+    if (plan.giveUp && this.type === 'undercut' && ((this.wearN || 0) < 2 || (this.e.pit?.tireStops || 0) > 0)) plan.giveUp = false; // 減りを2周測ってから。早めに替えたあとは作戦どおり（表示も残す）
+    if (plan.giveUp && this.type === 'undercut') { this.gaveUp = { from: this.type, lap: this.lapsDone ?? null }; this.type = 'std'; }
     if (plan.giveUp && this.type === 'save') { this.gaveUp = { from: this.type, lap: this.lapsDone ?? null }; this.type = 'std'; } // 温存でもピットを省けない：普通の作戦へ（表示も普通に）
     if (plan.pit) {
       const rt = e.car.rt;
