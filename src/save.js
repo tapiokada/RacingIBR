@@ -66,6 +66,7 @@ export function loadGame() {
 // - 大黒PA でのセーブで位置が入っていない → 西池袋から
 export function repairState(st) {
   if (!st) return st;
+  for (const k of TRANSIENT_KEYS) delete st[k]; // 以前のセーブに残ってしまった LICENSE CHALLENGE の印
   if (!Number.isFinite(st.money)) st.money = 0;
   for (const c of st.garage || []) if (!Number.isFinite(c.fuel)) delete c.fuel;
   if (st.pos && !(Number.isFinite(st.pos.x) && Number.isFinite(st.pos.z))) { st.pos = null; if (st.area === 'shinkan' || st.area === 'nring_ns') st.area = 'west'; }
@@ -93,12 +94,16 @@ function migrateB15(st) {
   }
 }
 
+// セーブに書かない一時的な印（B1：タイトルの LICENSE CHALLENGE の _ch・_chAuto）。保存のときに外す
+const TRANSIENT_KEYS = ['_ch', '_chAuto'];
+const stateJSON = (st) => JSON.stringify(st, (k, v) => (TRANSIENT_KEYS.includes(k) ? undefined : v));
+
 // 手動の枠へ保存（slot を省くと state.slot。以後この枠に書き込む）
 export function saveGame(state, slot = state.slot || 1) {
   state.slot = slot;
   delete state.autoAt;
   state.savedAt = new Date().toISOString();
-  try { localStorage.setItem(SLOT_KEY[slot], JSON.stringify(state)); return true; } catch (e) { return false; }
+  try { localStorage.setItem(SLOT_KEY[slot], stateJSON(state)); return true; } catch (e) { return false; }
 }
 
 // オートセーブ（街に戻ったとき＝バトル・依頼・試験・レースの決着後とエリアの移動のあと）。
@@ -109,7 +114,7 @@ export function autoSave(state) {
   st.savedAt = new Date().toISOString();
   st.autoAt = st.savedAt;
   if (st.pos && (st.pos.area || 'west') !== st.area) st.pos = null; // 最後に GS でセーブした場所が今のエリアなら、そこから
-  try { localStorage.setItem(SLOT_KEY.auto, JSON.stringify(st)); return true; } catch (e) { return false; }
+  try { localStorage.setItem(SLOT_KEY.auto, stateJSON(st)); return true; } catch (e) { return false; }
 }
 
 // 書き出し・読み込み（JSON）。全部の枠をまとめて
@@ -198,12 +203,56 @@ export function validGhostRecord(r) {
     && r.laps.includes(r.best) && !!CARS[r.carId];
 }
 
+// コースレコード・順位・自己ベストに使う記録：今のルールの、自分で走った記録だけ（B2：読み込んだゴーストは版 pv を信用せず、数えない）
+export const courseRecords = (list) => ruleRecords(list).filter((r) => !r.imported);
+// 表の並び：自分の今のルールの記録 → 自分の旧ルールの記録 → 読み込んだゴースト
+const recGroup = (r) => (r.imported ? 2 : oldRule(r) ? 1 : 0);
+
+// 読み込んだゴーストの速さの検証（B2）。ありえない記録なら理由の文、問題なければ ''。
+// lapLen：1周（峠は計測区間）の長さ[m]。replay：{ rate, frames, stride, data, lead }
+// - どの周も「1周の長さ ÷ 360km/h」より速くない
+// - 周の合計 ≒ TOTAL、各周のセクターの合計 ≒ その周（±0.05秒）
+// - リプレイの長さ（frames ÷ rate）≒ TOTAL ＋ lead（±2秒）
+export const GHOST_VMAX = 360 / 3.6;
+export function ghostImplausible(rec, replay, lapLen) {
+  const fin = (x) => Number.isFinite(x);
+  if (!(lapLen > 0)) return 'コースの長さが分かりません';
+  const minLap = lapLen / GHOST_VMAX;
+  if (!(rec.best >= minLap) || rec.laps.some((l) => !(l >= minLap))) return `ありえない速さです（この長さ ${(lapLen / 1000).toFixed(2)}km は 360km/h でも ${minLap.toFixed(1)} 秒かかります）`;
+  if (rec.best !== Math.min(...rec.laps)) return 'ベストラップが周回の記録と合いません';
+  const sum = rec.laps.reduce((a, b) => a + b, 0);
+  if (Math.abs(sum - rec.total) > 0.05) return `周の合計（${sum.toFixed(3)}）と TOTAL（${rec.total.toFixed(3)}）が合いません`;
+  for (let i = 0; i < rec.laps.length; i++) {
+    const q = (rec.sectors[i] || []).filter(fin);
+    const ss = q.reduce((a, b) => a + b, 0);
+    if (q.some((x) => x <= 0) || ss > rec.laps[i] + 0.05 || (q.length >= 3 && Math.abs(ss - rec.laps[i]) > 0.05)) return `${i + 1}周目のセクターの合計が周のタイムと合いません`;
+  }
+  const rate = replay?.rate, frames = replay?.frames, lead = fin(replay?.lead) ? replay.lead : 0;
+  if (!(rate > 0) || !(frames > 0) || !replay.data || replay.data.length < frames * (replay.stride || 1)) return 'リプレイの中身が足りません';
+  const dur = frames / rate;
+  if (Math.abs(dur - (rec.total + lead)) > 2) return `リプレイの長さ（${dur.toFixed(1)}秒）が TOTAL（${rec.total.toFixed(1)}秒）と合いません`;
+  return '';
+}
+
+// 記録を消す（B2：記録画面の削除。importedOnly のときは読み込んだゴーストだけ）。戻り値：消したか
+export function deleteRecord(layoutKey, id, { importedOnly = true } = {}) {
+  const all = loadRecords(), list = all[layoutKey] || [];
+  const i = list.findIndex((r) => r.id === id && (!importedOnly || r.imported));
+  if (i < 0) return false;
+  list.splice(i, 1);
+  all[layoutKey] = list;
+  try { localStorage.setItem(REC_KEY, JSON.stringify(all)); } catch (e) { return false; }
+  deleteReplay(id);
+  return true;
+}
+
 export function addRecord(layoutKey, rec) {
   const all = loadRecords();
   const list = all[layoutKey] || [];
-  if (rec.pv == null && !rec.imported) rec.pv = PHYS_VER; // 読み込んだゴーストは書き出したときの版のまま（無ければ旧ルール）
+  if (rec.imported) delete rec.pv; // 読み込んだゴーストの版は信用しない（書き出したときの版は srcPv に残すだけ）
+  else if (rec.pv == null) rec.pv = PHYS_VER;
   list.push(rec);
-  list.sort((a, b) => oldRule(a) - oldRule(b) || a.best - b.best); // 今のルールの記録が先、旧ルールは後ろ
+  list.sort((a, b) => recGroup(a) - recGroup(b) || a.best - b.best); // 今のルールの記録が先、旧ルール、読み込んだゴーストは後ろ
   // 全体の上位20件に加えて、車種ごとの上位5件も残す（車種で絞り込めるように。B2）
   const per = {}, keep = [], removed = [];
   // 読み込んだゴーストは別枠（最新の5件まで）：自分の記録の枠を押し出さない
@@ -217,7 +266,7 @@ export function addRecord(layoutKey, rec) {
   all[layoutKey] = list;
   try { localStorage.setItem(REC_KEY, JSON.stringify(all)); } catch (e) { /* */ }
   for (const r of removed) deleteReplay(r.id);
-  return list.indexOf(rec);
+  return courseRecords(list).indexOf(rec); // 順位：自分の今のルールの記録の中で（読み込んだゴーストは数えない）
 }
 
 // ---------------- ARCADE の記録（メダル） ----------------

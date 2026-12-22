@@ -14,7 +14,7 @@ function curve(spec) {
 }
 
 // spec: 現在の仕様 / base: 比較用（純正など、点線で描く）
-export function powerGraph(spec, base = null, { w = 420, h = 220 } = {}) {
+export function powerGraph(spec, base = null, { w = 420, h = 220, baseLabel = '純正' } = {}) {
   const cv = el('canvas', { class: 'pgraph', width: w * 2, height: h * 2 });
   cv.style.width = `${w}px`; cv.style.height = `${h}px`;
   const c = cv.getContext('2d');
@@ -59,7 +59,7 @@ export function powerGraph(spec, base = null, { w = 420, h = 220 } = {}) {
   c.fillStyle = '#fff'; c.font = 'bold 11px sans-serif'; c.textAlign = 'left';
   c.fillText(`${pk.p.toFixed(0)}PS/${pk.rpm}rpm`, Math.min(R - 110, X(pk.rpm) - 30), Math.max(T + 10, YP(pk.p) - 6));
   c.fillText(`${tk.t.toFixed(0)}N·m/${tk.rpm}rpm`, Math.min(R - 110, X(tk.rpm) - 30), Math.min(Bm - 4, YT(tk.t) + 14));
-  if (base) { c.font = '10px sans-serif'; c.fillStyle = 'rgba(220,230,255,0.6)'; c.fillText('点線：比較（純正）', L + 4, T + 10); }
+  if (base) { c.font = '10px sans-serif'; c.fillStyle = 'rgba(220,230,255,0.6)'; c.fillText(`点線：比較（${baseLabel}）`, L + 4, T + 10); }
   return cv;
 }
 

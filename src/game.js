@@ -11,7 +11,7 @@ import { YokohamaWorld } from './render/yokohama.js';
 import { AREAS } from './data/map.js';
 import { CameraRig } from './render/cameras.js';
 import { Input, loadSettings, saveSettings } from './input.js';
-import { setMapZoomLevel, nextMapZoomLevel, setMapUp } from './ui/hud.js';
+import { setMapZoomLevel, nextMapZoomLevel, setMapUp, setLegendMode } from './ui/hud.js';
 import { AudioSys } from './audio.js';
 import { el } from './ui/ui.js';
 
@@ -51,6 +51,7 @@ export class Game {
     setAiLevel(this.settings.aiLevel);
     setMapZoomLevel(this.settings.mapZoomLv || 0);
     setMapUp(this.settings.mapUp);
+    setLegendMode(this.settings.mapLegend); // マップの凡例の出し方（B4）
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     this.renderer.setSize(window.innerWidth, window.innerHeight);

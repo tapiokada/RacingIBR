@@ -2,7 +2,7 @@
 import { NringFreeMode, NRING_AREA } from './nringfree.js';
 import { el, Menu, panel } from '../ui/ui.js';
 import { openSettings } from '../ui/settings.js';
-import { hasSave, loadGame, newGameState, fmtMoney, loadRecords, fmtTime, loadPracticeSetup, listSlots, exportSaves, importSaves, loadArcadeRecords, recordArcade } from '../save.js';
+import { hasSave, loadGame, newGameState, fmtMoney, loadRecords, fmtTime, loadPracticeSetup, listSlots, loadSlot, exportSaves, importSaves, loadArcadeRecords, recordArcade } from '../save.js';
 // セーブ枠の説明（所持金・勝利数・保存日時）
 const slotDesc = (st) => `${st.autoAt ? '［オート］' : `［スロット ${st.slot || 1}］`}［${diffOf(st).name}］${fmtMoney(st.money)}　${st.wins}勝　${st.savedAt ? new Date(st.savedAt).toLocaleString('ja-JP') : ''}`;
 import { LAYOUTS, AREAS, PRACTICE_GROUPS, groupOfLayout } from '../data/map.js';
@@ -20,12 +20,30 @@ const TOWN_SUB = {
 };
 import { TownMode } from './town.js';
 import { openLicenseCenter, saveGame as licSave } from './license.js';
+import { STAGES, stageTests, testLocked, TEST_BY_ID, MEDAL_NAME } from '../data/licenses.js';
 // 試験・リプレイが終わったらタイトルのライセンスセンターへ（license.js は ctx.townMode を new で呼ぶので、TitleMode を返す）
-function TitleBack(g, o) { if (g.story) licSave(g.story); return new TitleMode(g, { license: o.license || {} }); }
+function TitleBack(g, o) { if (g.story) { licSave(g.story); if (o.license?.test) rememberLastTest(chSlot, o.license.test); } return new TitleMode(g, { license: o.license || {} }); }
+// LICENSE CHALLENGE（B1）：挑戦するセーブ枠（1〜3 / 'auto'）。試験から戻ったときも同じ枠のまま
+let chSlot = null;
+// 枠ごとの「前回の試験」（タイトルの挑戦で最後に受けた試験の id）。ストーリーのセーブとは別のキー
+const LAST_CH_KEY = 'ibr.licChallenge.last';
+function lastTest(slot) { try { return JSON.parse(localStorage.getItem(LAST_CH_KEY) || '{}')[slot] || null; } catch (e) { return null; } }
+function rememberLastTest(slot, id) { if (slot == null) return; try { const o = JSON.parse(localStorage.getItem(LAST_CH_KEY) || '{}'); o[slot] = id; localStorage.setItem(LAST_CH_KEY, JSON.stringify(o)); } catch (e) { /* */ } }
+// 挑戦できる試験（取得済みの段階・レース以外）を段階の順に
+const challengeTests = (st) => STAGES.filter((S) => st.licenses?.granted?.[S.id] && !S.races).flatMap((S) => stageTests(S.id));
+// 枠の要約：取得済みの段階と、メダルの数
+function licSummary(st) {
+  const T = st.licenses?.tests || {}, n = (m) => Object.values(T).filter((r) => r?.medal === m).length;
+  const granted = STAGES.filter((S) => st.licenses?.granted?.[S.id]).map((S) => S.name);
+  return { granted, gold: n('gold'), silver: n('silver'), bronze: n('bronze') };
+}
+// おすすめの試験：段階の順で、ゴールドをまだ取っていない最初の試験（受験資格のあるもの）
+export function recommendedTest(st) { return challengeTests(st).find((t) => st.licenses?.tests?.[t.id]?.medal !== 'gold' && !testLocked(st, t)) || null; }
 import { PracticeMode } from './practice.js';
 import { TownFreeMode } from './townfree.js';
 import { ReplayMode } from './replay.js';
-import { getReplay, putReplay, addRecord, oldRule, ruleRecords, validGhostRecord } from '../save.js';
+import { getReplay, putReplay, addRecord, oldRule, courseRecords, validGhostRecord, ghostImplausible, deleteRecord } from '../save.js';
+import { refLaps, nextRefTarget } from '../ui/ranking.js';
 import { CARS, PLAYER, CAR_IDS, CAR_COLORS } from '../data/cars.js';
 import { ShutoFreeMode } from './shutofree.js';
 import { AmaFreeMode } from './amafree.js';
@@ -97,6 +115,7 @@ export class TitleMode {
     if (this.menu) this.menu.destroy();
     this.menuWrap.innerHTML = '';
     this.root.classList.toggle('nologo', !!opts.wide);
+    this.menuWrap.classList.remove('rec-wide');
     if (title) this.menuWrap.appendChild(el('div', { class: 'menu-title' }, title));
     this.credits.style.display = title ? 'none' : '';
     this.menuWrap.classList.toggle('tall', !!title);
@@ -104,10 +123,45 @@ export class TitleMode {
     this.menuWrap.appendChild(this.menu.root);
   }
 
-  // タイトルからライセンス試験（B1）：いちばん新しいセーブを読み、取得済みの段階だけ受けられる。終わるとタイトルのここへ戻る
-  licenseChallenge(sel) {
-    const g = this.game, save = hasSave() ? loadGame() : null;
-    if (!save) return;
+  // LICENSE CHALLENGE（B1）：まずセーブ枠を選ぶ（取得済みの段階・メダルの数つき）。記録はその枠へ保存する
+  licenseSlots() {
+    const back = () => this.showMain();
+    const rows = listSlots().filter(({ st }) => st);
+    this.setMenu([
+      ...rows.map(({ n, st }) => {
+        const S = licSummary(st), ok = challengeTests(st).length > 0;
+        return {
+          label: `${n === 'auto' ? 'オートセーブ' : `スロット ${n}`}　${ok ? `GOLD ${S.gold}・SILVER ${S.silver}・BRONZE ${S.bronze}` : '（挑戦できる段階なし）'}`, disabled: !ok,
+          sub: `${slotDesc(st)}　｜　取得済み：${S.granted.length ? S.granted.join('・') : 'なし'}`,
+          action: () => this.licenseSlotMenu(n),
+        };
+      }),
+      { label: '戻る', action: back },
+    ], back, 'LICENSE CHALLENGE — 記録を残すセーブ枠を選ぶ（メダル・自己ベストはこの枠に保存）');
+  }
+
+  // 枠を選んだあと：1行目に「おすすめ（ゴールド未取得の次の試験）」、2行目に「前回の試験」
+  licenseSlotMenu(n) {
+    const st = loadSlot(n);
+    if (!st) { this.licenseSlots(); return; }
+    chSlot = n;
+    const back = () => this.licenseSlots();
+    const medal = (id) => { const m = st.licenses?.tests?.[id]?.medal; return m ? MEDAL_NAME[m] : '未合格'; };
+    const rec = recommendedTest(st), lastId = lastTest(n), last = lastId && TEST_BY_ID[lastId] && challengeTests(st).includes(TEST_BY_ID[lastId]) ? TEST_BY_ID[lastId] : null;
+    this.setMenu([
+      rec ? { label: `おすすめ：${rec.id} ${rec.name}`, sub: `ゴールド未取得の次の試験（いま：${medal(rec.id)}）。説明の画面へ進みます`, action: () => this.licenseChallenge({ test: rec.id }, n) }
+        : { label: 'おすすめ：なし', disabled: true, sub: '挑戦できる試験はすべてゴールドです' },
+      ...(last ? [{ label: `前回の試験：${last.id} ${last.name}`, sub: `いま：${medal(last.id)}`, action: () => this.licenseChallenge({ test: last.id }, n) }] : []),
+      { label: 'ライセンスセンター（試験を選ぶ）', sub: '取得済みの段階の試験の一覧', action: () => this.licenseChallenge({}, n) },
+      { label: '戻る', action: back },
+    ], back, `LICENSE CHALLENGE — ${n === 'auto' ? 'オートセーブ' : `スロット ${n}`}`);
+  }
+
+  // タイトルからライセンス試験（B1）：選んだ枠のセーブを読み、取得済みの段階だけ受けられる。終わるとタイトルのここへ戻る
+  licenseChallenge(sel, slot = chSlot) {
+    const g = this.game, save = slot != null ? loadSlot(slot) : null;
+    if (!save) { this.licenseSlots(); return; }
+    chSlot = slot;
     g.story = structuredClone(save);
     g.story._chAuto = !!save.autoAt;
     g.story._ch = true; // タイトルからの挑戦：本編の「挑戦回数」に数えない（第五部の週の行動が済んだことにならないように）
@@ -115,18 +169,18 @@ export class TitleMode {
     this.menuWrap.innerHTML = '';
     openLicenseCenter(g, {
       ...sel, challenge: true, returnPos: { area: 'west', x: 0, z: 0, h: 0 }, townMode: TitleBack,
-      onClose: () => { g.input.pressed.clear(); this.showMain(); },
+      onClose: () => { g.input.pressed.clear(); this.licenseSlotMenu(slot); },
     });
   }
 
   showMain() {
     let chOk = false; // 取得済みの段階が1つも無ければ LICENSE CHALLENGE は選べない（低-2）
-    try { const sv = hasSave() ? loadGame() : null; chOk = !!sv && Object.values(sv.licenses?.granted || {}).some(Boolean); } catch (e) { /* */ }
+    try { chOk = listSlots().some(({ st }) => st && challengeTests(st).length > 0); } catch (e) { /* */ } // どれかの枠で
     this.setMenu([
       { label: 'STORY', sub: 'レーシングRPGモード', action: () => this.showStory() },
       { label: 'ARCADE', sub: '好きなサーキットでストーリーのライバル最大7台とレース／3〜5戦のカップ戦', action: () => this.arcadeTop() },
       { label: 'PRACTICE', sub: 'タイムアタック／フリーラン', action: () => this.showPractice() },
-      { label: 'LICENSE CHALLENGE', sub: !hasSave() ? 'ストーリーのセーブが必要です' : !chOk ? 'ライセンスの段階を1つ取ると挑戦できます' : '取得済みの段階の試験に再挑戦（記録はいちばん新しいセーブと共通）', disabled: !chOk, action: () => this.licenseChallenge({}) },
+      { label: 'LICENSE CHALLENGE', sub: !hasSave() ? 'ストーリーのセーブが必要です' : !chOk ? 'ライセンスの段階を1つ取ると挑戦できます' : '取得済みの段階の試験に再挑戦（記録を残すセーブ枠を選んでから）', disabled: !chOk, action: () => this.licenseSlots() },
       { label: 'COMMON SETTING', sub: 'キー配置・操作設定', action: () => this.showSettings() },
       { label: 'CREDITS', sub: '3Dモデルの出典', action: () => this.showCredits() },
     ]);
@@ -264,7 +318,7 @@ export class TitleMode {
     const recs = loadRecords();
     const layouts = LAYOUTS.filter((L) => groupOfLayout(L) === G.id);
     const bases = [...new Set(layouts.map((L) => L.base))].map((b) => layouts.filter((L) => L.base === b));
-    const bestOf = (Ls) => { const t = Ls.map((L) => ruleRecords(recs[L.key])[0]?.best).filter((x) => x != null); return t.length ? Math.min(...t) : null; }; // 旧ルールの記録は数えない（B15）
+    const bestOf = (Ls) => { const t = Ls.map((L) => courseRecords(recs[L.key])[0]?.best).filter((x) => x != null); return t.length ? Math.min(...t) : null; }; // 旧ルールの記録は数えない（B15）
     const go = (L) => (kind === 'rec' ? this.showRecords(L) : this.pickSetup(kind, L));
     const town = kind === 'free' && G.town ? [{ label: `${G.name}（全道路）`, sub: TOWN_SUB[G.town], action: () => this.pickSetup('town', null, G.town) }] : [];
     this.setMenu([
@@ -283,7 +337,7 @@ export class TitleMode {
     const recs = loadRecords();
     this.setMenu([
       ...Ls.map((L) => ({
-        label: L.dirName, sub: `BEST ${fmtTime(ruleRecords(recs[L.key])[0]?.best)}`,
+        label: L.dirName, sub: `BEST ${fmtTime(courseRecords(recs[L.key])[0]?.best)}`,
         action: () => (kind === 'rec' ? this.showRecords(L) : this.pickSetup(kind, L)),
       })),
       { label: '戻る', action: () => this.pickBase(kind, G, Ls[0].base) },
@@ -291,7 +345,10 @@ export class TitleMode {
   }
 
   pickSetup(kind, L, area = 'west') {
-    this.pickCar((o) => this.startPractice(kind, L, area, o), () => this.goBack(kind), `${L ? L.name : AREAS[area].name + '（全道路）'} — マシン選択`);
+    // 車種選択のカードに、このコースの自己ベスト（車種ごと・今のルール・読み込んだ記録は除く。B14）
+    const recs = L ? courseRecords(loadRecords()[L.key]) : null;
+    const bestOf = recs ? (id) => { const t = recs.filter((r) => r.carId === id).map((r) => r.best); return t.length ? Math.min(...t) : null; } : null;
+    this.pickCar((o) => this.startPractice(kind, L, area, o), () => this.goBack(kind), `${L ? L.name : AREAS[area].name + '（全道路）'} — マシン選択`, null, bestOf);
   }
 
   startPractice(kind, L, area, o) {
@@ -304,40 +361,40 @@ export class TitleMode {
   goBack(kind) { if (this.back) this.back(); else this.pickLayout(kind === 'town' ? 'free' : kind); }
 
   // マシン選択（PRACTICE・ARCADE 共通）：onPick({ carId, equipped, color, setup, setupKey })
-  pickCar(onPick, back, title, sel = null) {
+  pickCar(onPick, back, title, sel = null, bestOf = null) {
     const save = hasSave() ? loadGame() : null;
     const car = save ? save.garage[save.active] : null;
-    const again = (label) => () => this.pickCar(onPick, back, title, label); // 車種選択から戻ったときは、その項目を選んだまま
+    const again = (label) => () => this.pickCar(onPick, back, title, label, bestOf); // 車種選択から戻ったときは、その項目を選んだまま
     const keyed = (carId, equipped, color, setupKey, baseSetup = null) => onPick({ carId, equipped, color, setup: loadPracticeSetup(setupKey) || baseSetup, setupKey });
     this.setMenu([
       { label: 'ストーリーのマシン', disabled: !car, sub: car ? `${CARS[car.carId].name}　セーブデータのチューニング状態で走行` : 'セーブデータなし', action: () => keyed(car.carId, { ...car.equipped }, car.color, 'story', car.setup || null) },
       { label: 'ノーマル 86-GR', sub: CARS[PLAYER.car].ref + ' 相当', action: () => keyed(PLAYER.car, { ...CARS[PLAYER.car].stock }, PLAYER.color, 'stock') },
-      { label: 'ノーマル車（車種を選ぶ）', sub: `全${CAR_IDS.length}車種の純正状態から選んで走行`, action: () => this.pickCarModel((id) => onPick({ carId: id, equipped: { ...CARS[id].stock }, color: CAR_COLORS[id], setup: null, setupKey: null }), again('ノーマル車（車種を選ぶ）'), '車種選択（ノーマル）') },
-      { label: 'フルチューン（車種を選ぶ）', sub: `全${CAR_IDS.length}車種から選び、全パーツから自由に装着 → セッティング。組んだ内容は車種ごとに保存`, action: () => this.pickCarModel((id) => this.fullTune(id, onPick), again('フルチューン（車種を選ぶ）'), '車種選択（フルチューン）', 'full') },
+      { label: 'ノーマル車（車種を選ぶ）', sub: `全${CAR_IDS.length}車種の純正状態から選んで走行`, action: () => this.pickCarModel((id, col) => onPick({ carId: id, equipped: { ...CARS[id].stock }, color: col ?? CAR_COLORS[id], setup: null, setupKey: null }), again('ノーマル車（車種を選ぶ）'), '車種選択（ノーマル）', null, bestOf) },
+      { label: 'フルチューン（車種を選ぶ）', sub: `全${CAR_IDS.length}車種から選び、全パーツから自由に装着 → セッティング。組んだ内容は車種ごとに保存`, action: () => this.pickCarModel((id, col) => this.fullTune(id, onPick, col), again('フルチューン（車種を選ぶ）'), '車種選択（フルチューン）', 'full', bestOf) },
       { label: '戻る', action: back },
     ], back, title, sel);
   }
 
   // 車種選択（B14）：28車種のグリッドと3Dプレビュー・数値のバー（src/ui/carSelect.js）。タイトルの画面は隠しておく
-  pickCarModel(go, back, title, tune = null) {
+  pickCarModel(go, back, title, tune = null, bestOf = null) {
     if (this.menu) this.menu.destroy();
     this.menu = null;
     this.menuWrap.innerHTML = '';
     this.root.style.display = 'none';
     const show = () => { this.root.style.display = ''; };
     this.carSel = openCarSelect(this.game, {
-      title, index: this.lastCarModel, tune,
-      onPick: (id) => { this.carSel = null; this.lastCarModel = id; show(); go(id); },
+      title, index: this.lastCarModel, tune, bestOf,
+      onPick: (id, col) => { this.carSel = null; this.lastCarModel = id; show(); go(id, col); },
       onBack: () => { this.carSel = null; show(); back(); },
     });
   }
 
   // フルチューン：パーツ（ショップと同じ画面・全パーツ無料）→ セッティング → onPick
-  fullTune(carId, onPick) {
+  fullTune(carId, onPick, color = null) {
     if (this.menu) this.menu.destroy();
     this.menuWrap.innerHTML = '';
     this.root.style.display = 'none';
-    openFullTune(this.game, carId, (o) => { this.root.style.display = ''; onPick(o); });
+    openFullTune(this.game, carId, (o) => { this.root.style.display = ''; onPick(o); }, color);
   }
 
   // ---------------- ARCADE ----------------
@@ -526,41 +583,75 @@ export class TitleMode {
     g.transition(() => g.setMode(new RaceWeekendMode(g, { wk, phase: 'race' })), 450);
   }
 
-  // 記録（B2）：車種で絞り込み（◀▶）、ゴーストの書き出し・読み込み（JSON。友だちの走りと競える）
-  showRecords(L, carF = null) {
-    const all = (loadRecords()[L.key] || []).filter((r) => Array.isArray(r?.laps) && Array.isArray(r.sectors) && Number.isFinite(r.best)); // 壊れた記録は出さない（中-4）
+  // 記録（B2）：車種で絞り込み（◀▶）、ゴーストの書き出し・読み込み（JSON。友だちの走りと競える）。
+  // キー・パッドで操作：↑↓ 行を選ぶ、Enter（A）リプレイ、X 書き出す、Y 読み込んだゴーストを消す（2回押しで確定）、I 読み込む、←→ 車種、Esc（B）戻る
+  // 読み込んだゴーストは速さを検証し（save.js の ghostImplausible）、コースレコード・順位には入れない（表の最後に別にまとめる）
+  showRecords(L, carF = null, selId = null, note = '') {
+    const g = this.game;
+    const grp = (r) => (r.imported ? 2 : oldRule(r) ? 1 : 0);
+    const all = (loadRecords()[L.key] || []).filter((r) => Array.isArray(r?.laps) && Array.isArray(r.sectors) && Number.isFinite(r.best)) // 壊れた記録は出さない（中-4）
+      .sort((a, b) => grp(a) - grp(b) || a.best - b.best);
+    const own = courseRecords(all);
     const cars = [...new Set(all.map((r) => r.carId))];
     const list = carF ? all.filter((r) => r.carId === carF) : all;
+    let sel = Math.max(0, list.findIndex((r) => r.id === selId));
+    let armDel = null; // 削除の確認中の記録の id（Y をもう一度で削除）
     if (this.menu) this.menu.destroy();
     this.menuWrap.innerHTML = '';
-    const table = el('table', { class: 'rec-table' },
+    this.root.classList.add('nologo'); this.menuWrap.classList.add('tall', 'rec-wide'); this.credits.style.display = 'none'; // ロゴを隠して表を広く（setMenu で元に戻る）
+    const msg = el('div', { class: 'hint rec-msg' }, note);
+    const table = el('table', { class: 'rec-table rec-select' },
       el('tr', {}, el('th', {}, '#'), el('th', {}, '車種'), el('th', {}, 'BEST LAP'), el('th', {}, 'S1'), el('th', {}, 'S2'), el('th', {}, 'S3'), el('th', {}, 'TOTAL'), el('th', {}, '日時'), el('th', {}, '')));
+    const rows = [];
+    const replay = async (r, btn) => {
+      const rep = await getReplay(r.id);
+      if (!rep) { if (btn) btn.textContent = 'データなし'; msg.textContent = 'この記録のリプレイはありません'; return; }
+      off(); g.transition(() => g.setMode(new ReplayMode(g, { layout: L, replay: rep, record: r, back: () => new TitleMode(g, 'practice') })));
+    };
+    const exportRec = async (r, btn) => {
+      const rep = await getReplay(r.id);
+      if (!rep) { if (btn) btn.textContent = 'データなし'; msg.textContent = 'この記録のリプレイはありません（書き出せません）'; return; }
+      const { srcPv, ...rest } = r;
+      const blob = new Blob([JSON.stringify({ kind: 'ibr-ghost', v: 1, layoutKey: L.key, record: r.imported ? { ...rest, pv: srcPv } : r, replay: { ...rep, data: Array.from(rep.data, (x) => Math.round(x * 1000) / 1000) } })], { type: 'application/json' });
+      const a = el('a', { href: URL.createObjectURL(blob), download: `ghost_${L.key}_${r.carId}_${r.best.toFixed(3)}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      msg.textContent = `書き出しました：${CARS[r.carId]?.name || r.carId} ${fmtTime(r.best)}`;
+    };
+    const del = (r) => {
+      if (!r.imported) { msg.textContent = '自分の記録は消せません（消せるのは読み込んだゴーストだけ）'; return; }
+      if (armDel !== r.id) { armDel = r.id; msg.textContent = `読み込んだゴースト（${CARS[r.carId]?.name || r.carId} ${fmtTime(r.best)}）を消します。もう一度 ${g.input.hintFor('Y キー', 'Y')}（または「消す」）で確定`; paint(); return; }
+      deleteRecord(L.key, r.id);
+      off(); this.showRecords(L, carF, list[sel + 1]?.id || list[sel - 1]?.id, '読み込んだゴーストを消しました');
+    };
     list.forEach((r, i) => {
-      // 旧ルール（B15 の物理の変更より前）の記録は後ろにまとめて、見出しを付ける
-      if (oldRule(r) && (i === 0 || !oldRule(list[i - 1]))) table.appendChild(el('tr', {}, el('td', { colspan: '9', class: 'hint' }, '旧ルールの記録（車の個性とパーツの効き方の調整より前。今の順位とは別）')));
+      // 旧ルール（B15 の物理の変更より前）の記録・読み込んだゴーストは後ろにまとめて、見出しを付ける
+      if (grp(r) && (i === 0 || grp(list[i - 1]) !== grp(r))) table.appendChild(el('tr', {}, el('td', { colspan: '9', class: 'hint' }, grp(r) === 1 ? '旧ルールの記録（車の個性とパーツの効き方の調整より前。今の順位とは別）' : '読み込んだゴースト（速さを検証済み。コースレコード・順位には入りません。Y で削除）')));
       const bi = r.laps.indexOf(r.best);
       const sec = r.sectors[bi] || [];
       const btn = el('button', { class: 'mini-btn' }, '▶ リプレイ');
-      btn.onclick = async () => {
-        const rep = await getReplay(r.id);
-        if (!rep) { btn.textContent = 'データなし'; return; }
-        const g = this.game;
-        g.transition(() => g.setMode(new ReplayMode(g, { layout: L, replay: rep, record: r, back: () => new TitleMode(g, 'practice') })));
-      };
+      btn.onclick = (e) => { e.stopPropagation(); replay(r, btn); };
       const ex = el('button', { class: 'mini-btn' }, '書き出す');
-      ex.onclick = async () => {
-        const rep = await getReplay(r.id);
-        if (!rep) { ex.textContent = 'データなし'; return; }
-        const blob = new Blob([JSON.stringify({ kind: 'ibr-ghost', v: 1, layoutKey: L.key, record: r, replay: { ...rep, data: Array.from(rep.data, (x) => Math.round(x * 1000) / 1000) } })], { type: 'application/json' });
-        const a = el('a', { href: URL.createObjectURL(blob), download: `ghost_${L.key}_${r.carId}_${r.best.toFixed(3)}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      };
-      table.appendChild(el('tr', {}, el('td', {}, oldRule(r) ? '旧' : String(ruleRecords(all).indexOf(r) + 1)), el('td', {}, (CARS[r.carId]?.name || r.carId) + (r.tune === 'stock' ? '（ノーマル）' : r.tune ? '（チューン）' : '') + (r.imported ? '（読込）' : '')), el('td', { class: 'hl' }, fmtTime(r.best)), el('td', {}, fmtTime(sec[0])), el('td', {}, fmtTime(sec[1])), el('td', {}, fmtTime(sec[2])), el('td', {}, fmtTime(r.total)), el('td', {}, new Date(r.date).toLocaleString('ja-JP')), el('td', {}, btn, ex)));
+      ex.onclick = (e) => { e.stopPropagation(); exportRec(r, ex); };
+      const dx = r.imported ? el('button', { class: 'mini-btn del' }, '消す') : null;
+      if (dx) dx.onclick = (e) => { e.stopPropagation(); sel = i; del(r); };
+      const no = r.imported ? '読' : oldRule(r) ? '旧' : String(own.indexOf(r) + 1);
+      const tr = el('tr', { class: 'rec-row', onclick: () => { sel = i; armDel = null; paint(); } }, el('td', {}, no), el('td', {}, (CARS[r.carId]?.name || r.carId) + (r.tune === 'stock' ? '（ノーマル）' : r.tune ? '（チューン）' : '') + (r.imported ? '（読込）' : '')), el('td', { class: 'hl' }, fmtTime(r.best)), el('td', {}, fmtTime(sec[0])), el('td', {}, fmtTime(sec[1])), el('td', {}, fmtTime(sec[2])), el('td', {}, fmtTime(r.total)), el('td', {}, new Date(r.date).toLocaleString('ja-JP', { year: '2-digit', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })), el('td', { class: 'rec-btns' }, btn, ex, dx));
+      rows.push(tr); table.appendChild(tr);
     });
+    const paint = () => rows.forEach((tr, i) => { tr.classList.toggle('sel', i === sel); tr.classList.toggle('arm', list[i].id === armDel); if (i === sel) tr.scrollIntoView?.({ block: 'nearest' }); });
     const cycle = (d) => { const opts = [null, ...cars], i = opts.indexOf(carF); off(); this.showRecords(L, opts[(i + d + opts.length) % opts.length]); };
-    const filt = el('div', { class: 'hint' }, el('button', { class: 'mini-btn', onclick: () => cycle(-1) }, '◀'), `　車種：${carF ? CARS[carF]?.name || carF : 'すべて'}（${list.length}件）　`, el('button', { class: 'mini-btn', onclick: () => cycle(1) }, '▶'), '　ゴースト：TIME ATTACK で同じ車種・同じ仕様（ノーマル／チューン）の1位（無ければコースレコード）のベストラップが走ります（ゴースト表示の操作＝既定 P キー・パッドは右スティック←→で ON/OFF）');
-    const msg = el('div', { class: 'hint' });
-    const imp = el('button', { class: 'mini-btn' }, 'ゴーストを読み込む');
-    imp.onclick = () => {
+    const filt = el('div', { class: 'hint' }, el('button', { class: 'mini-btn', onclick: () => cycle(-1) }, '◀'), `　車種：${carF ? CARS[carF]?.name || carF : 'すべて'}（${list.length}件）　`, el('button', { class: 'mini-btn', onclick: () => cycle(1) }, '▶'), '　ゴースト：TIME ATTACK のポーズで「自己ベスト／コースレコード／読み込んだゴースト」から選べます（ゴースト表示の操作＝既定 P キー・パッドは右スティック←→で ON/OFF）');
+    const keys = el('div', { class: 'hint rec-keys' }, g.input.hintFor('↑↓：選ぶ　Enter：リプレイ　X：書き出す　Y：読み込んだゴーストを消す　I：読み込む　←→：車種　Esc：戻る', '十字↑↓：選ぶ　A：リプレイ　X：書き出す　Y：読み込んだゴーストを消す　十字←→：車種　B：戻る'));
+    // ライバルの参考タイム（街・峠のコース。B2）：1周あたりに直した値と、自分のベストとの差
+    const refs = refLaps(L.key), myBest = own[0]?.best ?? null;
+    let refBox = null;
+    if (refs.length) {
+      const T = nextRefTarget(refs, myBest);
+      const rt = el('table', { class: 'rec-table ref-table' }, el('tr', {}, el('th', {}, '名前'), el('th', {}, 'チーム'), el('th', {}, '車'), el('th', {}, '1周あたり'), el('th', {}, 'あなたのベストとの差（−は相手が速い）')),
+        ...refs.map((r) => el('tr', { class: r === T ? 'target' : myBest != null && r.lap >= myBest ? 'beaten' : '' }, el('td', {}, r.name + (r === T ? '　◀ 次の目標' : '')), el('td', {}, r.team), el('td', {}, r.car), el('td', { class: 'hl' }, fmtTime(r.lap)), el('td', {}, myBest == null ? '-' : `${r.lap - myBest >= 0 ? '+' : '−'}${Math.abs(r.lap - myBest).toFixed(3)}`))));
+      refBox = el('div', { class: 'ref-box' }, el('div', { class: 'hint' }, `ライバルの参考タイム（街のバトルを単独で完走したタイム ÷ ${L.course.laps || 1}周。スタートの分だけフライングラップより少し遅め）${T ? `　次の目標：${T.name} ${fmtTime(T.lap)}` : myBest != null ? '　全員より速い！' : ''}`), el('div', { class: 'ref-scroll' }, rt));
+    }
+    const imp = el('button', { class: 'mini-btn' }, 'ゴーストを読み込む（I）');
+    const doImport = () => {
       const inp = el('input', { type: 'file', accept: '.json,application/json' });
       inp.onchange = async () => {
         try {
@@ -571,23 +662,35 @@ export class TitleMode {
           if (!validGhostRecord(o.record)) throw new Error('記録の中身が壊れています');
           if (o.replay.carId && o.replay.carId !== o.record.carId) throw new Error('記録とリプレイの車種が違います');
           if (!Array.isArray(o.replay.data) || o.replay.data.length < 16 || !o.replay.data.every((x) => typeof x === 'number')) throw new Error('リプレイの中身が壊れています');
-          const id = `${L.key}_imp_${Date.now()}`, rec = { ...o.record, id, imported: true, laps: o.record.laps.slice(), sectors: o.record.sectors.map((q) => q.slice()) };
+          const path = getCoursePath(L), lapLen = path.open ? path.raceLen : path.length;
+          const bad = ghostImplausible(o.record, o.replay, lapLen); // ありえない速さ・合わない合計を弾く（版 pv は信用しない）
+          if (bad) throw new Error(bad);
+          const { pv, ...rest } = o.record;
+          const id = `${L.key}_imp_${Date.now()}`, rec = { ...rest, id, imported: true, srcPv: Number.isFinite(pv) ? pv : null, laps: o.record.laps.slice(), sectors: o.record.sectors.map((q) => q.slice()) };
           await putReplay(id, { ...o.replay, data: new Float32Array(o.replay.data) });
           addRecord(L.key, rec);
-          off(); this.showRecords(L, carF);
+          off(); this.showRecords(L, carF, id, `読み込みました：${CARS[rec.carId].name} ${fmtTime(rec.best)}（順位には入りません）`);
         } catch (e) { msg.textContent = `読み込めませんでした：${e.message}`; }
       };
       inp.click();
     };
+    imp.onclick = doImport;
     const back = el('button', { class: 'menu-item small' }, '戻る');
     back.onclick = () => { off(); this.goBack('rec'); };
     const off = this.game.input.onKey((e) => {
-      if (e.code === 'Escape') { off(); this.goBack('rec'); }
+      const r = list[sel];
+      if (e.code === 'Escape' || e.code === 'Backspace') { off(); this.goBack('rec'); }
       else if (e.code === 'ArrowLeft') cycle(-1);
       else if (e.code === 'ArrowRight') cycle(1);
+      else if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && list.length) { sel = (sel + (e.code === 'ArrowUp' ? -1 : 1) + list.length) % list.length; armDel = null; msg.textContent = ''; paint(); g.audio.beep(660, 0.04, 0.08); }
+      else if ((e.code === 'Enter' || e.code === 'Space') && r && !e.repeat) replay(r, null);
+      else if ((e.code === 'KeyX' || e.code === 'PadX') && r && !e.repeat) exportRec(r, null);
+      else if ((e.code === 'KeyY' || e.code === 'PadY') && r && !e.repeat) del(r);
+      else if (e.code === 'KeyI' && !e.repeat) doImport();
     });
     this.menu = { destroy: () => off() };
-    this.menuWrap.appendChild(panel(`${L.name} — 記録`, filt, list.length ? table : el('div', { class: 'hint' }, 'まだ記録がありません'), el('div', {}, imp), msg, back));
+    this.menuWrap.appendChild(panel(`${L.name} — 記録`, filt, list.length ? el('div', { class: 'rec-scroll' }, table) : el('div', { class: 'hint' }, 'まだ記録がありません'), keys, msg, refBox, el('div', {}, imp), back));
+    paint();
   }
 
   showSettings() {

@@ -533,3 +533,55 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .menu.compact .menu-item { padding: 3px 16px; }
 .menu.compact .menu-item .label { font-size: 16px; }
 .menu.compact .menu-item:not(.sel) .sub { display: none; } /* 説明は選んでいる項目だけ */
+/* 第5段階 UI：記録画面の行選択・ゴーストとの差・次の目標（B2） */
+.rec-scroll { max-height: 38vh; overflow-y: auto; }
+.rec-select tr.rec-row { cursor: pointer; }
+.rec-select tr.rec-row.sel td { background: rgba(255,45,109,.18); }
+.rec-select tr.rec-row.sel td:first-child { box-shadow: inset 3px 0 0 var(--pink); }
+.rec-select tr.rec-row.arm td { background: rgba(255,60,60,.35); }
+.mini-btn.del { color: #ff8a9a; }
+.rec-msg { color: var(--yellow); min-height: 1.2em; }
+.ref-box { margin-top: 6px; }
+.ref-scroll { max-height: 22vh; overflow-y: auto; }
+.ref-table tr.target td { color: var(--yellow); }
+.ref-table tr.beaten td { color: var(--dim); }
+.hud-tc .ghost-delta { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.hud-tr .next-target { color: var(--yellow); }
+.screen.title.nologo .title-menu.rec-wide { width: min(1180px, 94vw); }
+.title-menu.rec-wide .panel { width: auto; padding: 14px 20px; }
+.title-menu.rec-wide .rec-table td, .title-menu.rec-wide .rec-table th { padding: 3px 7px; white-space: nowrap; }
+.rec-btns .mini-btn { margin-left: 4px; }
+/* 凡例は最初の20秒と拡大中だけ（B4） */
+.hud-legend .legend-mini { display: none; }
+.hud-legend.mini .legend-full { display: none; }
+.hud-legend.mini .legend-mini { display: block; opacity: .8; }
+.pause-group-title { color: var(--yellow); font-size: 13px; letter-spacing: .1em; margin: 2px 0 6px; }
+/* 噂の相手（B7） */
+.rumor-badge { display: inline-block; background: #ffd54a; color: #1a1400; font-weight: 800; font-size: 11px; border-radius: 3px; padding: 0 5px; margin-right: 6px; vertical-align: 1px; }
+.rival-tag.rumor { border-color: #ffd54a; box-shadow: 0 0 8px #ffd54a80; }
+.enc-rumor { margin: 6px 0; color: #ffe38a; font-size: 14px; }
+/* ショップ（B3）：効かないパーツ・選んだパーツの仕様 */
+.part-row.noeffect .pname { text-decoration: line-through; text-decoration-color: #ff8a9a80; }
+.side-pick { color: var(--yellow); }
+.side-note { margin-top: 4px; }
+.side-note.nofit { color: #ff8a9a; }
+.best-budget { color: #41ff8a; }
+/* 車種選択（B14）：比較・色・自己ベスト */
+.cs-pin { margin-left: 5px; font-size: 10px; font-weight: 800; color: #111; background: #9ad0ff; border-radius: 3px; padding: 0 4px; vertical-align: 2px; }
+.cs-best { font-size: 10.5px; color: var(--yellow); font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; }
+.cs-best.none { color: var(--dim); }
+.cs-color { font-size: 11px; color: var(--text); margin: 2px 0; display: flex; align-items: center; gap: 6px; }
+.cs-color i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid #fff8; display: inline-block; }
+.cs-cmp { font-size: 11px; color: #9ad0ff; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+.cs-cmp i { width: 14px; height: 4px; background: #9ad0ff; display: inline-block; }
+.cs-cmp.none { color: var(--dim); }
+.cs-rbar .cs-pbar { position: absolute; left: 0; bottom: -4px; height: 3px; background: #9ad0ff; border-radius: 2px; }
+.cs-pv { color: #9ad0ff; font-weight: 600; }
+.carsel .cs-row { margin: 3px 0; grid-template-columns: 96px 1fr 118px; grid-template-rows: auto; }
+.carsel .cs-rl { font-size: 11px; }
+.carsel .cs-rbar { grid-row: 1; grid-column: 2; height: 8px; }
+.carsel .cs-rv { grid-row: 1; grid-column: 3; font-size: 11px; margin: 0; line-height: 1.25; }
+.carsel .cs-pv { display: block; font-size: 10px; }
+.carsel .cs-pv::before { content: none; }
+.carsel .cs-info > .hint { font-size: 10px; margin-top: 2px; }
+.carsel .cs-dsub { margin: 2px 0 4px; }

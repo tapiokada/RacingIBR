@@ -9,7 +9,7 @@ import { el, Menu, panel } from '../ui/ui.js';
 import { NODES, AREAS, LAYOUTS, COURSES, TOUGE_LAYOUTS, HARUNA_UNLOCK_WINS, SHUTO_UNLOCK_WINS, CIRCUIT_LAYOUTS, STORY_CIRCUIT_LAYOUTS, STORY_RACE_LAYOUTS, raceShortName, trackdayFee, townRoadBetween, laneOffset, areaStart, arriveSpot } from '../data/map.js';
 import { TrackDayMode, SESSION_TIME } from './trackday.js';
 import { raceEntryItems } from './raceweekend.js';
-import { pauseMenu, subMenuItem, settingsItem } from './common.js';
+import { pauseMenu, subMenuItem, groupedPause, goalInfo, goalHtml, goalPoi } from './common.js';
 import { ALL_RIVALS } from '../data/rivals.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { CruiseAI } from '../ai.js';
@@ -36,7 +36,9 @@ import { teamMenuItem } from './teamui.js';
 import { scheduleMenuItem } from './scheduleui.js';
 import { seasonOn } from '../data/schedule.js';
 import { raceCarOpen, RACE_CAR_NAME } from '../data/racecar.js';
-import { areaOpen, areaLockText, shutoOpen, rivalWins, zeroAppears, storyPart, partLabel, clueCount, CLUE_NEED, rumorRival, PARTS as STORY_PARTS } from '../data/storyparts.js';
+import { areaOpen, areaLockText, shutoOpen, rivalWins, zeroAppears, storyPart, partLabel, clueCount, CLUE_NEED, rumorRival, CLUES, zeroDefeated } from '../data/storyparts.js';
+// 手がかりの依頼（第一部。まだ達成していないもの）：マップの★に黄色の輪（B7）
+const clueQuestOf = (st, q) => !zeroDefeated(st) && CLUES.some((c) => c.quest === q.id) && !st.quests?.done?.[q.id];
 import { QUEST_TYPES, QUEST_START_R, STAR_COLOR, questTick, postedQuests, townRoute, questLimit, questStartSpot, questGoalSpot, questMarker, disposeMarker, pulseMarker, questTalk, QuestRunner, showQuestResult, questListItems } from './quest.js';
 
 export function coursePath(layout) {
@@ -84,7 +86,7 @@ export class TownMode {
     this.hud = new Hud(g.ui);
     this.hud.setMapCourse(null, area);
     // マップの凡例（B4）
-    this.hud.setLegend([[MAP_COLORS.self, '自車'], [MAP_COLORS.fresh, '未対戦'], [MAP_COLORS.defeated, '倒した'], [MAP_COLORS.lost, '負けた'], ['#ffd54a', '手がかり', 'ring'], ['#2ee6a8', 'GS', 'sq'], ['#b388ff', 'SHOP', 'sq'], [STAR_COLOR, '依頼', 'sq'], [EQ_COLOR, '本編', 'sq']]);
+    this.hud.setLegend([[MAP_COLORS.self, '自車'], [MAP_COLORS.fresh, '未対戦'], [MAP_COLORS.defeated, '倒した'], [MAP_COLORS.lost, '負けた'], ['#ffd54a', '手がかり（噂の相手・依頼）', 'ring'], ['#2ee6a8', 'GS', 'sq'], ['#b388ff', 'SHOP', 'sq'], [STAR_COLOR, '依頼', 'sq'], [EQ_COLOR, '本編', 'sq'], ['#ff8c1a', '目標', 'ring']], keysOf('mapZoom', g.settings));
     if (tutActive(st)) { this.tutBox = el('div', { class: 'tut-box' }); this.hud.left.appendChild(this.tutBox); this.tutT = 0; this.tutDrawn = -1; }
     this.labels = el('div', { class: 'labels' });
     g.ui.appendChild(this.labels);
@@ -115,9 +117,10 @@ export class TownMode {
     const present = new Set(s.entries.filter((e) => e.rival).map((e) => e.rival.id));
     const pool = this.availableRivals().filter((r) => !present.has(r.id));
     if (!pool.length) return;
-    // 未撃破を優先
-    const def = this.game.story.defeated;
-    pool.sort((a, b) => (def[a.id] || 0) - (def[b.id] || 0) + (Math.random() - 0.5) * 0.8);
+    // 噂の相手（手がかりを持つ。B7）→ 未撃破の順に優先
+    const st0 = this.game.story, def = st0.defeated;
+    const key = (r) => (rumorRival(st0, r.id) ? -3 : 0) + (def[r.id] || 0);
+    pool.sort((a, b) => key(a) - key(b) + (Math.random() - 0.5) * 0.8);
     if (!def.zero) { const z = pool.findIndex((x) => x.id === 'zero'); if (z > 0) pool.unshift(...pool.splice(z, 1)); } // 手がかりがそろったら、ゼロを真っ先に出す
     const r = pool[0];
     const pc = s.player.car;
@@ -143,7 +146,8 @@ export class TownMode {
       // 峠の端まで来たら（プレイヤーから見えない所で）入れ替える
       e.ai.onDeadEnd = () => { if (Math.hypot(e.car.x - pc.x, e.car.z - pc.z) > 90 && !this.encounter) { this.removeRival(e); return true; } return false; };
       e.mapColor = '#ff4d6d';
-      e.label = el('div', { class: 'rival-tag' }, el('b', {}, r.name), el('span', {}, `${CARS[r.car].name}　戦闘力 ${e.rating}`));
+      const rumor = rumorRival(this.game.story, r.id);
+      e.label = el('div', { class: 'rival-tag' + (rumor ? ' rumor' : '') }, el('b', {}, rumor ? el('span', { class: 'rumor-badge' }, '噂') : null, r.name), el('span', {}, `${CARS[r.car].name}　戦闘力 ${e.rating}`));
       this.labels.appendChild(e.label);
       return;
     }
@@ -275,48 +279,22 @@ export class TownMode {
     this.hud.update(dt);
     this.hud.drawTach(P.car);
     if (this.tutBox) this.tutTick(dt, P.car);
-    this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[P.carId].name}</span></div><div>エリア <b>${AREAS[this.area].name}</b></div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>戦績 <b>${st.wins}</b>勝 ${st.losses}敗</div>${this.goalHtml(P.car)}`;
+    this.goal = goalInfo(st, this.goalCtx());
+    this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[P.carId].name}</span></div><div>エリア <b>${AREAS[this.area].name}</b></div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>戦績 <b>${st.wins}</b>勝 ${st.losses}敗</div>${goalHtml(this.goal, P.car)}`;
     // マップ：自車＝赤、ライバル＝まだ戦っていない青・倒した濃い緑・倒しておらず負けたことがあるオレンジ（hud.js の rivalMapColor）
     const cars = s.entries.map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, self: e.isPlayer, color: e.rival ? rivalMapColor(st, e.rival.id) : MAP_COLORS.fresh, rumor: !!e.rival && rumorRival(st, e.rival.id) })); // rumor：手がかりを持つ相手（B7。マップに黄色の輪）
     const pois = g.world.poiMarkers.map((m) => ({ x: m.x, z: m.z, color: m.poi.type === 'shop' ? '#b388ff' : '#2ee6a8', label: m.poi.type === 'shop' ? 'SHOP' : 'GS' }));
     // 依頼：★＝依頼主の場所、依頼中は目的地
     if (this.quest) pois.push({ x: this.quest.goal.x, z: this.quest.goal.z, color: QUEST_TYPES[this.quest.q.type].color, label: 'GOAL' });
-    else for (const m of this.qMarkers) pois.push({ x: m.x, z: m.z, color: STAR_COLOR, label: '★依頼' });
+    else for (const m of this.qMarkers) { const clue = clueQuestOf(st, m.q); pois.push({ x: m.x, z: m.z, color: STAR_COLOR, label: clue ? '★手がかり' : '★依頼', ring: clue }); } // 手がかりの依頼は黄色の輪（B7）
     if (this.eqMarker && !this.quest) pois.push({ x: this.eqMarker.x, z: this.eqMarker.z, color: EQ_COLOR, label: '本編' });
     if (this.quest) this.quest.runner.drawHud();
-    this.hud.drawMap(cars, pois);
+    this.hud.drawMap(cars, [...pois, ...goalPoi(this.goal)]);
     this.updateLabels();
   }
 
-  // 今の目標（B4）：依頼の目的地 → 本編のマーカー → 本編の場所（別エリア）→ 部の目標。方向（自車から見た矢印）と距離
-  goalHtml(car) {
-    const st = this.game.story;
-    const dir = (x, z) => {
-      const dx = x - car.x, dz = z - car.z, [f0, f1] = car.fwd(), [r0, r1] = car.right();
-      const a = Math.atan2(dx * r0 + dz * r1, dx * f0 + dz * f1);
-      const d = Math.hypot(dx, dz);
-      return `${'↑↗→↘↓↙←↖'[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8]} ${d >= 1000 ? `${(d / 1000).toFixed(1)}km` : `${Math.round(d / 10) * 10}m`}`;
-    };
-    let t, w = '';
-    if (this.quest) { t = `依頼「${this.quest.q.title}」の目的地`; w = dir(this.quest.goal.x, this.quest.goal.z); }
-    else {
-      const eq = currentEQ(st);
-      if (eq && this.eqMarker) { t = `本編「${eq.title}」`; w = dir(this.eqMarker.x, this.eqMarker.z); }
-      else if (eq) t = `本編「${eq.title}」：${AREAS[eq.spot.area].name}「${eq.spot.name}」（エリア切り替えで移動）`;
-      else {
-        const n = storyPart(st), P = STORY_PARTS[n - 1];
-        t = P ? P.gate : '';
-        if (n === 1) {
-          t += `（手がかり ${Math.min(clueCount(st), CLUE_NEED)}/${CLUE_NEED}）`;
-          // いちばん近い「手がかりを持つ相手」（マップの黄色の輪）の方向（低-6）
-          let best = null, bd = 1e9;
-          for (const e of this.session.entries) if (e.rival && !e.sleep && rumorRival(st, e.rival.id)) { const d = Math.hypot(e.car.x - car.x, e.car.z - car.z); if (d < bd) { bd = d; best = e; } }
-          if (best) { t += `　噂の相手 ${best.rival.name}`; w = dir(best.car.x, best.car.z); } else t += '　マップの黄色い輪の相手・依頼を探す';
-        }
-      }
-    }
-    return t ? `<div class="hud-goal">目標：${t}${w ? `　<b>${w}</b>` : ''}</div>` : '';
-  }
+  // 今の目標（B4）：依頼の目的地 → 本編のマーカー → 本編の場所（別エリア）→ 部の目標。方向（自車から見た矢印）と距離（common.js の goalInfo）
+  goalCtx() { return { area: this.area, quest: this.quest, eqMarker: this.eqMarker, entries: this.session.entries }; }
 
   findFlashTarget() {
     const P = this.session.player.car;
@@ -401,6 +379,7 @@ export class TownMode {
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-car' }, `${CARS[r.car].name}　（${CARS[r.car].ref}）`),
       el('div', { class: 'hint' }, rivalInfo(this.game.story, r)), // 強さの★と賞金（B6）
+      rumorRival(this.game.story, r.id) ? el('div', { class: 'enc-rumor' }, el('span', { class: 'rumor-badge' }, '噂'), '不知火ゼロの手がかりを知っているらしい。勝てば話を聞ける') : null,
       el('div', { class: 'enc-line' }, `「${r.lines.meet}」`),
       el('div', { class: 'enc-vs' },
         el('div', {}, el('small', {}, 'YOU'), el('b', {}, String(mySpec.rating))),
@@ -556,15 +535,11 @@ export class TownMode {
     const g = this.game;
     this.paused = true;
     const st = g.story;
-    const closeMain = () => { menu.destroy(); dlg.remove(); };
+    let closeUi = null;
+    const closeMain = () => closeUi?.(); // 項目を選ぶとメニューは先に閉じている（groupedPause）。ここでは何もしないことが多い
     const reopen = (label) => this.pause(label);
-    const box = panel('PAUSE',
-      el('div', { class: 'hint' }, `所持金 ${fmtMoney(st.money)}　/　${st.wins}勝${st.losses}敗　/　プレイ時間 ${Math.floor(st.playtime / 60)}分`),
-      el('div', { class: 'hint' }, `${partLabel(storyPart(st))}${storyPart(st) === 1 ? `　手がかり ${Math.min(clueCount(st), CLUE_NEED)}/${CLUE_NEED}` : ''}`),
-      el('div', { class: 'hint' }, `現在地：${AREAS[this.area].name}エリア　／　セーブは各エリアのGSで行えます`));
-    const dlg = el('div', { class: 'screen dialog' }, box);
-    const resume = () => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.paused = false; };
-    // ポーズメニュー（B4）：「走る／車・チーム／物語／システム」の4つに分け、同じ画面の中で切り替える。
+    const resume = () => { closeMain(); this.paused = false; };
+    // ポーズメニュー（B4）：「走る／車・チーム／物語／システム」の4つに分け、同じ画面の中で切り替える（common.js の groupedPause）。
     // reopen(label) で開き直すときは、その項目のあるグループを開く
     const groups = [
       { id: 'run', label: '走る', sub: 'エリア切り替え・サーキットレース・走行会・ライセンスセンター', items: [
@@ -614,7 +589,7 @@ export class TownMode {
       }),
       {
         label: 'サーキットレース（8台出走）', sub: '国内6サーキット・ニュル・横浜GP・SAKABEでクラス別のレース（プラクティス・予選・決勝）と、24分・1時間の耐久レース（国内6サーキット・ニュル）。順位に応じて賞金',
-        action: () => { menu.destroy(); dlg.remove(); this.openRaces(); },
+        action: () => { closeMain(); this.openRaces(); },
       },
       subMenuItem(g, {
         label: 'サーキット走行会', sub: `今のマシンでサーキットを${SESSION_TIME / 60}分間走ってタイム計測（参加費が必要）`, reopen, beforeOpen: closeMain,
@@ -645,56 +620,46 @@ export class TownMode {
         };
       }),
       }),
-      ...(this.quest ? [] : [{ label: 'ライセンスセンター', sub: 'ライセンス試験（国内B・国内A …）：筆記・実技（ノーマル GR86・つくば）、取得状況・メダル・ドライバー評価', action: () => { menu.destroy(); dlg.remove(); this.openLicense({}); } }]),
+      ...(this.quest ? [] : [{ label: 'ライセンスセンター', sub: 'ライセンス試験（国内B・国内A …）：筆記・実技（ノーマル GR86・つくば）、取得状況・メダル・ドライバー評価', action: () => { closeMain(); this.openLicense({}); } }]),
       ] },
       { id: 'team', label: '車・チーム', sub: 'ガレージ・セッティング・チーム運営・スケジュール', items: [
       ...(this.quest ? [] : [{
         label: 'ガレージ', sub: `所有車${st.garage.length}台：全方位から確認・乗り換え・セッティング（車は各ショップの「中古車」タブで購入）`,
         action: () => {
-          menu.destroy(); dlg.remove();
+          closeMain();
           const P = this.session.player.car;
           const pos = { x: P.x, z: P.z, h: P.h, area: this.area };
           g.transition(() => g.setMode(new GarageMode(g, { area: this.area, returnPos: pos, view: g.rig.mode, townMode: TownMode })));
         },
       }]),
-      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整（★5フルカスタマイズパーツ）とパワー/トルク曲線', action: () => { menu.destroy(); dlg.remove(); this.openSetting(); } },
-      ...scheduleMenuItem(g, this, () => { menu.destroy(); dlg.remove(); }),
-      ...teamMenuItem(g, this, () => { menu.destroy(); dlg.remove(); this.paused = false; }),
+      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整（★5フルカスタマイズパーツ）とパワー/トルク曲線', action: () => { closeMain(); this.openSetting(); } },
+      ...scheduleMenuItem(g, this, () => { closeMain(); }),
+      ...teamMenuItem(g, this, () => { closeMain(); this.paused = false; }),
       ] },
       { id: 'story', label: '物語', sub: '本編・回想・依頼', items: [
-      ...eqMenuItems(g, this, () => { menu.destroy(); dlg.remove(); this.paused = false; }),
+      ...eqMenuItems(g, this, () => { closeMain(); this.paused = false; }),
       ...(this.quest ? [{ label: `依頼をあきらめる：${this.quest.q.title}`, sub: '依頼は失敗になります（マップには残ります）', action: () => { resume(); this.abortQuest('あきらめた'); } }] : []),
       {
         label: `依頼一覧（${postedQuests(st).length}件）`, sub: '届いている依頼と依頼主のいるエリア。マップの★の場所で止まって Enter',
         action: () => {
-          menu.destroy(); dlg.remove();
+          closeMain();
           const back = () => { g.input.pressed.clear(); this.paused = false; };
           const items = questListItems(st).map((it) => ({ ...it, action: back }));
           pauseMenu(g, '依頼一覧', [...(items.length ? items : [{ label: '（いまは依頼がありません）', disabled: true }]), { label: '戻る', action: back }], back);
         },
       },
       ] },
-      { id: 'sys', label: 'システム', sub: '共通設定・操作一覧・タイトルへ', items: [
-      { ...settingsItem(g, reopen), action: () => { closeMain(); settingsItem(g, reopen).action(); } },
-      { label: '操作一覧', sub: '全部の操作と、割り当てたキー', action: () => { closeMain(); openKeyList(g, () => reopen('操作一覧')); } },
+      { id: 'sys', label: 'システム', sub: '操作一覧・チュートリアル・タイトルへ（共通設定はいちばん上）', items: [
       ...(tutActive(st) ? [{ label: 'チュートリアルを飛ばす', sub: '操作の練習（走る・止まる・曲がる・パッシング・セーブ）を終わりにする', action: () => { st.tut.step = TUT.length; this.tutBox?.remove(); resume(); } }] : []),
-      { label: 'タイトルへ戻る', sub: '未セーブの進行は失われます', action: () => { menu.destroy(); g.transition(() => g.setMode(new TitleMode(g))); } },
+      { label: 'タイトルへ戻る', sub: '未セーブの進行は失われます', action: () => { closeMain(); g.transition(() => g.setMode(new TitleMode(g))); } },
       ] },
     ];
-    let menu = null;
-    const top = () => [
-      { label: '再開', action: resume },
-      ...groups.map((G) => ({ label: `${G.label}　▶`, sub: G.sub, action: () => render(G) })),
-    ];
-    const render = (G, sel) => {
-      menu?.destroy();
-      const items = G ? [...G.items, { label: '戻る', action: () => render(null, `${G.label}　▶`) }] : top();
-      menu = new Menu(g, items, { onBack: G ? () => render(null, `${G.label}　▶`) : resume, index: sel });
-      box.appendChild(menu.root);
-    };
-    const home = select != null && groups.find((G) => G.items.some((it) => it.label === select));
-    render(home || null, select);
-    g.ui.appendChild(dlg);
+    closeUi = groupedPause(g, {
+      title: 'PAUSE', groups, reopen, select, onResume: () => { this.paused = false; },
+      info: [`所持金 ${fmtMoney(st.money)}　/　${st.wins}勝${st.losses}敗　/　プレイ時間 ${Math.floor(st.playtime / 60)}分`,
+        `${partLabel(storyPart(st))}${storyPart(st) === 1 ? `　手がかり ${Math.min(clueCount(st), CLUE_NEED)}/${CLUE_NEED}` : ''}`,
+        `現在地：${AREAS[this.area].name}エリア　／　セーブは各エリアのGSで行えます`],
+    });
   }
 
   // サーキットレースの一覧（ポーズメニュー・スケジュールの「公式レース」から）

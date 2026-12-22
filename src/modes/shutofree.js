@@ -15,9 +15,10 @@ import { PART_BY_ID, CATEGORY_NAME, RANK_STARS } from '../data/parts.js';
 import { buildSpec } from '../physics/spec.js';
 import { activeCar, fuelState, addPart, fmtMoney } from '../save.js';
 import { TownMode, keyName } from './town.js';
-import { Hud, rivalMapColor } from '../ui/hud.js';
+import { Hud, rivalMapColor, MAP_COLORS } from '../ui/hud.js';
+import { keysOf } from '../ui/guide.js';
 import { VIEW_NAMES } from '../render/cameras.js';
-import { pauseMenu, subMenuItem, LapTracker, Countdown } from './common.js';
+import { pauseMenu, subMenuItem, groupedPause, goalInfo, goalHtml, goalPoi, LapTracker, Countdown } from './common.js';
 import { openSetup } from '../ui/setup.js';
 import { savePracticeSetup, fmtTime, markPracticeC1Visited } from '../save.js';
 import { AREAS, areaStart } from '../data/map.js';
@@ -129,6 +130,7 @@ export class ShutoFreeMode {
     g.rig.reset();
     this.hud = new Hud(g.ui);
     this.hud.setMapLines(this.mapLines());
+    if (this.opts.story) this.hud.setLegend([[MAP_COLORS.self, '自車'], [MAP_COLORS.fresh, '未対戦'], [MAP_COLORS.defeated, '倒した'], [MAP_COLORS.lost, '負けた'], ...(this.area === 'shinkan' ? [['#2fd3c8', 'GS', 'sq'], ['#ff4d6d', 'SHOP', 'sq']] : []), [STAR_COLOR, '依頼', 'sq'], ['#ff8c1a', '目標', 'ring']], keysOf('mapZoom', g.settings)); // マップの凡例（B4）
     this.session.onReset = () => this.hud.flash('RESET', 0.8);
     // リセット：今いる車線の進行方向へ向ける（首都高は一方通行。スピンして後ろを向いていても逆走にしない）
     // 大黒PA の駐車場では、その場で起こす（中心線へ動かすと建物に重なることがある）
@@ -412,7 +414,8 @@ export class ShutoFreeMode {
     this.hud.drawTach(this.P.car);
     const name = this.cur ? laneName(this.cur) : '';
     if (story) {
-      this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[this.P.carId].name}</span></div><div>${name}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>戦績 <b>${st.wins}</b>勝 ${st.losses}敗</div>`;
+      this.goal = this.bt ? null : goalInfo(st, { area: this.area, quest: this.quest, entries: this.session.entries }); // 今の目標（B4。バトル中は出さない）
+      this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[this.P.carId].name}</span></div><div>${name}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>戦績 <b>${st.wins}</b>勝 ${st.losses}敗</div>${goalHtml(this.goal, this.P.car)}`;
       // バトル中だけ SP ゲージを表示（終わったら消す）
       const tr = this.bt && this.bt.phase === 'race' ? this.gaugeHtml() : '';
       if (this.hud.tr.innerHTML !== tr) this.hud.tr.innerHTML = tr;
@@ -425,7 +428,7 @@ export class ShutoFreeMode {
     else if (story && postedQuests(st, 'shinkan').length) { const p = paSpot('quest'); pois.push({ x: p.x, z: p.z, color: STAR_COLOR, label: '★依頼' }); }
     if (story && this.area === 'shinkan') for (const [k, label, color] of [['gs', 'GS', '#2fd3c8'], ['shop', 'SHOP', '#ff4d6d']]) { const p = paSpot(k); pois.push({ x: p.x, z: p.z, color, label }); }
     if (this.quest) this.hud.mapZoom = 3000;
-    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }], pois);
+    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }], story ? [...pois, ...goalPoi(this.goal)] : pois);
     this.updateLabels();
   }
 
@@ -434,51 +437,63 @@ export class ShutoFreeMode {
     this.paused = true;
     const go = (make) => g.transition(() => g.setMode(make()));
     const reopen = (label) => this.pause(label);
+    const onResume = () => { this.paused = false; };
+    const setting = { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() };
+    // ポーズ（B4・#30）：街と同じ「走る／車・チーム／物語／システム」（common.js の groupedPause）
     if (this.opts.story) {
       const st = g.story;
       const inRace = this.bt && this.bt.phase === 'race';
-      pauseMenu(g, 'PAUSE', [
-        { label: '再開', action: () => { this.paused = false; } },
-        ...(this.quest ? [{ label: `依頼をあきらめる：${this.quest.q.title}`, sub: '依頼は失敗になります（大黒PAに残ります）', action: () => { this.paused = false; this.abortQuest('あきらめた'); } }] : []),
-        ...(inRace ? [{ label: 'リタイア', sub: '敗北扱い', action: () => { this.paused = false; this.endBattle('lose'); } }] : []),
-        { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() },
-        ...(inRace ? [] : [subMenuItem(g, {
-          label: 'エリア切り替え', sub: '首都高 C1・新環状 大黒PA・西池袋・南横浜・東池袋・榛名山・ニュルブルクリンクなどへ移動', reopen,
-          items: [
-            ...(this.area === 'c1' ? [this.opts.lane === 'c1_outer' ? 'c1_inner' : 'c1_outer'] : ['c1_outer', 'c1_inner']).map((lane) => ({
-              label: `${LANE_NAME[lane]}`, sub: 'スタート地点（江戸橋JCT付近）へ移動', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'c1', lane, pose: c1StartPose(lane), speed: 0 })),
-            })),
-            { label: '首都高 新環状 大黒PA', sub: 'B湾岸線の大黒PA（GS・パーツショップ・中古車店）へ移動', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: paPose(), speed: 0 })) },
-            { label: '西池袋（北池袋出口から）', sub: '首都高を降りて川越街道へ（GSでセーブできます）', action: () => go(() => this.toWest(0)) },
-            { label: '南横浜（新山下出口から）', sub: '山下・元町・本牧の街。本牧・GPコースにライバルが流している（セーブは大黒PA）', action: () => go(() => new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })) },
-            ...Object.values(AREAS).filter((a) => a.id !== 'west' && !a.hidden && (a.id !== 'haruna' || areaOpen(st, a.id))).flatMap((a) => (a.starts || [null]).map((sp) => ({
-              label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id, sp?.id) })),
-            }))),
-            nringAreaItem(g),
-          ],
-        })]),
-        { label: 'タイトルへ戻る', sub: `未セーブの進行は失われます　（所持金 ${fmtMoney(st.money)}　${st.wins}勝${st.losses}敗）`, action: () => go(() => new TitleMode(g)) },
-      ], () => { this.paused = false; }, { select });
+      groupedPause(g, {
+        reopen, select, onResume,
+        info: [`所持金 ${fmtMoney(st.money)}　/　${st.wins}勝${st.losses}敗　/　現在地：${this.cur ? laneName(this.cur) : '首都高'}　／　セーブは大黒PA の GS`],
+        groups: [
+          { id: 'run', sub: inRace ? 'リタイア' : 'エリア切り替え（C1・大黒PA・西池袋・南横浜・東池袋・榛名山・ニュル）', items: [
+            ...(inRace ? [{ label: 'リタイア', sub: '敗北扱い', action: () => { this.paused = false; this.endBattle('lose'); } }] : []),
+            ...(inRace ? [] : [subMenuItem(g, {
+              label: 'エリア切り替え', sub: '首都高 C1・新環状 大黒PA・西池袋・南横浜・東池袋・榛名山・ニュルブルクリンクなどへ移動', reopen,
+              items: [
+                ...(this.area === 'c1' ? [this.opts.lane === 'c1_outer' ? 'c1_inner' : 'c1_outer'] : ['c1_outer', 'c1_inner']).map((lane) => ({
+                  label: `${LANE_NAME[lane]}`, sub: 'スタート地点（江戸橋JCT付近）へ移動', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'c1', lane, pose: c1StartPose(lane), speed: 0 })),
+                })),
+                { label: '首都高 新環状 大黒PA', sub: 'B湾岸線の大黒PA（GS・パーツショップ・中古車店）へ移動', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: paPose(), speed: 0 })) },
+                { label: '西池袋（北池袋出口から）', sub: '首都高を降りて川越街道へ（GSでセーブできます）', action: () => go(() => this.toWest(0)) },
+                { label: '南横浜（新山下出口から）', sub: '山下・元町・本牧の街。本牧・GPコースにライバルが流している（セーブは大黒PA）', action: () => go(() => new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })) },
+                ...Object.values(AREAS).filter((a) => a.id !== 'west' && !a.hidden && (a.id !== 'haruna' || areaOpen(st, a.id))).flatMap((a) => (a.starts || [null]).map((sp) => ({
+                  label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id, sp?.id) })),
+                }))),
+                nringAreaItem(g),
+              ],
+            })]),
+          ] },
+          { id: 'team', sub: 'セッティング', items: [setting] },
+          { id: 'story', sub: '依頼', items: this.quest ? [{ label: `依頼をあきらめる：${this.quest.q.title}`, sub: '依頼は失敗になります（大黒PAに残ります）', action: () => { this.paused = false; this.abortQuest('あきらめた'); } }] : [] },
+          { id: 'sys', sub: '操作一覧・タイトルへ（共通設定はいちばん上）', items: [
+            { label: 'タイトルへ戻る', sub: `未セーブの進行は失われます　（所持金 ${fmtMoney(st.money)}　${st.wins}勝${st.losses}敗）`, action: () => go(() => new TitleMode(g)) },
+          ] },
+        ],
+      });
       return;
     }
     const c1Start = c1StartPose;
-    pauseMenu(g, 'PAUSE', [
-      { label: '再開', action: () => { this.paused = false; } },
-      { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() },
-      subMenuItem(g, {
-        label: 'エリア切り替え', sub: '首都高 C1・5号池袋線・新環状・西池袋タウンへ移動', reopen,
-        items: [
-          { label: 'C1 外回りのスタート地点', sub: '江戸橋JCT付近', action: () => go(() => new ShutoFreeMode(g, { ...this.carOpts(), area: 'c1', lane: 'c1_outer', pose: c1Start('c1_outer'), speed: 0 })) },
-          { label: 'C1 内回りのスタート地点', sub: '江戸橋JCT付近', action: () => go(() => new ShutoFreeMode(g, { ...this.carOpts(), area: 'c1', lane: 'c1_inner', pose: c1Start('c1_inner'), speed: 0 })) },
-          { label: '5号池袋線 北池袋入口', sub: '上り（都心方面）の入口', action: () => go(() => new ShutoFreeMode(g, { ...this.carOpts(), area: 'shuto5', pose: lanePose(SHUTO5.U, 12), speed: LINK_SPEED })) },
-          { label: '新環状 浜崎橋JCT から（1号羽田線 下り）', sub: '1号羽田線・K1横羽線を横浜方面へ', action: () => go(() => new ShutoFreeMode(g, { ...this.carOpts(), area: 'shinkan', pose: lanePose(SHINKAN.CW, 20), speed: LINK_SPEED })) },
-          { label: '新環状 江戸橋JCT から（6号・9号 湾岸方面）', sub: '9号深川線・B湾岸線を横浜方面へ', action: () => go(() => new ShutoFreeMode(g, { ...this.carOpts(), area: 'shinkan', pose: lanePose(SHINKAN.CCW, 20), speed: LINK_SPEED })) },
-          { label: '新環状 大黒PA', sub: 'B湾岸線の大黒PA', action: () => go(() => new ShutoFreeMode(g, { ...this.carOpts(), area: 'shinkan', pose: paPose(), speed: 0 })) },
-          { label: '西池袋タウン', sub: '北池袋出口から川越街道へ', action: () => go(() => this.toWest(0)) },
-        ],
-      }),
-      { label: 'PRACTICEメニューへ', action: () => go(() => new TitleMode(g, 'practice')) },
-    ], () => { this.paused = false; }, { select });
+    groupedPause(g, {
+      reopen, select, onResume, info: ['FREE RUN（首都高）'],
+      groups: [
+        { id: 'run', sub: 'エリア切り替え（C1・5号・新環状・西池袋）', items: [subMenuItem(g, {
+          label: 'エリア切り替え', sub: '首都高 C1・5号池袋線・新環状・西池袋タウンへ移動', reopen,
+          items: [
+            { label: 'C1 外回りのスタート地点', sub: '江戸橋JCT付近', action: () => go(() => new ShutoFreeMode(g, { ...this.carOpts(), area: 'c1', lane: 'c1_outer', pose: c1Start('c1_outer'), speed: 0 })) },
+            { label: 'C1 内回りのスタート地点', sub: '江戸橋JCT付近', action: () => go(() => new ShutoFreeMode(g, { ...this.carOpts(), area: 'c1', lane: 'c1_inner', pose: c1Start('c1_inner'), speed: 0 })) },
+            { label: '5号池袋線 北池袋入口', sub: '上り（都心方面）の入口', action: () => go(() => new ShutoFreeMode(g, { ...this.carOpts(), area: 'shuto5', pose: lanePose(SHUTO5.U, 12), speed: LINK_SPEED })) },
+            { label: '新環状 浜崎橋JCT から（1号羽田線 下り）', sub: '1号羽田線・K1横羽線を横浜方面へ', action: () => go(() => new ShutoFreeMode(g, { ...this.carOpts(), area: 'shinkan', pose: lanePose(SHINKAN.CW, 20), speed: LINK_SPEED })) },
+            { label: '新環状 江戸橋JCT から（6号・9号 湾岸方面）', sub: '9号深川線・B湾岸線を横浜方面へ', action: () => go(() => new ShutoFreeMode(g, { ...this.carOpts(), area: 'shinkan', pose: lanePose(SHINKAN.CCW, 20), speed: LINK_SPEED })) },
+            { label: '新環状 大黒PA', sub: 'B湾岸線の大黒PA', action: () => go(() => new ShutoFreeMode(g, { ...this.carOpts(), area: 'shinkan', pose: paPose(), speed: 0 })) },
+            { label: '西池袋タウン', sub: '北池袋出口から川越街道へ', action: () => go(() => this.toWest(0)) },
+          ],
+        })] },
+        { id: 'team', sub: 'セッティング', items: [setting] },
+        { id: 'sys', sub: '操作一覧・PRACTICE メニューへ（共通設定はいちばん上）', items: [{ label: 'PRACTICEメニューへ', action: () => go(() => new TitleMode(g, 'practice')) }] },
+      ],
+    });
   }
 
   // 大黒PA：ストーリーは GS（給油・セーブ）・パーツショップ・中古車店、PRACTICE はセッティング

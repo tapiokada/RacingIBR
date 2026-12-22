@@ -180,7 +180,7 @@ export function openLicenseCenter(g, ctx) {
         L.title ? el('div', { class: 'lic-title' }, `称号「${HIDDEN_TITLE}」`) : null,
         st.awards?.length ? el('div', { class: 'lic-title' }, `チームの記録：${st.awards.join('　')}`) : null,
         ex.length ? el('div', { class: 'lic-note' }, `走行会・レースの記録で免除：${ex.map((id) => `${id} ${TEST_BY_ID[id].name}`).join('、')}`) : null,
-        el('div', { class: 'hint' }, ctx.challenge ? 'LICENSE CHALLENGE：取得済みの段階の試験に再挑戦。記録（メダル・自己ベスト）はいちばん新しいセーブに保存され、ストーリーと共通です' : '記録はストーリーのセーブ（各エリアのGS）で保存されます')),
+        el('div', { class: 'hint' }, ctx.challenge ? `LICENSE CHALLENGE：取得済みの段階の試験に再挑戦。記録（メダル・自己ベスト）は選んだセーブ枠（${st._chAuto ? 'オートセーブ' : `スロット ${st.slot || 1}`}）に保存され、ストーリーと共通です` : '記録はストーリーのセーブ（各エリアのGS）で保存されます')),
     ];
     const items = STAGES.map((S) => {
       const n = STAGE_TEST_COUNT[S.id], tests = stageTests(S.id), ok = tests.filter((t) => testPassed(st, t.id)).length;
