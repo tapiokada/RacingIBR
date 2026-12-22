@@ -72,7 +72,7 @@ export class ReplayMode {
     const g = this.game;
     const inp = g.input;
     if (inp.hitCode('Escape')) { g.transition(() => g.setMode(this.opts.back())); return; }
-    if (inp.hitCode('Space')) this.playing = !this.playing;
+    if (inp.hitCode('Space') || inp.hitCode('PadX')) this.playing = !this.playing; // パッドは X
     if (inp.hitCode('ArrowRight')) this.t = Math.min(this.duration, this.t + 5);
     if (inp.hitCode('ArrowLeft')) this.t = Math.max(0, this.t - 5);
     if (inp.hitCode('ArrowUp')) this.speed = Math.min(4, this.speed * 2);
@@ -92,7 +92,7 @@ export class ReplayMode {
     const rec = this.opts.record;
     this.hud.tc.innerHTML = `<div class="lap">REPLAY ${this.playing ? '▶' : '❚❚'} ×${this.speed}</div><div class="time">${fmtTime(this.t)} / ${fmtTime(this.duration)}</div>`;
     this.hud.tr.innerHTML = rec ? `<div class="lbl">BEST</div><div class="big">${fmtTime(rec.best)}</div><div class="laps">${rec.laps.map((l, i) => `<div>L${i + 1} ${fmtTime(l)}</div>`).join('')}</div>` : '';
-    this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">視点 ${keyLabel(g.settings.keys.view)} / 1-4　一時停止 Space　早送り/巻戻し ←→　速度 ↑↓　終了 Esc</div>`;
+    this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">視点 ${keyLabel(g.settings.keys.view)} / 1-4　一時停止 Space（パッドは X）　早送り/巻戻し ←→　速度 ↑↓　終了 Esc</div>`;
     this.hud.drawMap([{ x: this.ghost.x, z: this.ghost.z, h: this.ghost.h, self: true }]);
   }
 

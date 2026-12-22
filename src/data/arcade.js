@@ -37,6 +37,31 @@ export function autoRivals(n, level, playerRating, keep = []) {
   return [...keep, ...pool.slice(0, Math.max(0, n - keep.length)).map((x) => x.id)];
 }
 
+// 強さの上乗せ（上位の Lv の区別）：自分の車が強いと、目安の戦闘力がライバルの最大（1622）を超えて同じ顔ぶれになり、
+// Lv9 と Lv10 が同じになる。選んだライバルの戦闘力の平均が目安に届かない分を Lv の段数で数え（目安の 1.1 倍ごとに 1 段。
+// 0.5 段までは誤差として数えない。最大 6 段）、その分だけ AI の腕前を上げ（1段 +0.006、上限 1.0）、
+// 他車との横の間隔の余裕を詰める（1段 −8%、下限 0.35＝攻撃的な性格と同じ）。顔ぶれが足りているときは 0（何も変えない）
+export function arcadeBoost(level, playerRating, rivals) {
+  if (!rivals?.length) return 0;
+  const avg = rivals.reduce((a, id) => a + rivalRating(id), 0) / rivals.length;
+  const b = Math.log(levelTarget(playerRating, level) / avg) / Math.log(1.1) - 0.5;
+  return Math.round(Math.max(0, Math.min(6, b)) * 100) / 100;
+}
+export const boostSkill = (skill, b) => (b > 0 ? Math.min(1, skill + 0.006 * b) : skill);
+export const boostMargin = (margin, b) => (b > 0 ? Math.max(0.35, (margin ?? 0.8) * (1 - 0.08 * b)) : margin);
+
+// シングルレースのメダルの条件：ライバル7台を今の強さで自動で選ぶ・周回数が規定（defaultLaps）以上・ポールポジションからではない
+// （スタート位置が「最後尾から」か「戦闘力順」で、戦闘力順でも自分が先頭にならないこと。ランダム・ポールは対象外）。
+// 戻り値：満たしていない条件の説明（空なら対象）
+export function medalMissing({ rivals, rivalsLv, level, laps, layout, grid, playerRating }) {
+  const why = [];
+  if (rivalsLv !== level || rivals.length !== MAX_RIVALS) why.push('ライバル7台を今の強さで自動で選ぶ');
+  if (laps < defaultLaps(layout)) why.push(`周回数 ${defaultLaps(layout)}周以上`);
+  if (!['last', 'rating'].includes(grid)) why.push('スタート位置は最後尾からか戦闘力順');
+  else if (grid === 'rating' && arcadeGrid('rating', rivals, playerRating)[0] === 'player') why.push('戦闘力順で自分がポールになるので最後尾から');
+  return why;
+}
+
 // グリッド順（'player' とライバルの id。先頭がポール）
 export function arcadeGrid(mode, rivals, playerRating) {
   const byRating = [...rivals].sort((a, b) => rivalRating(b) - rivalRating(a));

@@ -17,6 +17,7 @@ export const ACTIONS = [
   { id: 'flash', name: 'パッシング', def: 'KeyH' },
   { id: 'interact', name: '決定／入店', def: 'Enter' },
   { id: 'reset', name: '車両リセット', def: 'KeyR' },
+  { id: 'ghost', name: 'ゴースト表示（TIME ATTACK）', def: 'KeyP' },
 ];
 
 const SETTINGS_KEY = 'ibr.settings.v1';
@@ -47,15 +48,17 @@ export const DEFAULT_SETTINGS = {
 // ゲームパッド（標準配置 Gamepad.mapping === 'standard'）のボタンの割り当て。
 // action：その操作を押したことにする（held / hit）。code：そのキーを押したことにする（メニュー・Esc。hitCode と onKey へ流す）
 // repeat：押し続けるとくり返す（メニューのカーソル）
+// LB・RB・X・Y は走行中の操作のほかに、画面ごとの補助ボタンとして仮想のコード（PadLB / PadRB / PadX / PadY）も流す。
+// キーボードには無いコードなので、走行中の操作やキー配置とは重ならない（ショップのタブ・並べ替え、本編の自動送り・ページ送りなど）
 export const PAD_STEER_AXIS = 0; // 左スティックの左右
 export const PAD_THROTTLE_BTN = 7, PAD_BRAKE_BTN = 6; // RT / LT（アナログ）
 export const PAD_BUTTONS = [
   { b: 0, label: 'A', action: 'interact', code: 'Enter', what: '決定／入店' },
   { b: 1, label: 'B', code: 'Escape', what: '戻る／ポーズ' },
-  { b: 2, label: 'X', action: 'handbrake', what: 'ハンドブレーキ' },
-  { b: 3, label: 'Y', action: 'reverse', what: 'バック' },
-  { b: 4, label: 'LB', action: 'shiftDown', what: 'シフトダウン' },
-  { b: 5, label: 'RB', action: 'shiftUp', what: 'シフトアップ' },
+  { b: 2, label: 'X', action: 'handbrake', code: 'PadX', what: 'ハンドブレーキ（メニュー：ショップの並べ替え）' },
+  { b: 3, label: 'Y', action: 'reverse', code: 'PadY', what: 'バック（メニュー：車種選択の並べ替え・本編の自動送り）' },
+  { b: 4, label: 'LB', action: 'shiftDown', code: 'PadLB', what: 'シフトダウン（メニュー：前のタブ・並べ替え／本編のログを前のページへ）' },
+  { b: 5, label: 'RB', action: 'shiftUp', code: 'PadRB', what: 'シフトアップ（メニュー：次のタブ・並べ替え／本編のログを次のページへ）' },
   { b: 8, label: 'Back（View）', action: 'reset', what: '車両リセット（ライセンス試験は長押しでやり直し）' },
   { b: 9, label: 'Start（Menu）', code: 'Escape', what: 'ポーズ' },
   { b: 10, label: '左スティック押し込み', action: 'flash', what: 'パッシング' },
@@ -65,8 +68,15 @@ export const PAD_BUTTONS = [
   { b: 14, label: '十字キー←', code: 'ArrowLeft', repeat: true, what: 'メニューの選択・値を変える' },
   { b: 15, label: '十字キー→', code: 'ArrowRight', repeat: true, what: 'メニューの選択・値を変える' },
 ];
-// 右スティックの上下：バックミラー（上）・マップの拡大率（下）。メニューと重ならない
-export const PAD_RSTICK = [{ dir: -1, action: 'mirror', label: '右スティック↑', what: 'バックミラー' }, { dir: 1, action: 'mapZoom', label: '右スティック↓', what: 'マップの拡大率' }];
+// 右スティック：上下はバックミラー（上）・マップの拡大率（下）、左右（どちらでも）は TIME ATTACK のゴースト表示。メニューと重ならない
+// axis：2＝左右・3＝上下。dir：倒す向き（0＝どちらでも）
+export const PAD_RSTICK = [
+  { axis: 3, dir: -1, action: 'mirror', label: '右スティック↑', what: 'バックミラー' },
+  { axis: 3, dir: 1, action: 'mapZoom', label: '右スティック↓', what: 'マップの拡大率' },
+  { axis: 2, dir: 0, action: 'ghost', label: '右スティック←→', what: 'ゴースト表示（TIME ATTACK）' },
+];
+// パッドで流す仮想のコード（キー割当の待ち受けでは無視する）
+export const isPadCode = (code) => typeof code === 'string' && /^Pad(LB|RB|X|Y)$/.test(code);
 
 // スティックの倒し量 → ハンドル（デッドゾーンを除いて 0〜1 に伸ばし、感度の累乗）
 export function padSteerValue(x, dzLevel = 4, curve = 1.5) {
@@ -126,6 +136,7 @@ export class Input {
     this.listeners = [];
     this.capture = null; // キー割当待ち
     window.addEventListener('keydown', (e) => {
+      if (this.capture && isPadCode(e.code)) return; // パッドの補助ボタンはキーに割り当てない
       if (this.capture) { e.preventDefault(); const cb = this.capture; this.capture = null; cb(e.code); return; }
       // パッドのボタンから流したキー（synth）：押したことにする（hitCode・onKey）だけで、押し続けた扱い（held）にはしない
       // （十字キーの↑が副キーの↑＝アクセルにならないように）
@@ -168,21 +179,22 @@ export class Input {
     if (!list.length) { this.padPrev = {}; return; }
     const s = this.settings;
     const btn = (p, i) => { const b = p.buttons?.[i]; return !b ? 0 : typeof b === 'object' ? (b.value != null && (b.value > 0 || !b.pressed) ? b.value : b.pressed ? 1 : 0) : +b; };
-    let used = false, rs = 0;
+    let used = false;
+    const rax = { 2: 0, 3: 0 };
     const down = {};
     for (const p of list) {
       const st = padSteerValue(p.axes?.[PAD_STEER_AXIS] || 0, s.padDeadzone ?? 4, s.padSteerCurve ?? 1.5);
       if (Math.abs(st) > Math.abs(P.steer)) P.steer = st;
       P.throttle = Math.max(P.throttle, padPedalValue(btn(p, PAD_THROTTLE_BTN)));
       P.brake = Math.max(P.brake, padPedalValue(btn(p, PAD_BRAKE_BTN)));
-      const ry = p.axes?.[3] || 0; if (Math.abs(ry) > Math.abs(rs)) rs = ry;
+      for (const ax of [2, 3]) { const v = p.axes?.[ax] || 0; if (Math.abs(v) > Math.abs(rax[ax])) rax[ax] = v; }
       for (const m of PAD_BUTTONS) if (btn(p, m.b) > 0.5) down[m.b] = true;
     }
     if (P.steer || P.throttle || P.brake) used = true;
-    // 右スティックの上下（倒したときに1回）
+    // 右スティック（倒したときに1回）
     for (const m of PAD_RSTICK) {
-      const on = rs * m.dir > 0.7, key = 'rs' + m.dir;
-      if (on) this.padHeld.add(m.action);
+      const v = rax[m.axis], on = m.dir ? v * m.dir > 0.7 : Math.abs(v) > 0.7, key = 'rs' + m.axis + ':' + m.dir;
+      if (on) { this.padHeld.add(m.action); used = true; }
       if (on && !this.padPrev[key]) this.padPressed.add(m.action);
       down[key] = on;
     }
@@ -202,13 +214,15 @@ export class Input {
     // メニュー・Esc：キーを押したのと同じイベントを流す（Menu・設定画面・各モードの hitCode('Escape') がそのまま動く）
     for (const code of codes) {
       this.synth = true;
-      try { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code === 'Escape' ? 'Escape' : code === 'Enter' ? 'Enter' : code, bubbles: true, cancelable: true })); }
+      try { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code === 'Escape' ? 'Escape' : code === 'Enter' ? 'Enter' : isPadCode(code) ? 'Unidentified' : code, bubbles: true, cancelable: true })); }
       finally { this.synth = false; }
     }
   }
 
   // パッドを使っているか（最後に触った入力がパッド）
   padActive() { return this.pad.connected && this.device === 'pad'; }
+  // 画面の操作の説明：パッドを使っていればパッドのボタン、そうでなければキー
+  hintFor(keyText, padText) { return this.padActive() ? padText : keyText; }
 
   // 振動（衝突・縁石）。strong / weak：0〜1、ms：長さ。設定の強さを掛ける。続けて呼ばれても、弱いものは前の振動を上書きしない
   rumble(strong, weak, ms = 120) {

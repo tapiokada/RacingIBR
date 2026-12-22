@@ -57,7 +57,7 @@ const licUrl = (c) => { const m = c.match(/CC (BY(?:-NC)?(?:-SA)?) 4\.0/); retur
 import { openFullTune } from '../ui/fulltune.js';
 import { buildSpec } from '../physics/spec.js';
 import { ALL_RIVALS, RIVAL_BY_ID } from '../data/rivals.js';
-import { ARCADE_LAYOUTS, defaultLaps, MAX_RIVALS, GRID_MODES, autoRivals, arcadeGrid, rivalRating, levelTarget, CONDS, condText, medalOf, medalText, CUPS, CUP_BY_ID, CUP_LEVELS, CUP_POINTS, cupLevelName, cupLayout, cupRaceName, newCup, cupDone, cupStandings, cupGrid } from '../data/arcade.js';
+import { ARCADE_LAYOUTS, defaultLaps, MAX_RIVALS, GRID_MODES, autoRivals, arcadeGrid, rivalRating, levelTarget, CONDS, condText, medalOf, medalText, CUPS, CUP_BY_ID, CUP_LEVELS, CUP_POINTS, cupLevelName, cupLayout, cupRaceName, newCup, cupDone, cupStandings, cupGrid, arcadeBoost, medalMissing } from '../data/arcade.js';
 import { openCarSelect } from '../ui/carSelect.js';
 import { RaceWeekendMode } from './raceweekend.js';
 
@@ -313,20 +313,20 @@ export class TitleMode {
       { label: 'ストーリーのマシン', disabled: !car, sub: car ? `${CARS[car.carId].name}　セーブデータのチューニング状態で走行` : 'セーブデータなし', action: () => keyed(car.carId, { ...car.equipped }, car.color, 'story', car.setup || null) },
       { label: 'ノーマル 86-GR', sub: CARS[PLAYER.car].ref + ' 相当', action: () => keyed(PLAYER.car, { ...CARS[PLAYER.car].stock }, PLAYER.color, 'stock') },
       { label: 'ノーマル車（車種を選ぶ）', sub: `全${CAR_IDS.length}車種の純正状態から選んで走行`, action: () => this.pickCarModel((id) => onPick({ carId: id, equipped: { ...CARS[id].stock }, color: CAR_COLORS[id], setup: null, setupKey: null }), again('ノーマル車（車種を選ぶ）'), '車種選択（ノーマル）') },
-      { label: 'フルチューン（車種を選ぶ）', sub: `全${CAR_IDS.length}車種から選び、全パーツから自由に装着 → セッティング。組んだ内容は車種ごとに保存`, action: () => this.pickCarModel((id) => this.fullTune(id, onPick), again('フルチューン（車種を選ぶ）'), '車種選択（フルチューン）') },
+      { label: 'フルチューン（車種を選ぶ）', sub: `全${CAR_IDS.length}車種から選び、全パーツから自由に装着 → セッティング。組んだ内容は車種ごとに保存`, action: () => this.pickCarModel((id) => this.fullTune(id, onPick), again('フルチューン（車種を選ぶ）'), '車種選択（フルチューン）', 'full') },
       { label: '戻る', action: back },
     ], back, title, sel);
   }
 
   // 車種選択（B14）：28車種のグリッドと3Dプレビュー・数値のバー（src/ui/carSelect.js）。タイトルの画面は隠しておく
-  pickCarModel(go, back, title) {
+  pickCarModel(go, back, title, tune = null) {
     if (this.menu) this.menu.destroy();
     this.menu = null;
     this.menuWrap.innerHTML = '';
     this.root.style.display = 'none';
     const show = () => { this.root.style.display = ''; };
     this.carSel = openCarSelect(this.game, {
-      title, index: this.lastCarModel,
+      title, index: this.lastCarModel, tune,
       onPick: (id) => { this.carSel = null; this.lastCarModel = id; show(); go(id); },
       onBack: () => { this.carSel = null; show(); back(); },
     });
@@ -380,7 +380,8 @@ export class TitleMode {
     if (L !== A.layout) { A.layout = L; A.laps = defaultLaps(L); }
     const pr = buildSpec(A.car.carId, A.car.equipped, A.car.setup || null).rating;
     if (!A.rivals) { A.rivals = autoRivals(A.count, A.level, pr); A.rivalsLv = A.level; }
-    const medalOk = A.rivalsLv === A.level && A.rivals.length === MAX_RIVALS;
+    const why = () => medalMissing({ ...A, layout: L, playerRating: pr });
+    const boost = () => (A.rivalsLv === A.level ? arcadeBoost(A.level, pr, A.rivals) : 0);
     const re = (label) => this.arcadeSetup(L, label);
     const cl = (v, a, b) => Math.max(a, Math.min(b, v));
     const gm = () => GRID_MODES.find((m) => m.id === A.grid);
@@ -388,11 +389,11 @@ export class TitleMode {
       { get label() { return `周回数：◀ ${A.laps}周 ▶`; }, sub: '←→で変更', adjust: (d) => { A.laps = cl(A.laps + d, 1, 20); } },
       { get label() { return `スタート位置：◀ ${gm().name} ▶`; }, get sub() { return gm().desc; }, adjust: (d) => { const i = GRID_MODES.indexOf(gm()); A.grid = GRID_MODES[(i + d + GRID_MODES.length) % GRID_MODES.length].id; } },
       { label: `ライバルの台数：◀ ${A.rivals.length}台 ▶`, sub: `1〜${MAX_RIVALS}台（増やした分は自動で選ぶ）`, adjust: (d) => { const n = cl(A.rivals.length + d, 1, MAX_RIVALS); A.count = n; A.rivals = n < A.rivals.length ? A.rivals.slice(0, n) : autoRivals(n, A.level, pr, A.rivals); if (A.rivalsLv !== A.level) A.rivalsLv = null; setTimeout(() => re(`ライバルの台数：◀ ${n}台 ▶`)); } },
-      { get label() { return `自動で選ぶ強さ：◀ Lv${A.level} ▶`; }, get sub() { return `Lv5 が自分の車（戦闘力 ${pr}）と同じくらい。目安の戦闘力 ${Math.round(levelTarget(pr, A.level))}`; }, adjust: (d) => { A.level = cl(A.level + d, 1, 10); } },
+      { get label() { return `自動で選ぶ強さ：◀ Lv${A.level} ▶`; }, get sub() { const b = boost(); return `Lv5 が自分の車（戦闘力 ${pr}）と同じくらい。目安の戦闘力 ${Math.round(levelTarget(pr, A.level))}${b > 0 ? `（ライバルの戦闘力が目安に届かない分、AI の腕前と攻めを上乗せ ＋${b.toFixed(1)}段）` : ''}`; }, adjust: (d) => { A.level = cl(A.level + d, 1, 10); } },
       ...this.condItems(A.cond),
       { label: 'ライバルを自動で選ぶ', sub: `強さ Lv${A.level} で ${A.rivals.length}台を選び直す${A.rivalsLv !== A.level ? '（今のライバルは別の強さか手動で選んだもの）' : ''}`, action: () => { A.rivals = autoRivals(A.rivals.length, A.level, pr); A.rivalsLv = A.level; re('ライバルを自動で選ぶ'); } },
       ...A.rivals.map((id, k) => { const r = RIVAL_BY_ID[id]; return { label: `ライバル${k + 1}：${r.name}`, sub: `${CARS[r.car].name}　戦闘力 ${rivalRating(id)}　${r.team}　（Enter で変更）`, action: () => this.arcadePickRival(k, pr) }; }),
-      { label: 'レース開始', sub: `${L.name}　${A.laps}周・${A.rivals.length + 1}台・${condText(A.cond)}　${medalOk ? `メダルの対象（Lv${A.level}）` : 'メダルの対象外（ライバル7台を今の強さで自動で選ぶと対象）'}`, action: () => this.arcadeGo() },
+      { get label() { return 'レース開始'; }, get sub() { const w = why(); return `${L.name}　${A.laps}周・${A.rivals.length + 1}台・${condText(A.cond)}　${!w.length ? `メダルの対象（Lv${A.level}）` : `メダルの対象外（${w.join('・')}で対象）`}`; }, action: () => this.arcadeGo() },
       { label: '戻る', action: () => this.arcadeCourse(L.base) },
     ];
     this.setMenu(items, () => this.arcadeCourse(L.base), `ARCADE — ${L.name}　｜　${CARS[A.car.carId].name}（戦闘力 ${pr}）`, sel, { wide: true, compact: true });
@@ -413,9 +414,10 @@ export class TitleMode {
   arcadeGo() {
     const g = this.game, A = arcadeState;
     const pr = buildSpec(A.car.carId, A.car.equipped, A.car.setup || null).rating;
-    const medalLv = A.rivalsLv === A.level && A.rivals.length === MAX_RIVALS ? A.level : null;
+    const medalLv = !medalMissing({ ...A, playerRating: pr }).length ? A.level : null;
+    const boost = A.rivalsLv === A.level ? arcadeBoost(A.level, pr, A.rivals) : 0;
     const wk = { layout: A.layout, entrants: [...A.rivals], laps: A.laps, grid: arcadeGrid(A.grid, A.rivals, pr), done: {}, money: null,
-      arcade: { car: A.car, cond: { ...A.cond }, medalLv, back: () => new TitleMode(g, 'arcade') } };
+      arcade: { car: A.car, cond: { ...A.cond }, medalLv, boost, back: () => new TitleMode(g, 'arcade') } };
     g.transition(() => g.setMode(new RaceWeekendMode(g, { wk, phase: 'race' })), 450);
   }
 
@@ -520,7 +522,7 @@ export class TitleMode {
   cupGo() {
     const g = this.game, cup = arcadeState.cup, C = CUP_BY_ID[cup.id], R = C.races[cup.idx];
     const wk = { layout: cupLayout(R.key), entrants: [...cup.rivals], laps: R.laps, grid: cupGrid(cup), done: {}, money: null,
-      arcade: { car: cup.car, cond: cup.cond, cup, medalLv: cup.lv, label: `${C.name} 第${cup.idx + 1}戦`, back: () => new TitleMode(g, 'cup') } };
+      arcade: { car: cup.car, cond: cup.cond, cup, medalLv: cup.lv, boost: arcadeBoost(cup.lv, cup.playerRating, cup.rivals), label: `${C.name} 第${cup.idx + 1}戦`, back: () => new TitleMode(g, 'cup') } };
     g.transition(() => g.setMode(new RaceWeekendMode(g, { wk, phase: 'race' })), 450);
   }
 

@@ -175,7 +175,7 @@ export function openShop(game, state, area, onClose, opts = {}) {
         list.appendChild(row(stock.special));
       }
       const SORT_NAME = { none: '入荷順', rating: '戦闘力の高い順', value: '戦闘力あたりの安い順' };
-      list.appendChild(el('div', { class: 'key-sep' }, `在庫車（純正）　並べ替え：${SORT_NAME[carSort]}（S キーで切り替え）`));
+      list.appendChild(el('div', { class: 'key-sep' }, `在庫車（純正）　並べ替え：${SORT_NAME[carSort]}（${game.input.hintFor('S キー', 'X ボタン')}で切り替え）`));
       const cars = [...stock.cars];
       if (carSort === 'rating') cars.sort((a, b) => b.rating - a.rating); else if (carSort === 'value') cars.sort((a, b) => a.per - b.per);
       for (const L of cars) list.appendChild(row(L));
@@ -218,7 +218,8 @@ export function openShop(game, state, area, onClose, opts = {}) {
     close.onclick = () => done();
     index = Math.min(index, rows.length - 1);
     wrap.appendChild(panel(opts.title || `TUNE SHOP — ${CARS[car.carId].name}`,
-      el('div', { class: 'shop-head' }, el('span', {}, free ? '全パーツから自由に装着（無料）' : `所持金 ${fmtMoney(state.money)}`), el('span', { class: 'hint' }, free ? '↑↓:選択　←→:パーツ変更　Esc/決定:セッティングへ' : 'Tab:タブ切替　↑↓:選択　←→:パーツ変更　Enter:購入/売却　Esc:出る')),
+      el('div', { class: 'shop-head' }, el('span', {}, free ? '全パーツから自由に装着（無料）' : `所持金 ${fmtMoney(state.money)}`), el('span', { class: 'hint' }, game.input.hintFor(free ? '↑↓:選択　←→:パーツ変更　Esc/決定:セッティングへ' : 'Tab:タブ切替　↑↓:選択　←→:パーツ変更　Enter:購入/売却　Esc:出る',
+        free ? '十字↑↓:選択　十字←→:パーツ変更　B:セッティングへ' : 'LB/RB:タブ切替　十字↑↓:選択　十字←→:パーツ変更　A:購入/売却　B:出る'))),
       tabs,
       el('div', { class: 'shop-body' }, list, tab === 'car' ? el('div', { class: 'shop-side' }, previewBox()) : el('div', { class: 'shop-side' }, statsBox(spec, buildSpec(car.carId, CARS[car.carId].stock)), el('div', { class: 'key-sep' }, 'パワー・トルク曲線（点線：純正）'), powerGraph(spec, buildSpec(car.carId, CARS[car.carId].stock), { w: 330, h: 180 }))),
       close));
@@ -245,13 +246,14 @@ export function openShop(game, state, area, onClose, opts = {}) {
 
   const off = game.input.onKey((e) => {
     if (!wrap.isConnected) return;
-    if (e.code === 'Tab' && !free) { const order = ['equip', 'buy', 'sell', 'car']; tab = order[(order.indexOf(tab) + 1) % 4]; index = 0; build(); }
+    // タブ：Tab（Shift+Tab で前）／パッドの RB・LB
+    if ((e.code === 'Tab' || e.code === 'PadRB' || e.code === 'PadLB') && !free) { const order = ['equip', 'buy', 'sell', 'car'], d = e.code === 'PadLB' || (e.code === 'Tab' && e.shiftKey) ? -1 : 1; tab = order[(order.indexOf(tab) + d + 4) % 4]; index = 0; build(); }
     else if (e.code === 'ArrowDown' && rows.length) { if (confirmId) { confirmId = null; build(); } index = (index + 1) % rows.length; hl(); rows[index].row.scrollIntoView({ block: 'nearest' }); }
     else if (e.code === 'ArrowUp' && rows.length) { if (confirmId) { confirmId = null; build(); } index = (index - 1 + rows.length) % rows.length; hl(); rows[index].row.scrollIntoView({ block: 'nearest' }); }
     else if (e.code === 'ArrowLeft') rows[index]?.left?.();
     else if (e.code === 'ArrowRight') rows[index]?.right?.();
     else if (e.code === 'Enter') rows[index]?.act?.();
-    else if (e.code === 'KeyS' && tab === 'car') { const L = ['none', 'rating', 'value']; carSort = L[(L.indexOf(carSort) + 1) % 3]; index = 0; build(); }
+    else if ((e.code === 'KeyS' || e.code === 'PadX') && tab === 'car') { const L = ['none', 'rating', 'value']; carSort = L[(L.indexOf(carSort) + 1) % 3]; index = 0; build(); }
     else if (e.code === 'Escape') done();
   });
 

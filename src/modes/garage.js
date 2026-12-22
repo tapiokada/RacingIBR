@@ -176,8 +176,8 @@ export class GarageMode {
     const info = el('div', { class: 'stats garage-spec' }, ...rows.map(([k, v]) => (v === '' ? el('div', { class: 'key-sep' }, k) : el('div', { class: 'stat' }, el('span', {}, k), el('b', {}, v)))));
     const parts = el('div', { class: 'garage-parts' }, ...CATEGORIES.map((c) => { const p = car.equipped[c.id] ? PART_BY_ID[car.equipped[c.id]] : null; return p ? el('span', {}, `${c.name}：${p.name}`) : ''; }));
     const left = panel(`GARAGE（${st.garage.length}台${rc ? '＋レーシングマシン' : ''}）`, list,
-      el('div', { class: 'hint' }, '↑↓：車を選ぶ　Enter：乗り換え／セッティング／タイムランキング　T：サーキットのタイムランキング　Esc：街へ戻る'),
-      el('div', { class: 'hint' }, '←→：回転　Z/X：上下　C/V：寄る/離れる　1〜6：前/後/左/右/真上/真下　G：シャシー表示　ドラッグ・ホイールでも操作'));
+      el('div', { class: 'hint' }, '↑↓：車を選ぶ　Enter：乗り換え／セッティング／タイムランキング　T（パッドは Y）：サーキットのタイムランキング　Esc：街へ戻る'),
+      el('div', { class: 'hint' }, '←→：回転　Z/X：上下　C/V：寄る/離れる　1〜6：前/後/左/右/真上/真下　G（パッドは X）：シャシー表示　ドラッグ・ホイールでも操作'));
     const right = panel(this.nameAt(), el('div', { class: 'hint' }, this.isRace() ? 'サーキットレース・耐久レースはこの車で出る。サーキット走行会では公道仕様と選べる。パーツはカルマが決める（セッティングとタイヤのコンパウンドは変えられる）' : def.ref), info,
       el('div', { class: 'key-sep' }, 'パワー・トルク曲線（点線：純正）'), powerGraph(sp, buildSpec(car.carId, def.stock), { w: 300, h: 140 }), parts,
       el('div', { class: 'hint legend' }, '黄：重心　水色：車軸　緑：駆動輪　矢印：空力（青＝ダウンフォース、赤＝揚力）'));
@@ -263,8 +263,8 @@ export class GarageMode {
       if (inp.hitCode('ArrowDown')) { this.idx = (this.idx + 1) % this.count(); this.showCar(); }
       if (inp.hitCode('ArrowUp')) { this.idx = (this.idx - 1 + this.count()) % this.count(); this.showCar(); }
       if (inp.hitCode('Enter')) this.openActions();
-      if (inp.hitCode('KeyT')) this.openRanking();
-      if (inp.hitCode('KeyG')) { this.chassisView = !this.chassisView; this.helpers.visible = this.chassisView; }
+      if (inp.hitCode('KeyT') || inp.hitCode('PadY')) this.openRanking();
+      if (inp.hitCode('KeyG') || inp.hitCode('PadX')) { this.chassisView = !this.chassisView; this.helpers.visible = this.chassisView; }
       for (const [k, [y, p, name]] of Object.entries(VIEWS)) if (inp.hitCode(k)) { this.tYaw = y; this.tPitch = p; this.autoSpin = false; this.viewLabel.textContent = name; }
       const rot = (inp.down.has('ArrowLeft') ? 1 : 0) - (inp.down.has('ArrowRight') ? 1 : 0);
       if (rot) { this.tYaw += rot * dt * 1.6; this.autoSpin = false; }
