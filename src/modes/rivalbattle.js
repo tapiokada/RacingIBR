@@ -76,6 +76,7 @@ export const RIVAL_METHODS = {
       if (s.entries.some((e) => Math.hypot(e.car.x - pos.x, e.car.z - pos.z) < 40)) continue;
       const cruise = (c0 + Math.random() * (c1 - c0)) / 3.6;
       const e = s.addCar({ carId: r.car, equipped: r.parts, setup: r.setup || null, color: r.color, name: r.name, fuel: { liters: rivalFuel(CARS[r.car].tank || 50, tries), tank: CARS[r.car].tank || 50 } });
+      e.car.fuelRate = 0; // ライバルの燃料は重さだけ（減らない）
       e.car.place(pos.x, pos.z, pos.h, cruise, pos.y);
       e.ai = new RaceAI(e.car, track, r.skill, { margin: r.margin, vmax: cruise });
       e.track = track; e.cruise = cruise; e.rival = r; e.cool = 0; e.laneK = laneK; e.ai.laneK = laneK;

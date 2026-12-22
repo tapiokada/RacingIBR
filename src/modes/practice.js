@@ -122,7 +122,7 @@ export class PracticeMode {
     this.hud.tc.innerHTML = `<div class="lap">${lapNo}</div><div class="time">${fmtTime(cur)}</div><div class="sectors">${this.sectorFlash}</div>`;
     const rows = tr.laps.map((l, i) => `<div class="${l === tr.best ? 'best' : ''}">L${i + 1} ${fmtTime(l)}</div>`).slice(-5).join('');
     const gh = this.ghostRec ? `<div class="lbl">GHOST ${this.ghostOn ? fmtTime(this.ghostRec.best) : 'OFF'}（${g.input.hintFor(keysOf('ghost', g.settings), 'R←→')}）</div>` : '';
-    const rec = this.sd ? (this.sd.target ? `<div class="lbl">${this.sd.targetName} ${fmtTime(this.sd.target)}</div>` : '') : this.ta ? `<div class="lbl">RECORD ${fmtTime(this.recordBest)}</div><div class="lbl">${CARS[this.opts.carId].name} ${fmtTime(this.carBest)}</div>${gh}` : '';
+    const rec = this.sd ? (this.sd.target ? `<div class="lbl">${this.sd.targetName} ${fmtTime(this.sd.target)}</div>` : '') : this.ta ? `<div class="lbl">RECORD ${fmtTime(this.recordBest)}</div><div class="lbl">${CARS[this.opts.carId].name}${this.tk === 'stock' ? '（ノーマル）' : '（チューン）'} ${fmtTime(this.carBest)}</div>${gh}` : '';
     this.hud.tr.innerHTML = `<div class="lbl">BEST</div><div class="big">${fmtTime(tr.best)}</div>${rec}<div class="laps">${rows}</div>`;
     this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">${this.sd ? `本編：${this.sd.label}` : this.ta ? (this.path.open ? 'TIME ATTACK' : 'TIME ATTACK ' + this.laps + '周') : 'FREE RUN　Escでメニュー'}</div>`;
     const gc = this.ghostModel?.visible ? this.ghostCar : null;

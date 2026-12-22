@@ -18,7 +18,7 @@ import { activeCar, fuelState, fmtMoney, fmtTime, recordCircuitLap, recordCircui
 import { Night } from '../render/night.js';
 import { StreetWear } from '../physics/racetire.js';
 import { rivalFuel } from '../physics/vehicle.js';
-import { addCupResult, cupDone, racePoints, medalOf, CUP_BY_ID, boostSkill, boostMargin } from '../data/arcade.js';
+import { addCupResult, cupDone, racePoints, medalOf, CUP_BY_ID, boostSkill, boostMargin, boostSpec } from '../data/arcade.js';
 import { openSetup } from '../ui/setup.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { LapTracker, pauseMenu, raceStartS } from './common.js';
@@ -165,12 +165,15 @@ export class RaceWeekendMode {
       // 耐久レースの決勝：ライバルも燃料が減る（満タンでスタート）
       const endu = this.phase === 'race' && (this.wk.endurance || this.arcFuel); // ARCADE の「燃料 ON」も
       const tank = CARS[r.car].tank || 50;
-      const e = this.session.addCar({ carId: r.car, equipped: this.rivalParts(r), setup: r.setup || null, color: r.color, name: r.name, fuel: { liters: endu ? tank : rivalFuel(tank, k), tank } }); // 耐久でないときも燃料を持たせる（自分の車だけ減って軽くならないように。B9）
-      if (endu) e.car.fuelRate = 1;
+      // 耐久でないとき：本編はライバルにも 45〜85% の燃料を積ませ、重さだけ効かせる（減らない＝ガス欠しない。B9）。
+      // ARCADE の燃料 OFF は自分と同じ（満タンのまま減らない）
+      const fuel = endu ? { liters: tank, tank } : this.wk.arcade ? null : { liters: rivalFuel(tank, k), tank };
+      const bst = this.wk.arcade?.boost || 0; // ARCADE の上位の Lv：ライバルが目安に届かない分の上乗せ（data/arcade.js の arcadeBoost）
+      const e = this.session.addCar({ carId: r.car, equipped: this.rivalParts(r), setup: r.setup || null, color: r.color, name: r.name, fuel, specFn: bst > 0 ? (sp) => boostSpec(sp, bst) : null });
+      if (fuel) e.car.fuelRate = endu ? 1 : 0;
       e.id = id;
       const p = placeFn(k);
       e.car.place(p.x, p.z, p.h, 0);
-      const bst = this.wk.arcade?.boost || 0; // ARCADE の上位の Lv：ライバルが目安に届かない分の上乗せ（data/arcade.js の arcadeBoost）
       e.ai = new RaceAI(e.car, this.path, boostSkill(r.skill, bst), { margin: boostMargin(r.margin, bst), rid: r.id, hazard: true, racecraft: this.phase === 'race' }); // 決勝：ペースのばらつき・ミス・スタートの反応（A4）
       this.cars.push(e);
     });

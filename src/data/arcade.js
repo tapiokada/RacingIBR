@@ -2,7 +2,7 @@
 import { LAYOUTS, STORY_CIRCUIT_LAYOUTS } from './map.js';
 import { ALL_RIVALS, RIVAL_BY_ID } from './rivals.js';
 import { RACE_FORMAT } from './races.js';
-import { buildSpec } from '../physics/spec.js';
+import { buildSpec, refreshSpecStats } from '../physics/spec.js';
 
 // コース：実在のサーキット（ストーリーのサーキットレースと同じ）＋ ニュルブルクリンク（GP・北コース・24時間耐久の2種。メニューでは1つにまとめる）
 // ＋ 尼崎の SAKABE CIRCUIT・横浜GPコース（順走・逆走）
@@ -48,6 +48,13 @@ export function arcadeBoost(level, playerRating, rivals) {
   return Math.round(Math.max(0, Math.min(6, b)) * 100) / 100;
 }
 export const boostSkill = (skill, b) => (b > 0 ? Math.min(1, skill + 0.006 * b) : skill);
+// 腕前の上乗せだけでは速さがほとんど変わらない（再採点：+0.036 で 0.3% 未満）ので、車にも上乗せ：1段ごとにグリップ +1.2%・出力 +2%（最大 6 段で +7.2%・+12%）
+export function boostSpec(sp, b) {
+  if (!(b > 0)) return sp;
+  sp.mu *= 1 + 0.012 * b;
+  sp._bore *= 1 + 0.02 * b; // naTorque が読むトルクの倍率（同じ諸元を書き換える）
+  return refreshSpecStats(sp);
+}
 export const boostMargin = (margin, b) => (b > 0 ? Math.max(0.35, (margin ?? 0.8) * (1 - 0.08 * b)) : margin);
 
 // シングルレースのメダルの条件：ライバル7台を今の強さで自動で選ぶ・周回数が規定（defaultLaps）以上・ポールポジションからではない
@@ -56,7 +63,7 @@ export const boostMargin = (margin, b) => (b > 0 ? Math.max(0.35, (margin ?? 0.8
 export function medalMissing({ rivals, rivalsLv, level, laps, layout, grid, playerRating }) {
   const why = [];
   if (rivalsLv !== level || rivals.length !== MAX_RIVALS) why.push('ライバル7台を今の強さで自動で選ぶ');
-  if (laps < defaultLaps(layout)) why.push(`周回数 ${defaultLaps(layout)}周以上`);
+  if (laps < defaultLaps(layout) || laps > defaultLaps(layout) * 2) why.push(`周回数 ${defaultLaps(layout)}〜${defaultLaps(layout) * 2}周`);
   if (!['last', 'rating'].includes(grid)) why.push('スタート位置は最後尾からか戦闘力順');
   else if (grid === 'rating' && arcadeGrid('rating', rivals, playerRating)[0] === 'player') why.push('戦闘力順で自分がポールになるので最後尾から');
   return why;

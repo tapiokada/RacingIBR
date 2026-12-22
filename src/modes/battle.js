@@ -50,7 +50,8 @@ export class BattleMode {
     this.session = new DriveSession(g, { corridor: path.corridor, path });
     const mine = activeCar(g.story);
     const P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: PLAYER.name, fuel: fuelState(mine) });
-    const R = this.session.addCar({ carId: rival.car, equipped: rival.parts, setup: rival.setup || null, color: rival.color, name: rival.name, fuel: { liters: rivalFuel(CARS[rival.car].tank || 50, 0), tank: CARS[rival.car].tank || 50 } });
+    const R = this.session.addCar({ carId: rival.car, equipped: rival.parts, setup: rival.setup || null, color: rival.color, name: rival.name, fuel: { liters: rivalFuel(CARS[rival.car].tank || 50, [...String(rival.id)].reduce((a, c) => a + c.charCodeAt(0), 0)), tank: CARS[rival.car].tank || 50 } });
+    R.car.fuelRate = 0; // ライバルの燃料は重さだけ（減らない）
     // 本編（opts.story）：mode = lead（相手が先着する専用バトル）/ win（先着で成功）/ final（後方からの最終周チャレンジ）
     const SD = this.opts.story?.eq.drive || null;
     this.sd = SD;
