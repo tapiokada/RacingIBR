@@ -25,7 +25,7 @@ import { GarageMode } from './garage.js';
 import { openLicenseCenter } from './license.js';
 import { openRanking } from '../ui/ranking.js';
 import { VIEW_NAMES } from '../render/cameras.js';
-import { BattleMode, snapGapOf } from './battle.js';
+import { BattleMode, snapGapOf, followGapOf } from './battle.js';
 import { TitleMode } from './title.js';
 import { ShutoFreeMode, lanePose, LINK_SPEED, c1StartPose, c1Visited, paPose } from './shutofree.js';
 import { YokoFreeMode, YOKO_STORY_SPOT } from './yokofree.js';
@@ -36,7 +36,7 @@ import { teamMenuItem } from './teamui.js';
 import { scheduleMenuItem } from './scheduleui.js';
 import { seasonOn } from '../data/schedule.js';
 import { raceCarOpen, RACE_CAR_NAME } from '../data/racecar.js';
-import { areaOpen, areaLockText, shutoOpen, rivalWins, zeroAppears, storyPart, partLabel, clueCount, CLUE_NEED, rumorRival, PARTS as STORY_PARTS } from '../data/storyparts.js';
+import { areaOpen, areaLockText, shutoOpen, rivalOpen, zeroAppears, storyPart, partLabel, clueCount, CLUE_NEED, rumorRival, PARTS as STORY_PARTS } from '../data/storyparts.js';
 import { QUEST_TYPES, QUEST_START_R, STAR_COLOR, questTick, postedQuests, townRoute, questLimit, questStartSpot, questGoalSpot, questMarker, disposeMarker, pulseMarker, questTalk, QuestRunner, showQuestResult, questListItems } from './quest.js';
 
 export function coursePath(layout) {
@@ -105,9 +105,9 @@ export class TownMode {
   }
 
   availableRivals() {
-    const st = this.game.story, w = rivalWins(st, this.area);
-    // 不知火ゼロは勝利数ではなく手がかり（第一部）で現れる
-    return ALL_RIVALS.filter((r) => r.area === this.area && (r.id === 'zero' ? zeroAppears(st) : r.minWins <= w));
+    const st = this.game.story;
+    // 不知火ゼロは勝利数ではなく手がかり（第一部）で現れる。ほかはエリアごとの撃破数で（rivalOpen。第5段階 #35）
+    return ALL_RIVALS.filter((r) => r.area === this.area && (r.id === 'zero' ? zeroAppears(st) : rivalOpen(st, r)));
   }
 
   spawnRival(initial = false) {
@@ -413,7 +413,8 @@ export class TownMode {
     const close = () => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; this.encounter = null; s.controlsEnabled = true; e.ai.paused = false; this.poiCool = 0.5; };
     const menu = new Menu(g, [
       { label: 'バトル開始', sub: layout.course.touge ? `${layout.name}（スタート地点へ移動）` : '', action: () => { close(); this.startBattle(e, layout); } },
-      ...(layout.course.touge ? [{ label: '2本勝負（先行・後追い）', sub: '1本目は自分が先行、2本目は後追い。1勝1敗なら差の合計で決着', action: () => { close(); this.startBattle(e, layout, true); } }] : []),
+      // 2本勝負は峠・街のコースの両方で（第5段階 #18）。判定は本当の先行・後追い（#37。battle.js の judgeRun）
+      { label: '2本勝負（先行・後追い）', sub: `1本目は自分が先行、2本目は後追い。先行は ${followGapOf(coursePath(layout))}m 以上離せば勝ち、後追いは抜けば勝ち・離されなければ引き分け。2本で決まらなければ3本目（サドンデス）`, action: () => { close(); this.startBattle(e, layout, true); } },
       ...(full ? [{ label: 'フルコースで勝負', sub: `${full.name}　約${(coursePath(full).raceLen / 1000).toFixed(1)}km`, action: () => { close(); this.startBattle(e, full); } }] : []),
       { label: 'やめておく', action: () => close() },
     ], { onBack: () => close() });

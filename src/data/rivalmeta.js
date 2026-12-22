@@ -1,10 +1,50 @@
 // ライバルの強さの★と、再戦の賞金（B6）
 import { fmtMoney } from '../save.js';
-// 強さ：腕前（skill 0.8〜0.98）を5段階に
-export const rivalStars = (r) => Math.max(1, Math.min(5, Math.round((r.skill - 0.78) / 0.04)));
+import { buildSpec } from '../physics/spec.js';
+// 強さ：腕前（skill 0.8〜0.98）と車の戦闘力（rating 約600〜1650）の両方から5段階に（第5段階 #2）。
+// 以前は腕前だけで、戦闘力 1165 の東雲アキラ（86 フルチューン）が★3、戦闘力 735 の黒田ゴウが★2 のように、戦闘力との順位相関が低かった。
+// 重みは腕前 4：戦闘力 6。エリアごとの順位相関（★と戦闘力・スピアマン）は 0.89〜0.98（以前 0.67〜0.94）。tools/b6_test.mjs で確かめる
+const RATING = new Map();
+export const rivalRating = (r) => { if (!RATING.has(r.id)) RATING.set(r.id, buildSpec(r.car, r.parts, r.setup || null).rating); return RATING.get(r.id); };
+export const rivalStarScore = (r) => 13 * (r.skill - 0.78) + (rivalRating(r) - 520) / 270 + 0.1;
+export const rivalStars = (r) => Math.max(1, Math.min(5, Math.round(rivalStarScore(r))));
 export const starText = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
 // 再戦の賞金：1回目は満額、2回目 50%、3回目から 25%（勝った回数で数える）
 export const REMATCH_K = [1, 0.5, 0.25];
 export const rematchK = (st, r) => REMATCH_K[Math.min(2, st?.defeated?.[r.id] || 0)];
 export const rematchReward = (st, r) => Math.round(r.reward * rematchK(st, r) / 1000) * 1000;
+// 勝ちの記録（B6・第5段階 #1）：初めて倒した相手の勝ちだけ st.wins に数える。再戦の勝ちは st.rematchWins に分ける。
+// st.wins はライバルの出現（rivalWins）・中古車の入荷（MARKET.minWins・dealerPeriod）・依頼に使うので、弱い相手を繰り返し倒しても先へは進まない。
+// 以前のセーブの st.wins はそのまま（それまでの再戦の勝ちも含む）。戻り値：再戦だったか
+export function recordRivalWin(st, r) {
+  const re = (st.defeated?.[r.id] || 0) > 0;
+  if (re) st.rematchWins = (st.rematchWins || 0) + 1; else st.wins = (st.wins || 0) + 1;
+  st.defeated ||= {}; st.defeated[r.id] = (st.defeated[r.id] || 0) + 1;
+  return re;
+}
 export const rivalInfo = (st, r) => `強さ ${starText(rivalStars(r))}　賞金 ${fmtMoney(rematchReward(st, r))}${rematchK(st, r) < 1 ? `（再戦：${rematchK(st, r) * 100}%）` : ''}`;
+
+// 2本勝負の判定（第5段階 #37：本当の先行・後追い）。各本はどちらかがゴールするか、ちぎり判定の差が開いたところで決める
+//   modes/battle.js が使う。後追いが前に出ていれば（抜いた）後追いの勝ち。先行が followGap m 以上引き離していれば先行の勝ち。それ以外（後追いが離されずについていった）は引き分け
+//   勝ち +1・引き分け 0・負け −1 の合計で決着。2本で 0 なら3本目（サドンデス：自分が先行）。3本目も引き分けなら勝負は引き分け（#17）
+export const followGapFor = (snapGap) => Math.round(Math.max(25, Math.min(50, snapGap * 0.2)) / 5) * 5; // ちぎり判定の差（120〜300m）の 20%、25〜50m
+export const runLeader = (run) => (run === 2 ? 'rival' : 'player'); // 1本目・3本目は自分が先行
+// gap：本の終わりの差（+ = 自分が前）。戻り値 { score: +1|0|-1, why }
+export function judgeRun(run, gap, followGap, hyst = 1.5) {
+  if (runLeader(run) === 'player') {
+    if (gap < -hyst) return { score: -1, why: '抜かれた' };
+    if (gap >= followGap) return { score: 1, why: '引き離した' };
+    return { score: 0, why: 'ついてこられた' };
+  }
+  if (gap > hyst) return { score: 1, why: '抜いた' };
+  if (gap <= -followGap) return { score: -1, why: '離された' };
+  return { score: 0, why: 'ついていった' };
+}
+// 本ごとの結果から勝負の結果：{ win, draw, more（もう1本走る）, total }
+export function twoRunOutcome(log) {
+  const total = log.reduce((a, r) => a + r.score, 0);
+  if (log.length < 2) return { more: true, total };
+  if (total !== 0) return { win: total > 0, draw: false, more: false, total };
+  if (log.length === 2) return { more: true, total };
+  return { win: false, draw: true, more: false, total };
+}

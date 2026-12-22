@@ -12,8 +12,8 @@
 //   cruiseRange       … ライバルの巡航速度[km/h]（省略時 CRUISE）
 //   laneCruise        … （省略可）true：ライバルは車線の中央を流す（首都高。バトル中の相手だけライン取りどおり）
 import { partDelta, deltaText } from '../ui/shop.js';
-import { rivalInfo, rematchReward } from '../data/rivalmeta.js';
-import { rivalWins } from '../data/storyparts.js';
+import { rivalInfo, rematchReward, recordRivalWin } from '../data/rivalmeta.js';
+import { rivalOpen } from '../data/storyparts.js';
 import { isBoss } from '../data/rivals.js';
 import { logTeamEvent } from './teamui.js';
 import * as THREE from 'three';
@@ -32,12 +32,64 @@ export const AUTO_V = 80 / 3.6; // パッシング後の自動走行（並走）
 export const MAX_HWY_RIVALS = 3; // 同時に流しているライバルの数
 export const CRUISE = [70, 95]; // ライバルの巡航速度[km/h]
 // SP ゲージ（100で満タン）：後ろの車は差に応じて減る（差 GAP_FREE m までは減らない）。壁に当たると減る
-export const SP_GAP = { free: 3, base: 0.8, perM: 0.07, cap: 60 }; // [%/s] = base + perM × 差[m]（差 cap m で頭打ち。B5）
-export const SP_WALL = { base: 2, perV2: 0.013, cool: 0.5, max: 25 }; // 1回 [%] = base + perV2 × 速度²（cool 秒に1回まで。B5：100km/h で約12%、50km/h で約4.5%）
+// 第5段階 #13：1戦の長さを 45〜90秒に（以前の base 0.8・perM 0.07 では、AI 同士で中央値 35秒）。tools/sp_battle_test.mjs で測る
+export const SP_GAP = { free: 3, base: 0.5, perM: 0.04, cap: 60 }; // [%/s] = base + perM × 差[m]（差 cap m で頭打ち。B5）
+export const SP_WALL = { base: 2, perV2: 0.013, cool: 0.5, max: 25, k: 0.6 }; // 1回 [%] = (base + perV2 × 速度²) × k（cool 秒に1回まで。k 0.6：100km/h で約7%、50km/h で約2.7%）
 export const SP_OVERTAKE = { back: 5, hyst: 1.5 }; // 抜いたら SP を戻す [%]。前後が入れ替わったとみなす差 [m]
 export const SP_SIDE = { t: 20, rate: 1 }; // 並んだまま（差 3m 以内）t 秒続いたら、両方 rate %/s ずつ減る
 export function spDrain(gap) { return gap > SP_GAP.free ? SP_GAP.base + SP_GAP.perM * Math.min(gap, SP_GAP.cap) : 0; }
-export function spWall(v) { return Math.min(SP_WALL.max, SP_WALL.base + SP_WALL.perV2 * v * v); } // 1回の上限 max（批評：200km/h で −42% は重すぎた）
+export function spWall(v) { return SP_WALL.k * Math.min(SP_WALL.max, SP_WALL.base + SP_WALL.perV2 * v * v); } // 1回の上限 max（批評：200km/h で −42% は重すぎた）
+
+// SP ゲージの1ステップ（ゲームと tools/sp_battle_test.mjs で共通）。bt：{ gap（+ = プレイヤーが前）, spP, spR, lead, swaps, side, wallP, wallR, penN }
+// impP / impR：このフレームに壁へ当たったときの速さ [m/s]（0 = 当たっていない）。戻り値 { swap: +1 抜いた / -1 抜かれた / 0, wallP, end: 'win'|'lose'|null }
+export function spStep(bt, dt, impP = 0, impR = 0) {
+  const gap = Math.abs(bt.gap), drain = spDrain(gap) * dt, out = { swap: 0, wallP: false, end: null };
+  if (bt.gap > 0) bt.spR -= drain; else bt.spP -= drain;
+  // 抜いた（前後が入れ替わった）：SP +5%（B5）。入れ替わりの回数を数える（#14）
+  const lead = bt.gap > SP_OVERTAKE.hyst ? 1 : bt.gap < -SP_OVERTAKE.hyst ? -1 : 0;
+  if (lead && bt.lead && lead !== bt.lead) {
+    bt.swaps = (bt.swaps || 0) + 1; out.swap = lead;
+    if (lead > 0) bt.spP = Math.min(100, bt.spP + SP_OVERTAKE.back); else bt.spR = Math.min(100, bt.spR + SP_OVERTAKE.back);
+  }
+  if (lead) bt.lead = lead;
+  // 並んだまま長く続いたら、両方を少しずつ減らす（決着がつかないまま走り続けないように）
+  bt.side = gap < SP_GAP.free ? (bt.side || 0) + dt : 0;
+  if (bt.side > SP_SIDE.t) { bt.spP -= SP_SIDE.rate * dt; bt.spR -= SP_SIDE.rate * dt; }
+  // 壁への接触
+  bt.wallP = (bt.wallP || 0) - dt; bt.wallR = (bt.wallR || 0) - dt;
+  if (impP > 2 && bt.wallP <= 0) { if (impP > 6) bt.penN = (bt.penN || 0) + 1; bt.spP -= spWall(impP); bt.wallP = SP_WALL.cool; out.wallP = true; }
+  if (impR > 2 && bt.wallR <= 0) { bt.spR -= spWall(impR); bt.wallR = SP_WALL.cool; }
+  bt.spP = Math.max(0, bt.spP); bt.spR = Math.max(0, bt.spR);
+  if (bt.spP <= 0) out.end = 'lose'; else if (bt.spR <= 0) out.end = 'win';
+  return out;
+}
+
+// 抜かれたライバルの抜き返し・ラインを塞ぐ動き（第5段階 #36。SP バトルの相手だけ。RaceAI の boost・holdLat を使い、ai.js は変えない）
+//   攻め：抜かれてから SP_CRAFT.attackT 秒、または後ろ 25m 以内 → 目標速度を少し上げ（attack / chase）、10m 以内なら相手の横（すいている側）へ並びにいく
+//   守り：前にいて、後ろ 15m 以内に迫られた → 相手の横の位置の 60% へ寄せる（一度決めたら hold 秒は変えない＝蛇行しない）。60km/h 未満では何もしない
+//   c：状態（bt.craft）。ctx：{ gap（+ = 相手（プレイヤー）が前）, latMe, latOpp（コースの中心からの横の位置。+ が右）, hw（道の半幅）, v [m/s], swap（このフレームの入れ替わり：-1 = 自分が抜かれた）, W（車幅） }
+export const SP_CRAFT = { attackT: 12, attack: 1.03, chase: 1.01, side: 8, defend: 15, hold: 3, minV: 60 / 3.6 };
+export function spCraft(c, dt, ctx) {
+  c.attackT = Math.max(0, (c.attackT || 0) - dt); c.holdT = Math.max(0, (c.holdT || 0) - dt);
+  if (ctx.swap === -1) c.attackT = SP_CRAFT.attackT;
+  const W = ctx.W || 1.8, lim = Math.max(0, ctx.hw - W / 2 - 0.4);
+  if (ctx.v < SP_CRAFT.minV) { c.hold = null; return { boost: 1, holdLat: null }; }
+  if (ctx.gap > 0) { // 相手が前：抜き返し
+    const boost = c.attackT > 0 ? SP_CRAFT.attack : ctx.gap < 25 ? SP_CRAFT.chase : 1;
+    let holdLat = null;
+    if (ctx.gap < SP_CRAFT.side) {
+      if (c.holdT <= 0 || c.mode !== 'atk') { const room = (x) => lim - Math.abs(x); const r = ctx.latOpp + W + 1.2, l = ctx.latOpp - W - 1.2; c.hold = room(r) >= room(l) ? r : l; c.holdT = SP_CRAFT.hold; c.mode = 'atk'; }
+      holdLat = Math.max(-lim, Math.min(lim, c.hold));
+    } else c.mode = null;
+    return { boost, holdLat };
+  }
+  if (-ctx.gap < SP_CRAFT.defend) { // 自分が前：ラインを塞ぐ
+    if (c.holdT <= 0 || c.mode !== 'def') { c.hold = ctx.latOpp * 0.6 + ctx.latMe * 0.4; c.holdT = SP_CRAFT.hold; c.mode = 'def'; }
+    return { boost: 1, holdLat: Math.max(-lim, Math.min(lim, c.hold)) };
+  }
+  c.mode = null;
+  return { boost: 1, holdLat: null };
+}
 const v3 = new THREE.Vector3();
 
 // 一方通行の車線の距離 s（範囲外は端に寄せる）。周回路は折り返す
@@ -57,7 +109,7 @@ export const RIVAL_METHODS = {
     const track = this.rivalTrack();
     if (!track) return;
     const present = new Set(s.entries.filter((e) => e.rival).map((e) => e.rival.id));
-    const pool = ALL_RIVALS.filter((r) => this.rivalFilter(r) && r.minWins <= rivalWins(st, r.area) && !present.has(r.id) && (!this.rivalOnTrack || this.rivalOnTrack(r, track)));
+    const pool = ALL_RIVALS.filter((r) => this.rivalFilter(r) && rivalOpen(st, r) && !present.has(r.id) && (!this.rivalOnTrack || this.rivalOnTrack(r, track)));
     if (!pool.length) return;
     pool.sort((a, b) => (st.defeated[a.id] || 0) - (st.defeated[b.id] || 0) + (Math.random() - 0.5) * 0.8); // 未撃破を優先
     const r = pool[0];
@@ -195,27 +247,20 @@ export const RIVAL_METHODS = {
     const bt = this.bt, P = this.P, R = bt.e;
     bt.t += dt;
     if (this.battleGap(bt)) return;
-    const gap = Math.abs(bt.gap), drain = spDrain(gap) * dt;
-    if (bt.gap > 0) bt.spR -= drain; else bt.spP -= drain;
-    // 抜いた（前後が入れ替わった）：OVERTAKE! と SP +5%（B5）
-    const lead = bt.gap > SP_OVERTAKE.hyst ? 1 : bt.gap < -SP_OVERTAKE.hyst ? -1 : 0;
-    if (lead && bt.lead && lead !== bt.lead) {
-      bt.swaps = (bt.swaps || 0) + 1;
-      if (lead > 0) { bt.spP = Math.min(100, bt.spP + SP_OVERTAKE.back); this.hud.flash('OVERTAKE!', 1.2, `${R.rival.name}を抜いた！ SP +${SP_OVERTAKE.back}%`); this.game.audio.beep(1500, 0.12, 0.15); }
-      else { bt.spR = Math.min(100, bt.spR + SP_OVERTAKE.back); this.hud.flash('', 0.9, `${R.rival.name}に抜かれた`); }
-    }
-    if (lead) bt.lead = lead;
-    // 並んだまま長く続いたら、両方を少しずつ減らす（決着がつかないまま走り続けないように）
-    bt.side = gap < SP_GAP.free ? (bt.side || 0) + dt : 0;
-    if (bt.side > SP_SIDE.t) { bt.spP -= SP_SIDE.rate * dt; bt.spR -= SP_SIDE.rate * dt; }
-    // 壁への接触
-    bt.wallP -= dt; bt.wallR -= dt;
-    if (P.impact > 2 && bt.wallP <= 0) { if (P.impact > 6) bt.penN = (bt.penN || 0) + 1; bt.spP -= spWall(P.impact); bt.wallP = SP_WALL.cool; this.hud.flash('', 0.6, '壁に接触！ SPダウン'); }
-    if (R.impact > 2 && bt.wallR <= 0) { bt.spR -= spWall(R.impact); bt.wallR = SP_WALL.cool; }
+    const r = spStep(bt, dt, P.impact || 0, R.impact || 0);
+    if (r.swap > 0) { this.hud.flash('OVERTAKE!', 1.2, `${R.rival.name}を抜いた！ SP +${SP_OVERTAKE.back}%`); this.game.audio.beep(1500, 0.12, 0.15); }
+    else if (r.swap < 0) this.hud.flash('', 0.9, `${R.rival.name}に抜かれた`);
+    if (r.wallP) this.hud.flash('', 0.6, '壁に接触！ SPダウン');
     P.impact = 0; R.impact = 0;
-    bt.spP = Math.max(0, bt.spP); bt.spR = Math.max(0, bt.spR);
-    if (bt.spP <= 0) return this.endBattle('lose');
-    if (bt.spR <= 0) return this.endBattle('win');
+    // 抜き返し・ラインを塞ぐ（#36）
+    if (R.ai && R.track) {
+      const T = R.track, C = (bt.craft ||= {}), pP = T.project(P.car.x, P.car.z, C.hP ?? -1), pR = T.project(R.car.x, R.car.z, C.hR ?? -1);
+      C.hP = pP.i; C.hR = pR.i; // 前回の点から探す（毎フレームの全体の探索を避ける）
+      // project の lat と RaceAI の横の位置（holdLat）は同じ向き（+ が右）
+      const c = spCraft(C, dt, { gap: bt.gap, latMe: pR.lat, latOpp: pP.lat, hw: T.hw[pR.i], v: R.car.speed, swap: r.swap > 0 ? -1 : 0, W: R.car.spec.car.width });
+      R.ai.boost = c.boost; R.ai.holdLat = c.holdLat;
+    }
+    if (r.end) return this.endBattle(r.end);
     return this.battleCheck(bt);
   },
 
@@ -226,6 +271,7 @@ export const RIVAL_METHODS = {
     g.audio.playBgm('town');
     e.cool = 60;
     e.ai.vmax = res === 'win' ? 60 / 3.6 : e.cruise; // 負けたライバルはペースを落として離れていく
+    e.ai.boost = 1; e.ai.holdLat = null; // 抜き返し・塞ぐ動き（#36）はバトルの間だけ
     if (res === 'draw') {
       this.hud.flash('DRAW', 2.5, drawMsg || `${r.name}と別の方向へ分かれた（引き分け）`);
       g.audio.beep(800, 0.4, 0.25);
@@ -236,17 +282,17 @@ export const RIVAL_METHODS = {
     g.audio.beep(win ? 1320 : 330, 0.5, 0.3);
     this.hud.flash(win ? 'YOU WIN!' : 'YOU LOSE…', 2.2, win ? 'ライバルのSPがゼロになった！' : 'SPがゼロになった…');
     this.autoOn(); // 結果のウィンドウの間は自動走行
-    if (win) { this.prize = rematchReward(st, r); st.wins++; st.money += this.prize; st.defeated[r.id] = (st.defeated[r.id] || 0) + 1; } else { st.losses++; st.lostTo = st.lostTo || {}; st.lostTo[r.id] = (st.lostTo[r.id] || 0) + 1; }
-    logTeamEvent(g, { kind: 'battle', win, how: 'sp', gap: Math.abs(bt.spP - bt.spR) < 15 ? 0 : 99, spLeft: Math.round(win ? bt.spP : bt.spR), skill: r.skill, boss: isBoss(r.id), pen: bt.penN || 0, rival: r.name });
+    if (win) { this.prize = rematchReward(st, r); st.money += this.prize; this.rematch = recordRivalWin(st, r); /* 再戦の勝ちは st.rematchWins（第5段階 #1） */ } else { st.losses++; st.lostTo = st.lostTo || {}; st.lostTo[r.id] = (st.lostTo[r.id] || 0) + 1; }
+    logTeamEvent(g, { kind: 'battle', win, how: 'sp', gap: Math.abs(bt.spP - bt.spR) < 15 ? 0 : 99, spLeft: Math.round(win ? bt.spP : bt.spR), skill: r.skill, boss: isBoss(r.id), pen: bt.penN || 0, rival: r.name, dur: Math.round(bt.t), swaps: bt.swaps || 0 }); // dur・swaps：バトルの時間と前後の入れ替わり（#14）
     const box = panel(win ? 'BATTLE WIN' : 'BATTLE LOSE',
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-line' }, `「${win ? r.lines.win : r.lines.lose}」`),
-      el('div', { class: 'hint' }, `バトル時間 ${fmtTime(bt.t)}　SP 残り YOU ${bt.spP.toFixed(0)}% / RIVAL ${bt.spR.toFixed(0)}%`));
+      el('div', { class: 'hint' }, `バトル時間 ${fmtTime(bt.t)}　入れ替わり ${bt.swaps || 0}回　SP 残り YOU ${bt.spP.toFixed(0)}% / RIVAL ${bt.spR.toFixed(0)}%`));
     const dlg = el('div', { class: 'screen dialog result hwy' }, box);
     const close = (msg) => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; this.bt = null; this.autoOff(); if (msg) this.hud.flash(msg, 1.6); };
     let menu;
     if (win) {
-      box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(this.prize)} 獲得！${this.prize < r.reward ? '（再戦）' : ''}`));
+      box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(this.prize)} 獲得！${this.rematch ? '（再戦：勝利数には数えない）' : ''}`));
       box.appendChild(el('div', { class: 'hint' }, '戦利品：ライバルのマシンからパーツを1つ選んで持ち帰れます'));
       const parts = Object.entries(r.parts).filter(([, id]) => id).map(([cat, id]) => ({ cat, p: PART_BY_ID[id] }));
       menu = new Menu(g, parts.map(({ cat, p }) => ({

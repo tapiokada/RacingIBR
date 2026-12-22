@@ -53,16 +53,17 @@ export function licenseMedals(st) {
 }
 // 各項目 0〜20 点、合計 100 点
 export function teamEval(st) {
-  const T = teamState(st), wins = st.wins || 0, losses = st.losses || 0, n = wins + losses;
+  // 勝利（点）は初めて倒した相手だけ（st.wins）。勝率は再戦の勝ち（st.rematchWins）も入れる（再戦の負けは losses に入るため。第5段階 #1）
+  const T = teamState(st), wins = st.wins || 0, rw = st.rematchWins || 0, losses = st.losses || 0, n = wins + rw + losses;
   const recent = T.log.slice(-RECENT), races = T.log.filter((e) => e.kind === 'race').slice(-10);
-  const rate = n ? wins / n : 0;
+  const rate = n ? (wins + rw) / n : 0;
   const k = Math.max(0, 5 - recent.length); // 戦数が少ないうちは 1戦0.3回に寄せる（1戦だけで満点・零点にならない）
   const pen = recent.length ? (recent.reduce((a, e) => a + (e.pen || 0), 0) + 0.3 * k) / (recent.length + k) : null;
   const med = licenseMedals(st), medPts = med.gold * 3 + med.silver * 2 + med.bronze;
   const raceAvg = races.length ? races.reduce((a, e) => a + raceScore(e.pos, e.n), 0) / races.length : 0;
   const items = [
-    { id: 'wins', name: 'バトルの勝利', pt: clamp(wins / 40 * 20, 0, 20), text: `${wins}勝` },
-    { id: 'rate', name: '勝率', pt: n >= 5 ? clamp((rate - 0.3) / 0.6 * 20, 0, 20) : 0, text: n ? `${(rate * 100).toFixed(0)}%（${wins}勝${losses}敗）${n < 5 ? '　5戦から評価' : ''}` : '—' },
+    { id: 'wins', name: 'バトルの勝利', pt: clamp(wins / 40 * 20, 0, 20), text: `${wins}勝${rw ? `（ほかに再戦の勝ち ${rw}。数えない）` : ''}` },
+    { id: 'rate', name: '勝率', pt: n >= 5 ? clamp((rate - 0.3) / 0.6 * 20, 0, 20) : 0, text: n ? `${(rate * 100).toFixed(0)}%（${wins + rw}勝${losses}敗）${n < 5 ? '　5戦から評価' : ''}` : '—' },
     { id: 'race', name: 'レースの順位', pt: raceAvg * 20, text: races.length ? `直近${races.length}戦：優勝${races.filter((e) => e.pos === 1).length}・表彰台${races.filter((e) => e.pos && e.pos <= 3).length}・リタイア${races.filter((e) => !e.pos).length}` : 'まだレースに出ていない' },
     { id: 'clean', name: 'クリーンさ（ペナルティ）', pt: pen == null ? 10 : clamp((1.5 - pen) / 1.5 * 20, 0, 20), text: pen == null ? '—' : `直近${recent.length}戦で ${recent.reduce((a, e) => a + (e.pen || 0), 0)} 回（1戦あたり ${pen.toFixed(2)}）` },
     { id: 'lic', name: 'ライセンスのトロフィー', pt: clamp(medPts / 90 * 20, 0, 20), text: `GOLD ${med.gold}・SILVER ${med.silver}・BRONZE ${med.bronze}` },
@@ -255,4 +256,32 @@ export function donate(st, amount) {
   T.donated.n += a; T.donatedAll = (T.donatedAll || 0) + a;
   st.money -= a; T.fund += a;
   return a;
+}
+
+// 所持金の使い道（第5段階 #38）：チーム運営の画面に出す一覧
+export function moneyUses(st) {
+  const L = [
+    'パーツの購入（GS・ポーズメニューのショップ）と中古車（中古車店。下取りもできる）',
+    `参戦資金への寄付（1区切り ${(DONATE_CAP / 10000).toFixed(0)}万円まで。この画面の下）`,
+  ];
+  if (st.sched) L.push('第五部のスケジュール：テスト走行日 200万円・エボの予備エンジン 300万円は、所持金が足りれば所持金から払う（参戦資金を減らさない）');
+  else L.push('第五部から：テスト走行日・エボの予備エンジンを所持金で払える');
+  return L;
+}
+
+// バトルの集計（第5段階 #14・#17）：記録（T.log）のバトルから
+//   SP バトル（how 'sp'）：数・時間の中央値・45〜90秒の割合・前後の入れ替わり（1回以上あった割合と平均）
+//   街・峠のバトル：勝ち・「抜いて勝った」（passed）の割合・2本勝負の数と引き分け
+export function battleStats(T) {
+  const B = (T.log || []).filter((e) => e.kind === 'battle');
+  const sp = B.filter((e) => e.how === 'sp' && Number.isFinite(e.dur));
+  const durs = sp.map((e) => e.dur).sort((a, b) => a - b);
+  const med = durs.length ? durs[Math.floor(durs.length / 2)] : null;
+  const inBand = sp.length ? sp.filter((e) => e.dur >= 45 && e.dur <= 90).length / sp.length : null;
+  const swapped = sp.length ? sp.filter((e) => (e.swaps || 0) > 0).length / sp.length : null;
+  const swapAvg = sp.length ? sp.reduce((a, e) => a + (e.swaps || 0), 0) / sp.length : null;
+  const road = B.filter((e) => e.how !== 'sp' && e.how !== 'retire');
+  const wins = road.filter((e) => e.win), passWins = wins.filter((e) => e.passed);
+  const two = road.filter((e) => e.two), draws = B.filter((e) => e.draw);
+  return { sp: sp.length, med, inBand, swapped, swapAvg, road: road.length, wins: wins.length, passWins: passWins.length, passRate: wins.length ? passWins.length / wins.length : null, two: two.length, draws: draws.length };
 }

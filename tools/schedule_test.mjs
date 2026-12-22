@@ -226,7 +226,7 @@ ok(!r.fail && st.sched.twoClass === true && st.sched.evoOnly24, 'エボが NLS �
 // B6：首都高・南横浜を開いた直後に出てくる相手は、勝利数に関係なく5人以下。再戦の賞金は 100%→50%→25%
 {
   const SP = await import('../src/data/storyparts.js'), { ALL_RIVALS } = await import('../src/data/rivals.js'), RM = await import('../src/data/rivalmeta.js');
-  const ns = [12, 21, 40].map((wins) => { const s = { wins, defeated: {}, prog: { v: 2, clues: {}, legacy: { haruna: true, shuto: true }, seenPart: 0 } }; return ALL_RIVALS.filter((r) => SP.SHUTO_GROUP.includes(r.area) && r.minWins <= SP.rivalWins(s, r.area)).length; });
+  const ns = [12, 21, 40].map((wins) => { const s = { wins, defeated: {}, prog: { v: 2, clues: {}, legacy: { haruna: true, shuto: true }, seenPart: 0 } }; return ALL_RIVALS.filter((r) => SP.SHUTO_GROUP.includes(r.area) && SP.rivalOpen(s, r)).length; });
   ok(ns.every((n) => n > 0 && n <= 5), `B6：首都高を開いた直後の相手 ${ns.join('・')}人（12・21・40勝）`);
   const r = ALL_RIVALS.find((x) => x.reward >= 100000);
   ok(RM.rematchReward({ defeated: {} }, r) === r.reward && RM.rematchReward({ defeated: { [r.id]: 1 } }, r) === Math.round(r.reward * 0.5 / 1000) * 1000 && RM.rematchReward({ defeated: { [r.id]: 5 } }, r) === Math.round(r.reward * 0.25 / 1000) * 1000, 'B6：再戦の賞金');
@@ -241,8 +241,8 @@ ok(!r.fail && st.sched.twoClass === true && st.sched.evoOnly24, 'エボが NLS �
   st.garage.push({ carId: id, year: DL.MARKET[id].years[1], km: 1000, equipped: {} });
   const p = DL.tradeInPrice(st.garage[1]);
   ok(DL.tradeBlock(st, 0) && !DL.tradeBlock(st, 1) && p > 0 && p <= DL.MARKET[id].high * DL.TRADE_RATE, `B10：下取り ${id} ¥${p}`);
-  const before = st.money; DL.tradeIn(st, 1);
-  ok(st.garage.length === 1 && st.money === before + p, 'B10：売ると所持金が増え、ガレージから消える');
+  const before = st.money, q = DL.tradeInQuote(st, 1); DL.tradeIn(st, 1);
+  ok(st.garage.length === 1 && st.money === before + q.price && q.price === Math.max(0, p - q.deduct), 'B10：売ると所持金が増え（手元に無い純正パーツの売値を引く）、ガレージから消える');
   // 純正パーツは車と一緒に引き取る（残すと売却で二重に稼げる）。チューニングパーツは手元に残る
   {
     const cid = 'RX7-FC' in DL.MARKET ? 'RX7-FC' : id, stk = (await import('../src/data/cars.js')).CARS[cid].stock;

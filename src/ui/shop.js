@@ -4,7 +4,7 @@ import { CATEGORIES, PARTS, PART_BY_ID, CATEGORY_NAME, RANK_STARS, partFits } fr
 import { buildSpec, tireSize } from '../physics/spec.js';
 import { freeCount, addPart, activeCar, fmtMoney } from '../save.js';
 import { CARS } from '../data/cars.js';
-import { dealerStock, dealerBuy, tradeInPrice, tradeBlock, tradeIn, TRADE_RATE } from '../data/dealer.js';
+import { dealerStock, dealerBuy, tradeInQuote, tradeBlock, tradeIn, TRADE_RATE } from '../data/dealer.js';
 import { powerGraph } from './graph.js';
 import { CarPreview } from './carPreview.js';
 
@@ -181,9 +181,9 @@ export function openShop(game, state, area, onClose, opts = {}) {
       for (const L of cars) list.appendChild(row(L));
       list.appendChild(el('div', { class: 'hint' }, '価格は実際の中古車相場（年式・走行距離で変動）を参考にしています。購入した車はパーツ付きでガレージに入り、乗り換えはポーズメニューの「ガレージ」から。'));
       // 手持ちの車の下取り（B10）：相場の60%。付けているチューニングパーツは外して手元に残す
-      list.appendChild(el('div', { class: 'key-sep' }, `手持ちの車を売る（下取り：相場の${Math.round(TRADE_RATE * 100)}%。チューニングパーツは外して手元に残す）`));
+      list.appendChild(el('div', { class: 'key-sep' }, `手持ちの車を売る（下取り：相場の${Math.round(TRADE_RATE * 100)}%。チューニングパーツは外して手元に残す。純正パーツは予備も含めて車といっしょに引き取り）`));
       state.garage.forEach((G, i) => {
-        const why = tradeBlock(state, i), price = tradeInPrice(G), ask = confirmId === `car${i}`;
+        const why = tradeBlock(state, i), q = tradeInQuote(state, i), price = q.price, ask = confirmId === `car${i}`; // 手元に無い純正パーツの売値は引く（第5段階 #3）
         const sell = () => {
           if (why) { game.audio.beep(220, 0.12, 0.1); return; }
           if (!ask) { confirmId = `car${i}`; game.audio.beep(520, 0.06, 0.1); build(); return; }
@@ -191,7 +191,7 @@ export function openShop(game, state, area, onClose, opts = {}) {
         };
         const r = el('div', { class: 'part-row' + (why ? ' dim' : '') },
           el('span', { class: 'cat' }, G.colorName || ''),
-          el('span', { class: 'pname' }, `${CARS[G.carId].name}${G.year ? `　${G.year}年式` : ''}　${Math.round(G.km || 0).toLocaleString('ja-JP')}km`, el('small', {}, why ? `　売れない：${why}` : '')),
+          el('span', { class: 'pname' }, `${CARS[G.carId].name}${G.year ? `　${G.year}年式` : ''}　${Math.round(G.km || 0).toLocaleString('ja-JP')}km`, el('small', {}, why ? `　売れない：${why}` : q.deduct ? `　純正パーツ ${q.missing.length}点が手元に無い分 −${fmtMoney(q.deduct)}` : '')),
           el('span', { class: 'cnt' }, i === state.active ? '乗車中' : ''),
           el('button', { class: 'buy' + (ask ? ' ask' : ''), onclick: sell }, ask ? `${fmtMoney(price)} で売る？（もう一度）` : `売却 ${fmtMoney(price)}`));
         rows.push({ row: r, act: sell });

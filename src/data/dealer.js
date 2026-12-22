@@ -102,7 +102,10 @@ function carListing(r, carId, extra = {}) {
   return { carId, year, km, price, color, colorName, stock: 1 + (r() < 0.25 ? 1 : 0), ...extra };
 }
 
-// スペシャルカー：純正以外のパーツ付き。パーツ価値の約40%で買える
+// パーツの売値（ui/shop.js の sellPrice と同じ：定価の50%、非売品は★×9万円）
+export const partSellValue = (p) => (!p ? 0 : p.price ? Math.round(p.price * 0.5) : p.rank * 90000);
+// スペシャルカー：純正以外のパーツ付き。パーツ価値の55%（パーツの売値の合計より高く）で買える
+export const SPECIAL_K = 0.55;
 export const SPECIAL_SETS = [
   { name: 'ストリート仕様', cats: { muffler: 'muf_sport', suspension: 'sus_street', tire: 'tire_high', brake: 'brk_pad' } },
   { name: '峠仕様', cats: { suspension: 'sus_circuit', tire: 'tire_high', brake: 'brk_big', aero: 'aero_lip', muffler: 'muf_sport', wheel: 'wh_plus1', tirewidth: 'tw_10' } },
@@ -133,7 +136,10 @@ export function dealerStock(shopId, st) {
     const extras = CATEGORIES.map((c) => equipped[c.id]).filter((pid, i) => pid && pid !== CARS[id].stock[CATEGORIES[i].id]);
     const value = extras.reduce((a, pid) => a + partValue(PART_BY_ID[pid]), 0);
     const base = carListing(r, id);
-    special = { ...base, id: `${shopId}-${period}-sp`, special: set.name, equipped, extras, partsValue: value, price: Math.round((base.price + value * 0.4) / 10000) * 10000, stock: 1 };
+    // 第5段階 #4：価格は「車＋パーツ価値の SPECIAL_K（55%）」以上、かつ「車＋パーツの売値の合計＋1万円」以上（切り上げ）。
+    // 以前は 40% だったので、買ってすぐパーツを売る（定価の50%）だけで得をした
+    const sellSum = extras.reduce((a, pid) => a + partSellValue(PART_BY_ID[pid]), 0);
+    special = { ...base, id: `${shopId}-${period}-sp`, special: set.name, equipped, extras, partsValue: value, carPrice: base.price, price: Math.ceil((base.price + Math.max(value * SPECIAL_K, sellSum + 10000)) / 10000) * 10000, stock: 1 };
   }
   // 売れた分を在庫から引く
   const sold = (st.dealerSold || {});
@@ -169,16 +175,29 @@ export function tradeBlock(st, i) {
   return null;
 }
 // 売る：付けているチューニングパーツは外して手元に残す（純正に戻して売る）。
-// 純正パーツは車といっしょに引き取る（下取り価格に入っているので、手元の数から引く。残すと売却で二重に稼げた）
+// 純正パーツは車といっしょに引き取る（下取り価格に入っているので、手元の数から引く。残すと売却で二重に稼げた）。
+// 第5段階 #3：外して手元に置いてある純正パーツ（予備）も引く。もう売ってしまって手元に無い分は、その売値を下取り価格から引く
+export function tradeInQuote(st, i) {
+  const rec = st.garage[i], stock = CARS[rec.carId]?.stock || {}, base = tradeInPrice(rec);
+  const take = [], missing = [];
+  const free = {}; // 引いていく予備の数（同じパーツを2つ以上引くとき用）
+  for (const c of CATEGORIES) {
+    const pid = stock[c.id];
+    if (!pid) continue;
+    if (rec.equipped?.[c.id] === pid) { take.push(pid); continue; }
+    const used = st.garage.reduce((a, g) => a + CATEGORIES.filter((k) => g.equipped?.[k.id] === pid).length, 0);
+    const spare = (st.owned[pid] || 0) - used - (free[pid] || 0);
+    if (spare > 0) { free[pid] = (free[pid] || 0) + 1; take.push(pid); } else missing.push(pid);
+  }
+  const deduct = missing.reduce((a, pid) => a + partSellValue(PART_BY_ID[pid]), 0);
+  return { base, take, missing, deduct, price: Math.max(0, base - deduct) };
+}
 export function tradeIn(st, i) {
   if (tradeBlock(st, i)) return 0;
-  const rec = st.garage[i], price = tradeInPrice(rec), stock = CARS[rec.carId]?.stock || {};
-  for (const c of CATEGORIES) {
-    const pid = rec.equipped?.[c.id];
-    if (pid && pid === stock[c.id] && st.owned[pid] > 0) st.owned[pid]--;
-  }
+  const q = tradeInQuote(st, i);
+  for (const pid of q.take) if (st.owned[pid] > 0) st.owned[pid]--;
   st.garage.splice(i, 1);
   if (st.active > i) st.active--;
-  st.money += price;
-  return price;
+  st.money += q.price;
+  return q.price;
 }

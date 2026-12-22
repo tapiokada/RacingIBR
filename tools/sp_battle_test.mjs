@@ -1,0 +1,88 @@
+// SP バトル（首都高）の長さと前後の入れ替わりを AI 同士で測る（第5段階 #13・#14・#36）
+//   node tools/sp_battle_test.mjs            … 今の設定（SP の減り方・壁・相手の抜き返し）
+//   node tools/sp_battle_test.mjs --old      … 以前の設定（base 0.8・perM 0.07・壁 1倍・抜き返しなし）で比べる
+//   node tools/sp_battle_test.mjs --quick    … C1 外回りだけ（短い確認用）
+//   node tools/sp_battle_test.mjs --pass     … 抜き返しの確認：プレイヤーの代わりの AI がライバルを抜いた直後（3m 前・入れ替わり 1回）から始める。
+//                                              ライバルが抜き返した（入れ替わり 2回以上）割合を見る。--nocraft で抜き返しなしと比べる
+//   （AI 同士では、後ろの車が同じ車の前の車を抜けない：RaceAI の中級に追い抜きの判断が無いため。人が抜いた場面は --pass で作る）
+// プレイヤーの代わりの AI（同じ車・腕前 ±0.02）が、ライバルの斜め後ろ 8m（パッシングのあとの並走）からバトルを始める。
+// 判定は rivalbattle.js の spStep・spCraft（ゲームと同じ）。新環状は本線の終わり（C1 への JCT の 300m 手前）で引き分け。
+// 成功の目安：決着したバトルの時間の中央値が 45〜90秒、45〜90秒に入る割合 60% 以上
+import { LAYOUTS } from '../src/data/map.js';
+import { getCoursePath, resolveWalls } from '../src/physics/track.js';
+import { buildSpec } from '../src/physics/spec.js';
+import { Vehicle, collideCars } from '../src/physics/vehicle.js';
+import { updateDraft } from '../src/physics/draft.js';
+import { RaceAI } from '../src/ai.js';
+import { lanePose, LanePath, SHINKAN, shinkanNet, CircuitGround, circuitCorridor } from '../src/physics/circuit.js';
+import { C1_OUTER_RIVALS, C1_INNER_RIVALS, SHINKAN_RIVALS } from '../src/data/rivals.js';
+import { spStep, spCraft, SP_GAP, SP_WALL } from '../src/modes/rivalbattle.js';
+
+const A = process.argv, OLD = A.includes('--old'), QUICK = A.includes('--quick'), PASS = A.includes('--pass'), CRAFT = !OLD && !A.includes('--nocraft');
+if (OLD) { SP_GAP.base = 0.8; SP_GAP.perM = 0.07; SP_WALL.k = 1; }
+const PHYS = 1 / 500, FR = 1 / 60, CAP = 240;
+const net = shinkanNet(), skCorr = circuitCorridor(net), skGround = new CircuitGround(net);
+const c1 = (key) => { const path = getCoursePath(LAYOUTS.find((l) => l.key === key)); return { path, corr: path.corridor, ground: null }; };
+const TRACKS = [
+  { name: 'C1外回り', ...c1('c1_outer'), rivals: C1_OUTER_RIVALS, s0: [300, 2200] },
+  { name: 'C1内回り', ...c1('c1_inner'), rivals: C1_INNER_RIVALS, s0: [300, 2200] },
+  ...['CW', 'CCW'].map((m) => ({ name: `新環状${m}`, path: new LanePath(SHINKAN[m], skCorr), corr: skCorr, ground: skGround, rivals: SHINKAN_RIVALS, s0: [400, 6000] })),
+];
+const wrap = (path, d) => { if (path.open) return d; const L = path.length; if (d > L / 2) d -= L; if (d < -L / 2) d += L; return d; };
+
+function battle(T, r, dSkill, s0) {
+  const { path, corr, ground } = T;
+  const mk = () => new Vehicle(buildSpec(r.car, r.parts, r.setup || null), { auto: true, ...(ground ? { ground } : {}) });
+  const P = mk(), R = mk();
+  const pr = lanePose(path.C, PASS ? s0 - 3 : s0), pp = lanePose(path.C, PASS ? s0 : s0 - 8);
+  const latR = PASS ? 1.9 : 1.6, latP = PASS ? -1.9 : -1.6; // ライバルは左の車線・プレイヤーは右の車線（横の位置は + が右）
+  R.place(pr.x + Math.cos(pr.h) * -latR, pr.z - Math.sin(pr.h) * -latR, pr.h, 80 / 3.6, pr.y);
+  P.place(pp.x + Math.cos(pp.h) * -latP, pp.z - Math.sin(pp.h) * -latP, pp.h, 80 / 3.6, pp.y);
+  const aR = new RaceAI(R, path, r.skill, { margin: r.margin, level: 'mid' });
+  const aP = new RaceAI(P, path, Math.min(0.99, r.skill + dSkill), { margin: 0.8, level: 'mid' });
+  const bt = { gap: -8, spP: 100, spR: 100, t: 0 }, C = {};
+  if (PASS) { bt.lead = 1; bt.swaps = 1; C.attackT = 8; } // 抜いた直後
+  let sP = path.project(P.x, P.z, -1).s, sR = path.project(R.x, R.z, -1).s, hP = -1, hR = -1;
+  bt.gap = wrap(path, sP - sR);
+  let acc = 0;
+  for (let f = 0; f < CAP / FR; f++) {
+    aP.update(FR, [R]); aR.update(FR, [P]);
+    updateDraft([P, R], FR);
+    let impP = 0, impR = 0;
+    for (acc += FR; acc >= PHYS; acc -= PHYS) {
+      const vP = P.speed, vR = R.speed;
+      P.step(PHYS); R.step(PHYS);
+      if (resolveWalls(P, corr) > 0) impP = Math.max(impP, vP);
+      if (resolveWalls(R, corr) > 0) impR = Math.max(impR, vR);
+      if (Math.abs(P.x - R.x) < 8 && Math.abs(P.z - R.z) < 8) collideCars(P, R);
+    }
+    bt.t += FR;
+    const qP = path.project(P.x, P.z, hP), qR = path.project(R.x, R.z, hR); hP = qP.i; hR = qR.i;
+    bt.gap += wrap(path, qP.s - sP) - wrap(path, qR.s - sR); sP = qP.s; sR = qR.s;
+    const st = spStep(bt, FR, impP, impR);
+    if (CRAFT) { const c = spCraft(C, FR, { gap: bt.gap, latMe: qR.lat, latOpp: qP.lat, hw: path.hw[qR.i], v: R.speed, swap: st.swap > 0 ? -1 : 0, W: R.spec.car.width }); aR.boost = c.boost; aR.holdLat = c.holdLat; }
+    if (st.end) return { res: st.end, t: bt.t, swaps: bt.swaps || 0 };
+    if (path.open && (qP.s > path.length - 300 || qR.s > path.length - 300)) return { res: 'draw', t: bt.t, swaps: bt.swaps || 0 };
+  }
+  return { res: 'cap', t: CAP, swaps: bt.swaps || 0 };
+}
+
+const out = [];
+const t0 = Date.now();
+for (const T of QUICK ? TRACKS.slice(0, 1) : TRACKS) {
+  for (const r of T.rivals) for (const [k, d] of [[0, -0.02], [1, 0.02]]) {
+    const b = battle(T, r, d, T.s0[k]);
+    out.push({ ...b, who: r.id, track: T.name });
+    console.log(T.name.padEnd(8), r.id.padEnd(13), `腕前差 ${d > 0 ? '+' : ''}${d}`, b.res.padEnd(4), `${b.t.toFixed(1)}s`, `入れ替わり ${b.swaps}`);
+  }
+}
+const dec = out.filter((b) => b.res === 'win' || b.res === 'lose'), ts = dec.map((b) => b.t).sort((a, b) => a - b);
+const med = ts.length ? ts[Math.floor(ts.length / 2)] : NaN, band = dec.filter((b) => b.t >= 45 && b.t <= 90).length / Math.max(1, dec.length);
+const sw = out.filter((b) => b.swaps > 0).length / out.length;
+console.log(`--- ${OLD ? '以前の設定' : '今の設定'}${PASS ? '（一度抜かせる）' : ''}${CRAFT ? '' : '（抜き返しなし）'}：${out.length}戦（決着 ${dec.length}・引き分け ${out.filter((b) => b.res === 'draw').length}・${CAP}秒で打ち切り ${out.filter((b) => b.res === 'cap').length}）　${((Date.now() - t0) / 1000).toFixed(0)}秒`);
+console.log(`時間の中央値 ${med.toFixed(1)}秒　45〜90秒 ${(band * 100).toFixed(0)}%　入れ替わりがあった ${(sw * 100).toFixed(0)}%（平均 ${(out.reduce((a, b) => a + b.swaps, 0) / out.length).toFixed(2)}回）`);
+const passed = out.filter((b) => b.swaps >= 1 && PASS), re = passed.filter((b) => b.swaps >= 2).length / Math.max(1, passed.length);
+if (PASS) console.log(`一度抜かれた ${passed.length}戦のうち、ライバルが抜き返した ${(re * 100).toFixed(0)}%`);
+const pass = OLD || PASS || !CRAFT || (med >= 45 && med <= 90 && band >= 0.6);
+console.log(pass ? 'OK' : 'NG');
+process.exit(pass ? 0 : 1);

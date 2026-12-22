@@ -53,6 +53,13 @@ export const EVO_REL_MAX = 3, EVO_REL_COST = 300000; // 耐久テスト＝信頼
 export const NOA_MAX = 8; // ノアの練習（6からは伸びが半分。A7）
 export const NOA_SOFT = 5, TUNE_SOFT = 3;
 export const SPARE_COST = 3000000, TESTDAY_COST = 2000000; // 余った資金の使い道（A7）：エボの予備エンジン（1回）・テスト走行日（コース貸切）
+// 所持金の使い道（第5段階 #38）：テスト走行日・予備エンジンは、所持金が足りれば所持金から払う（参戦資金を減らさない）。足りなければ参戦資金から
+export const payFromMoney = (st, cost) => (st.money || 0) >= cost;
+// 払う（所持金か参戦資金か）。戻り値：知らせの行の「（所持金から）」など
+function payExtra(st, T, cost, out) {
+  if (payFromMoney(st, cost)) { st.money -= cost; out.money = -cost; return '（所持金から）'; }
+  T.fund -= cost; out.fund = -cost; return '（参戦資金から）';
+}
 export const SALES_K = 0.6; // スポンサー営業の支援金（1戦ぶんの 60%。契約の残りも1戦減る。A7）
 // 練習・熟成の点（上限の手前から伸びが半分）
 export const noaPts = (n) => 0.9 * Math.min(n, NOA_SOFT) + 0.45 * Math.max(0, n - NOA_SOFT);
@@ -106,8 +113,8 @@ export const ACTIONS = [
   { id: 'sales', where: ['jp'], name: 'スポンサー営業', sub: `契約中のスポンサーを回ってイベント出演（1社ごとに1戦ぶんの支援金の ${SALES_K * 100}%。契約の残りも1戦ぶん減る）。新しいオファーが来ることも` },
   { id: 'cf', where: ['jp', 'de'], name: 'クラウドファンディングの広報', sub: '動画・SNS・イベントで支援を募る（ドイツからの現地レポートは反響が大きい）。4週ぶん広報すると、その弾を締めて参戦資金へ（3弾とも終えた後は、グッズ・ファンイベントの収入）' },
   { id: 'evo', where: ['jp', 'de'], name: 'エボの製作（カルマ）', sub: `ノアのランエボを SP3T 仕様に（${EVO_WEEKS}週・1週 ${EVO_COST / 10000}万円）。終わった後は熟成＝速さ（${EVO_TUNE_MAX}週まで・1週 ${EVO_TUNE_COST / 10000}万円。${TUNE_SOFT + 1}週目からは伸びが半分で、少し壊れやすくなる）` },
-  { id: 'testday', where: ['jp', 'de'], name: 'テスト走行日（コース貸切）', sub: `${TESTDAY_COST / 10000}万円でコースを1日借りて、86 とエボで走り込む（ノアの練習 +1。チームのドライバー：スピード +1・安定性 +1）` },
-  { id: 'spare', where: ['jp', 'de'], name: 'エボの予備エンジンを用意', sub: `${SPARE_COST / 10000}万円。24時間で壊れても積み替えられる（リタイア率 −4%。1回だけ）` },
+  { id: 'testday', where: ['jp', 'de'], name: 'テスト走行日（コース貸切）', sub: `${TESTDAY_COST / 10000}万円でコースを1日借りて、86 とエボで走り込む（ノアの練習 +1。チームのドライバー：スピード +1・安定性 +1）。所持金が足りれば所持金から` },
+  { id: 'spare', where: ['jp', 'de'], name: 'エボの予備エンジンを用意', sub: `${SPARE_COST / 10000}万円。24時間で壊れても積み替えられる（リタイア率 −4%。1回だけ）。所持金が足りれば所持金から` },
 ];
 export const ACTION_BY_ID = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
 
@@ -374,8 +381,8 @@ export function weekActions(st) {
     if (a.id === 'evo') why = S.evo.build >= EVO_WEEKS ? 'エボの熟成は、ノアとカルマで（ノアの行動「エボのチューニング」。A7：カケルは製作だけ手伝える）' : evoWhy(st) || '';
     if (a.id === 'evo' && !noaJoined(S)) why = `ノアの2台目の話は、まだ出ていない（${weekLabel(SUZUKA_WEEK)}の鈴鹿のあと）`;
     if (a.id === 'sales' && !T.sponsors.length) { /* 契約がなくてもオファーは取りに行ける */ }
-    if (a.id === 'testday' && T.fund - cost86Left(S) < TESTDAY_COST) why = `参戦資金が足りない（${TESTDAY_COST / 10000}万円。86 のこれからの費用は残しておく）`;
-    if (a.id === 'spare') why = S.spare ? '予備エンジンは用意した' : !S.twoClass ? 'エボの出場が決まってから' : T.fund - cost86Left(S) < SPARE_COST ? `参戦資金が足りない（${SPARE_COST / 10000}万円）` : '';
+    if (a.id === 'testday' && !payFromMoney(st, TESTDAY_COST) && T.fund - cost86Left(S) < TESTDAY_COST) why = `所持金も参戦資金も足りない（${TESTDAY_COST / 10000}万円。86 のこれからの費用は残しておく）`;
+    if (a.id === 'spare') why = S.spare ? '予備エンジンは用意した' : !S.twoClass ? 'エボの出場が決まってから' : !payFromMoney(st, SPARE_COST) && T.fund - cost86Left(S) < SPARE_COST ? `所持金も参戦資金も足りない（${SPARE_COST / 10000}万円）` : '';
     if (S.cur?.retry && a.id !== S.cur.action) why = `やり直しの週：${ACTION_BY_ID[S.cur.action]?.name || FIXED[w]?.name}だけ`;
     if (debtOf(S) && !FUNDRAISE.includes(a.id)) why = `未払い ¥${debtOf(S).toLocaleString()}：払い終わるまで、資金集め（公式レース・スポンサー営業・クラウドファンディング）だけ`;
     return { a, ok: !why, why };
@@ -464,13 +471,13 @@ export function autoAction(st, id, rand = Math.random, hasLic = () => false) {
   } else if (id === 'evo') {
     const x = evoStep(st); out.push(x.line); out.fund = -x.cost;
   } else if (id === 'testday') {
-    T.fund -= TESTDAY_COST; out.fund = -TESTDAY_COST;
-    out.push(`テスト走行日（${de ? '北コースの近くのサーキット' : '筑波'}を貸切）：−¥${TESTDAY_COST.toLocaleString()}`);
+    const from = payExtra(st, T, TESTDAY_COST, out);
+    out.push(`テスト走行日（${de ? '北コースの近くのサーキット' : '筑波'}を貸切）：−¥${TESTDAY_COST.toLocaleString()}${from}`);
     if (noaJoined(S)) { S.noa = Math.min(NOA_MAX, S.noa + 1); out.push(`ノアもエボで走り込んだ（練習 ${S.noa}/${NOA_MAX}）`); }
     const l = growTeam(st, 'testday'); if (l) out.push(l);
   } else if (id === 'spare') {
-    T.fund -= SPARE_COST; S.spare = true; out.fund = -SPARE_COST;
-    out.push(`エボの予備エンジン・予備パーツを用意した：−¥${SPARE_COST.toLocaleString()}（24時間のリタイア率 −4%）`);
+    const from = payExtra(st, T, SPARE_COST, out); S.spare = true;
+    out.push(`エボの予備エンジン・予備パーツを用意した：−¥${SPARE_COST.toLocaleString()}${from}（24時間のリタイア率 −4%）`);
   }
   return out;
 }
@@ -530,6 +537,11 @@ export function evoTimeline(res, seed = 1) {
   if (dnfLap) out.push({ lap: dnfLap, pos: null, text: 'エボがピットに入ったまま……トラブルでリタイアです。ノアさんは無事です' });
   else out.push({ lap: 9, pos: fin, text: `エボは最終スティント。SP3T ${fin}位${fin === 1 ? '、トップです！' : ''}` });
   return out.sort((a, b) => a.lap - b.lap);
+}
+// 途中から再開したとき（第5段階 #21）：lap までに過ぎた無線は流さず、いちばん新しい1件（now）だけを今の状況にする。rest：これからの無線
+export function evoResume(tl, lap) {
+  const past = tl.filter((x) => x.lap <= lap);
+  return { rest: tl.filter((x) => x.lap > lap), now: past.length ? past[past.length - 1] : null };
 }
 // エボの結果のごほうび（B11）：NLS 第2戦は参戦資金のボーナス、24時間は称号・記念写真
 export const evoBonus = (r) => (!r?.pos ? 0 : r.pos === 1 ? 1000000 : r.pos <= 3 ? 500000 : 200000);

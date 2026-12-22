@@ -3,7 +3,7 @@
 import { el, Menu, panel } from '../ui/ui.js';
 import { portraitStage } from '../ui/portrait.js';
 import { fmtMoney, fmtTime, saveGame } from '../save.js';
-import { hasLicense, testPassed } from '../data/licenses.js';
+import { hasLicense, testPassed, licState } from '../data/licenses.js';
 import { storyPart, zeroDefeated } from '../data/storyparts.js';
 import { teamState, FUND_GOAL } from '../data/team.js';
 import {
@@ -13,6 +13,7 @@ import {
   GOALS, goalStatus, IC_WEEK, DPN_WEEK, PACE_GOAL, paceStatus,
   NOA_ACTION_BY_ID, noaWeekActions, setNoaAction, evoOptions, evoDelayWarn, evoForecast, EVO_TRIP, noaActOf, noaPts, tunePts, EVO_REL_MAX, evoDnf, noaActs, noaDefault, NOA_ENG, startNoaEng, hasEngineer, noaPop, NOA_DRIVE, noaDriveDue, noaWatchDue, noaRaceTrack, noaSkill, noaPrize, NOA_RACE_LAYOUT, tripNo,
 } from '../data/schedule.js';
+import { EVO_NAME, evoBonus } from '../data/schedule.js';
 import { BMW_NAME } from './nrcars.js';
 import { buildSpec } from '../physics/spec.js';
 import { raceCar, RACE_CAR_ID, PARTS as RACE_PARTS, RACE_KIT } from '../data/racecar.js';
@@ -180,10 +181,10 @@ function endWeek(g, host, next = () => {}) {
   if (w === EVO_DECIDE_WEEK && S.twoClass == null && noaJoined(S) && S.evoPick == null) return evoChoiceScene(g, host, next);
   const name = ACTION_BY_ID[id]?.name || FIXED[w]?.name || '—';
   const lines = [...(S.cur?.lines || []), ...finishDrive(st)];
-  const fund = S.cur?.lines?.fund || 0;
+  const fund = S.cur?.lines?.fund || 0, money = S.cur?.lines?.money || 0; // money：所持金から払った分（テスト走行日・予備エンジン。第5段階 #38）
   const r = advanceWeek(st);
   saveGame(st);
-  const T = teamState(st), noaLines = r.noa?.lines || [], rest = r.lines.filter((l) => !noaLines.includes(l));
+  const T = teamState(st), noaLines = r.noa?.lines || [], rest = r.lines.filter((l) => !noaLines.includes(l) && !(w === NLS2_WEEK && S.results?.nls2Evo && l.startsWith(`${EVO_NAME}・NLS 第2戦`))); // NLS 第2戦のエボの結果はカードに（#21）
   if (r.fail && r.stage) {
     return notice(g, host, `${weekLabel(w)}　シーズン終了 → 翌年へ`, [
       el('div', { class: 'lic-result ng' }, `${r.stage.name}で止まった`),
@@ -207,8 +208,10 @@ function endWeek(g, host, next = () => {}) {
     el('div', { class: 'team-note' }, el('b', {}, `${weekLabel(w)}：${name}`), ...(lines.length ? lines : ['（記録なし）']).map((l) => el('div', { class: 'hint' + (l.startsWith('⚠') ? ' warn' : '') }, l))),
     noaLines.length ? el('div', { class: 'team-note' }, el('b', {}, noaLines[0]), ...noaLines.slice(1).map((l) => el('div', { class: 'hint' }, l))) : null,
     rest.length ? el('div', { class: 'team-note' }, ...rest.map((l) => el('div', { class: 'hint' + (l.startsWith('⚠') ? ' warn' : '') }, l))) : null,
-    el('div', { class: 'reward' }, `参戦資金 ${fund ? `${fund > 0 ? '+' : '−'}${fmtMoney(Math.abs(fund))} → ` : ''}${fmtMoney(T.fund)}`),
+    el('div', { class: 'reward' }, `参戦資金 ${fund ? `${fund > 0 ? '+' : '−'}${fmtMoney(Math.abs(fund))} → ` : ''}${fmtMoney(T.fund)}${money ? `　所持金 −${fmtMoney(-money)} → ${fmtMoney(st.money)}` : ''}`),
   ];
+  // NLS 第2戦の結果カード（第5段階 #21）：2台の結果を並べる（以前は週の結果の1行だけ）
+  if (w === NLS2_WEEK && S.results?.nls2Evo) box.splice(1, 0, nls2Card(st, S.results.nls2Evo));
   if (r.done) box.push(el('div', { class: 'hint' }, 'シーズン終了。お疲れさまでした'));
   else box.push(el('div', { class: 'hint' }, `次は ${dateText(S)}${tripAt(S.week) ? `（${tripAt(S.week).name}）` : ''}　本戦まで あと ${weeksLeft(st)} 週${fixedAt(S.week) ? `　— ${fixedAt(S.week).name}` : ''}`));
   const warn = lines.some((l) => l.startsWith('⚠')) || r.lines.some((l) => l.startsWith('⚠'));
@@ -221,6 +224,20 @@ function endWeek(g, host, next = () => {}) {
     else cont();
   });
 }
+// NLS 第2戦の結果カード（#21）：86（SP3・ライセンスの NLS-02 の記録）とエボ（SP3T・自動計算）
+function nls2Card(st, E) {
+  const L = licState(st).tests?.['NLS-02'], me = L?.best ?? null, bn = evoBonus(E);
+  const pos = (p, n) => (p ? `P${p}<small>/${n}</small>` : 'リタイア');
+  const card = el('div', { class: 'team-note nls2-card' },
+    el('b', {}, 'NLS 第2戦 — TEAM OVERTAKE の結果'),
+    el('div', { class: 'lic-result ' + (E.pos && E.pos <= 3 ? 'ok' : '') }, ''),
+    el('div', { class: 'hint' }, `SP3　#86 GR86（カケル／ゼロ）：${me != null ? `クラス ${me}位` : '—'}${me != null && me <= 3 ? '　表彰台' : ''}`),
+    el('div', { class: 'hint' }, `SP3T　${EVO_NAME}（白鷺ノア／天城カナタ）：${E.pos ? `クラス ${E.classN}台中 ${E.pos}位${E.pos <= 3 ? '　表彰台！' : ''}` : 'リタイア'}`),
+    el('div', { class: 'hint' }, bn ? `エボの賞金・支援者のボーナス +${fmtMoney(bn)}（参戦資金）` : 'ボーナスなし'));
+  card.children[1].innerHTML = `エボ ${pos(E.pos, E.classN)}`;
+  return card;
+}
+
 // 週の結果で話す人：その週の行動をした人（レース・試験・営業はカケル、練習はノア、製作・広報はカルマ）
 // 警告・ドイツ行き・帰国・出発前の念押しはカルマ（weekRemark）
 const SPEAKER_NAME = { kakeru: 'カケル', karma: 'カルマ', noa: 'ノア', zero: 'ゼロ' };

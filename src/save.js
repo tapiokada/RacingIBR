@@ -19,7 +19,7 @@ export function newGameState() {
   return {
     version: SAVE_VERSION,
     money: 600000,
-    wins: 0, losses: 0,
+    wins: 0, losses: 0, rematchWins: 0, // rematchWins：再戦の勝ち（解放には数えない。第5段階 #1）
     owned,
     garage: [{ carId: PLAYER.car, color: PLAYER.color, colorName: 'クリスタルホワイト', year: 2022, km: 12400, equipped: stock }],
     active: 0,
@@ -67,6 +67,8 @@ export function loadGame() {
 export function repairState(st) {
   if (!st) return st;
   if (!Number.isFinite(st.money)) st.money = 0;
+  // 再戦の勝ちの数（第5段階 #1）。以前のセーブは 0 から（それまでの st.wins はそのまま）。winsB6：そのときの勝利数（街のライバルの出現を以前の決まりのまま残す。#35）
+  if (!Number.isFinite(st.rematchWins)) { st.rematchWins = 0; st.winsB6 = st.wins || 0; }
   for (const c of st.garage || []) if (!Number.isFinite(c.fuel)) delete c.fuel;
   if (st.pos && !(Number.isFinite(st.pos.x) && Number.isFinite(st.pos.z))) { st.pos = null; if (st.area === 'shinkan' || st.area === 'nring_ns') st.area = 'west'; }
   if ((st.version || 1) < 2) migrateB15(st);

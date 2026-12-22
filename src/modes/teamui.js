@@ -7,7 +7,7 @@ import { hasLicense } from '../data/licenses.js';
 import { storyPart } from '../data/storyparts.js';
 import {
   teamState, donate, donateRoom, DONATE_CAP, teamEval, recordEvent, refreshOffers, acceptOffer, declineOffer, contractEvents, condStatus, condText,
-  SPONSOR_BY_ID, FOCUS_TEXT, MAX_SPONSORS, CONTRACT_EVENTS, FUND_GOAL, CF_ROUNDS, cfRound, startCF, fundPace,
+  SPONSOR_BY_ID, FOCUS_TEXT, MAX_SPONSORS, CONTRACT_EVENTS, FUND_GOAL, CF_ROUNDS, cfRound, startCF, fundPace, battleStats, moneyUses,
 } from '../data/team.js';
 
 const teamOpen = (st) => storyPart(st) >= 4;
@@ -95,6 +95,12 @@ export function teamDialog(g, onClose, sel = 0) {
   const fundBox = el('div', { class: 'team-fund' }, el('b', {}, `参戦資金 ${fmtMoney(T.fund)} / ${fmtMoney(FUND_GOAL)}`), bar(T.fund, FUND_GOAL),
     ((P) => (P && T.fund < FUND_GOAL ? el('div', { class: 'hint' }, `この調子だと あと約 ${P.left ?? '—'} 戦（直近${P.n}戦の平均 ${fmtMoney(Math.round(P.avg / 1000) * 1000)}／戦。クラウドファンディングの支援を含む）`) : null))(fundPace(T)),
     el('div', { class: 'hint' }, `所持金（パーツ・車の購入）とは別。3000万円と本編 EQ034 で第四部の関門を越えます　／　街の人気 ${Math.round(T.popularity)}`));
+  // バトルの集計（第5段階 #14・#17）と所持金の使い道（#38）
+  const B = battleStats(T), pct = (x) => (x == null ? '—' : `${Math.round(x * 100)}%`);
+  const statBox = el('div', { class: 'team-eval' }, el('b', {}, 'バトルの記録（直近の戦績）'),
+    el('div', { class: 'hint' }, B.sp ? `SP バトル ${B.sp}戦：時間の中央値 ${Math.round(B.med)}秒（45〜90秒 ${pct(B.inBand)}）・前後の入れ替わりがあった ${pct(B.swapped)}（平均 ${B.swapAvg.toFixed(1)}回）` : 'SP バトル：まだ記録がない（首都高・南横浜・ニュル）'),
+    el('div', { class: 'hint' }, B.road ? `街・峠のバトル ${B.road}戦：勝ち ${B.wins}・うち抜いて勝った ${B.passWins}（${pct(B.passRate)}）　2本勝負 ${B.two}戦${B.draws ? `・引き分け ${B.draws}` : ''}` : '街・峠のバトル：まだ記録がない'));
+  const moneyBox = el('div', { class: 'hint' }, el('b', {}, `所持金 ${fmtMoney(st.money)} の使い道：`), moneyUses(st).join('／'));
   const items = [];
   for (const c of T.sponsors) {
     const S = SPONSOR_BY_ID[c.id], evs = contractEvents(st, c), cs = condStatus(st, S.cond, evs);
@@ -128,7 +134,7 @@ export function teamDialog(g, onClose, sel = 0) {
     items.push({ label: `クラウドファンディングを始める：${R.title}`, sub: `目標 ${fmtMoney(R.target)}　期間 ${R.events} 戦。集まった額は期間の終わりに参戦資金へ（目標に届かなくても受け取れる。達成で +10%）`, action: () => { startCF(st); reopen(0); } });
   } else items.push({ label: 'クラウドファンディング：全3回 終了', disabled: true, sub: (T.cfLog || []).map((x) => `${CF_ROUNDS[x.round].title} ${fmtMoney(x.raised)}（${x.backers}人）`).join('　') });
   items.push({ label: '戻る', action: () => { close(); onClose(); } });
-  const box = panel('チーム運営 — TEAM OVERTAKE', fundBox, evalBox);
+  const box = panel('チーム運営 — TEAM OVERTAKE', fundBox, evalBox, statBox, moneyBox);
   const dlg = el('div', { class: 'screen dialog team' }, box);
   const close = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); };
   const menu = new Menu(g, items, { className: 'scroll', onBack: () => { close(); onClose(); }, index: Math.min(sel, items.length - 1) });

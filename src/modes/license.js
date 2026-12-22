@@ -7,7 +7,7 @@ import { tuneSpecFn, tuneTest } from '../data/tune86.js';
 import { newCond, drainStamina, restStamina, fatigueFilter, hitDamage, repairDamage, applyDamage, condText } from '../physics/driver.js';
 import { scheduleTestLock } from '../data/schedule.js';
 import { h24EvoResult } from './scheduleui.js';
-import { evoTimeline, evoAwards } from '../data/schedule.js';
+import { evoTimeline, evoAwards, evoResume } from '../data/schedule.js';
 import { noaRemark } from '../data/storyparts.js';
 import { attachSpeaker, portraitStage, zeroCheer, zeroCheerText } from '../ui/portrait.js';
 import * as THREE from 'three';
@@ -652,12 +652,24 @@ export class LicenseTestMode {
   // 24時間の決勝：エボ（SP3T）の順位を周の終わりに無線で（B11。結果は h24EvoResult で先に決まっている）
   evoRadio() {
     if (this.test.id !== '24H-02' || !this.game.story?.sched?.twoClass) return;
-    if (!this.evoTL) this.evoTL = evoTimeline(h24EvoResult(this.game.story), (this.game.story.sched.year || 1) * 7 + 3);
     const lap = this.run.lapN || 0;
+    if (!this.evoTL) {
+      // 第5段階 #21：途中から再開したとき（周がもう進んでいる）は、過ぎた無線をまとめて流さない。いちばん新しい1件だけを今の状況として出す
+      const R = evoResume(evoTimeline(h24EvoResult(this.game.story), (this.game.story.sched.year || 1) * 7 + 3), lap);
+      this.evoTL = R.rest;
+      if (R.now) { this.evoNow = R.now; this.hud.flash('RADIO', 3.5, `カルマ：${this.evoNow.text}`); }
+    }
     while (this.evoTL.length && this.evoTL[0].lap <= lap) {
       this.evoNow = this.evoTL.shift();
       this.hud.flash('RADIO', 3.5, `カルマ：${this.evoNow.text}`); this.game.audio.beep(760, 0.08, 0.12);
     }
+  }
+
+  // 24時間の決勝：TEAM OVERTAKE の2台の順位表（第5段階 #21）。86 はクラスの今の順位、エボは最後の無線の順位（最初の無線までは「—」）
+  teamStandings(run) {
+    const N = this.others.filter((o) => o.role === 'race').length + 1, E = this.evoNow, evoN = h24EvoResult(this.game.story)?.classN || 12;
+    const row = (cls, who, pos, n) => `<div><b>${cls}</b> ${who}　${pos}<small>/${n}</small></div>`;
+    return `<div class="lbl">TEAM OVERTAKE の順位</div><div class="laps standings">${row('SP3', '#86 GR86', run.pos != null ? `P${run.pos}` : '—', N)}${row('SP3T', 'ランエボ（ノア・カナタ）', E ? (E.pos ? `P${E.pos}` : 'リタイア') : '—', evoN)}</div>`;
   }
 
   drawHud(dt) {
@@ -727,7 +739,8 @@ export class LicenseTestMode {
         + (T.clock && run.hour != null ? `<div class="lbl">レース時刻 <b>${clockText(run.hour)}</b>${run.nightK > 0.5 ? '（夜）' : ''}　残り ${Math.max(0, T.laps - run.lapN)}周</div>` : '')
         + (T.changeMin ? `<div class="lbl">ドライバー交代 ${run.pitStops.filter((p) => p.change).length}/${T.changeMin}回以上</div>` : '')
         + (R ? `<div class="lic-radio">📻 ${radioText(R)}</div>` : '')
-        + (this.evoNow ? `<div class="lic-radio evo">📻 カルマ：${this.evoNow.text}</div><div class="lbl">SP3T エボ <b>${this.evoNow.pos ? `P${this.evoNow.pos}` : 'リタイア'}</b></div>` : '')
+        + (this.evoNow ? `<div class="lic-radio evo">📻 カルマ：${this.evoNow.text}</div>` : '')
+        + (this.evoTL ? this.teamStandings(run) : '')
         + (T.weather ? `<div class="lbl">路面 <b class="${run.wetNow ? 'neg' : ''}">${run.wetNow ? 'WET' : 'DRY'}</b>　タイヤ ${car.rt ? COMPOUNDS[car.rt.compound].name : '--'}</div>` : '')
         + (car.fuel ? `<div class="lbl">燃料 ${car.fuel.liters.toFixed(1)}L${run.use && run.use.d > 500 ? `（1周 約${(run.use.f / run.use.d * this.path.length).toFixed(2)}L）` : ''}</div>` : '')
         + (car.rt || T.damage ? carDiagram(car, T, run) : '')

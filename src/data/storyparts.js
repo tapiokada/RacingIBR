@@ -141,11 +141,39 @@ export const areaLockText = (area) => (area === 'haruna' ? '不知火ゼロに�
 //   （以前は全体の勝利数を使ったので、勝ち進んでから開くと、一度に十数人〜41人全員が出ていた）
 export const SHUTO_GROUP = ['c1', 'shinkan', 'yokohama'];
 export function areaBeaten(st, areas) { return ALL_RIVALS.filter((r) => areas.includes(r.area) && (st.defeated?.[r.id] || 0) > 0).length; }
+// 第5段階 #35：西池袋・東池袋も「そのエリアで倒した相手の数」（もう一方の街の撃破は半分）で次の相手が出てくる。
+//   以前は全体の勝利数だったので、峠・首都高で勝ってから東へ行くと、一度に全員が出ていた。
+//   以前のセーブ（st.winsB6：この決まりに変わったときの勝利数）は、そのとき開いていた相手をそのまま残す
+export const TOWN_PAIR = { west: 'east', east: 'west' };
 export function rivalWins(st, area) {
   const w = st.wins || 0;
   if (area === 'haruna' && harunaOpen(st)) return 10 + areaBeaten(st, ['haruna']);
   if (SHUTO_GROUP.includes(area) && shutoOpen(st)) return 12 + areaBeaten(st, SHUTO_GROUP);
+  if (TOWN_PAIR[area]) return Math.max(st.winsB6 || 0, areaBeaten(st, [area]) + Math.floor(areaBeaten(st, [TOWN_PAIR[area]]) / 2));
   return w;
+}
+// 街のライバルの出現の段（第5段階 #35）：data の minWins と「そのエリアで minWins の小さい相手の人数」の小さい方。
+// 東池袋の鳳ガイ（minWins 11）は東の相手が9人しかいないので、東だけでは開かなかった → 9人倒せば開く
+const TOWN_STEP = new Map();
+function townStep(r) {
+  if (!TOWN_STEP.has(r.id)) TOWN_STEP.set(r.id, Math.min(r.minWins, ALL_RIVALS.filter((x) => x.area === r.area && x.minWins < r.minWins).length));
+  return TOWN_STEP.get(r.id);
+}
+// 首都高・南横浜（第5段階 #35）：41人を minWins・腕前の順に並べ、最初の SHUTO_FIRST 人から、1人倒すごとに 1〜2人ずつ（1.5人）開く。
+//   以前は「12 + 倒した数」と minWins を比べたので、1人目を倒すと出てくる相手が 5人 → 14人に跳ねていた
+export const SHUTO_FIRST = 5, SHUTO_PER = 1.5;
+let SHUTO_ORDER = null;
+export function shutoOrder() {
+  SHUTO_ORDER ||= ALL_RIVALS.filter((r) => SHUTO_GROUP.includes(r.area)).sort((a, b) => a.minWins - b.minWins || a.skill - b.skill || a.reward - b.reward).map((r) => r.id);
+  return SHUTO_ORDER;
+}
+export const shutoOpenCount = (st) => SHUTO_FIRST + Math.round(SHUTO_PER * areaBeaten(st, SHUTO_GROUP));
+// そのライバルが出てくるか（ゼロは手がかりで出るので town.js が別に見る）。一度倒した相手はいつでも出る
+export function rivalOpen(st, r) {
+  if ((st.defeated?.[r.id] || 0) > 0) return true;
+  if (SHUTO_GROUP.includes(r.area)) return shutoOpen(st) && shutoOrder().indexOf(r.id) < shutoOpenCount(st);
+  if (TOWN_PAIR[r.area]) return r.minWins <= (st.winsB6 || 0) || townStep(r) <= rivalWins(st, r.area);
+  return r.minWins <= rivalWins(st, r.area);
 }
 
 // 第三部：ライセンス試験（国内B・A）のあと、ノアのひとこと（ノア加入まで）。試験の回数も数える。戻り値：表示する一文 or null

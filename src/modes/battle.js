@@ -1,6 +1,6 @@
 // エンカウントバトル
 import { partDelta, deltaText } from '../ui/shop.js';
-import { rematchReward } from '../data/rivalmeta.js';
+import { rematchReward, recordRivalWin, judgeRun, twoRunOutcome, runLeader, followGapFor } from '../data/rivalmeta.js';
 import { DriveSession } from '../session.js';
 import { Hud, rivalMapColor } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
@@ -26,6 +26,8 @@ export function snapGapOf(path) {
   return Math.round(Math.max(120, Math.min(300, len * 0.07)) / 10) * 10;
 }
 export const RUN_GAP = 12; // 2本勝負の先行車のリード[m]
+// 2本勝負の判定（#37・#17）は data/rivalmeta.js（judgeRun・twoRunOutcome）。後追いが「ついていった」とみなす差
+export const followGapOf = (path) => followGapFor(snapGapOf(path));
 // 前後の入れ替わり（ヒステリシス付き）。抜いた=+1、抜かれた=-1、変化なし=0（SPバトルと共通の判定、B5・B16）
 export function leadFlip(o, gap, hyst = 1.5) {
   const lead = gap > hyst ? 1 : gap < -hyst ? -1 : 0;
@@ -57,7 +59,7 @@ export class BattleMode {
     this.sd = SD;
     // 2本勝負（B16）：1本目は自分が先行、2本目は後追い。先行車が RUN_GAP 前から縦に並んで出る
     this.run = this.opts.twoRun ? (this.opts.run || 1) : 0;
-    const gapP = SD?.gap || (this.run === 2 ? RUN_GAP : 0), gapR = this.run === 1 ? RUN_GAP : 0;
+    const gapP = SD?.gap || (this.run && runLeader(this.run) === 'rival' ? RUN_GAP : 0), gapR = this.run && runLeader(this.run) === 'player' ? RUN_GAP : 0;
     const inLine = !!(gapP || gapR);
     const hw = path.hw[0];
     const lat = Math.min(2.4, hw - 1.4);
@@ -70,6 +72,7 @@ export class BattleMode {
     this.tp = new LapTracker(path, -9 - gapP);
     this.tr = new LapTracker(path, -9 - gapR);
     this.snapGap = snapGapOf(path);
+    this.followGap = followGapOf(path);
     this.flip = {}; this.passes = 0; this.passed = 0;
     this.laps = SD?.laps || layout.course.laps;
     this.total = SD?.dist || this.laps * (path.open ? path.raceLen : path.length); // dist：ツーリングの距離
@@ -89,7 +92,7 @@ export class BattleMode {
     this.state = 'intro';
     this.result = null;
     this.introT = 2.2;
-    this.hud.flash(SD ? `本編 ${this.opts.story.eq.id}` : this.run ? `${this.run}本目　${this.run === 1 ? '先行' : '後追い'}` : `VS ${rival.name}`, 2.2, SD ? `${SD.label}　VS ${rival.name}` : this.run ? `VS ${rival.name}　${this.run === 1 ? '逃げ切れ！' : '追いついて抜け！'}` : path.open ? `${layout.name}　${(path.raceLen / 1000).toFixed(2)}km` : `${layout.name}　${this.laps}LAP`);
+    this.hud.flash(SD ? `本編 ${this.opts.story.eq.id}` : this.run ? `${this.run}本目${this.run === 3 ? '（サドンデス）' : ''}　${runLeader(this.run) === 'player' ? '先行' : '後追い'}` : `VS ${rival.name}`, 2.2, SD ? `${SD.label}　VS ${rival.name}` : this.run ? `VS ${rival.name}　${runLeader(this.run) === 'player' ? `${this.followGap}m 以上引き離せ！（抜かれたら負け）` : `抜けば勝ち・${this.followGap}m 以内についていけば引き分け`}` : path.open ? `${layout.name}　${(path.raceLen / 1000).toFixed(2)}km` : `${layout.name}　${this.laps}LAP`);
     this.countdown = new Countdown(g, this.hud, () => {
       this.state = 'race';
       this.session.frozen = false;
@@ -134,6 +137,7 @@ export class BattleMode {
       else if (this.tr.dist >= this.total) res = { win: false, how: 'finish' };
       else if (this.snap && gap >= this.snapGap) res = { win: true, how: 'snap' };
       else if (this.snap && gap <= -this.snapGap) res = { win: false, how: 'snap' };
+      if (res && this.run) { const gEnd = res.how === 'snap' ? (res.win ? this.snapGap : -this.snapGap) : gap; res.judge = judgeRun(this.run, gEnd, this.followGap); res.gap = gEnd; res.win = res.judge.score > 0; }
       if (res) {
         this.state = 'finish';
         this.result = res;
@@ -143,7 +147,7 @@ export class BattleMode {
         this.session.coastBrake = this.path.open ? 0.75 : 0.3;
         if (this.sd?.mode === 'tour') this.hud.flash(res.win ? 'FINISH' : 'FAILED', 2.5, res.win ? 'ツーリング完走' : res.how === 'tour_pen' ? 'ぶつけすぎた…' : 'ノアを見失った…');
         else if (this.sd?.mode === 'lead') this.hud.flash('FINISH', 2.5, res.win ? '' : '最後まで前には出られなかった');
-        else if (this.run) this.hud.flash(res.win ? `${this.run}本目 先着` : `${this.run}本目 負け`, 2.5, res.how === 'snap' ? (res.win ? 'ライバルを引き離した！' : '引き離された…') : 'FINISH');
+        else if (this.run) this.hud.flash(`${this.run}本目 ${res.judge.score > 0 ? '勝ち' : res.judge.score < 0 ? '負け' : '引き分け'}`, 2.5, `${res.judge.why}（差 ${res.gap >= 0 ? '+' : '−'}${Math.abs(Math.round(res.gap))}m）`);
         else this.hud.flash(res.win ? 'YOU WIN!' : 'YOU LOSE…', 2.5, res.how === 'snap' ? (res.win ? 'ライバルを引き離した！' : '引き離された…') : 'FINISH');
         g.audio.beep(res.win ? 1320 : 330, 0.5, 0.3);
       }
@@ -165,7 +169,7 @@ export class BattleMode {
       <div class="gap">${ahead ? '+' : '−'}${Math.abs(gap).toFixed(0)} m</div>
       <div class="gapbar"><div class="mid"></div><div class="fill" style="left:${50 + Math.min(0, pct) * 50}%;width:${Math.abs(pct) * 50}%;background:${ahead ? '#33e1ff' : '#ff4d6d'}"></div></div>
       <div class="rival">${this.opts.rival.name}（${CARS[this.opts.rival.car].name}）</div>`;
-    this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">${this.sd ? `本編：${this.sd.label}` : `${this.snapGap}m引き離しで勝利${this.run ? `　${this.run}本目／2` : ''}`}</div>`;
+    this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">${this.sd ? `本編：${this.sd.label}` : this.run ? `${this.run}本目／${this.run === 3 ? '3（サドンデス）' : 2}　${runLeader(this.run) === 'player' ? `先行：${this.followGap}m 以上引き離す` : `後追い：抜く／${this.followGap}m 以内についていく`}` : `${this.snapGap}m引き離しで勝利`}</div>`;
     // バトル中はマップを自車中心に約300m四方へ拡大
     this.hud.mapZoom = 300; this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
     this.hud.drawMap([
@@ -249,26 +253,27 @@ export class BattleMode {
 
   showResult() {
     if (this.opts.story) { this.storyResult(); return; }
-    if (this.run && this.result.how !== 'retire' && !this.twoRunDone()) return;
+    if (this.run && this.result.how !== 'retire' && !this.result.final && !this.twoRunDone()) return;
     const g = this.game;
     const st = g.story;
     const r = this.opts.rival;
-    const win = this.result.win;
+    const win = this.result.win, draw = !!this.result.draw;
     this.session.controlsEnabled = false;
     this.session.frozen = true;
     let unlockMsg = '';
-    if (win) {
-      this.prize = rematchReward(st, r); st.wins++; st.money += this.prize; st.defeated[r.id] = (st.defeated[r.id] || 0) + 1;
+    if (draw) { /* 引き分け（2本勝負の3本目も決まらなかった。#17）：勝ち・負けに数えない */ }
+    else if (win) {
+      this.prize = rematchReward(st, r); st.money += this.prize; this.rematch = recordRivalWin(st, r); // 再戦の勝ちは st.rematchWins（第5段階 #1）
       if (r.id === 'zero' && st.defeated.zero === 1) unlockMsg = '第一部 了 — 本編 TEAM OVERTAKE が始まった！　榛名山エリアも解放（ポーズメニューから移動）';
       if (this.opts.quest) { markQuestDone(st, this.opts.quest); unlockMsg ||= `依頼達成：${this.opts.quest.title}`; }
     }
     else { st.losses++; st.lostTo = st.lostTo || {}; st.lostTo[r.id] = (st.lostTo[r.id] || 0) + 1; } // 負けた相手（マップの色分け）
-    logTeamEvent(g, { kind: 'battle', win, how: this.result.how, gap: this.tp.dist - this.tr.dist, skill: r.skill, boss: isBoss(r.id), pen: this.penN || 0, rival: r.name, passed: this.passed || 0, two: this.run ? 1 : 0 });
-    const box = panel(win ? 'BATTLE WIN' : 'BATTLE LOSE',
+    logTeamEvent(g, { kind: 'battle', win, how: this.result.how, gap: this.tp.dist - this.tr.dist, skill: r.skill, boss: isBoss(r.id), pen: this.penN || 0, rival: r.name, passed: this.passed || 0, two: this.run ? 1 : 0, ...(draw ? { draw: 1 } : {}) });
+    const box = panel(draw ? 'BATTLE DRAW' : win ? 'BATTLE WIN' : 'BATTLE LOSE',
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
-      el('div', { class: 'enc-line' }, `「${win ? r.lines.win : r.lines.lose}」`),
+      el('div', { class: 'enc-line' }, draw ? '「……決着は、次に持ち越しだな」' : `「${win ? r.lines.win : r.lines.lose}」`),
       this.opts.quest ? el('div', { class: 'hint' }, `依頼「${this.opts.quest.title}」${win ? `達成！ ${this.opts.quest.client.name}「${this.opts.quest.success}」` : `失敗… ${this.opts.quest.client.name}「${this.opts.quest.fail}」（依頼はマップに残ります）`}`) : null,
-      el('div', { class: 'hint' }, this.result.how === 'two' ? `2本勝負：${this.result.runs.map((x, i) => `${i + 1}本目 ${x.win ? '○' : '×'}（${x.gap >= 0 ? '+' : '−'}${Math.abs(x.gap)}m）`).join('　')}　合計 ${this.result.sum >= 0 ? '+' : '−'}${Math.abs(this.result.sum)}m`
+      el('div', { class: 'hint' }, this.result.how === 'two' ? `${this.result.runs.length >= 3 ? '3本勝負（サドンデスまで）' : '2本勝負'}：${this.result.runs.map((x, i) => `${i + 1}本目 ${x.score > 0 ? '○' : x.score < 0 ? '×' : '△'}${x.why}（${x.gap >= 0 ? '+' : '−'}${Math.abs(x.gap)}m）`).join('　')}${draw ? '　→ 引き分け（賞金・勝敗なし）' : win && this.passed ? '　（抜いて勝った）' : ''}`
         : `タイム ${fmtTime(this.raceT)}　${this.result.how === 'snap' ? '（ちぎり決着）' : this.result.how === 'retire' ? '（リタイア）' : ''}${win && this.passed ? '（抜いて勝った）' : ''}`));
     const dlg = el('div', { class: 'screen dialog result' }, box);
     g.ui.appendChild(dlg);
@@ -277,7 +282,7 @@ export class BattleMode {
       g.transition(() => g.setMode(this.opts.backMode ? this.opts.backMode(this.endPos(), msg) : new TownMode(g, { returnPos: this.endPos(), message: msg })));
     };
     if (win) {
-      box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(this.prize)} 獲得！${this.prize < r.reward ? '（再戦）' : ''}`));
+      box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(this.prize)} 獲得！${this.rematch ? '（再戦：勝利数には数えない）' : ''}`));
       box.appendChild(el('div', { class: 'hint' }, '戦利品：ライバルのマシンからパーツを1つ選んで持ち帰れます'));
       const parts = Object.entries(r.parts).filter(([, id]) => id).map(([cat, id]) => ({ cat, p: PART_BY_ID[id] }));
       const menu = new Menu(g, parts.map(({ cat, p }) => ({
@@ -291,34 +296,35 @@ export class BattleMode {
       })), { className: 'scroll' });
       box.appendChild(menu.root);
     } else {
-      const menu = new Menu(g, [{ label: '街に戻る', action: () => { menu.destroy(); back('次は負けない…'); } }]);
+      const menu = new Menu(g, [{ label: '街に戻る', action: () => { menu.destroy(); back(draw ? '引き分け。次こそ決着を' : '次は負けない…'); } }]);
       box.appendChild(menu.root);
     }
   }
 
-  // 2本勝負：1本目の後は結果を持って2本目へ。2本目の後は勝ち数、1勝1敗なら2本の差の合計で決める
+  // 2本勝負（#37・#17）：1本目の後は結果を持って2本目へ。2本で決まらなければ3本目（サドンデス）。最後の本の後は this.result をまとめて true
   twoRunDone() {
     const g = this.game, res = this.result;
-    const gap = res.how === 'snap' ? (res.win ? this.snapGap : -this.snapGap) : this.tp.dist - this.tr.dist;
-    const log = [...(this.opts.runLog || []), { win: res.win, gap: Math.round(gap), how: res.how, passed: this.passed }];
-    if (this.run === 1) {
+    const J = res.judge || judgeRun(this.run, res.gap ?? (this.tp.dist - this.tr.dist), this.followGap);
+    const gap = Math.round(res.gap ?? (this.tp.dist - this.tr.dist));
+    const log = [...(this.opts.runLog || []), { score: J.score, why: J.why, gap, how: res.how, passed: this.passed }];
+    const O = twoRunOutcome(log);
+    if (O.more) {
+      const next = this.run + 1;
       this.session.controlsEnabled = false; this.session.frozen = true;
-      const box = panel('1本目 終了',
-        el('div', { class: 'enc-line' }, res.win ? '逃げ切った！' : '抜かれた…'),
-        el('div', { class: 'hint' }, `差 ${gap >= 0 ? '+' : '−'}${Math.abs(Math.round(gap))} m　タイム ${fmtTime(this.raceT)}`),
-        el('div', { class: 'hint' }, '2本目は後追い。先に出た相手を追いかけます。1勝1敗なら、2本の差の合計で決着'));
+      const box = panel(`${this.run}本目 終了`,
+        el('div', { class: 'enc-line' }, `${J.score > 0 ? '○' : J.score < 0 ? '×' : '△'} ${J.why}`),
+        el('div', { class: 'hint' }, `差 ${gap >= 0 ? '+' : '−'}${Math.abs(gap)} m　タイム ${fmtTime(this.raceT)}　${log.map((x, i) => `${i + 1}本目 ${x.score > 0 ? '○' : x.score < 0 ? '×' : '△'}`).join('・')}`),
+        el('div', { class: 'hint' }, next === 3 ? `2本で決着がつかない。3本目はサドンデス（自分が先行）。3本目も引き分けなら勝負は引き分け` : `${next}本目は後追い。抜けば勝ち、${this.followGap}m 以内についていけば引き分け、離されたら負け`));
       const dlg = el('div', { class: 'screen dialog result' }, box);
       g.ui.appendChild(dlg);
       const menu = new Menu(g, [
-        { label: '2本目へ', action: () => { menu.destroy(); g.transition(() => g.setMode(new BattleMode(g, { ...this.opts, run: 2, runLog: log }))); } },
-        { label: '2本目を走らずに降りる（この勝負は負け）', action: () => { menu.destroy(); dlg.remove(); this.result = { how: 'retire', win: false }; this.showResult(); } },
+        { label: `${next}本目へ${next === 3 ? '（サドンデス）' : ''}`, action: () => { menu.destroy(); g.transition(() => g.setMode(new BattleMode(g, { ...this.opts, run: next, runLog: log }))); } },
+        { label: next === 3 ? '3本目を走らずに降りる（この勝負は引き分け）' : '2本目を走らずに降りる（この勝負は負け）', action: () => { menu.destroy(); dlg.remove(); this.result = next === 3 ? { how: 'two', win: false, draw: true, runs: log, final: true } : { how: 'retire', win: false }; this.showResult(); } },
       ]);
       box.appendChild(menu.root);
       return false;
     }
-    const wins = log.filter((r) => r.win).length, sum = log.reduce((a, r) => a + r.gap, 0);
-    const win = wins === 2 || (wins === 1 && sum > 0);
-    this.result = { win, how: 'two', runs: log, sum };
+    this.result = { win: !!O.win, draw: !!O.draw, how: 'two', runs: log, total: O.total, final: true };
     this.passed = log.some((r) => r.passed) ? 1 : 0;
     return true;
   }
