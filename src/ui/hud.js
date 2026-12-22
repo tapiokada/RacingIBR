@@ -130,6 +130,8 @@ export class Hud {
     if ((car.tcsCut || 0) > 0.05 && car.input.throttle > 0.05) tags.push(['TCS', '#ffb020']);
     if ((car.assistCut || 0) > 0.05) tags.push(['ASSIST', '#33e1ff']);
     if ((car.input?.handbrake || 0) > 0.3) tags.push(['HAND', '#ff4d6d']);
+    // ブレーキの温度（B15・低-7）：パッドの効きが落ちている（フェード）・冷えて効かないときだけ出す
+    if (car.padK != null && car.padK < 0.93) tags.push([car.brakeT > 300 ? `BRAKE FADE ${Math.round(car.padK * 100)}%` : `BRAKE COLD ${Math.round(car.padK * 100)}%`, car.brakeT > 300 ? '#ff7a1a' : '#7ab8ff']);
     // スリップストリーム（後流に入っている間）
     if ((car.draft || 0) > 0.06) {
       const k = Math.min(1, car.draft / 0.42);
@@ -152,7 +154,7 @@ export class Hud {
       });
     }
     c.font = 'bold 11px sans-serif'; c.textAlign = 'left';
-    tags.forEach(([t, col], i) => { c.fillStyle = col; c.fillText(t, cx - 110 + i * 46, cy - 64); });
+    let tx = cx - 110; for (const [t, col] of tags) { c.fillStyle = col; c.fillText(t, tx, cy - 64); tx += Math.max(46, c.measureText(t).width + 8); } // 長い表示（BRAKE FADE）でも重ならないように
   }
 
   // レーシングタイヤ（回転計の左）：4輪の温度（色）と残り（枠の中の高さ）、コンパウンド

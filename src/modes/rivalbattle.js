@@ -33,11 +33,11 @@ export const MAX_HWY_RIVALS = 3; // 同時に流しているライバルの数
 export const CRUISE = [70, 95]; // ライバルの巡航速度[km/h]
 // SP ゲージ（100で満タン）：後ろの車は差に応じて減る（差 GAP_FREE m までは減らない）。壁に当たると減る
 export const SP_GAP = { free: 3, base: 0.8, perM: 0.07, cap: 60 }; // [%/s] = base + perM × 差[m]（差 cap m で頭打ち。B5）
-export const SP_WALL = { base: 2, perV2: 0.013, cool: 0.5 }; // 1回 [%] = base + perV2 × 速度²（cool 秒に1回まで。B5：100km/h で約12%、50km/h で約4.5%）
+export const SP_WALL = { base: 2, perV2: 0.013, cool: 0.5, max: 25 }; // 1回 [%] = base + perV2 × 速度²（cool 秒に1回まで。B5：100km/h で約12%、50km/h で約4.5%）
 export const SP_OVERTAKE = { back: 5, hyst: 1.5 }; // 抜いたら SP を戻す [%]。前後が入れ替わったとみなす差 [m]
 export const SP_SIDE = { t: 20, rate: 1 }; // 並んだまま（差 3m 以内）t 秒続いたら、両方 rate %/s ずつ減る
 export function spDrain(gap) { return gap > SP_GAP.free ? SP_GAP.base + SP_GAP.perM * Math.min(gap, SP_GAP.cap) : 0; }
-export function spWall(v) { return SP_WALL.base + SP_WALL.perV2 * v * v; }
+export function spWall(v) { return Math.min(SP_WALL.max, SP_WALL.base + SP_WALL.perV2 * v * v); } // 1回の上限 max（批評：200km/h で −42% は重すぎた）
 const v3 = new THREE.Vector3();
 
 // 一方通行の車線の距離 s（範囲外は端に寄せる）。周回路は折り返す

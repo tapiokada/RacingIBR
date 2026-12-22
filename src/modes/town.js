@@ -306,7 +306,13 @@ export class TownMode {
       else {
         const n = storyPart(st), P = STORY_PARTS[n - 1];
         t = P ? P.gate : '';
-        if (n === 1) t += `（手がかり ${Math.min(clueCount(st), CLUE_NEED)}/${CLUE_NEED}）`;
+        if (n === 1) {
+          t += `（手がかり ${Math.min(clueCount(st), CLUE_NEED)}/${CLUE_NEED}）`;
+          // いちばん近い「手がかりを持つ相手」（マップの黄色の輪）の方向（低-6）
+          let best = null, bd = 1e9;
+          for (const e of this.session.entries) if (e.rival && !e.sleep && rumorRival(st, e.rival.id)) { const d = Math.hypot(e.car.x - car.x, e.car.z - car.z); if (d < bd) { bd = d; best = e; } }
+          if (best) { t += `　噂の相手 ${best.rival.name}`; w = dir(best.car.x, best.car.z); } else t += '　マップの黄色い輪の相手・依頼を探す';
+        }
       }
     }
     return t ? `<div class="hud-goal">目標：${t}${w ? `　<b>${w}</b>` : ''}</div>` : '';

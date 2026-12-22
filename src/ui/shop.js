@@ -20,7 +20,10 @@ export function partDelta(car, p) {
   const eq = { ...car.equipped, [p.cat]: p.id };
   if (p.cat === 'engine' && eq.piston && !partFits(PART_BY_ID[eq.piston], p.id)) eq.piston = null;
   const b = buildSpec(car.carId, eq, car.setup || null);
-  return { fits: true, same: car.equipped[p.cat] === p.id, ps: b.maxPowerPS - a.maxPowerPS, kg: b.mass - a.mass, mu: b.mu - a.mu, rating: b.rating - a.rating };
+  // 数値に出ないパーツは理由を添える（低-8）：NA にインタークーラー、ギア比（加速と最高速の配分）
+  const note = p.cat === 'intercooler' && !(b.boostMax > 0) ? 'ターボが無いので効かない（先にタービンを）'
+    : p.cat === 'transmission' ? `ギア比が変わる（${b.trans?.close < 1 ? 'クロス：加速寄り・最高速は下がる' : '純正の配分'}）` : null;
+  return { fits: true, same: car.equipped[p.cat] === p.id, ps: b.maxPowerPS - a.maxPowerPS, kg: b.mass - a.mass, mu: b.mu - a.mu, rating: b.rating - a.rating, note };
 }
 const sgn = (v, d = 0) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(d);
 export function deltaText(d) {
@@ -31,6 +34,7 @@ export function deltaText(d) {
   if (Math.abs(d.kg) >= 0.5) out.push(`${sgn(d.kg)}kg`);
   if (Math.abs(d.mu) >= 0.005) out.push(`グリップ${sgn(d.mu, 2)}`);
   out.push(`戦闘力${sgn(d.rating)}`);
+  if (d.note) out.push(d.note);
   return `今の車に付けると：${out.join('・')}`;
 }
 export const BUY_CONFIRM = 500000; // これ以上のパーツは確認してから買う
