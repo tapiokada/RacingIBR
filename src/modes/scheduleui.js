@@ -230,11 +230,10 @@ function nls2Card(st, E) {
   const pos = (p, n) => (p ? `P${p}<small>/${n}</small>` : 'リタイア');
   const card = el('div', { class: 'team-note nls2-card' },
     el('b', {}, 'NLS 第2戦 — TEAM OVERTAKE の結果'),
-    el('div', { class: 'lic-result ' + (E.pos && E.pos <= 3 ? 'ok' : '') }, ''),
+    el('div', { class: 'lic-result ' + (E.pos && E.pos <= 3 ? 'ok' : ''), html: `エボ ${pos(E.pos, E.classN)}` }),
     el('div', { class: 'hint' }, `SP3　#86 GR86（カケル／ゼロ）：${me != null ? `クラス ${me}位` : '—'}${me != null && me <= 3 ? '　表彰台' : ''}`),
     el('div', { class: 'hint' }, `SP3T　${EVO_NAME}（白鷺ノア／天城カナタ）：${E.pos ? `クラス ${E.classN}台中 ${E.pos}位${E.pos <= 3 ? '　表彰台！' : ''}` : 'リタイア'}`),
     el('div', { class: 'hint' }, bn ? `エボの賞金・支援者のボーナス +${fmtMoney(bn)}（参戦資金）` : 'ボーナスなし'));
-  card.children[1].innerHTML = `エボ ${pos(E.pos, E.classN)}`;
   return card;
 }
 
