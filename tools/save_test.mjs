@@ -33,4 +33,20 @@ ok(S.importSaves(txt) === 3 && S.loadSlot(2).money === 700 && S.loadSlot(1).mone
 let threw = false; try { S.importSaves('{"a":1}'); } catch (e) { threw = true; }
 ok(threw, '違う形式のファイルは断る');
 
+// B15：版1のセーブでコーナリング重視を重ねていたら、上がり幅が減った分を参戦資金に返す（1回だけ）。新しいセーブは版2
+{
+  const o = S.newGameState(); ok(o.version === S.SAVE_VERSION && S.SAVE_VERSION === 2, '新しいセーブは版2');
+  const v1 = S.newGameState(); v1.version = 1; v1.team = { fund: 1000000 }; v1.sched = { tune86: { power: 0, corner: 5, stable: 0, asked: {}, log: [] } };
+  S.repairState(v1);
+  ok(v1.version === 2 && v1.team.fund === 1000000 + 2210000 && v1.team.inbox.length === 1 && v1.sched.tune86.refundB15 === 2210000, '版1・コーナリング5回：¥2,210,000 を返す');
+  S.repairState(v1); ok(v1.team.fund === 3210000, '2回読んでも返すのは1回だけ');
+  ok(S.cornerRefund(1) === 0 && S.cornerRefund(2) === 290000 && S.cornerRefund(3) === 790000, '1回は変わらない・2回 ¥290,000・3回 ¥790,000');
+  const v1b = S.newGameState(); v1b.version = 1; S.repairState(v1b); ok(v1b.version === 2 && !v1b.team, 'チューンしていないセーブはお金を足さない');
+  // TIME ATTACK の記録：版の無い記録は旧ルール。今のルールの記録が先
+  S.addRecord('t_b15', { id: 'a', best: 60, carId: '86-GR', pv: 1 });
+  S.addRecord('t_b15', { id: 'b', best: 62, carId: '86-GR' });
+  const L = S.loadRecords().t_b15;
+  ok(L[0].id === 'b' && S.oldRule(L[1]) && S.ruleRecords(L).length === 1 && S.ruleRecords(L, false)[0].id === 'a', '旧ルールの記録は後ろに分ける');
+}
+
 if (fails) { console.log(`${fails} 件失敗`); process.exit(1); }

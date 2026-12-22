@@ -43,11 +43,23 @@ export function steerLimit(spec, L, speed) {
   const kmh = speed * 3.6, k = STEER.kLow + (STEER.kHigh - STEER.kLow) * clamp01((kmh - STEER.v0) / (STEER.v1 - STEER.v0));
   return Math.max(0.06, Math.min(spec.steerLock, (L * spec.mu * G) / Math.max(speed * speed, 1) + (STEER.cf + STEER.cr) * compK(spec) * (Math.PI / 180) * spec.mu + (spec.steerRef || spec.peakAngle) * k));
 }
-const TIRE_B = 2.08, TIRE_C = 1.4; // s=1でピーク、滑走域でピークの約80%
+// タイヤの曲線：s=1 でピーク。滑った後の落ち方はタイヤの銘柄ごと（B15。spec.tireB・tireC は physics/spec.js の tireShape：
+// 滑りきったときにピークの slide 倍。コンフォート 0.87・ストリート 0.81・ハイグリップ 0.77・S タイヤ 0.72・レーシング 0.80）
+const TIRE_B = 2.08, TIRE_C = 1.4; // 諸元に無いとき（以前の共通の値。ピークの約 81%）
 
-function tireCurve(s) {
-  return Math.sin(TIRE_C * Math.atan(TIRE_B * s));
+function tireCurve(s, B = TIRE_B, C = TIRE_C) {
+  return Math.sin(C * Math.atan(B * s));
 }
+// ブレーキのパッドの効き（摩擦の倍率）：ローターの温度 T[°C] から（pad：data/parts.js のブレーキの pad）
+export const BRAKE_AMBIENT = 25;
+export function padGrip(pad, T) {
+  if (T < pad.warm) return pad.cold + (1 - pad.cold) * Math.max(0, (T - BRAKE_AMBIENT) / (pad.warm - BRAKE_AMBIENT));
+  if (T <= pad.fade) return 1;
+  return Math.max(pad.min, 1 - (1 - pad.min) * (T - pad.fade) / (pad.end - pad.fade));
+}
+// ローターの冷え方 [1/s]：止まっていても少し（約 100 秒で 1/e）、走行風で速く（100km/h で約 28 秒）。×ブレーキの cool
+const BRAKE_COOL0 = 0.01, BRAKE_COOLV = 0.00093;
+export const FUEL_DENSITY = 0.74; // ガソリン [kg/L]（車重に燃料の重さを入れる：車種の車重は満タンの値）
 
 export const MANUAL_HOLD = 4; // AT の手動変速を保つ時間[s]
 
@@ -91,6 +103,8 @@ export class Vehicle {
     this.tireE = [0, 0, 0, 0]; // タイヤマネジメント Easy の摩耗の仕事率（力から決める。すべりすぎは数えない）
     this.tireMode = 'hard'; // タイヤの減り方（プレイヤーの車は共通設定 tireMgmt）
     this.limiterHit = 0;
+    // ブレーキのローターの温度 [°C]（1点。ブレーキの仕事で温まり、走行風で冷える。熱すぎるとパッドの効きが落ちる＝フェード）
+    this.brakeT = opts.brakeT ?? 80;
     this.wheelLoads = [0, 0, 0, 0];
     this.wheelSlip = [0, 0, 0, 0]; this.wheelSy = [0, 0, 0, 0];
     this.reverseHold = 0;
@@ -390,6 +404,8 @@ export class Vehicle {
     const dfF = q * s.area * s.clF * (s.clF < 0 ? wake : 1);
     const dfR = q * s.area * s.clR * (s.clR < 0 ? wake : 1);
     const loads = this.wheelLoads;
+    // 燃料の重さ（B9）：車種の車重は満タンの値なので、減った分だけ軽くなる。燃料を計算しない車（null）は満タンのまま
+    if (this.fuel && Number.isFinite(this.fuel.liters) && this.fuel.tank > 0) this.m = s.mass + (this.fuel.liters - this.fuel.tank) * FUEL_DENSITY;
     const W = this.m * G;
     let sumN = 0;
     let bump = 0;
@@ -419,7 +435,10 @@ export class Vehicle {
     this.bottom = bump;
     this.fresh = false;
     this.air = sumN < W * 0.05 ? this.air + dt : 0;
-    const fz0 = W / 4;
+    // 荷重感度の基準：荷重の絶対値とタイヤ幅（B15。spec.fzN：幅 225mm で 3300N）。以前はその車自身の静止荷重（W/4）が基準で、
+    // 重い車も軽い車も同じグリップになっていた。重い車・細いタイヤほどグリップの係数が下がる
+    const fzN = s.fzN || W / 4, fz0 = W / 4;
+    const tB = s.tireB || TIRE_B, tC = s.tireC || TIRE_C;
 
     // ---- エンジン / ドライブトレイン ----
     const ratio = this.ratio();
@@ -507,8 +526,11 @@ export class Vehicle {
 
     // ブレーキ（各輪）
     const bk = [0, 0, 0, 0];
-    bk[0] = bk[1] = s.brakeTorque * BRAKE_SYSTEM * brake * s.brakeBias / 2;
-    bk[2] = bk[3] = s.brakeTorque * BRAKE_SYSTEM * brake * (1 - s.brakeBias) / 2;
+    // パッドの効き（ローターの温度。冷えたレース用パッド・熱すぎてフェード）
+    const bh = s.brakeHeat, padK = bh ? padGrip(bh.pad, this.brakeT) : 1;
+    this.padK = padK;
+    bk[0] = bk[1] = s.brakeTorque * BRAKE_SYSTEM * padK * brake * s.brakeBias / 2;
+    bk[2] = bk[3] = s.brakeTorque * BRAKE_SYSTEM * padK * brake * (1 - s.brakeBias) / 2;
     // EBD（電子制御制動力配分。ABS の一部。ABS OFF では効かない）：減速で後輪の荷重が抜けた分だけ後輪のブレーキを弱め、
     // 後輪が前輪より先に限界に達しない（強いブレーキで後輪が滑ってスピンしない）。前後の荷重比までに制限
     if (this.absLevel > 0 && brake > 0) {
@@ -563,21 +585,21 @@ export class Vehicle {
       // キャンバー：ネガティブ量（ロールで外輪は減る）。横グリップは2.5°付近が最大、縦グリップは静的キャンバーで低下
       const e = wh.camber - wh.side * relRollDeg * 0.35;
       const latMul = 1 + 0.024 * e - 0.0048 * e * e;
-      const mu = s.mu * Math.max(0.6, 1 - 0.08 * (Fz / fz0 - 1)) * offMul * this.surfMu[i] * (this.rt ? this.rt.grip[i] : 1) * (this.wheelGrip ? this.wheelGrip[i] : 1) * (this.dmgGrip ?? 1); // dmgGrip：ぶつけたときの損傷（physics/driver.js） // wheelGrip：パンクした輪のグリップ（ライセンス試験）
+      const mu = s.mu * Math.max(0.6, 1 - 0.08 * (Fz / fzN - 1)) * offMul * this.surfMu[i] * (this.rt ? this.rt.grip[i] : 1) * (this.wheelGrip ? this.wheelGrip[i] : 1) * (this.dmgGrip ?? 1); // dmgGrip：ぶつけたときの損傷（physics/driver.js） // wheelGrip：パンクした輪のグリップ（ライセンス試験）
       const sx = kappa / kp, sy = alpha / ap;
       const sm = Math.hypot(sx, sy);
       let fx = 0, fy = 0, slope = 0;
       if (Fz > 0) {
         if (sm > 1e-6) {
-          const Fm = mu * Fz * tireCurve(sm);
+          const Fm = mu * Fz * tireCurve(sm, tB, tC);
           fx = (Fm * sx) / sm * wh.longMul; fy = (-Fm * sy) / sm * latMul;
           // 縦剛性（陰解法用）
           const sx2 = (kappa + 0.01) / kp;
           const sm2 = Math.hypot(sx2, sy);
-          const Fx2 = (mu * Fz * tireCurve(sm2) * sx2) / sm2 * wh.longMul;
+          const Fx2 = (mu * Fz * tireCurve(sm2, tB, tC) * sx2) / sm2 * wh.longMul;
           slope = Math.max(0, (Fx2 - fx) / 0.01);
         } else {
-          slope = (mu * Fz * TIRE_B * TIRE_C) / kp * wh.longMul;
+          slope = (mu * Fz * tB * tC) / kp * wh.longMul;
         }
       }
       this.wheelSlip[i] = sm; this.wheelSy[i] = sy;
@@ -596,6 +618,7 @@ export class Vehicle {
       Tz += wh.pu * fv - wh.pv * fu;
     }
     fyAx[0] = fyF; fyAx[1] = fyR;
+    if (this.rt) this.rt.wearK = s.wearK || 1;
     if (this.rt) this.rt.step(dt, this.tireP, loads, this.vu, this.fz0, this.tireMode, this.tireE);
     FuT = Fu; FvT = Fv;
     this.slip = slipMax;
@@ -622,6 +645,7 @@ export class Vehicle {
     const Ts = [tF, tR], Ies = [IeF, IeR];
     const mean = [0, 0], dmean = [0, 0];
     const awdOn = s.drive === 'AWD' && engaged && !slipping;
+    let brakeP = 0;
     for (let ax = 0; ax < 2; ax++) {
       const l = ax * 2, r = l + 1;
       mean[ax] = (om[l] + om[r]) / 2;
@@ -667,10 +691,14 @@ export class Vehicle {
       const IeHalf = Ies[ax] / 2;
       for (const i of [l, r]) {
         if (bk[i] <= 0) continue;
+        brakeP += bk[i] * Math.abs(om[i]); // ブレーキの仕事率（ローターの発熱）。ロックした輪は回っていないので温まらない
         const dB = (bk[i] * dt) / (Iw + IeHalf + dt * R * ks[i]);
         if (Math.abs(om[i]) <= dB) om[i] = 0; else om[i] -= Math.sign(om[i]) * dB;
       }
     }
+
+    // ブレーキのローターの温度：仕事で温まり、走行風で冷える
+    if (bh) this.brakeT += ((brakeP - bh.cap * bh.cool * (BRAKE_COOL0 + BRAKE_COOLV * speed) * (this.brakeT - BRAKE_AMBIENT)) / bh.cap) * dt;
 
     // ---- 勾配（垂直抗力の水平成分）・空気抵抗・転がり抵抗 ----
     const sU = ((yr[0] + yr[1]) / 2 - (yr[2] + yr[3]) / 2) / this.L; // 前上がり正

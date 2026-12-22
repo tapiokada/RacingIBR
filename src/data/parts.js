@@ -243,30 +243,41 @@ export const PARTS = [
   P({ id: 'tb_sc', cat: 'turbo', name: 'スーパーチャージャー', rank: 3, price: null, weight: 12, desc: '機械式過給。ラグ無しでリニア', boost: 0.6, spool: [1000, 3000], fade: [9000, 0], lag: 0.04 }),
 
   // ---------------- タイヤ ----------------
-  P({ id: 'tire_comfort', cat: 'tire', name: 'コンフォートタイヤ', rank: 1, price: 40000, weight: 0, desc: 'グリップ0.95', mu: 0.95, peakAngle: 0.15, peakRatio: 0.12 }),
-  P({ id: 'tire_street', cat: 'tire', name: 'ストリートスポーツタイヤ', rank: 1, price: 80000, weight: 0, desc: 'グリップ1.02（多くの車の純正）', mu: 1.02, peakAngle: 0.13, peakRatio: 0.11 }),
-  P({ id: 'tire_high', cat: 'tire', name: 'ハイグリップタイヤ', rank: 2, price: 160000, weight: 0, desc: 'グリップ1.12', mu: 1.12, peakAngle: 0.115, peakRatio: 0.10 }),
-  P({ id: 'tire_s', cat: 'tire', name: 'Sタイヤ（セミスリック）', rank: 4, price: null, weight: -2, desc: 'グリップ1.22。限界がシビア', mu: 1.22, peakAngle: 0.10, peakRatio: 0.09 }),
+  // slide：滑りきったとき（ピークを大きく越えたとき）のグリップのピークに対する比（B15。vehicle.js の tireCurve）。
+  // コンフォートは限界を越えてもなだらかに落ち、S タイヤは限界を越えると急に落ちる。レーシングタイヤは 0.8（0.75 にすると、ライセンスの IC-02 の
+  // ローリングスタートの隊列で AI どうしが接触した。レースの集団で AI が滑ったあと立て直しにくくなるので、ストリートよりわずかに鋭いだけにした）（ストリートは slide を持たず、以前の共通の曲線のまま＝約 0.81）。
+  // 車ごとの純正タイヤは data/cars.js の STOCK_TIRE
+  P({ id: 'tire_comfort', cat: 'tire', name: 'コンフォートタイヤ', rank: 1, price: 40000, weight: 0, desc: 'グリップ0.93。限界を越えてもなだらか（古い車・実用車の純正）', mu: 0.93, peakAngle: 0.15, peakRatio: 0.12, slide: 0.87 }),
+  P({ id: 'tire_street', cat: 'tire', name: 'ストリートスポーツタイヤ', rank: 1, price: 80000, weight: 0, desc: 'グリップ1.02（多くのスポーツカーの純正）', mu: 1.02, peakAngle: 0.13, peakRatio: 0.11 }), // slide なし：以前の共通の曲線（B 2.08・C 1.4。約 0.81）
+  P({ id: 'tire_high', cat: 'tire', name: 'ハイグリップタイヤ', rank: 2, price: 160000, weight: 0, desc: 'グリップ1.12。限界を越えると少し急に落ちる', mu: 1.12, peakAngle: 0.115, peakRatio: 0.10, slide: 0.77 }),
+  P({ id: 'tire_s', cat: 'tire', name: 'Sタイヤ（セミスリック）', rank: 4, price: null, weight: -2, desc: 'グリップ1.22。限界がシビア（越えると急に落ちる）', mu: 1.22, peakAngle: 0.10, peakRatio: 0.09, slide: 0.72 }),
   // レーシングタイヤ（スリック）：冷えているとグリップしない（蛇行して温める）。温まると非常に高いグリップ。温まった状態で走ると減っていき、最後はグリップしなくなる（GS・ピットで交換）
-  P({ id: 'tire_race_s', cat: 'tire', name: 'レーシングタイヤ ソフト', rank: 5, price: 260000, setPrice: 70000, weight: -3, desc: 'グリップ1.58（適温70〜95°C）。温まりやすいが減りが速い', mu: 1.58, peakAngle: 0.085, peakRatio: 0.08, race: 'soft' }),
-  P({ id: 'tire_race_m', cat: 'tire', name: 'レーシングタイヤ ミディアム', rank: 5, price: 240000, setPrice: 60000, weight: -3, desc: 'グリップ1.50（適温80〜105°C）。グリップと持ちのバランス', mu: 1.50, peakAngle: 0.085, peakRatio: 0.08, race: 'medium' }),
-  P({ id: 'tire_race_h', cat: 'tire', name: 'レーシングタイヤ ハード', rank: 5, price: 220000, setPrice: 50000, weight: -3, desc: 'グリップ1.44（適温88〜115°C）。温まりにくいが長持ち', mu: 1.44, peakAngle: 0.085, peakRatio: 0.08, race: 'hard' }),
+  // グリップは、レース用サスペンションの固定のグリップ倍率（以前 1.08）を 1.01 に下げた分（B15：キャンバー・車高は物理で効いているので二重に数えていた）を
+  // タイヤに移したもの（×1.07。レース用の4点と組み合わせたときのグリップは以前と同じ）
+  P({ id: 'tire_race_s', cat: 'tire', name: 'レーシングタイヤ ソフト', rank: 5, price: 260000, setPrice: 70000, weight: -3, desc: 'グリップ1.69（適温70〜95°C）。温まりやすいが減りが速い', mu: 1.69, peakAngle: 0.085, peakRatio: 0.08, slide: 0.8, race: 'soft' }),
+  P({ id: 'tire_race_m', cat: 'tire', name: 'レーシングタイヤ ミディアム', rank: 5, price: 240000, setPrice: 60000, weight: -3, desc: 'グリップ1.60（適温80〜105°C）。グリップと持ちのバランス', mu: 1.605, peakAngle: 0.085, peakRatio: 0.08, slide: 0.8, race: 'medium' }),
+  P({ id: 'tire_race_h', cat: 'tire', name: 'レーシングタイヤ ハード', rank: 5, price: 220000, setPrice: 50000, weight: -3, desc: 'グリップ1.54（適温88〜115°C）。温まりにくいが長持ち', mu: 1.54, peakAngle: 0.085, peakRatio: 0.08, slide: 0.8, race: 'hard' }),
 
   // ---------------- サスペンション ----------------
   P({ id: 'sus_stock', cat: 'suspension', name: '純正サスペンション', rank: 1, price: 30000, weight: 0, desc: '乗り心地重視', grip: 1.0, cgDrop: 0, tau: 0.12, rollFront: 0 }),
-  P({ id: 'sus_street', cat: 'suspension', name: 'ストリート車高調', rank: 2, price: 150000, weight: -2, desc: '車高-20mm。グリップ+3%、応答向上', grip: 1.015, cgDrop: 0.02, tau: 0.085, rollFront: 0 }),
-  P({ id: 'sus_circuit', cat: 'suspension', name: 'サーキット車高調', rank: 4, price: null, weight: -3, desc: '車高-35mm。グリップ+6%、鋭い応答', grip: 1.03, cgDrop: 0.035, tau: 0.06, rollFront: 0 }),
-  // レース用：フルカスタマイズ車高調と同じく調整でき、初期値が低く硬い（def）。グリップ+8%（ばね下が軽く、接地が安定）
-  P({ id: 'sus_race', cat: 'suspension', name: 'レース用サスペンション', rank: 5, price: null, race: true, weight: -5, desc: '車高-50mm・高いばねレート・レース用ダンパー。グリップ+8%、ロールが小さく応答が鋭い。調整可', grip: 1.08, cgDrop: 0.05, tau: 0.045, rollFront: -0.04, custom: true,
+  P({ id: 'sus_street', cat: 'suspension', name: 'ストリート車高調', rank: 2, price: 150000, weight: -2, desc: '車高-20mm・キャンバー1.5°。グリップ約+3%、応答向上', grip: 1.0, cgDrop: 0.02, tau: 0.085, rollFront: 0 }),
+  P({ id: 'sus_circuit', cat: 'suspension', name: 'サーキット車高調', rank: 4, price: null, weight: -3, desc: '車高-35mm・キャンバー2.5°。グリップ約+5%、鋭い応答', grip: 1.01, cgDrop: 0.035, tau: 0.06, rollFront: 0 }),
+  // 車高調の grip：固定のグリップ倍率。車高・ばね・キャンバーの効き（ストリート約+2.6%・サーキット約+3.6%・レース用約+4%）は物理の計算で出るので、
+  // 以前の倍率（1.015・1.03・1.08）は二重に数えていた（B15）。今はばね下が軽い・接地が安定する分の 0〜1% だけ
+  // レース用：フルカスタマイズ車高調と同じく調整でき、初期値が低く硬い（def）。グリップ +1%（ばね下が軽く、接地が安定）
+  P({ id: 'sus_race', cat: 'suspension', name: 'レース用サスペンション', rank: 5, price: null, race: true, weight: -5, desc: '車高-50mm・高いばねレート・レース用ダンパー・キャンバー3°。ロールが小さく応答が鋭い。調整可', grip: 1.01, cgDrop: 0.05, tau: 0.045, rollFront: -0.04, custom: true,
     def: { drop: 50, freqF: 3.3, freqR: 3.5, dampCF: 40, dampCR: 40, dampEF: 55, dampER: 55, camberF: 3.2, camberR: 2.4 } }),
-  P({ id: 'sus_full', cat: 'suspension', name: 'フルカスタマイズ車高調', rank: 5, price: 680000, weight: -3, desc: '車高・固有振動数・スタビ・減衰・キャンバー・トーを自由に調整（ポーズメニューのセッティング）', grip: 1.03, cgDrop: 0.035, tau: 0.06, rollFront: -0.04, custom: true }),
+  P({ id: 'sus_full', cat: 'suspension', name: 'フルカスタマイズ車高調', rank: 5, price: 680000, weight: -3, desc: '車高・固有振動数・スタビ・減衰・キャンバー・トーを自由に調整（ポーズメニューのセッティング）', grip: 1.01, cgDrop: 0.035, tau: 0.06, rollFront: -0.04, custom: true }),
 
   // ---------------- ブレーキ ----------------
-  P({ id: 'brk_stock', cat: 'brake', name: '純正ブレーキ', rank: 1, price: 20000, weight: 0, desc: '制動力100%', torque: 1.0 }),
-  P({ id: 'brk_pad', cat: 'brake', name: 'スポーツパッド', rank: 1, price: 50000, weight: 0, desc: '制動力112%', torque: 1.12 }),
-  P({ id: 'brk_big', cat: 'brake', name: 'ビッグキャリパーキット', rank: 4, price: null, weight: 3, desc: '制動力128%', torque: 1.28 }),
-  P({ id: 'brk_race', cat: 'brake', name: 'レース用ブレーキ', rank: 5, price: null, race: true, weight: 2, desc: 'モノブロックキャリパー・大径ローター・レース用パッド。制動力145%基準。バランスと力を調整可', torque: 1.45, custom: true }),
-  P({ id: 'brk_full', cat: 'brake', name: 'フルカスタマイズブレーキキット', rank: 5, price: 520000, weight: 3, desc: '制動力132%基準。ブレーキバランスとブレーキ力を調整可能', torque: 1.32, custom: true }),
+  // ローターの温度（B15。vehicle.js の brakeT）：cap＝熱容量（ローターの大きさ）、cool＝冷え方（大径・ダクト）の純正に対する倍率。
+  // pad：パッドの効き（摩擦の倍率）。cold＝冷えているとき（外気温）の効き、warm[°C]＝これより上で 100%、fade[°C]＝これより上で効きが落ち始め、
+  // end[°C] で min まで落ちる（フェード）。純正は冷えていてもよく効くが熱に弱い。レース用は冷えていると効かないが熱に強い
+  P({ id: 'brk_stock', cat: 'brake', name: '純正ブレーキ', rank: 1, price: 20000, weight: 0, desc: '制動力100%。冷えていてもよく効くが、熱に弱い（約400°Cからフェード）', torque: 1.0, cap: 1.0, cool: 1.0, pad: { cold: 1.0, warm: 80, fade: 400, end: 650, min: 0.6 } }),
+  P({ id: 'brk_pad', cat: 'brake', name: 'スポーツパッド', rank: 1, price: 50000, weight: 0, desc: '制動力112%。熱に強いパッド（約520°Cまでフェードしない）', torque: 1.12, cap: 1.0, cool: 1.0, pad: { cold: 0.92, warm: 120, fade: 520, end: 780, min: 0.65 } }),
+  P({ id: 'brk_big', cat: 'brake', name: 'ビッグキャリパーキット', rank: 4, price: null, weight: 3, desc: '制動力128%。大径ローターで熱がたまりにくい', torque: 1.28, cap: 1.45, cool: 1.25, pad: { cold: 0.95, warm: 110, fade: 520, end: 780, min: 0.65 } }),
+  P({ id: 'brk_race', cat: 'brake', name: 'レース用ブレーキ', rank: 5, price: null, race: true, weight: 2, desc: 'モノブロックキャリパー・大径ローター・レース用パッド・冷却ダクト。制動力145%基準。冷えている（150°C 未満）と効きが少し弱い。バランスと力を調整可', torque: 1.45, custom: true, cap: 1.8, cool: 1.7, pad: { cold: 0.9, warm: 150, fade: 720, end: 950, min: 0.7 } }),
+  P({ id: 'brk_full', cat: 'brake', name: 'フルカスタマイズブレーキキット', rank: 5, price: 520000, weight: 3, desc: '制動力132%基準。大径ローター・スポーツパッドで熱に強い。ブレーキバランスとブレーキ力を調整可能', torque: 1.32, custom: true, cap: 1.5, cool: 1.35, pad: { cold: 0.92, warm: 120, fade: 560, end: 820, min: 0.65 } }),
 
   // ---------------- トランスミッション ----------------
   // 各車の純正ギア比を基準に補正する方式（流用可能にするため）

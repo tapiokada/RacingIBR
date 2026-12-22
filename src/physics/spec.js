@@ -62,6 +62,22 @@ export function ecuParams(ecu, et, tb, setup, pis = null, ready = false) {
   };
 }
 
+// タイヤの曲線（vehicle.js の tireCurve：sin(C·atan(B·s))、s＝すべり÷ピークのすべり）：s=1 でピーク、滑りきったときにピークの slide 倍になる B・C
+// （C＝2−2·asin(slide)/π、B＝tan(π/2C)。slide 0.809 で C 1.4・B 2.077。以前の共通の値 B 2.08・C 1.4 とほぼ同じ）
+export function tireShape(slide) {
+  const C = 2 - (2 * Math.asin(Math.max(0.6, Math.min(0.95, slide)))) / Math.PI;
+  return { tireB: Math.tan(Math.PI / (2 * C)), tireC: C };
+}
+// slide を持たない銘柄（ストリートスポーツタイヤ）は以前の共通の曲線のまま（ピークの約 81%）
+const LEGACY_TIRE = { tireB: 2.08, tireC: 1.4 };
+// 荷重感度の基準荷重：タイヤ幅 225mm あたり 3300N（約 1350kg の車の1輪。racetire.js の FZ_REF と同じ）。幅に比例
+export const FZ_N = 3300;
+// ブレーキの熱容量 [J/°C]：86-GR の純正で 4.4kJ/°C。純正のブレーキの容量（車種の brakeTorque）の 1.5 乗に比例
+// （大きなブレーキの車はローターの径も厚みも大きい。車重に比例させると、重くて速い車（R35）が1周の途中でフェードしてコースの外へ出ていた）。
+// 1点の温度はパッドが当たる面の温度の代わりなので、ローターの重さ全体より小さい（2 倍では純正のブレーキでも 160→50km/h のフルブレーキの
+// くり返しでほとんどフェードしなかった。tools/brakefade_test.mjs）
+export const BRAKE_HEAT_CAP = 4445, BRAKE_HEAT_REF = 4200; // 86-GR（brakeTorque 4200・車重 1270kg）で以前の 車重×3.5 と同じ
+
 // equipped: { cat: partId | null }
 export function buildSpec(carId, equipped, setup = null) {
   const car = CARS[carId];
@@ -71,7 +87,7 @@ export function buildSpec(carId, equipped, setup = null) {
   const muf = get('muffler') || PART_BY_ID.muf_stock;
   const ic = get('intercooler');
   const tb = get('turbo');
-  const tire = get('tire') || PART_BY_ID.tire_street;
+  const tire = get('tire') || PART_BY_ID[car.stock.tire] || PART_BY_ID.tire_street;
   const wheel = get('wheel') || PART_BY_ID.wh_stock;
   const tw = get('tirewidth') || PART_BY_ID.tw_stock;
   const sus = get('suspension') || PART_BY_ID.sus_stock;
@@ -106,8 +122,10 @@ export function buildSpec(carId, equipped, setup = null) {
   const wheelMass = 4 * (wheel.wmass + tw.dw * 0.062);
   partsWeight += wheelMass;
   const mass = car.mass * (1 - (lw?.massCut || 0)) + partsWeight; // 軽量化は車体（車種の車重）を減らす
-  // グリップ：接地面積（幅）に対して頭打ちで増える（荷重感度のため約0.25乗）。扁平化で横剛性↑
-  const widthGrip = Math.pow(Wn / W0, 0.25);
+  // グリップ：接地面積（幅）に対して頭打ちで増える。扁平化で横剛性↑
+  // 幅による荷重感度の差（同じ荷重でも幅の広いタイヤは荷重の割合が小さい）は vehicle.js で fzN（タイヤ幅に比例する基準荷重）から計算するので、
+  // ここでは残りの接地面の分だけ（以前は荷重感度の分も含めて 0.25 乗。B15 で 0.18 乗）
+  const widthGrip = Math.pow(Wn / W0, 0.18);
   const inchGrip = 1 + 0.015 * wheel.inch - 0.0025 * wheel.inch * (wheel.inch - 1);
   const stiff = 1 / (1 + 0.07 * wheel.inch + 0.25 * (Wn / W0 - 1)); // ピークに達するスリップ角・スリップ率が小さく＝応答が鋭く
   const frontWeight = car.frontWeight + (eng.weight - (PART_BY_ID[car.stock.engine].weight || 0)) * 0.0006;
@@ -126,13 +144,16 @@ export function buildSpec(carId, equipped, setup = null) {
     idle: eng.idle, redline, limiter, engineInertia: eng.inertia * 0.75 * (et ? et.inertia : 1) * (pis?.inertia || 1),
     cylinders: eng.cylinders,
     loud: muf.loud,
-    mu: tire.mu * sus.grip * widthGrip * inchGrip, muX: tire.muX || 1.12, peakAngle: tire.peakAngle * stiff, peakRatio: tire.peakRatio, steerRef: tire.peakAngle, // steerRef: 速度感応ステアの基準（タイヤ銘柄で決まり、扁平化では変えない）
+    mu: tire.mu * sus.grip * widthGrip * inchGrip, ...(tire.slide != null ? tireShape(tire.slide) : LEGACY_TIRE), fzN: FZ_N * (Wn / 225), muX: tire.muX || 1.12, peakAngle: tire.peakAngle * stiff, peakRatio: tire.peakRatio, steerRef: tire.peakAngle, // steerRef: 速度感応ステアの基準（タイヤ銘柄で決まり、扁平化では変えない）
+    // fzN：荷重感度の基準荷重[N]（タイヤ幅 225mm で 3300N。vehicle.js）、tireB・tireC：タイヤの曲線（銘柄の slide から）
     wheelPart: wheel, widthPart: tw, tireW: Wn, rimIn: (car.rimIn || 17) + wheel.inch, wheelMass,
     wheelInertiaK: wheel.inertia * (1 + 0.004 * tw.dw), // 回転慣性の倍率
     rrK: 0.011 * (1 + 0.004 * tw.dw + 0.03 * wheel.inch), // 転がり抵抗係数（幅広・扁平で増） // muX: 縦（駆動・制動）の摩擦係数は横の約1.12倍（摩擦楕円）
     loadTau: sus.tau, rollFront: car.rollFront + sus.rollFront,
     length: car.length, width: car.width, height: car.height,
     brakeTorque: car.brakeTorque * brk.torque, brakeBias: car.brakeBias,
+    // ブレーキの温度（vehicle.js の brakeT）：熱容量[J/°C]（純正のブレーキの容量に比例＝車に合わせたローターの大きさ）、冷え方、パッドの特性
+    brakeHeat: { cap: BRAKE_HEAT_CAP * Math.pow(car.brakeTorque / BRAKE_HEAT_REF, 1.5) * (brk.cap || 1), cool: brk.cool || 1, pad: brk.pad || PART_BY_ID.brk_stock.pad },
     cd: car.cd + (aero?.cd || 0), area: car.area + 0.0012 * tw.dw, // 幅広タイヤで前面投影面積わずかに増
     // ボディの揚力（＋）とエアロパーツのダウンフォースの合計（ダウンフォース＝＋）
     clF: (aero?.clF || 0) - (car.liftF || 0), clR: (aero?.clR || 0) - (car.liftR || 0),

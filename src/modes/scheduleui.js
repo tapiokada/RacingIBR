@@ -557,6 +557,7 @@ function tuneTable(st, t) {
     ['グリップ', (s) => s.muI.toFixed(0), 'muI', 1],
     ['ブレーキ', (s) => s.brakeI.toFixed(0), 'brakeI', 1],
     ['挙動の落ち着き', (s) => (s.stable ? `+${s.stable}` : '—'), 'stable', 1],
+    ['タイヤの減り', (s) => pct(s.wear), 'wear', -1], // コーナリング重視で増える（B15）
     ['燃料の消費', (s) => pct(s.fuel), 'fuel', -1],
     ['ぶつけたときの損傷', (s) => pct(s.dmg), 'dmg', -1],
     ['体力の減り', (s) => pct(s.fatigue), 'fatigue', -1],

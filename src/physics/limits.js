@@ -12,7 +12,7 @@ const cache = new Map();
 // 諸元の指紋（同じ車・同じパーツ・同じセッティングなら同じ）
 function keyOf(s) {
   const t = s.trans || {};
-  return [s.mass, s.mu, s.muX, s.brakeTorque, s.brakeBias, s.clF, s.clR, s.cd, s.area, s.frontWeight, s.wheelbase, s.steerLock, s.peakAngle, s.steerRef, s.maxPowerPS, s.tireRadius, s.cgHeight, s.rollFront, t.id, s.susp ? JSON.stringify(s.susp) : '', s.tire?.race || ''].join('|');
+  return [s.mass, s.mu, s.muX, s.brakeTorque, s.brakeBias, s.clF, s.clR, s.cd, s.area, s.frontWeight, s.wheelbase, s.steerLock, s.peakAngle, s.steerRef, s.maxPowerPS, s.tireRadius, s.cgHeight, s.rollFront, s.tireC, s.fzN, t.id, s.susp ? JSON.stringify(s.susp) : '', s.tire?.race || ''].join('|');
 }
 
 // 速さを保つアクセル・ブレーキ（戻り値：アクセル開度）
@@ -36,6 +36,7 @@ function newCar(spec, v) {
   const car = new Vehicle(spec, { auto: true });
   car.place(0, 0, 0, v);
   if (car.rt) { car.rt.T.fill(car.rt.c.lo + 5); car.rt.update(); } // レーシングタイヤは温まっているとして
+  if (spec.brakeHeat) car.brakeT = Math.max(car.brakeT, spec.brakeHeat.pad.warm); // ブレーキも温まっているとして（レース用パッドは冷えていると効きが弱い。B15）
   return car;
 }
 const slipAng = (car) => Math.abs(Math.atan2(car.vv, Math.max(Math.abs(car.vu), 1)));

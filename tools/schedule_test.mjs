@@ -152,6 +152,10 @@ ok(!r.fail && st.sched.twoClass === true && st.sched.evoOnly24, 'エボが NLS �
   const P = [0, 1, 2, 3, 4, 5].map(ps), inc = P.slice(1).map((x, i) => x - P[i]);
   console.log('パワー重視の出力', P.map((x) => x.toFixed(1)).join(' → '));
   ok(inc.every((d, i) => i === 0 || d < inc[i - 1]) && Math.abs(P[5] / P[0] - 1.255) < 0.01, 'パワー重視：上がり幅は回を重ねるほど小さく、5回で +25.5%');
+  // B15：コーナリング重視も回を重ねるほど上がり幅が小さく（5回で +19.5%）、タイヤの減りが速くなる
+  const C = [0, 1, 2, 3, 4, 5].map((n) => TU.applyTune86(buildSpec('86-GR', { ...SC_CAR }, null), { corner: n })), cinc = C.slice(1).map((x, i) => x.mu - C[i].mu);
+  console.log('コーナリング重視のグリップ', C.map((x) => x.mu.toFixed(3)).join(' → '));
+  ok(cinc.every((d, i) => i === 0 || d < cinc[i - 1]) && Math.abs(C[5].mu / C[0].mu - 1.195) < 0.001 && C[5].wearK > C[1].wearK && C[1].wearK > 1, 'コーナリング重視：上がり幅は回を重ねるほど小さく、5回で +19.5%、タイヤの減りが増える');
   const cmp = TU.tuneCompare(() => buildSpec('86-GR', { ...SC_CAR }, null), TU.tuneOf(st2));
   ok(cmp.power.ps > cmp.now.ps && cmp.corner.muI > cmp.now.muI && cmp.stable.fuel < cmp.now.fuel, '比較表：それぞれ選んだあとのスペック');
   ok(t._bore > b._bore && t.fuelK < 1 && t.dmgK < 1 && t.fatigueK < 1 && t.troubleK < 1 && t.mu === b.mu, '諸元：パワーは排気量、安定性は燃費・損傷・体力・トラブル');
