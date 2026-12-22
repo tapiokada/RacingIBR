@@ -4,6 +4,10 @@
 //   drive：走行回の内容（無いものは会話・読み物の回）。preUntil：この一文までを走行前に読む（以降は走行後）
 //   reward：走行回の少額報酬（会話回は無し）。スポンサーの支援金は参戦資金へ（src/data/team.js。EQ020 で最初の契約）
 //   milestone：チームの記録に残る到達点
+//   bridge：原稿に無い、走行への橋渡しの本文（B17・#44）。{ pre：走行の直前に読む段落, post：走行のすぐあとに読む段落 }
+//     原稿（eventquests.js は自動生成）には手を入れず、preUntil の位置に差し込む（preUntil が無ければ本文の頭）。eqParas() で合わせる
+//   短い走行（B17・#44）：読むだけの回が3話以上続かないよう、6話に慣らし・試し・デモの短い走行を足した。どれも条件はゆるく、失敗は再挑戦
+//     kind 'street'：街の中を目的地まで走る（依頼と同じ QuestRunner。制限時間はゆるめ、ゲージなし）
 
 // 開始マーカーを置く場所（街のエリア・道路ノード）。名前は架空
 export const EQ_SPOTS = {
@@ -20,13 +24,50 @@ export const EQ_SETUP = {
   EQ002: { at: 'circuit', drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 3, label: '練習走行（3周）' }, reward: 50000 },
   EQ003: { at: 'circuit' },
   EQ004: { at: 'garage' },
-  EQ005: { at: 'garage' },
+  // ゼロ視点。何も買わずに話したあと、今の車のまま慣らしの2周（話の最後の「合鍵」の前）
+  EQ005: { at: 'garage', drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '今の車のまま慣らし（2周）' }, preUntil: '「これ、次にあたしが来たときの分ね」', reward: 30000,
+    bridge: {
+      pre: [
+        'その週末、彼の土曜の二十五分に、あたしもついていった。',
+        '「タービンの話は、今の車を知ってからね。二周だけ、何も考えずに回ってきて」',
+        '「慣らしかよ」',
+        '「慣らし。夢は、そのあとで盛ればいい」',
+      ],
+      post: [
+        'ピットに戻ってきた彼は、ヘルメットを脱ぐ前に言った。',
+        '「……今のままでも、まだ全然使い切れてねえな」',
+        '「でしょ。夢を盛るのは、もう少し先」',
+      ],
+    } },
   EQ006: { at: 'circuit' },
   EQ007: { at: 'garage' },
-  EQ008: { at: 'garage' },
+  // カルマが「曲がらない」の場所を見るための確認走行（最初の段落のあと）
+  EQ008: { at: 'garage', drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '曲がり方の確認走行（2周）' }, preUntil: 'どう動いたかを順に聞く。', reward: 30000,
+    bridge: {
+      pre: [
+        '「言葉だけだと、半分しかわかりません。二周、走ってもらえますか。私はピットで見ています」',
+        'カルマはタブレットを抱えて、ピットウォールの端に立った。',
+      ],
+      post: [
+        '戻ると、カルマは二周分の速度と舵角を画面に並べていた。',
+        '「ヘアピンの立ち上がりで、前が逃げてますね。カケルさんの『曲がらない』とゼロさんの『曲がらない』は、場所が違います」',
+        'ゼロと顔を見合わせた。二人とも、同じ文句だと思っていた。',
+      ],
+    } },
   EQ009: { at: 'garage', milestone: '天城カルマに整備を正式に依頼した' },
   EQ010: { at: 'garage' },
-  EQ011: { at: 'garage' },
+  // 役割表を書く前に、二人で交代して走ってみる（本文の頭）
+  EQ011: { at: 'garage', drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '交代の試し走行（2周）' }, reward: 30000,
+    bridge: {
+      pre: [
+        '役割表を作る前に、確かめておきたいことがあった。二人で交代して、二周ずつ。降りたあと、どれだけ休みが要るか。',
+        '「時計はあたしが持つ。先にカケルね」',
+      ],
+      post: [
+        '二周で、腕が重くなった。降りてきたゼロも、ペットボトルを半分空けてから口をきいた。',
+        '二十四時間を二人で回すなら、これを何十回も繰り返す。',
+      ],
+    } },
   EQ012: { at: 'haruna' },
   // 原作どおりカナタが先着する専用バトル。最後まで走れば（負けても）成功。リタイアは再挑戦
   EQ013: { at: 'haruna', drive: { kind: 'battle', mode: 'lead', rival: 'kanata', layout: 'haruna_s2_d', label: 'カナタとの専用バトル' }, reward: 100000 },
@@ -36,7 +77,18 @@ export const EQ_SETUP = {
   // GR86（86-GR）でノアの基準タイムを上回る
   EQ017: { at: 'circuit', drive: { kind: 'ta', layout: 'tsukuba_2000', laps: 3, car: '86-GR', target: 81.5, targetName: 'ノアの基準タイム', label: '比較テスト（GR86・3周）' }, reward: 100000, milestone: '当面の主力車両を GR86 に決めた' },
   EQ018: { at: 'garage', milestone: 'TEAM OVERTAKE を結成した' },
-  EQ019: { at: 'office' },
+  // 資料を直したあと、話の前に走りを見たいという会社へのデモ走行（袖ヶ浦 2周）
+  EQ019: { at: 'office', drive: { kind: 'laps', layout: 'sodegaura_gp', laps: 2, label: 'スポンサーへのデモ走行（2周）' }, preUntil: 'テストでわかったことを足した。', reward: 50000,
+    bridge: {
+      pre: [
+        '十一社目の担当者は、資料を受け取る前に言った。「一度、走るところを見せてもらえますか」',
+        '袖ヶ浦の走行枠に、担当者が一人で来た。',
+        '「二周だ。速さより、ちゃんと帰ってくるところを見せろ」カナタが言った。',
+      ],
+      post: [
+        '担当者は二周とも、ピットウォールから動かなかった。降りると、丁寧に頭を下げて帰っていった。',
+      ],
+    } },
   EQ020: { at: 'office', milestone: '最初のスポンサー（サンライズ測器）を獲得した' },
   EQ021: { at: 'circuit', drive: { kind: 'laps', layout: 'sodegaura_gp', laps: 3, label: 'テスト走行（3周でピットへ戻る）' }, preUntil: '確認者欄に、二人の名前が並んだ。', reward: 80000 },
   EQ022: { at: 'garage' },
@@ -47,7 +99,19 @@ export const EQ_SETUP = {
   // 第三部：ノアも出走するレースで、ノアより前でゴールする（負け・リタイアは再挑戦）。国内A取得後
   EQ026: { at: 'circuit', drive: { kind: 'race', layout: 'tsukuba_2000', laps: 3, with: 'noa', beat: 'noa', label: 'ノアと走るレース（8台・3周）' }, reward: 200000 },
   // 第三部の追加の話（src/data/story_extra.js）
-  S301: { at: 'circuit' },
+  // 試験のあと、ノアの見ている前で「決めたブレーキ」の1周（ベストラップで 1'28.000 を切る。試験車と同じノーマル GR86）
+  S301: { at: 'circuit', drive: { kind: 'ta', layout: 'tsukuba_2000', laps: 3, car: '86-GR', target: 88.0, targetName: 'ノアの目安', label: '決めたブレーキで（3周・ベストラップ）' }, preUntil: '「なら次は決めて」', reward: 50000,
+    bridge: {
+      pre: [
+        '「走行枠、まだ十五分残ってる。決めたブレーキで、一周だけ見せて。1分28秒を切れたら、決めたってことにしてあげる」',
+        'ノアはストップウォッチを首にかけ、ピットウォールに肘をついた。',
+      ],
+      post: [
+        'ピットに戻ると、ノアはストップウォッチを見たまま言った。',
+        '「……第一ヘアピン、さっきより奥。決めたのね」',
+        '「決めた」',
+      ],
+    } },
   // 首都高ツーリング：ノアの先導で C1 外回りを 7km。離されない・ぶつけない
   S302: { at: 'garage', drive: { kind: 'battle', mode: 'tour', rival: 'noa', layout: 'c1_outer', dist: 7000, penMax: 3, gap: 25, label: '首都高ツーリング（ノアの先導・7km）' }, preUntil: '勝ったのはこっちだ、とは言わなかった。', reward: 100000 },
   S303: { at: 'garage', milestone: '白鷺ノアがチームに参加した' },
@@ -57,7 +121,36 @@ export const EQ_SETUP = {
   EQ029: { at: 'garage' },
   EQ030: { at: 'circuit', drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 4, consistency: true, label: '専用テスト（4周・ペースを揃える）' }, reward: 100000 },
   EQ031: { at: 'office' },
-  EQ032: { at: 'street' },
+  // 面談のあと、劇場通りから山手通りのガレージまで車で帰る（街の中の短い走行。依頼と同じ仕組み）
+  EQ032: { at: 'street', drive: { kind: 'street', area: 'west', from: 'G1', to: 'Y2', goalLabel: 'ガレージ（山手通り沿い）', pace: 18, extra: 60, label: 'ガレージまで帰る（池袋の街）' }, preUntil: '考えると、誰の顔も浮かばなくなった。', reward: 30000,
+    bridge: {
+      pre: [
+        '冷めたコーヒーを飲み干して、車に戻った。遠回りはしない。ガレージまで、まっすぐ帰る。',
+      ],
+      post: [
+        'ガレージの前で車を停めると、スマホが震えた。',
+      ],
+    },
+    // 走行中のひとこと（依頼のふき出しと同じ。話者はカケル）
+    chat: {
+      idle: ['（挑戦する姿……って、何だよ）', '（見ている人が欲しいもの、か）', '（ゼロなら、何て答えるんだろう）'],
+      hit: ['……っ。考えごとしながら走るな、オレ'],
+      near: ['（もうすぐガレージだ）'],
+      low: ['（急がないと、シャッターが閉まる）'],
+    } },
   EQ033: { at: 'garage' },
   EQ034: { at: 'office', milestone: '再面談で決意を伝えた（第一部 了）' },
 };
+
+// 本文と走行の区切り：原稿の段落に bridge（橋渡しの本文）を差し込んだ段落の列と、走行前に読む段落の数 pre
+// （preUntil が見つからなければ例外。原稿の書き換えで一文が変わったときに気づけるように）
+export function eqParas(e, S = EQ_SETUP[e.id] || {}) {
+  let pre = 0;
+  if (S.preUntil) {
+    const i = e.paras.findIndex((p) => p.includes(S.preUntil));
+    if (i < 0) throw new Error(`${e.id}: preUntil「${S.preUntil}」が本文にありません`);
+    pre = i + 1;
+  }
+  const B = S.bridge || {}, bp = B.pre || [], bq = B.post || [];
+  return { paras: [...e.paras.slice(0, pre), ...bp, ...bq, ...e.paras.slice(pre)], pre: pre + bp.length };
+}

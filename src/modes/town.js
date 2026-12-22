@@ -298,7 +298,7 @@ export class TownMode {
       return `${'↑↗→↘↓↙←↖'[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8]} ${d >= 1000 ? `${(d / 1000).toFixed(1)}km` : `${Math.round(d / 10) * 10}m`}`;
     };
     let t, w = '';
-    if (this.quest) { t = `依頼「${this.quest.q.title}」の目的地`; w = dir(this.quest.goal.x, this.quest.goal.z); }
+    if (this.quest) { t = this.quest.q.eq ? `${this.quest.q.title}：${this.quest.q.goal.label}` : `依頼「${this.quest.q.title}」の目的地`; w = dir(this.quest.goal.x, this.quest.goal.z); }
     else {
       const eq = currentEQ(st);
       if (eq && this.eqMarker) { t = `本編「${eq.title}」`; w = dir(this.eqMarker.x, this.eqMarker.z); }
@@ -828,6 +828,7 @@ export class TownMode {
     disposeMarker(this.qGoalMarker); this.qGoalMarker = null;
     this.hud.tc.innerHTML = ''; this.hud.tr.innerHTML = '';
     if (Q.q.car) { const mine = activeCar(g.story); this.swapPlayerCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, fuel: fuelState(mine) }); }
+    if (Q.q.onEnd) { Q.q.onEnd(res); return; } // 本編の街の中の走行（story.js の startStreet。依頼の結果・報酬は通さない）
     if (this.leaving) { showQuestResult(g, Q.q, res, () => {}); return; } // エリア移動中（結果だけ反映）
     s.controlsEnabled = false; s.frozen = true;
     this.hud.prompt.style.display = 'none';
