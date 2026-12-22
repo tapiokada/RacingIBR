@@ -104,7 +104,7 @@ export class Vehicle {
     this.rt = spec.tire && spec.tire.race ? new RaceTires(spec.tire.race, opts.tireLife || null) : null;
     this.tireP = [0, 0, 0, 0];
     this.tireWearK = 1; // 摩耗の倍率（ARCADE の「タイヤの摩耗 OFF」で 0）
-    this.sw = null; // ストリートタイヤの摩耗（StreetWear。ARCADE の「タイヤの摩耗 ON」だけ）
+    this.sw = null; // ストリートタイヤの摩耗（StreetWear。ARCADE の「タイヤの摩耗 ON」と第五部より前の耐久レース）
     this.tireE = [0, 0, 0, 0]; // タイヤマネジメント Easy の摩耗の仕事率（力から決める。すべりすぎは数えない）
     this.tireMode = 'hard'; // タイヤの減り方（プレイヤーの車は共通設定 tireMgmt）
     this.limiterHit = 0;
@@ -625,7 +625,7 @@ export class Vehicle {
     fyAx[0] = fyF; fyAx[1] = fyR;
     if (this.rt) this.rt.wearK = s.wearK || 1;
     if (this.rt) this.rt.step(dt, this.tireP, loads, this.vu, this.fz0, this.tireMode, this.tireE, this.tireWearK);
-    else if (this.sw) this.sw.step(dt, this.tireP, this.fz0, this.tireWearK * (s.wearK || 1));
+    else if (this.sw) this.sw.step(dt, this.tireP, this.fz0, this.tireWearK * (s.wearK || 1), this.tireMode, this.tireE);
     FuT = Fu; FvT = Fv;
     this.slip = slipMax;
     this.slipLong = slipLong;

@@ -583,8 +583,8 @@ export class RaceAI {
     // タイヤの摩耗と温度（レーシングタイヤ）：グリップが落ちた分だけ曲がれる速さ・ブレーキを下げる（√グリップ。目標速度全体を縮めるのでブレーキの距離もグリップに合う）。
     // 冷えたタイヤ（スタート直後・ピットアウト直後の新品）は温まるまで抑えて走る（1周目の最初のコーナーで軒並みコースアウトしていた）。減りはじめの 1% は無視
     const vt0 = vt;
-    if (car.rt && (this.wearSlow !== false || this.planned)) { // 計算した目標速度で走るお手本（wearSlow=false）も、冷えたタイヤの分は落とす（減りの分は落とさない）
-      const rt = car.rt, gw = this.wearSlow === false ? 1 : Math.min(1, 0.01 + Math.min(...rt.life.map((l) => rt.wearGrip(l)))), gt = Math.min(1, Math.min(...rt.T.map((T) => rt.tempGrip(T))) / COLD_REF);
+    if ((car.rt || car.sw) && (this.wearSlow !== false || this.planned)) { // 計算した目標速度で走るお手本（wearSlow=false）も、冷えたタイヤの分は落とす（減りの分は落とさない）。sw：ストリートタイヤの摩耗（耐久・ARCADE。温度は 1）
+      const rt = car.rt || car.sw, gw = this.wearSlow === false ? 1 : Math.min(1, 0.01 + Math.min(...rt.life.map((l) => rt.wearGrip(l)))), gt = Math.min(1, Math.min(...rt.T.map((T) => rt.tempGrip(T))) / COLD_REF);
       vt *= Math.sqrt(gw) * Math.pow(gt, COLD_EXP);
     }
     vt = Math.min(vt * this.boost, this.vmax);

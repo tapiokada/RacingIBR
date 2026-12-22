@@ -18,7 +18,7 @@ import { activeCar, fuelState, fmtMoney, fmtTime, recordCircuitLap, recordCircui
 import { Night } from '../render/night.js';
 import { StreetWear } from '../physics/racetire.js';
 import { rivalFuel } from '../physics/vehicle.js';
-import { addCupResult, cupDone, racePoints, medalOf, CUP_BY_ID, boostSkill, boostMargin, boostSpec } from '../data/arcade.js';
+import { addCupResult, cupDone, racePoints, medalOf, CUP_BY_ID, boostSkill, boostMargin, boostSpec, fuelPerLapEst, fuelLoad, fuelLoadName, countArcade } from '../data/arcade.js';
 import { openSetup } from '../ui/setup.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { LapTracker, pauseMenu, raceStartS } from './common.js';
@@ -30,7 +30,7 @@ import { coursePath } from './town.js';
 import { areaOfLayout, STORY_RACE_LAYOUTS, raceShortName } from '../data/map.js';
 import { eqDriveDone, eqFailDialog } from './story.js';
 import { CLASSES, classOfPwr, pwrOf, pickEntrants, raceMoney, RACE_FORMAT, SESSION_LEN, refLap, simSession, simLap, ENDURANCE, hasPitLane, enduranceMoney } from '../data/races.js';
-import { AIPit } from './aipit.js';
+import { AIPit, EnduStrategy, saveDrive } from './aipit.js';
 import { logTeamEvent } from './teamui.js';
 import { tuneSpecFn } from '../data/tune86.js';
 import { newCond, drainStamina, restStamina, fatigueFilter, hitDamage, repairDamage, condText } from '../physics/driver.js';
@@ -132,7 +132,7 @@ export class RaceWeekendMode {
     // ライセンス試験（wk.license）：試験の車（GR86 レース仕様。ストーリーのガレージの車は使わない）
     const mine = (this.mine = wk.spectate ? { ...wk.spectate.car, fuel: CARS[wk.spectate.car.carId].tank || 50 } : wk.license ? wk.license.mine : wk.arcade ? { ...wk.arcade.car, fuel: CARS[wk.arcade.car.carId].tank || 50 } : wk.raceCar && raceCar(g.story) || activeCar(g.story));
     // 正式なレース（第五部から）：レーシング仕様の GR86（カラーリング付き）
-    const P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: mine.color, isPlayer: true, name: wk.spectate ? wk.spectate.name : PLAYER.name, fuel: fuelState(mine), livery: wk.raceCar && !wk.spectate ? raceLivery(g.story) : null, specFn: wk.raceCar && !wk.spectate && !wk.license && !wk.arcade ? tuneSpecFn(g.story) : null });
+    const P = this.session.addCar({ carId: mine.carId, equipped: mine.equipped, setup: mine.setup || null, color: wk.arcade?.color || mine.color, isPlayer: true, name: wk.spectate ? wk.spectate.name : PLAYER.name, fuel: fuelState(mine), livery: wk.raceCar && !wk.spectate ? raceLivery(g.story) : wk.arcade?.livery || null, specFn: wk.raceCar && !wk.spectate && !wk.license && !wk.arcade ? tuneSpecFn(g.story) : null });
     P.car.fuelRate = wk.arcade ? (this.arcFuel ? 1 : 0) : wk.spectate ? 0 : 1; // サーキットでは燃料は実燃費どおりに減る（ARCADE は「燃料 ON」のときだけ）
     if (wk.license) prepLicenseCar(P.car, licenseTest(wk));
     P.id = 'player';
@@ -402,16 +402,34 @@ export class RaceWeekendMode {
     const LTp = wk.license ? licenseTest(wk) : null;
     // ARCADE の「タイヤの摩耗」：OFF は全車減らない。ON はストリートタイヤも減る（レーシングタイヤは温度・摩耗の計算どおり）
     if (wk.arcade) for (const e of this.cars) { e.car.tireWearK = wk.arcade.cond?.wear ? 1 : 0; if (wk.arcade.cond?.wear && !e.car.rt) e.car.sw = new StreetWear(); }
-    if ((this.endu || LTp?.aiPit || this.arcFuel) && path.C.pit) {
+    // 耐久レース（第五部より前はストリートタイヤ）：全車のストリートタイヤも減る（B9。1時間で1回替えるくらい。レーシングタイヤは温度・摩耗の計算どおり）
+    else if (this.endu) for (const e of this.cars) if (!e.car.rt) e.car.sw = new StreetWear();
+    // ARCADE の燃料 ON の積み込み「X周分」（B12 #15）：全車、車ごとの燃費の見積もり（data/arcade.js の fuelPerLapEst）で X周分＋0.3L。
+    // 給油できない（ピットロードの無い）コースは満タン
+    if (this.arcFuel && path.C.pit) {
+      const X = wk.arcade.cond.fuelLaps || 0;
+      for (const e of this.cars) {
+        const f = e.car.fuel; if (!f) continue;
+        e.fuelEst = fuelPerLapEst(e === this.P ? this.mine.carId : RIVAL_BY_ID[e.id].car, e.car.spec, path.length);
+        f.liters = fuelLoad(X, e.fuelEst, f.tank);
+      }
+      if (X) this.fuelNote = `燃料 ${fuelLoadName(X)}（${this.P.car.fuel.liters.toFixed(1)}L・1周 約${this.P.fuelEst.toFixed(1)}L）`;
+    }
+    const arcPit = !!(wk.arcade && (this.arcFuel || wk.arcade.cond?.wear)); // ARCADE：燃料 ON・タイヤの摩耗 ON ならライバルもピットに入る
+    if ((this.endu || LTp?.aiPit || arcPit) && path.C.pit) {
       const P = path.C.pit;
       this.cars.forEach((e) => {
         if (e === this.P) return;
         const k = wk.entrants.indexOf(e.id);
         const pit = new AIPit(path, e, P.boxes[0] + (P.boxes[1] - P.boxes[0]) * AI_BOX[k % AI_BOX.length]);
         e.pit = pit;
+        // ピット戦略（給油・タイヤ交換・燃費走行。aipit.js の EnduStrategy）：耐久と ARCADE の燃料 ON
+        if ((this.endu && !LTp?.aiPit) || arcPit) e.strat = new EnduStrategy(e, k, { perLapEst: e.fuelEst || null, wear: this.endu ? null : !!wk.arcade?.cond?.wear });
         const hold = e.aiOverride; // シグナル消灯までブレーキ（ライセンス試験）
-        e.aiOverride = (dt, others) => (hold ? hold(dt, others) : false) || pit.update(dt, others);
+        e.aiOverride = (dt, others) => (hold ? hold(dt, others) : false) || pit.update(dt, others) || (e.strat?.save && this.trk.get(e)?.finish == null ? saveDrive(e, dt, others) : false);
       });
+      // ARCADE の「X周分」の積み込み：1周目の終わりに入らないと足りない車は、スタート前に決めておく
+      if (arcPit) for (const e of this.cars) if (e.strat) e.strat.onLap({ lapsLeft: this.laps, pos: grid.indexOf(e.id) + 1, n: this.cars.length, start: true });
     }
     // 国内の耐久レース：ピットでセカンドドライバーのゼロと交代できる（第一部でゼロに勝ってから。ARCADE・ライセンス試験は除く）
     if (this.endu && !wk.license && !wk.arcade && g.story && zeroDefeated(g.story) && path.C.pit) this.setupZeroChange();
@@ -429,12 +447,13 @@ export class RaceWeekendMode {
     this.raceT = 0;
     this.lightT = 0;
     this.goAt = 5.6 + 0.3 + Math.random() * 0.9; // 5灯点灯後、0.3〜1.2秒で消灯
-    this.hud.flash(wk.license ? `${wk.license.testId} 模擬レース` : wk.spectate ? `${wk.spectate.short}の決勝` : '決勝', 2, `${wk.layout.name}　${this.endu ? enduName(wk) : `${this.laps}LAP`}　グリッド ${pk + 1}番手`);
+    this.hud.flash(wk.license ? `${wk.license.testId} 模擬レース` : wk.spectate ? `${wk.spectate.short}の決勝` : '決勝', 2, `${wk.layout.name}　${this.endu ? enduName(wk) : `${this.laps}LAP`}　グリッド ${pk + 1}番手${this.fuelNote ? `　${this.fuelNote}` : ''}`);
     g.world.setSignal?.(0);
     // 中断セーブからの再開
     if (wk.license && wk.license.resume) {
       restoreRace(this, wk.license.resume);
       wk.license.resume = null;
+      for (const [e, o] of this.trk) if (e.strat) e.strat.rebase(o.perLap); // ピット戦略の測り直しの基準を、再開した時点の燃料・タイヤに
       this.state = 'race';
       this.hud.flash('再開', 2, `LAP ${this.trk.get(this.P).tr.lap + 1}/${this.laps}`);
     }
@@ -474,7 +493,7 @@ export class RaceWeekendMode {
         o.laps.push(ev.time);
         if (e === this.P && o.finish == null && !wk.arcade) { recordCircuitLap(this.game.story, this.wk.layout.key, ev.time, this.mine, 'race', this.P.car.spec.pwr); recordCircuitAvg(this.game.story, this.wk.layout.key, o.laps, this.mine); }
         if (this.endu && o.finish == null) { this.enduLap(e, o, ev.time); if (e === this.P) this.zeroStintLap(o); }
-        else if (o.finish == null && e.pit) { if (wk.license) this.licPitLap(e, o); else if (this.arcFuel) this.arcadeFuelLap(e, o); }
+        else if (o.finish == null && e.pit) { if (wk.license) this.licPitLap(e, o); else if (wk.arcade) this.arcadeFuelLap(e, o); }
         if (o.finish == null && (this.endu ? this.flag : o.tr.lap >= this.laps)) {
           o.finish = this.raceT;
           o.finLaps = o.tr.lap;
@@ -517,7 +536,7 @@ export class RaceWeekendMode {
     const rows = [];
     rank.forEach((x, i) => {
       if (!show[i]) { if (show[i - 1]) rows.push('<div class="skip">…</div>'); return; }
-      rows.push(`<div class="${x.e === this.P ? 'best' : ''}">${i + 1}. ${this.nameOf(x.e.id)}${x.e.pit?.active ? ' <span class="behind">PIT</span>' : ''}${x.e === this.P ? '' : ((g) => ` <span class="${g[0] === '+' ? 'behind' : 'ahead'}">${g}</span>`)(gapOf(x))}${x.o.finish != null ? ' 🏁' : ''}</div>`);
+      rows.push(`<div class="${x.e === this.P ? 'best' : ''}">${i + 1}. ${this.nameOf(x.e.id)}${x.e.pit?.active ? ` <span class="behind">${x.e.pit.label}</span>` : x.e.strat?.save ? ' <span class="behind">燃費走行</span>' : ''}${x.e === this.P ? '' : ((g) => ` <span class="${g[0] === '+' ? 'behind' : 'ahead'}">${g}</span>`)(gapOf(x))}${x.o.finish != null ? ' 🏁' : ''}</div>`);
     });
     this.hud.tr.innerHTML = `<div class="pos ${pi === 0 ? 'p1' : 'p2'}${this.posFx ? (this.posFx.up ? ' gain' : ' lose') : ''}">P${pi + 1}<small>/${this.cars.length}</small></div><div class="laps standings">${rows.join('')}</div>`;
     if (wk.license) {
@@ -562,15 +581,11 @@ export class RaceWeekendMode {
     pit.request(liters, k % 4 === 3 ? null : { compound: 'medium' });
   }
 
-  // ARCADE の「燃料 ON」：ライバルは、残りの周回を走りきれず、残りが 1.6 周分を切ったら次の周にピットインして足りない分を給油
+  // ARCADE の「燃料 ON」「タイヤの摩耗 ON」：ライバルのピット戦略（aipit.js の EnduStrategy。残りの周回で給油・タイヤ交換（摩耗 ON のとき）・燃費走行を決める）
   arcadeFuelLap(e, o) {
-    const pit = e.pit, f = e.car.fuel;
-    if (!f || pit.state !== 'none') return;
-    if (o.fuel0 != null && o.stops0 === pit.stops && o.fuel0 > f.liters) { const used = o.fuel0 - f.liters; o.perLap = o.perLap ? o.perLap * 0.6 + used * 0.4 : used; }
-    o.fuel0 = f.liters; o.stops0 = pit.stops;
-    if (!o.perLap) return;
-    const need = (this.laps - o.tr.lap) * o.perLap * 1.05;
-    if (f.liters < need && f.liters < o.perLap * 1.6 + 1) pit.request(Math.min(f.tank - f.liters, need - f.liters + o.perLap * 0.5));
+    if (!e.strat) return;
+    const pos = this.raceOrder().findIndex((x) => x.e === e) + 1;
+    e.strat.onLap({ lapsLeft: this.laps - o.tr.lap, pos, n: this.cars.length });
   }
 
   // 耐久：コントロールラインの通過ごと。チェッカー（時間後にトップが通過）と、ライバルの給油の判断
@@ -587,18 +602,13 @@ export class RaceWeekendMode {
       const k = this.wk.entrants.indexOf(e.id);
       if (o.tr.lap >= 3 + (k * 5) % 6) { pit.request(Math.max(2, Math.min(f.tank - f.liters, 12))); return; }
     }
-    // 1周あたりの燃料（ピットインした周は数えない）
-    if (o.fuel0 != null && o.stops0 === pit.stops && o.fuel0 > f.liters) { const used = o.fuel0 - f.liters; o.perLap = o.perLap ? o.perLap * 0.6 + used * 0.4 : used; }
-    o.fuel0 = f.liters; o.stops0 = pit.stops;
-    if (!o.perLap || pit.state !== 'none') return;
-    // 残り時間を走りきるのに足りなければ、残り 1.6 周分を切ったところで次の周にピットイン（ピットロードの入口はコントロールラインの手前）
-    const lapsLeft = Math.max(0, this.dur - this.raceT) / Math.max(20, lapTime) + 1;
-    const need = lapsLeft * o.perLap * 1.05;
-    // タイヤ（B9）：給油のときに替える（5台に1台は替えない作戦）。減りが大きければタイヤのためだけにも入る
-    const k = Math.max(0, this.wk.entrants.indexOf(e.id)), rt = e.car.rt;
-    const tires = rt && k % 5 !== 4 ? { compound: rt.compound } : null;
-    if (f.liters < need && f.liters < o.perLap * 1.6 + 1) pit.request(Math.min(f.tank - f.liters, need - f.liters + o.perLap * 0.5), tires);
-    else if (rt && lapsLeft > 4 && Math.min(...rt.life) < 0.35) pit.request(Math.max(2, Math.min(f.tank - f.liters, need - f.liters + o.perLap * 0.5)), { compound: rt.compound });
+    // 給油・タイヤ交換・燃費走行（aipit.js の EnduStrategy。B9）。残りの周回は残り時間 ÷ 最近3周のいちばん速いラップ＋1（ピットに入った周で少なく見積もらない）
+    if (!e.strat) return;
+    const lt = o.laps.length ? Math.min(...o.laps.slice(-3)) : lapTime;
+    const lapsLeft = Math.max(0, this.dur - this.raceT) / Math.max(20, lt) + 1;
+    const pos = this.raceOrder().findIndex((x) => x.e === e) + 1;
+    e.strat.onLap({ lapsLeft, pos, n: this.cars.length });
+    o.perLap = e.strat.perLap; // 中断セーブ（license/race.js）が保存する
   }
 
   // 耐久：体力（カケルが運転中は減る・ゼロが走っている間は戻る）と、壁に当たったときの損傷
@@ -785,6 +795,7 @@ export class RaceWeekendMode {
     // ARCADE（B12）：カップの1戦の結果（リタイアは0ポイント）と、コースのメダル（ライバル7台を自動で選んだレースとカップのレースだけ。Lv ごと）
     const cup = wk.arcade?.cup || null;
     if (cup && !wk.arcade.counted) { addCupResult(cup, rows.filter((x) => x.o.finish != null).map((x) => x.e.id), rows.filter((x) => x.o.finish == null).map((x) => x.e.id)); wk.arcade.counted = true; }
+    if (wk.arcade && !cup && pos && !wk.arcade.finCounted) { countArcade('singleFinish', wk.layout.key); wk.arcade.finCounted = true; } // 遊んだ回数（B12 #16）
     const medal = wk.arcade?.medalLv && pos ? medalOf(pos) : null;
     const newBest = medal ? recordArcade('course', wk.layout.key, wk.arcade.medalLv, pos, { car: this.mine.carId }) : false;
     const arcNote = wk.arcade ? `${cup ? `　+${racePoints(pos)}ポイント` : ''}${medal ? `　${medal.name}メダル（Lv${wk.arcade.medalLv}）${newBest ? '　記録更新！' : ''}` : ''}` : '';
@@ -823,7 +834,7 @@ export class RaceWeekendMode {
       ? [{ label: cupDone(cup) ? 'カップの最終結果へ' : 'カップの順位表へ', sub: `${CUP_BY_ID[cup.id].name}　${cup.idx}/${CUP_BY_ID[cup.id].races.length}戦 終了`, action: () => { menu.destroy(); dlg.remove(); this.leave(); } }]
       : wk.arcade
       ? [
-        { label: 'もう一度（同じ条件で）', action: () => { menu.destroy(); dlg.remove(); g.transition(() => g.setMode(new RaceWeekendMode(g, { wk: { ...wk, done: {} }, phase: 'race' }))); } },
+        { label: 'もう一度（同じ条件で）', action: () => { menu.destroy(); dlg.remove(); countArcade('singleStart', wk.layout.key); g.transition(() => g.setMode(new RaceWeekendMode(g, { wk: { ...wk, done: {}, arcade: { ...wk.arcade, finCounted: false } }, phase: 'race' }))); } },
         { label: 'レース設定に戻る', sub: 'コース・周回数・ライバルを変える', action: () => { menu.destroy(); dlg.remove(); this.leave(); } },
       ]
       : wk.story

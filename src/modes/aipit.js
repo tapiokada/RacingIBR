@@ -1,10 +1,10 @@
-// AI のピットイン（耐久レースの給油）
+// AI のピットイン（耐久レースの給油・タイヤ交換）と、耐久の AI のピット戦略（EnduStrategy・pitPlan。B9）
 // request(liters) されると、ピットロードの入口の手前から RaceAI の代わりに運転する：
 //   コースの右端へ寄せて減速 → ピットロード（制限速度 60km/h）→ 自分のピットボックスで停止 → 給油 → 出口からコースへ合流
 // 他のピットロードのある所（src/data/pits.js）と同じ、コースの右側のピットロードを使う
 import { PIT_LIMIT_KMH, pitWorkTime } from '../data/pits.js';
 import { steerToward } from '../ai.js';
-import { RaceTires } from '../physics/racetire.js';
+import { RaceTires, StreetWear } from '../physics/racetire.js';
 
 const V_LANE = (PIT_LIMIT_KMH - 3) / 3.6;
 const V_IN = 45 / 3.6; // 入口を通る速度（分かれる所は曲がっているので低め）
@@ -16,7 +16,7 @@ export class AIPit {
   // e：DriveSession の車（e.car, e.ai）。boxS：ピットボックスの位置（スタートラインからの距離。負＝手前）
   constructor(path, e, boxS) {
     this.path = path; this.C = path.C; this.P = this.C.pit || null; this.e = e; this.boxS = boxS;
-    this.state = 'none'; this.hint = -1; this.want = 0; this.stops = 0; this.work = 0;
+    this.state = 'none'; this.hint = -1; this.want = 0; this.stops = 0; this.tireStops = 0; this.work = 0;
     if (!this.P) return;
     const pts = this.P.pts;
     this.a = pts[0][0]; this.b = pts[pts.length - 1][0]; this.exitS = pts[pts.length - 2][0];
@@ -82,12 +82,15 @@ export class AIPit {
   }
 
   get active() { return this.state !== 'none' && this.state !== 'wait'; }
+  get tires() { return !!(this.job?.compound || this.job?.street); }
+  // 順位表の表示：「PIT 給油+タイヤ」など（ピットに向かっている間・ピットロードの中）
+  get label() { const w = [this.want > 0 ? '給油' : '', this.tires ? 'タイヤ' : ''].filter(Boolean).join('+'); return w ? `PIT ${w}` : 'PIT'; }
   // ピットロードの中（制限速度の区間。位置は走る線に沿って動かしている）
   get inLane() { return this.state === 'lane' || this.state === 'service' || this.state === 'exit'; }
   rel(s) { const L = this.C.length; return s > L / 2 ? s - L : s; }
 
   // 給油を頼む（次にピットロードの入口を通るときに入る）
-  // job（ライセンス試験のお手本）：{ compound：交換するタイヤ, change：ドライバー交代（チームメイトの周回数） }。作業が終わると onService(job)
+  // job：{ compound：交換するレーシングタイヤ, street：ストリートタイヤを新品に（耐久・ARCADE）, change：ドライバー交代（チームメイトの周回数） }。作業が終わると onService(job)
   request(liters, job = null) { if (this.P && this.state === 'none') { this.want = liters; this.job = job; this.state = 'wait'; } }
 
   // ピットロードの中心（コースの中心からの横位置。右が＋）。ピットロードの外はコースの右端寄り
@@ -154,7 +157,7 @@ export class AIPit {
     if (this.state === 'lane') {
       vt = Math.min(V_LANE, Math.sqrt(Math.max(0, 2 * 3.0 * (this.uBox - this.u))));
       if (this.u >= this.uBox - 0.05 && this.vr < 1) {
-        this.u = this.uBox; this.vr = 0; this.state = 'service'; this.work = pitWorkTime(!!this.job?.compound, this.want, !!this.job?.change);
+        this.u = this.uBox; this.vr = 0; this.state = 'service'; this.work = pitWorkTime(this.tires, this.want, !!this.job?.change);
         if (this.onArrive && this.onArrive()) { car.input = { throttle: 0, brake: 1, steer: 0 }; return true; } // 止まったところで運転を人に渡す（ゼロ → カケル）
       }
     } else if (this.state === 'service') {
@@ -163,8 +166,9 @@ export class AIPit {
       if (this.work <= 0) {
         if (car.fuel) car.fuel.liters = Math.min(car.fuel.tank, car.fuel.liters + this.want);
         if (this.job?.compound) { car.rt = new RaceTires(this.job.compound).warm(); } // ライセンス試験：タイヤウォーマーで温めてある
-        this.stops++; this.state = 'exit';
-        if (this.onService) this.onService({ compound: this.job?.compound || null, liters: this.want, change: this.job?.change || 0 });
+        else if (this.job?.street) car.sw = new StreetWear(); // ストリートタイヤの新品（温度の計算はしない）
+        this.stops++; if (this.tires) this.tireStops++; this.state = 'exit';
+        if (this.onService) this.onService({ compound: this.job?.compound || (this.job?.street ? 'street' : null), liters: this.want, change: this.job?.change || 0 });
       }
     } else if (this.state === 'exit' && this.u >= this.uExit) {
       // 制限速度の区間を出たら、アクセル・ブレーキは RaceAI（この先のコーナーに合わせる）、舵は走る線に沿って合流する
@@ -191,4 +195,74 @@ export class AIPit {
     this.lk = Math.floor(k);
     return true;
   }
+}
+
+// ---------------- 耐久の AI のピット戦略（B9：#27・#45） ----------------
+// コントロールラインを通るたびに決める（ピットロードの入口はコントロールラインの手前なので、ここで頼むと次の周の終わりに入る）。
+// ・燃料：残りを走りきれず、次の次の入口までもたない（残り 2周分＋α を切った）なら、次の周に給油（ゴールまでの分＋半周分）
+// ・燃費走行：足りない分が少しだけなら、給油せずにアクセルを抑えて走る（saveDrive）。それでも足りなければ上の給油で入る（ガス欠はしない）
+// ・タイヤ：いまの減り方（1周あたり）でゴールまで走ると残りが限度を切るなら、残り 30%（グリップが急に落ちる所）の手前で替える。
+//   給油と同時に替えて、新品がゴールまでもつなら一緒に替える（ピットが1回で済む）。残りが少ない（3周以下）なら替えない
+// ・順位で少し変える（控えめ）：上位は安全側（限度が高く、早めに替え、燃費走行で引っ張らない）。下位は賭ける（限度が低い・燃費走行で給油を省く）
+// 戻り値：{ pit, liters, tires, save }
+export function pitPlan({ liters, tank, perLap, lapsLeft, life = 1, wearLap = 0, wear = false, pos = 1, n = 8, k = 0 }) {
+  const rank = n > 1 ? clamp((pos - 1) / (n - 1), 0, 1) : 0.5; // 0＝トップ、1＝最後尾
+  const th = 0.34 - 0.08 * rank + (((k * 3) % 5) - 2) * 0.005; // ゴールの時点で残したいタイヤ（0.26〜0.35）
+  const saveMax = 0.03 + 0.07 * rank; // 燃費走行で補う不足の割合の上限（上位 3%・最後尾 10%）
+  const need = lapsLeft * perLap * 1.04, short = need - liters;
+  let tyreNeed = false, tyreNow = false, freshOk = false;
+  if (wear && wearLap > 0 && lapsLeft > 3) {
+    tyreNeed = life - wearLap * lapsLeft < th;
+    tyreNow = tyreNeed && life - wearLap * 2 < 0.3 + 0.06 * (1 - rank); // 次の周の終わりに入る：それまでに限度を切りそう
+    freshOk = 1 - wearLap * lapsLeft >= th; // いま替えればゴールまでもつ
+  }
+  const fuelNow = short > 0 && liters < perLap * 2 + 0.8;
+  const save = short > 0 && !fuelNow && short <= need * saveMax && !tyreNeed;
+  if (!fuelNow && !tyreNow) return { pit: false, liters: 0, tires: false, save };
+  const tires = tyreNow || (tyreNeed && freshOk && life < 0.85);
+  const add = short > 0 ? clamp(short + perLap * 0.5, 2, Math.max(0, tank - liters)) : 0;
+  return { pit: true, liters: Math.round(add * 10) / 10, tires, save: false };
+}
+
+// 1台ぶんの戦略（1周あたりの燃料・タイヤの減りを測り、pitPlan で決める）。
+// e：{ car, pit: AIPit, ai }。onLap({ lapsLeft, pos, n }) をコントロールラインの通過ごと（とスタート前に1回）呼ぶ。
+// perLapEst：測る前の1周あたりの燃料の見込み（ARCADE の「X周分」の積み込みでは1周目の前に決める必要がある）
+export class EnduStrategy {
+  constructor(e, k = 0, { perLapEst = null, wear = null } = {}) {
+    this.e = e; this.k = k; this.perLap = perLapEst; this.measured = false; this.wearLap = 0; this.save = false;
+    this.wear = wear ?? !!(e.car.rt || e.car.sw);
+    this.fuel0 = e.car.fuel?.liters ?? null; this.life0 = this.life(); this.stops0 = e.pit?.stops ?? 0;
+  }
+  life() { const t = this.e.car.rt || this.e.car.sw; return t ? Math.min(...t.life) : 1; }
+  // 中断セーブからの再開：測る基準をいまの燃料・タイヤに（1周あたりの燃料は保存した値）
+  rebase(perLap = null) { this.fuel0 = this.e.car.fuel?.liters ?? null; this.life0 = this.life(); this.stops0 = this.e.pit?.stops ?? 0; if (perLap) { this.perLap = perLap; this.measured = true; } }
+  onLap({ lapsLeft, pos = 1, n = 8, start = false }) {
+    const e = this.e, pit = e.pit, f = e.car.fuel || { liters: 1e9, tank: 1e9 }; // 燃料を計算しない車（ARCADE の燃料 OFF）はタイヤだけ
+    if (!pit || (!e.car.fuel && !this.wear)) return null;
+    const life = this.life();
+    if (!start && this.stops0 === pit.stops) { // ピットに入った周は数えない
+      const used = e.car.fuel ? this.fuel0 - f.liters : 0;
+      if (used > 0) { this.perLap = this.measured ? this.perLap * 0.6 + used * 0.4 : used; this.measured = true; }
+      const dl = this.life0 - life;
+      if (dl > 0) this.wearLap = this.wearLap ? this.wearLap * 0.6 + dl * 0.4 : dl;
+    }
+    this.fuel0 = f.liters; this.life0 = life; this.stops0 = pit.stops;
+    if ((e.car.fuel && !this.perLap) || pit.state !== 'none') return null;
+    const plan = pitPlan({ liters: f.liters, tank: f.tank, perLap: this.perLap || 0, lapsLeft, life, wearLap: this.wearLap, wear: this.wear && !!(e.car.rt || e.car.sw), pos, n, k: this.k });
+    this.save = plan.save;
+    if (plan.pit) {
+      const rt = e.car.rt;
+      pit.request(plan.liters, plan.tires ? (rt ? { compound: rt.compound } : { street: true }) : null);
+    }
+    return plan;
+  }
+}
+
+// 燃費走行：RaceAI の運転のあと、アクセルを抑える（直線の終わりの手前で早めに戻すのに近い。1周 数% 遅く、燃料は1割ほど少なく）
+export const SAVE_THROTTLE = 0.8;
+export function saveDrive(e, dt, others) {
+  e.ai.update(dt, others);
+  const i = e.car.input;
+  if (i.throttle > SAVE_THROTTLE) e.car.input = { ...i, throttle: SAVE_THROTTLE };
+  return true;
 }
