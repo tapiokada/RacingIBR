@@ -698,16 +698,28 @@ export class RaceAI {
     if (car.gear < 1) car.gear = 1;
     if (this.level === 'easy' && !this.planned) { throttle = Math.min(throttle, AI_EASY.throttle); brake = Math.min(brake, AI_EASY.brake); }
     if (this.planned) { if (!hazCap) brake = Math.min(brake, (this.lastBrk || 0) + 4 * dt); this.lastBrk = brake; } // 止まった車のための減速（hazCap）はすぐ踏む // 踏み始めは 0.25 秒かけて踏み込む（急に踏むと荷重が前へ抜けて後ろが流れる）
-    car.input = { throttle, brake: this.planned ? brake : brake / BRAKE_SYSTEM, steer }; // AI のペダル量は BRAKE_SYSTEM 導入前の効き（目標速度・ペダルの調整はその効きで合わせてある）
+    // パッドが熱すぎて効きが落ちている（フェード。physics/vehicle.js の padK。B15）分だけ深く踏んで、同じ減速度を出す（踏み切っても足りない分は planBrake で早めに踏み始める）
+    const pk = this.padFade();
+    car.input = { throttle, brake: this.planned ? brake : Math.min(1, brake / (BRAKE_SYSTEM * pk)), steer }; // AI のペダル量は BRAKE_SYSTEM 導入前の効き（目標速度・ペダルの調整はその効きで合わせてある）
     this.started = true;
   }
 
   // 計画した目標速度（planned）のブレーキ：この先の各点の目標速度まで、今の速さから減速するのに要る減速度の最大（＝ブレーキポイントに来たか）。
   // 計画の減速度の 0.9 倍を越えたらブレーキを始め、要る減速度に見合う量を踏む（ブレーキ装置の効き：踏み切りで brakeTorque×BRAKE_SYSTEM／(質量×3.4) G。空気抵抗の分は引く）。
   // 戻り値：ペダル（0〜1。BRAKE_SYSTEM で割らない）。oldBrake：目標速度との差だけで踏む従来の量（P 制御）
+  // フェードしたパッドの効き（1 未満のとき AI が補う）。冷えたレース用パッドの弱さは補わない（目標速度・お手本の走りはそれを含めて合わせてあり、
+  // 補うとライセンス試験のローリングスタートなどで踏み方が変わって接触した）
+  padFade() {
+    const car = this.car, bh = car.spec.brakeHeat;
+    return bh && car.brakeT > bh.pad.fade ? car.padK ?? 1 : 1;
+  }
+
   planBrake(pr, v, vt, vt0, oldBrake) {
     const car = this.car, path = this.path, n = path.n, prof = this.profile, sc = vt0 > 0 ? vt / vt0 : 1, L = this.lim, M = this.mrg;
-    const aPlan = M.brk * L.aBrk(v);
+    const s = car.spec, drag = (0.5 * 1.2 * s.cd * s.area * v * v) / s.mass, pk = this.padFade();
+    const aPedal = (9.81 * s.brakeTorque * BRAKE_SYSTEM * pk) / (s.mass * 3.4); // 踏み切ったときのブレーキだけの減速度（タイヤの限界は超えうる：ABS）。パッドの効き（pk）の分だけ弱い
+    // パッドの効きが落ちて、踏み切ってもタイヤの限界まで減速できないときは、その分だけ計画の減速度を下げる（早めに踏み始める。B15）
+    const aPlan = M.brk * L.aBrk(v) * (pk < 1 ? Math.min(1, aPedal / Math.min(aPedal / pk, L.aBrk(v))) : 1);
     let req = 0, req0 = 0; // req0：前の車に合わせて落とした分を入れない（コースの計画だけの）要る減速度
     // 坂：その点までの高さの差の分だけ、ブレーキで取る減速が増える（下り）・減る（上り）。
     // ½v² + g·y0 = ½vj² + g·yj + （ブレーキ・抵抗の仕事）→ 要るブレーキの減速度 = (v²−vj²)/(2d) + g·(y0−yj)/d
@@ -722,8 +734,6 @@ export class RaceAI {
       d += path.lseg[j] || 2;
       if (path.open && j === n - 1) break;
     }
-    const s = car.spec, drag = (0.5 * 1.2 * s.cd * s.area * v * v) / s.mass;
-    const aPedal = (9.81 * s.brakeTorque * BRAKE_SYSTEM) / (s.mass * 3.4); // 踏み切ったときのブレーキだけの減速度（タイヤの限界は超えうる：ABS）
     let b = 0;
     if (req > 0.9 * aPlan || v > vt + 0.5) b = clamp((req - drag) / aPedal + 0.08 * (v - vt), 0, 1);
     // 横に使っている割合：その分だけ踏む量を抑える。計画の速さ（目標速度）で見る：今の速さで見ると、計画より速くコーナーへ入ったとき

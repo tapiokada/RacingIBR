@@ -359,6 +359,17 @@ for (const [id, c] of Object.entries(CHASSIS)) Object.assign(CARS[id], c);
 const TIRES = { '86-GR': [215, 18], 'BRZ-ZD': [215, 18], 'RS-RS': [205, 17], 'SWIFT-S': [195, 17], '80-Supra': [245, 17], 'S2K-AP': [230, 17], 'WRX-IMP': [245, 18], 'EVO-IX': [235, 17], 'Z-32': [235, 16], 'R34-GTR': [245, 18], 'RX7-FD': [245, 17], 'RX7-FC': [205, 15], 'NSX-NA1': [215, 16], 'NSX-NA2': [235, 17], 'R32-GTR': [225, 16], 'R33-GTR': [245, 17], 'R35-GTR': [270, 20], '180-SX': [205, 15], 'R30-RS': [195, 15], 'EK9-CTR': [195, 15], 'AE86-LV': [185, 14], 'E30-325': [195, 14], 'CAYMAN-S': [250, 18], 'M3-E46': [240, 18], 'MEGANE-RS': [235, 19], 'GT3-997': [270, 19], 'GOLF-GTI': [225, 18], 'GOLF-R': [225, 18] };
 for (const [id, [w, r]] of Object.entries(TIRES)) { CARS[id].tireW = w; CARS[id].rimIn = r; CARS[id].stock.wheel = 'wh_stock'; CARS[id].stock.tirewidth = 'tw_stock'; }
 
+// 純正タイヤの銘柄（B15：車の個性）。以前は全車ストリートスポーツタイヤだった。
+// 年代と車の性格で決める：80年代〜90年代初めの車・実用寄りの車はコンフォート、スポーツカーはストリートスポーツ、
+// 2000年代以降の高性能車はハイグリップ、サーキット向けの限定車（メガーヌ R.S. トロフィー）は S タイヤ相当。
+// 荷重感度は荷重の絶対値とタイヤ幅が基準（spec.js の fzN）なので、重い車・細いタイヤほど不利
+const STOCK_TIRE = {
+  'AE86-LV': 'tire_comfort', 'R30-RS': 'tire_comfort', 'E30-325': 'tire_comfort', 'RX7-FC': 'tire_comfort', '180-SX': 'tire_comfort', 'Z-32': 'tire_comfort',
+  'EVO-IX': 'tire_high', 'R35-GTR': 'tire_high', 'CAYMAN-S': 'tire_high', 'M3-E46': 'tire_high', 'GT3-997': 'tire_high',
+  'MEGANE-RS': 'tire_s',
+};
+for (const [id, t] of Object.entries(STOCK_TIRE)) CARS[id].stock.tire = t;
+
 // 燃料タンク容量[L]（公表値）。いずれもハイオク指定
 const TANKS = { '86-GR': 50, 'BRZ-ZD': 50, 'RS-RS': 40, 'S2K-AP': 50, 'SWIFT-S': 37, '80-Supra': 70, 'Z-32': 72, 'WRX-IMP': 60, 'EVO-IX': 55, 'R34-GTR': 65, 'RX7-FD': 76, 'RX7-FC': 70, 'NSX-NA1': 70, 'NSX-NA2': 70, 'R32-GTR': 72, 'R33-GTR': 65, 'R35-GTR': 74, '180-SX': 60, 'R30-RS': 65, 'EK9-CTR': 45, 'AE86-LV': 50, 'E30-325': 55, 'CAYMAN-S': 64, 'M3-E46': 63, 'MEGANE-RS': 60, 'GT3-997': 90, 'GOLF-GTI': 50, 'GOLF-R': 55 };
 for (const [id, t] of Object.entries(TANKS)) CARS[id].tank = t;

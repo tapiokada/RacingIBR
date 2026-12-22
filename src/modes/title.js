@@ -25,7 +25,7 @@ function TitleBack(g, o) { if (g.story) licSave(g.story); return new TitleMode(g
 import { PracticeMode } from './practice.js';
 import { TownFreeMode } from './townfree.js';
 import { ReplayMode } from './replay.js';
-import { getReplay, putReplay, addRecord } from '../save.js';
+import { getReplay, putReplay, addRecord, oldRule, ruleRecords } from '../save.js';
 import { CARS, PLAYER, CAR_IDS, CAR_COLORS } from '../data/cars.js';
 import { ShutoFreeMode } from './shutofree.js';
 import { AmaFreeMode } from './amafree.js';
@@ -261,7 +261,7 @@ export class TitleMode {
     const recs = loadRecords();
     const layouts = LAYOUTS.filter((L) => groupOfLayout(L) === G.id);
     const bases = [...new Set(layouts.map((L) => L.base))].map((b) => layouts.filter((L) => L.base === b));
-    const bestOf = (Ls) => { const t = Ls.map((L) => recs[L.key]?.[0]?.best).filter((x) => x != null); return t.length ? Math.min(...t) : null; };
+    const bestOf = (Ls) => { const t = Ls.map((L) => ruleRecords(recs[L.key])[0]?.best).filter((x) => x != null); return t.length ? Math.min(...t) : null; }; // 旧ルールの記録は数えない（B15）
     const go = (L) => (kind === 'rec' ? this.showRecords(L) : this.pickSetup(kind, L));
     const town = kind === 'free' && G.town ? [{ label: `${G.name}（全道路）`, sub: TOWN_SUB[G.town], action: () => this.pickSetup('town', null, G.town) }] : [];
     this.setMenu([
@@ -280,7 +280,7 @@ export class TitleMode {
     const recs = loadRecords();
     this.setMenu([
       ...Ls.map((L) => ({
-        label: L.dirName, sub: `BEST ${fmtTime(recs[L.key]?.[0]?.best)}`,
+        label: L.dirName, sub: `BEST ${fmtTime(ruleRecords(recs[L.key])[0]?.best)}`,
         action: () => (kind === 'rec' ? this.showRecords(L) : this.pickSetup(kind, L)),
       })),
       { label: '戻る', action: () => this.pickBase(kind, G, Ls[0].base) },
@@ -531,6 +531,8 @@ export class TitleMode {
     const table = el('table', { class: 'rec-table' },
       el('tr', {}, el('th', {}, '#'), el('th', {}, '車種'), el('th', {}, 'BEST LAP'), el('th', {}, 'S1'), el('th', {}, 'S2'), el('th', {}, 'S3'), el('th', {}, 'TOTAL'), el('th', {}, '日時'), el('th', {}, '')));
     list.forEach((r, i) => {
+      // 旧ルール（B15 の物理の変更より前）の記録は後ろにまとめて、見出しを付ける
+      if (oldRule(r) && (i === 0 || !oldRule(list[i - 1]))) table.appendChild(el('tr', {}, el('td', { colspan: '9', class: 'hint' }, '旧ルールの記録（車の個性とパーツの効き方の調整より前。今の順位とは別）')));
       const bi = r.laps.indexOf(r.best);
       const sec = r.sectors[bi] || [];
       const btn = el('button', { class: 'mini-btn' }, '▶ リプレイ');
@@ -547,7 +549,7 @@ export class TitleMode {
         const blob = new Blob([JSON.stringify({ kind: 'ibr-ghost', v: 1, layoutKey: L.key, record: r, replay: { ...rep, data: Array.from(rep.data, (x) => Math.round(x * 1000) / 1000) } })], { type: 'application/json' });
         const a = el('a', { href: URL.createObjectURL(blob), download: `ghost_${L.key}_${r.carId}_${r.best.toFixed(3)}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
       };
-      table.appendChild(el('tr', {}, el('td', {}, String(all.indexOf(r) + 1)), el('td', {}, (CARS[r.carId]?.name || r.carId) + (r.imported ? '（読込）' : '')), el('td', { class: 'hl' }, fmtTime(r.best)), el('td', {}, fmtTime(sec[0])), el('td', {}, fmtTime(sec[1])), el('td', {}, fmtTime(sec[2])), el('td', {}, fmtTime(r.total)), el('td', {}, new Date(r.date).toLocaleString('ja-JP')), el('td', {}, btn, ex)));
+      table.appendChild(el('tr', {}, el('td', {}, oldRule(r) ? '旧' : String(ruleRecords(all).indexOf(r) + 1)), el('td', {}, (CARS[r.carId]?.name || r.carId) + (r.imported ? '（読込）' : '')), el('td', { class: 'hl' }, fmtTime(r.best)), el('td', {}, fmtTime(sec[0])), el('td', {}, fmtTime(sec[1])), el('td', {}, fmtTime(sec[2])), el('td', {}, fmtTime(r.total)), el('td', {}, new Date(r.date).toLocaleString('ja-JP')), el('td', {}, btn, ex)));
     });
     const cycle = (d) => { const opts = [null, ...cars], i = opts.indexOf(carF); off(); this.showRecords(L, opts[(i + d + opts.length) % opts.length]); };
     const filt = el('div', { class: 'hint' }, el('button', { class: 'mini-btn', onclick: () => cycle(-1) }, '◀'), `　車種：${carF ? CARS[carF]?.name || carF : 'すべて'}（${list.length}件）　`, el('button', { class: 'mini-btn', onclick: () => cycle(1) }, '▶'), '　ゴースト：TIME ATTACK で同じ車種の1位（無ければコースレコード）のベストラップが走ります（G キーで ON/OFF）');

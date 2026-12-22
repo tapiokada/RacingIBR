@@ -1,7 +1,14 @@
 // セーブデータ / タイムアタック記録 / リプレイ(IndexedDB)
 import { CARS, PLAYER } from './data/cars.js';
 import { CATEGORIES } from './data/parts.js';
+import { TUNE_K, TUNE_COST, cornerGain } from './data/tune86.js';
+import { teamState } from './data/team.js';
 
+// セーブの版（version）。2：B15（車の個性とパーツの効き方の調整）。古い版のセーブは repairState で移行する
+export const SAVE_VERSION = 2;
+// 物理の版：TIME ATTACK の記録に付ける（rec.pv）。これより古い（無い）記録は「旧ルール」：表に残すが、コースの1位・自己ベストとは分ける（B15）
+export const PHYS_VER = 2;
+export const oldRule = (r) => !!r && (r.pv || 1) < PHYS_VER;
 const SAVE_KEY = 'ibr.save.v1';
 const REC_KEY = 'ibr.records.v1';
 
@@ -10,7 +17,7 @@ export function newGameState() {
   const owned = {};
   for (const id of Object.values(stock)) if (id) owned[id] = (owned[id] || 0) + 1;
   return {
-    version: 1,
+    version: SAVE_VERSION,
     money: 600000,
     wins: 0, losses: 0,
     owned,
@@ -62,7 +69,28 @@ export function repairState(st) {
   if (!Number.isFinite(st.money)) st.money = 0;
   for (const c of st.garage || []) if (!Number.isFinite(c.fuel)) delete c.fuel;
   if (st.pos && !(Number.isFinite(st.pos.x) && Number.isFinite(st.pos.z))) { st.pos = null; if (st.area === 'shinkan' || st.area === 'nring_ns') st.area = 'west'; }
+  if ((st.version || 1) < 2) migrateB15(st);
+  st.version = Math.max(st.version || 1, SAVE_VERSION);
   return st;
+}
+
+// 版1 → 2（B15）：カルマのチューンの「コーナリング重視」は、以前は1回ごとに +7% のまま減らなかったのを、回を重ねるほど小さくした（data/tune86.js の CORNER_STEPS）。
+// 2回目より後の上がり幅が減った分を、払った費用（1回 TUNE_COST）の割合で参戦資金に返す。
+// 例：2回 → 以前 +14%・今 +12%（1.71回分）で ¥290,000、3回 → +21%・+15.5% で ¥790,000、5回 → +35%・+19.5% で ¥2,210,000
+// ガレージの車のタイヤは替えない（純正タイヤの銘柄が変わった車種も、装着しているストリートタイヤのまま）
+export function cornerRefund(c) {
+  if (!(c > 1)) return 0;
+  const eff = (cornerGain(c) - 1) / TUNE_K.corner; // 今の上がり幅は以前の何回分か
+  return Math.round((TUNE_COST * (c - eff)) / 10000) * 10000;
+}
+function migrateB15(st) {
+  const c = st.sched?.tune86?.corner || 0, refund = cornerRefund(c);
+  if (refund > 0) {
+    const T = teamState(st);
+    T.fund += refund;
+    st.sched.tune86.refundB15 = refund;
+    T.inbox.push({ title: 'カルマのチューンの見直し', lines: [`コーナリング重視（${c}回）の効き方が変わり、2回目からの上がり幅が小さくなった`, `差額として参戦資金に ¥${refund.toLocaleString()} が戻った（代わりにタイヤの減りは速くなる）`], fund: refund });
+  }
 }
 
 // 手動の枠へ保存（slot を省くと state.slot。以後この枠に書き込む）
@@ -150,11 +178,14 @@ export function loadRecords() {
   try { return JSON.parse(localStorage.getItem(REC_KEY) || '{}'); } catch (e) { return {}; }
 }
 
+// 今のルール（物理の版）の記録だけ（rule：true）／旧ルールの記録だけ（false）
+export const ruleRecords = (list, rule = true) => (list || []).filter((r) => oldRule(r) !== rule);
 export function addRecord(layoutKey, rec) {
   const all = loadRecords();
   const list = all[layoutKey] || [];
+  if (rec.pv == null && !rec.imported) rec.pv = PHYS_VER; // 読み込んだゴーストは書き出したときの版のまま（無ければ旧ルール）
   list.push(rec);
-  list.sort((a, b) => a.best - b.best);
+  list.sort((a, b) => oldRule(a) - oldRule(b) || a.best - b.best); // 今のルールの記録が先、旧ルールは後ろ
   // 全体の上位20件に加えて、車種ごとの上位5件も残す（車種で絞り込めるように。B2）
   const per = {}, keep = [], removed = [];
   list.forEach((r, i) => { const n = (per[r.carId] = (per[r.carId] || 0) + 1); (i < 20 || n <= 5 ? keep : removed).push(r); });

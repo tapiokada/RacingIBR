@@ -2,7 +2,7 @@
 import { DriveSession, Recorder } from '../session.js';
 import { Hud } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
-import { fmtTime, addRecord, putReplay, getReplay, loadRecords, savePracticeSetup } from '../save.js';
+import { fmtTime, addRecord, putReplay, getReplay, loadRecords, savePracticeSetup, ruleRecords } from '../save.js';
 import { saveSettings } from '../input.js';
 import { buildCarModel, syncCarModel } from '../render/carModel.js';
 import { CARS } from '../data/cars.js';
@@ -52,12 +52,12 @@ export class PracticeMode {
     this.state = 'count';
     this.session.frozen = true;
     this.session.controlsEnabled = false;
-    const list = loadRecords()[layout.key] || [];
+    const all = loadRecords()[layout.key] || [], list = ruleRecords(all); // コースレコード・自己ベストは今のルールの記録だけ（旧ルールは B15 の物理の変更より前）
     const prev = list[0], mine = list.find((r) => r.carId === carId);
     this.recordBest = prev ? prev.best : null;
     this.carBest = mine ? mine.best : null; // 同じ車種の記録（B2）
     // ゴースト（B2）：TIME ATTACK で、同じ車種の記録（無ければコースレコード）のベストラップを毎周なぞる。G キー・ポーズで ON/OFF
-    if (this.ta && !this.sd) this.setupGhost(mine || prev);
+    if (this.ta && !this.sd) this.setupGhost(mine || prev || all.find((r) => r.carId === carId) || all[0]); // 今のルールの記録が無ければ旧ルールの走りをゴーストに
     this.lastLap = null;
     this.sectorFlash = '';
     this.hud.flash(this.sd ? `本編 ${this.opts.story.eq.id}` : this.ta ? 'TIME ATTACK' : 'FREE RUN', 1.4, this.sd ? `${this.sd.label}　${layout.name}` : layout.name);

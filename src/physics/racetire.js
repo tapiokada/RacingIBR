@@ -42,6 +42,7 @@ export class RaceTires {
     this.compound = compound;
     this.c = COMPOUNDS[compound] || COMPOUNDS.medium;
     this.life = life || [1, 1, 1, 1];
+    this.wearK = 1; // 減りの倍率（コーナリング重視のチューン：data/tune86.js の wearK。Vehicle が諸元から入れる）
     this.T = [AMBIENT, AMBIENT, AMBIENT, AMBIENT];
     this.grip = [COLD_GRIP, COLD_GRIP, COLD_GRIP, COLD_GRIP];
     this.update();
@@ -81,7 +82,7 @@ export class RaceTires {
       // 摩耗：温まっているほど（60°C〜適温の下限で増え、上限を超えるとさらに増える）
       const hot = smooth((T - 60) / (c.lo - 60)) * (T > c.hi && !easy ? 1 + 0.02 * (T - c.hi) : 1);
       const W = easy ? E[i] * EASY_K : P[i] * (mode === 'normal' && i < 2 ? NORMAL_FRONT : 1);
-      if (hot > 0 && W > 0 && wearK > 0) this.life[i] = Math.max(0, this.life[i] - W * WEAR_K * c.wear * (c.wearDry && this.dry ? c.wearDry : 1) * hot * Math.pow(k, WEAR_LOAD - 1) * wearK * dt);
+      if (hot > 0 && W > 0 && wearK > 0) this.life[i] = Math.max(0, this.life[i] - W * WEAR_K * c.wear * (c.wearDry && this.dry ? c.wearDry : 1) * hot * Math.pow(k, WEAR_LOAD - 1) * this.wearK * wearK * dt);
     }
     this.update();
   }
