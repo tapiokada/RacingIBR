@@ -25,6 +25,12 @@ function levelOf(v, def) {
   return def;
 }
 const RHO = 1.2;
+// 荷重感度（B15 #28）：グリップの係数 ×(1 − k×(輪荷重/基準荷重 − 1))×comp。基準荷重は軸ごとのタイヤ幅に比例（spec.fzNF・fzNR）。
+// 以前は k 0.08 で、重い車・旋回の外輪でもグリップがほとんど落ちなかった（実車のタイヤは荷重が 2 倍で係数が 15〜20% 落ちる）。
+// k を上げると旋回中の合計のグリップが下がるので、comp（銘柄の μ を約 3.5% 戻す分）で 86-GR がほぼ同じになるようにした（tools/latg_fit.mjs）
+export const TIRE_LS = { k: 0.16, comp: 1.035 };
+// キャンバー変化の係数の既定値（ロール 1° あたりの対地キャンバーの変化。車ごとのサスペンション形式は cars.js の susType）
+export const CAMBER_LOSS_DEF = 0.35;
 
 // 速度感応ステアリング（プレイヤー・AI 共通）
 // 低速：グリップで曲がれる角度＋コンプライアンスステアの分＋タイヤのピーク角×1.25。高速ほどピーク角に掛ける係数を下げ（160km/h以上で0.3）、
@@ -151,6 +157,10 @@ export class Vehicle {
       wh.camber = F ? sp.camberF : sp.camberR;
       // トー：+イン。左輪(+)は右へ、右輪は左へ向く
       wh.toe = -wh.side * (F ? sp.toeF : sp.toeR) * deg;
+      // 軸ごと（B15 #43）：キャンバー変化の係数（サスペンションの形式）・荷重感度の基準荷重（タイヤ幅）・タイヤ幅による接地面の倍率
+      wh.camL = (F ? s.camLossF : s.camLossR) ?? CAMBER_LOSS_DEF;
+      wh.fzN = (F ? s.fzNF : s.fzNR) || s.fzN || 0;
+      wh.muAx = (F ? s.muAxF : s.muAxR) || 1;
       // 縦方向の摩擦係数は横より大きい（摩擦楕円）× キャンバーによる縦グリップ低下
       wh.longMul = (s.muX || 1) * (1 - 0.004 * wh.camber * wh.camber);
     }
@@ -588,9 +598,9 @@ export class Vehicle {
       const alpha = Math.atan2(vt, Math.max(Math.abs(vl), 1.5));
       const Fz = loads[i];
       // キャンバー：ネガティブ量（ロールで外輪は減る）。横グリップは2.5°付近が最大、縦グリップは静的キャンバーで低下
-      const e = wh.camber - wh.side * relRollDeg * 0.35;
+      const e = wh.camber - wh.side * relRollDeg * wh.camL;
       const latMul = 1 + 0.024 * e - 0.0048 * e * e;
-      const mu = s.mu * Math.max(0.6, 1 - 0.08 * (Fz / fzN - 1)) * offMul * this.surfMu[i] * (this.rt ? this.rt.grip[i] : this.sw ? this.sw.grip[i] : 1) * (this.wheelGrip ? this.wheelGrip[i] : 1) * (this.dmgGrip ?? 1); // dmgGrip：ぶつけたときの損傷（physics/driver.js） // wheelGrip：パンクした輪のグリップ（ライセンス試験）
+      const mu = s.mu * wh.muAx * TIRE_LS.comp * Math.max(0.6, 1 - TIRE_LS.k * (Fz / (wh.fzN || fzN) - 1)) * offMul * this.surfMu[i] * (this.rt ? this.rt.grip[i] : this.sw ? this.sw.grip[i] : 1) * (this.wheelGrip ? this.wheelGrip[i] : 1) * (this.dmgGrip ?? 1); // dmgGrip：ぶつけたときの損傷（physics/driver.js） // wheelGrip：パンクした輪のグリップ（ライセンス試験）
       const sx = kappa / kp, sy = alpha / ap;
       const sm = Math.hypot(sx, sy);
       let fx = 0, fy = 0, slope = 0;

@@ -266,6 +266,7 @@ export class RaceAI {
     this.wander = 0; this.wanderTo = 0; this.wanderT = 0; // 初級：ラインのランダムなずれ（ゆっくり動く）
     this.hint = -1; this.offset = 0; this.offTarget = 0;
     this.avoidSide = new WeakMap(); // 回避の相手ごとに選んだ側（-1 / 1）
+    this.avoidT = new WeakMap(); // 回避の相手ごとに、最後に回避した時刻（clockT）
     this.stuck = 0; this.reverseT = 0;
     this.sideHeld = false;
     this.sideCheck = false; // 横の確認（上の説明）を、ニュル以外でもする（青旗の試験のお手本）
@@ -307,7 +308,8 @@ export class RaceAI {
     const W = car.spec.car.width, CL = car.spec.car.length;
     const G = W + this.margin; // 中心間で確保したい横の間隔
     const hwNow = path.hw[pr.i];
-    let want = 0, conflict = false, vCap = 1e9, hazCap = false, passing = false;
+    let want = 0, conflict = false, vCap = 1e9, hazCap = false, passing = false, besideYield = false;
+    this.clockT = (this.clockT || 0) + dt;
     if (this.started) this.runT += dt;
     const creep = new Set(); // 止まった車の横をゆっくり抜けている相手
     // 他車のコース上の位置（この更新の間だけ覚えておく。回避する側を選ぶとき、ほかの車がそこにいないかも見る）
@@ -386,8 +388,12 @@ export class RaceAI {
       // ずっと遅い車（止まりかけ・ピットへ入る車）には止まれる距離（減速 7m/s²）から気づく
       const ahead = ds > -(CL + 1) && ds < CL + 3 + Math.max(0, closing) * 1.2 + v * 0.15 + (crawl ? closing * closing / 14 : 0);
       const wide = odd ? Math.max(0, ext - W / 2) : 0; // 横を向いた車はその分だけ広く避ける
-      if (!ahead || Math.abs(dlat) >= G + 0.6 + wide) continue;
-      conflict = true;
+      // ずっと遅い前の車（14km/h 以上遅い）を直前（0.8 秒以内）まで回避していたときは、横の間隔が 0.8m 広がるまで回避を続ける（B15 #25 の測り直しで見つかった：
+      // 横に G＋0.6m ちょうどまで離れたところで回避をやめてラインへ戻り、減速する周回遅れの車の斜め後ろへ寄って接触していた。鈴鹿 IC-06。
+      // 速さの近い車（ローリングスタートの隊列など）には使わない：IC-02 で隊列の横の車へ寄って接触した）
+      const recent = closing > 4 && ds > 0 && this.clockT - (this.avoidT.get(o) ?? -9) < 0.8 ? 0.8 : 0;
+      if (!ahead || Math.abs(dlat) >= G + 0.6 + wide + recent) continue;
+      conflict = true; this.avoidT.set(o, this.clockT);
       // 追い抜く側：相手の横に G だけ離れた位置（コース内に収まる側。広い方を優先）
       const lim = hwNow - W / 2 - 0.3;
       // 相手はこの先レーシングラインへ寄っていく（プレイヤーも大抵ライン取りをする）ので、その位置とも間隔を取れる側を選ぶ
@@ -419,6 +425,9 @@ export class RaceAI {
       }
       if (tgt != null) {
         want = tgt - path.lineOff[pr.i];
+        // 青旗で端に寄って譲っている車（yieldLat）の横を抜けている間は、横の位置をコースの中心から測って保つ（B15 #25 DPN-04。
+        // ラインに沿ってずらすと、コーナーの出口でラインが相手の寄っている側へ流れていくのにつられて、並んだ GT3 が譲っている車へ寄っていった）
+        if (o.yieldLat != null && ds > -(CL + 2) && ds < CL + 8) besideYield = true;
       }
       // 止まった車（stopC）の横を抜ける：通れる側（tgt）があれば止まらずにそちらへ寄り、横へずれきるのが間に合う速さ（横へ約 2.2m/s）まで落として抜ける。
       // 横に並んだら黄旗の区間のように目標速度の 70%（ヘアピンでは約 35km/h）で通る。通れる側が無いときだけ後ろで止まる（下）
@@ -501,6 +510,7 @@ export class RaceAI {
     // holdLat（青旗で譲る：コースの中心からの横の位置）：避ける車がいなければ、その位置へ寄って走る
     // laneK（首都高を流す）：車線の中央（幅員を 3.25m 前後の車線に分け、左から laneK 番目。横の位置は + が右）
     const hold = this.laneK != null ? laneLat(hwNow, this.laneK) : this.holdLat;
+    const holdAbs = hold != null && !conflict && this.laneK == null; // holdLat：コースの中心から測った位置で止まる（下の lsh）
     if (hold != null && !conflict) want = clamp(hold, -(hwNow - W / 2 - 0.4), hwNow - W / 2 - 0.4) - path.lineOff[pr.i];
     {
       let d = (want - this.offTarget) * Math.min(1, dt * (passing ? 6 : conflict ? 3 : 1.2)); // 止まった車を避けるときは早く寄せる
@@ -520,7 +530,8 @@ export class RaceAI {
       // laneK：offTarget は今の点のライン基準。先読みの点でも車線の中央になるように、ラインの横の位置の違い（lsh）を足す
       lsh = this.laneK != null ? (laneLat(path.hw[ti], this.laneK) - path.lineOff[ti]) - (laneLat(hwNow, this.laneK) - path.lineOff[pr.i]) : 0;
       // 止まった車の横を抜けている間（passing）：横の位置をコースの中心から測って保つ（ラインに沿うと、ヘアピンではラインがイン側へ寄るので止まった車へ向かっていった）
-      if (passing && this.laneK == null) lsh = path.lineOff[pr.i] - path.lineOff[ti];
+      // holdLat（青旗で端に寄って譲る）も同じ：ラインに沿ってずらすと、ラインがコースを横切る所で端から内側へ戻っていき、並んだ GT3 に寄って接触した（B15 #25）
+      if ((passing || besideYield || holdAbs) && this.laneK == null) lsh = path.lineOff[pr.i] - path.lineOff[ti];
       let tgt = path.lineOff[ti] + this.offTarget + lsh;
       const mv = tgt - pr.lat;
       this.sideHeld = false;

@@ -23,7 +23,10 @@ function holds(spec, kmh, g) {
   const w = wS / n;
   return Math.abs(w - wT) < 0.03 * wT && Math.abs(car.speed - v0) < 1.5 ? ayS / n : 0;
 }
-export function maxLatG(spec, kmh = 80) {
+// 速度感応ステアリングの上限（steerLimit）で切れ足りずに頭打ちにならないよう、測るときだけ基準の角度を 4 倍に広げる（B15 #43。
+// 以前は 140km/h でハンドルの上限が先に来て、アンダーの車ほど低く出て順番がおかしかった：AE86 0.70・R35 0.92G など全車 0.04〜0.12G 低い）
+export function maxLatG(spec0, kmh = 80) {
+  const spec = { ...spec0, steerRef: (spec0.steerRef || spec0.peakAngle) * 4 };
   let lo = 0.5, hi = 2.6, best = 0;
   for (let k = 0; k < 11; k++) { const m = (lo + hi) / 2, a = holds(spec, kmh, m); if (a > 0) { lo = m; best = a; } else hi = m; }
   return best;

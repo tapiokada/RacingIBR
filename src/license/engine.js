@@ -413,7 +413,12 @@ export class LicenseRun {
       if (ctx.contact) {
         // faultContact（ニュルの混走）：自分に責任のある接触だけ失格（前の車に追突・並走中に自分から寄った）。後ろから当てられたのは続行
         const o = ctx.contactO;
-        if (!T.faultContact || !o || this.atFault(o, sAbs, lat, CL0(car), car.spec.car.width)) return this.fail('他車と接触');
+        // 責任は当たり始めの瞬間で決める（B15 #25）：同じ相手とのひと続きの接触（0.5 秒以内）は最初の判定のまま。当たった反動で自分が相手の方へ
+        // 動いた（横の速さが出た）のを「自分から寄った」と数えて、相手から当てられた接触の途中で失格になっていた
+        const same = o && this.hitO === o && this.t - (this.hitT ?? -9) < 0.5;
+        const fault = !T.faultContact || !o || (same ? this.hitFault : this.atFault(o, sAbs, lat, CL0(car), car.spec.car.width));
+        if (o) { if (!same) this.hitFault = fault; this.hitO = o; this.hitT = this.t; }
+        if (fault) return this.fail('他車と接触');
         if (!this.hitMsgT || this.t - this.hitMsgT > 3) { this.hitMsgT = this.t; this.msgs.push('接触（相手の責任）'); }
       }
       if (ctx.wall) {
@@ -462,9 +467,12 @@ export class LicenseRun {
     if (ds > CL * 0.5 && !side) return true;
     if (ds < -CL * 0.5) return false;
     // 後ろから大きな速度差（15km/h 超）で並びかけてきた車・追い越していく途中の車との接触は、追い越す側の責任
-    if (ds < (side ? CL : 0) && this.vNow != null && o.car && Number.isFinite(o.car.speed) && o.car.speed - this.vNow > 4.2) return false; // NLS・24h（raceRules）とニュルの混走（faultContact）
-    const toward = Math.sign((o.lat ?? 0) - lat) || 1;
-    return this.latV * toward > -(o.latV || 0) * toward + 0.3;
+    // （B15 #25：15km/h → 約 11km/h。GT3 が横に並びかけてくるときは速度差が小さくなってからも当たっていた）
+    if (ds < (side ? CL : 0) && this.vNow != null && o.car && Number.isFinite(o.car.speed) && o.car.speed - this.vNow > 3) return false; // NLS・24h（raceRules）とニュルの混走（faultContact）
+    // 並走中：自分が相手の方へ 0.3m/s より速く寄っていて、しかも相手がこちらへ寄る速さより大きいときだけ自分の責任（B15 #25 DPN-04。
+    // 以前は「相手より 0.3m/s 速く寄った」で、相手が離れていく向きに動いていると、自分がほとんど動いていなくても責任になっていた）
+    const toward = Math.sign((o.lat ?? 0) - lat) || 1, mine = this.latV * toward, theirs = -(o.latV || 0) * toward;
+    return mine > 0.3 && mine > theirs;
   }
 
   // NLS のレースの規則：重大事故（強く当てた・壁に強く当たった）は失格。軽い接触（自分の責任）・壁に触れた・走路外走行は警告で、
@@ -949,8 +957,11 @@ export class LicenseRun {
         // 5 秒たっても抜いていかない（ラインの後ろで待っている）ときは、相手と反対側の端へ寄って横を空ける。寄る側は抜くまで変えない
         const fo = near ? others.find((o) => o.role === 'fast' && this.sAbs - o.sAbs > -2 && this.sAbs - o.sAbs < 40) : null;
         this.blueNearT = fo ? (this.blueNearT || 0) + dt : 0;
-        if (this.blueNearT > 5) {
-          const myLat = this.lat ?? 0, dl = myLat - (fo.lat ?? 0);
+        // 端に寄っている間に GT3 が横に並んでいる（前後の差が車の長さ＋3m 以内）うちは、内側へ戻らない（B15 #25。以前は相手が 2m 前に出た
+        // ところで「近くにいない」になってラインへ戻り始め、並んでいる GT3 に寄って接触していた）
+        const along = this.holdSide != null && others.some((o) => o.role === 'fast' && Math.abs(this.sAbs - o.sAbs) < me.spec.car.length + 3);
+        if (this.blueNearT > 5 || along) {
+          const myLat = this.lat ?? 0, dl = fo ? myLat - (fo.lat ?? 0) : 0;
           this.holdSide ??= Math.abs(dl) > 0.3 ? Math.sign(dl) : Math.sign(myLat) || 1;
           const edge = this.path.hw[Math.max(0, this.hint)] - me.spec.car.width / 2 - 0.6;
           meAi.holdLat = this.holdSide * edge;

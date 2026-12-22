@@ -18,6 +18,13 @@ const ONLY = process.env.ONLY || '';
 // RIVALS=id1,id2：そのライバルだけ計算し直して、他のライバルの値は残す
 const ONLY_R = (process.env.RIVALS || '').split(',').filter(Boolean);
 const pick = (list) => (ONLY_R.length ? list.filter((r) => ONLY_R.includes(r.id)) : list);
+// MERGE=a.json,b.json：並列に計算した結果（OUT）を今の値に重ねて書き出すだけ
+if (process.env.MERGE) {
+  const m = structuredClone(REF_TIMES);
+  for (const f of process.env.MERGE.split(',')) for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(f, 'utf8')))) m[k] = { ...(m[k] || {}), ...v };
+  fs.writeFileSync('src/data/reftimes.js', `// 自動生成（tools/reftimes.mjs）：各ライバルが各コースを単独で完走したときの参考タイム[秒]\nexport const REF_TIMES = ${JSON.stringify(m)};\n`);
+  process.exit(0);
+}
 const out = ONLY || ONLY_R.length ? structuredClone(REF_TIMES) : {};
 const t0 = Date.now();
 for (const L of LAYOUTS) {
@@ -69,5 +76,13 @@ function circuitRef(L) {
     }
   }
   return res;
+}
+// OUT=ファイル：計算したコースだけを JSON で書き出す（コースを分けて並列に計算し、あとで MERGE=ファイル,ファイル… で src/data/reftimes.js にまとめる）
+//   RIVALS と一緒に使うと、そのライバルの値だけを書き出す（MERGE はコースごとにライバルの値を重ねる）
+if (process.env.OUT) {
+  const keys = Object.keys(out).filter((k) => !ONLY || ONLY === 'circuit' ? !ONLY || LAYOUTS.find((L) => L.key === k)?.course.circuit : ONLY.split(',').includes(k));
+  const only = (o) => (ONLY_R.length ? Object.fromEntries(Object.entries(o).filter(([id]) => ONLY_R.includes(id))) : o);
+  fs.writeFileSync(process.env.OUT, JSON.stringify(Object.fromEntries(keys.map((k) => [k, only(out[k])]))));
+  process.exit(0);
 }
 fs.writeFileSync('src/data/reftimes.js', `// 自動生成（tools/reftimes.mjs）：各ライバルが各コースを単独で完走したときの参考タイム[秒]\nexport const REF_TIMES = ${JSON.stringify(out)};\n`);
