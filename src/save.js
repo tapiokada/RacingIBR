@@ -7,8 +7,8 @@ import { teamState } from './data/team.js';
 // セーブの版（version）。2：B15（車の個性とパーツの効き方の調整）。古い版のセーブは repairState で移行する
 export const SAVE_VERSION = 2;
 // 物理の版：TIME ATTACK の記録に付ける（rec.pv）。これより古い（無い）記録は「旧ルール」：表に残すが、コースの1位・自己ベストとは分ける（B15）
-export const PHYS_VER = 2;
-export const oldRule = (r) => !!r && (r.pv || 1) < PHYS_VER;
+import { PHYS_VER, oldRule } from './data/physver.js';
+export { PHYS_VER, oldRule };
 const SAVE_KEY = 'ibr.save.v1';
 const REC_KEY = 'ibr.records.v1';
 

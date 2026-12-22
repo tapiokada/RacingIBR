@@ -259,15 +259,17 @@ export const PARTS = [
   P({ id: 'tire_race_h', cat: 'tire', name: 'レーシングタイヤ ハード', rank: 5, price: 220000, setPrice: 50000, weight: -3, desc: 'グリップ1.54（適温88〜115°C）。温まりにくいが長持ち', mu: 1.54, peakAngle: 0.085, peakRatio: 0.08, slide: 0.8, race: 'hard' }),
 
   // ---------------- サスペンション ----------------
-  P({ id: 'sus_stock', cat: 'suspension', name: '純正サスペンション', rank: 1, price: 30000, weight: 0, desc: '乗り心地重視', grip: 1.0, cgDrop: 0, tau: 0.12, rollFront: 0 }),
-  P({ id: 'sus_street', cat: 'suspension', name: 'ストリート車高調', rank: 2, price: 150000, weight: -2, desc: '車高-20mm・キャンバー1.5°。グリップ約+3%、応答向上', grip: 1.0, cgDrop: 0.02, tau: 0.085, rollFront: 0 }),
-  P({ id: 'sus_circuit', cat: 'suspension', name: 'サーキット車高調', rank: 4, price: null, weight: -3, desc: '車高-35mm・キャンバー2.5°。グリップ約+5%、鋭い応答', grip: 1.01, cgDrop: 0.035, tau: 0.06, rollFront: 0 }),
+  P({ id: 'sus_stock', cat: 'suspension', name: '純正サスペンション', rank: 1, price: 30000, weight: 0, desc: '乗り心地重視', grip: 1.0, latG: 0, cgDrop: 0, tau: 0.12, rollFront: 0 }),
+  P({ id: 'sus_street', cat: 'suspension', name: 'ストリート車高調', rank: 2, price: 150000, weight: -2, desc: '車高-20mm・キャンバー1.5°。グリップ約+3%、応答向上', grip: 1.0, latG: 0.026, cgDrop: 0.02, tau: 0.085, rollFront: 0 }),
+  P({ id: 'sus_circuit', cat: 'suspension', name: 'サーキット車高調', rank: 4, price: null, weight: -3, desc: '車高-35mm・キャンバー2.5°。グリップ約+5%、鋭い応答', grip: 1.01, latG: 0.047, cgDrop: 0.035, tau: 0.06, rollFront: 0 }),
   // 車高調の grip：固定のグリップ倍率。車高・ばね・キャンバーの効き（ストリート約+2.6%・サーキット約+3.6%・レース用約+4%）は物理の計算で出るので、
   // 以前の倍率（1.015・1.03・1.08）は二重に数えていた（B15）。今はばね下が軽い・接地が安定する分の 0〜1% だけ
+  // latG：純正サスペンションからの定常円の横G の伸び（grip の分も含む。tools/latg_probe.mjs で28車種を測った中央値：ストリート +2.6%・サーキット +4.7%・レース用 +5.2%・フルカスタマイズ +4.7%）。
+  //   物理では車高・キャンバーから出るので spec.mu には入らない。戦闘力（spec.js の ratingOf）にだけ使う
   // レース用：フルカスタマイズ車高調と同じく調整でき、初期値が低く硬い（def）。グリップ +1%（ばね下が軽く、接地が安定）
-  P({ id: 'sus_race', cat: 'suspension', name: 'レース用サスペンション', rank: 5, price: null, race: true, weight: -5, desc: '車高-50mm・高いばねレート・レース用ダンパー・キャンバー3°。ロールが小さく応答が鋭い。調整可', grip: 1.01, cgDrop: 0.05, tau: 0.045, rollFront: -0.04, custom: true,
+  P({ id: 'sus_race', cat: 'suspension', name: 'レース用サスペンション', rank: 5, price: null, race: true, weight: -5, desc: '車高-50mm・高いばねレート・レース用ダンパー・キャンバー3°。ロールが小さく応答が鋭い。調整可', grip: 1.01, latG: 0.052, cgDrop: 0.05, tau: 0.045, rollFront: -0.04, custom: true,
     def: { drop: 50, freqF: 3.3, freqR: 3.5, dampCF: 40, dampCR: 40, dampEF: 55, dampER: 55, camberF: 3.2, camberR: 2.4 } }),
-  P({ id: 'sus_full', cat: 'suspension', name: 'フルカスタマイズ車高調', rank: 5, price: 680000, weight: -3, desc: '車高・固有振動数・スタビ・減衰・キャンバー・トーを自由に調整（ポーズメニューのセッティング）', grip: 1.01, cgDrop: 0.035, tau: 0.06, rollFront: -0.04, custom: true }),
+  P({ id: 'sus_full', cat: 'suspension', name: 'フルカスタマイズ車高調', rank: 5, price: 680000, weight: -3, desc: '車高・固有振動数・スタビ・減衰・キャンバー・トーを自由に調整（ポーズメニューのセッティング）', grip: 1.01, latG: 0.047, cgDrop: 0.035, tau: 0.06, rollFront: -0.04, custom: true }),
 
   // ---------------- ブレーキ ----------------
   // ローターの温度（B15。vehicle.js の brakeT）：cap＝熱容量（ローターの大きさ）、cool＝冷え方（大径・ダクト）の純正に対する倍率。

@@ -54,6 +54,17 @@ ok(JSON.stringify([S.loadSlot(1), S.loadSlot(2), S.loadSlot(3)]) === before && m
   S.addRecord('t_b15', { id: 'b', best: 62, carId: '86-GR' });
   const L = S.loadRecords().t_b15;
   ok(L[0].id === 'b' && S.oldRule(L[1]) && S.ruleRecords(L).length === 1 && S.ruleRecords(L, false)[0].id === 'a', '旧ルールの記録は後ろに分ける');
+  // ライセンス試験の自己ベスト：版の無い記録は旧ルール。今のルールで合格すると（遅くても）置き換え、メダルはそのまま
+  const Lc = await import('../src/data/licenses.js');
+  const T = Lc.TEST_BY_ID['A-09'], ls = S.newGameState();
+  Lc.licState(ls).tests['A-09'] = { tries: 1, passes: 1, best: 77.0, medal: 'gold' };
+  ok(Lc.bestOld(T, Lc.testRec(ls, 'A-09')) && Lc.fmtBest(T, Lc.testRec(ls, 'A-09')).includes('旧ルール'), '版の無い自己ベストは旧ルール');
+  Lc.recordResult(ls, T, { pass: true, value: T.medal.silver - 0.1 });
+  const r9 = Lc.testRec(ls, 'A-09');
+  ok(r9.best === T.medal.silver - 0.1 && r9.pv === S.PHYS_VER && r9.oldBest === 77.0 && r9.medal === 'gold' && !Lc.bestOld(T, r9), '今のルールの合格で置き換え・メダルはそのまま');
+  Lc.recordResult(ls, T, { pass: true, value: T.medal.bronze - 0.1 }); ok(Lc.testRec(ls, 'A-09').best === T.medal.silver - 0.1, '今のルールの記録は遅い記録で上書きしない');
+  // ブロンズは B15 の前より厳しくしない
+  ok(Object.entries(Lc.PRE_B15_BRONZE).every(([id, b]) => Lc.TEST_BY_ID[id].medal.bronze >= b) && Lc.TEST_BY_ID['DPN-04'].medal.bronze === 328.4, 'ブロンズは B15 の前の値以上');
 }
 
 // 批評の修正：読み込むゴーストの確認（中-4）・仕様の印（中-5）・読み込んだ記録は別枠
