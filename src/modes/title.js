@@ -557,7 +557,7 @@ export class TitleMode {
       table.appendChild(el('tr', {}, el('td', {}, oldRule(r) ? '旧' : String(ruleRecords(all).indexOf(r) + 1)), el('td', {}, (CARS[r.carId]?.name || r.carId) + (r.tune === 'stock' ? '（ノーマル）' : r.tune ? '（チューン）' : '') + (r.imported ? '（読込）' : '')), el('td', { class: 'hl' }, fmtTime(r.best)), el('td', {}, fmtTime(sec[0])), el('td', {}, fmtTime(sec[1])), el('td', {}, fmtTime(sec[2])), el('td', {}, fmtTime(r.total)), el('td', {}, new Date(r.date).toLocaleString('ja-JP')), el('td', {}, btn, ex)));
     });
     const cycle = (d) => { const opts = [null, ...cars], i = opts.indexOf(carF); off(); this.showRecords(L, opts[(i + d + opts.length) % opts.length]); };
-    const filt = el('div', { class: 'hint' }, el('button', { class: 'mini-btn', onclick: () => cycle(-1) }, '◀'), `　車種：${carF ? CARS[carF]?.name || carF : 'すべて'}（${list.length}件）　`, el('button', { class: 'mini-btn', onclick: () => cycle(1) }, '▶'), '　ゴースト：TIME ATTACK で同じ車種・同じ仕様（ノーマル／チューン）の1位（無ければコースレコード）のベストラップが走ります（G キーで ON/OFF）');
+    const filt = el('div', { class: 'hint' }, el('button', { class: 'mini-btn', onclick: () => cycle(-1) }, '◀'), `　車種：${carF ? CARS[carF]?.name || carF : 'すべて'}（${list.length}件）　`, el('button', { class: 'mini-btn', onclick: () => cycle(1) }, '▶'), '　ゴースト：TIME ATTACK で同じ車種・同じ仕様（ノーマル／チューン）の1位（無ければコースレコード）のベストラップが走ります（ゴースト表示の操作＝既定 P キー・パッドは右スティック←→で ON/OFF）');
     const msg = el('div', { class: 'hint' });
     const imp = el('button', { class: 'mini-btn' }, 'ゴーストを読み込む');
     imp.onclick = () => {
