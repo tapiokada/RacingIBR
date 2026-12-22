@@ -247,7 +247,7 @@ export function streetQuest(eq, onEnd) {
 }
 function startStreet(g, town, eq, ret) {
   const d = eq.drive, s = town.session;
-  if (town.area !== d.area) return;
+  if (town.area !== d.area) { town.hud.flash(`本編 ${eq.id}`, 2.5, `${AREAS[d.area].name}で始めます`); return; }
   const route = townRoute(d.area, d.from, d.to);
   const q = streetQuest(eq, (res) => {
     if (res.ok) { const P = s.player.car; eqDriveDone(g, { eq, ret: { x: P.x, z: P.z, h: P.h, area: town.area } }, `${d.goalLabel}に着いた`); return; } // 走行後の本文は着いた場所から
