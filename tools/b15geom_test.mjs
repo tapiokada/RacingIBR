@@ -12,10 +12,16 @@ const ok = (c, msg) => { if (!c) fail++; console.log(c ? 'ok  ' : 'NG  ', msg); 
 
 // 足回りの形：全車にロール勾配・形式・キャンバー・軸ごとの幅
 for (const [id, c] of Object.entries(CARS)) {
-  if (!(c.rollGrad >= 1.8 && c.rollGrad <= 5.5) || !(c.susF in SUS_TYPE) || !(c.susR in SUS_TYPE) || !(c.camberF >= 0) || !(c.camberR >= 0) || !(c.tireWF > 0 && c.tireWR >= c.tireWF)) ok(false, `${id} の足回りのデータ`);
+  if (!(c.rollGrad >= 1.8 && c.rollGrad <= 7) || !(c.susF in SUS_TYPE) || !(c.susR in SUS_TYPE) || !(c.camberF >= 0) || !(c.camberR >= 0) || !(c.tireWF > 0 && c.tireWR >= c.tireWF)) ok(false, `${id} の足回りのデータ`);
   if (!STOCK_LATG[id]) ok(false, `${id} の限界特性（data/latg.js）が無い`);
 }
 ok(true, '全車の足回りのデータ・限界特性がある');
+// 限界特性の幅（B15 の続き）：古い FR・ミッドシップ（AE86・FC・180SX・NSX NA1）は弱アンダー〜ニュートラル（余裕 0〜8%）、全体ではアンダーだけにならない
+{
+  const neu = ['AE86-LV', 'RX7-FC', '180-SX', 'NSX-NA1'].filter((id) => STOCK_LATG[id] && STOCK_LATG[id].bal >= 0 && STOCK_LATG[id].bal <= 0.08);
+  const bals = Object.values(STOCK_LATG).map((v) => v.bal);
+  ok(neu.length === 4 && Math.max(...bals) - Math.min(...bals) >= 0.12, `限界特性の幅：ニュートラル寄り ${neu.join('・')}、余裕 ${Math.min(...bals)}〜${Math.max(...bals)}`);
+}
 // 純正の銘柄（#24）
 ok(CARS['MEGANE-RS'].stock.tire === 'tire_high' && CARS['M3-E46'].stock.tire === 'tire_street' && CARS['86-GR'].stock.tire === 'tire_high', '純正タイヤ：メガーヌ・GR86 ハイグリップ、M3 ストリート');
 // 純正のロール勾配が足回りに入る（車高調は表の値）

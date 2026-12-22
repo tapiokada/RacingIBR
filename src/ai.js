@@ -9,6 +9,8 @@ function cachedPoly(r) { if (!polyCache.has(r)) polyCache.set(r, roadPolyline(r)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const G_ACC = 9.81;
+const WALL_LOOK = 0.5, WALL_K = 1.5; // 壁へ向かう横の速さの先読み[s]と、越える分に対する目標の戻し量の倍率（RaceAI.update）
+const LPOK = (ai, line) => ai.laneK != null && !line; // 車線の中央をたどる（ultraSteer）
 
 export function steerToward(car, tx, tz) {
   const dx = tx - car.x, dz = tz - car.z;
@@ -571,7 +573,17 @@ export class RaceAI {
       this.wander += (this.wanderTo - this.wander) * Math.min(1, dt * 0.6);
       wob = this.wander * Math.max(0, lim - Math.abs(path.lineOff[ti]));
     }
-    const extra = clamp(this.offTarget + lsh + wob, -lim - path.lineOff[ti], lim - path.lineOff[ti]);
+    let extra = clamp(this.offTarget + lsh + wob, -lim - path.lineOff[ti], lim - path.lineOff[ti]);
+    // 壁へ向かう横の速さ（先読みの点へ向けて切るだけのハンドル。中級・上級の街のコース・峠・首都高）：ヘアピンの立ち上がりでラインを越えて反対側へ振られ、
+    // 外の壁に当たっていた（物理の版 3 で切り返しの応答が少し遅くなり、東口・サンシャインで WRX の接触が倍に増えた）。
+    // 0.5 秒後の横の位置が端（壁まで 0.3m）を越えるときは、越える分だけ目標を内へ戻し（早めに切り返す）、アクセルも戻す
+    this.wallK = 0;
+    if (!this.ultra && !path.circuit && !LPOK(this, line) && v > 8) { // サーキットは使わない（ライセンス試験のほかの車の走りが変わり、IC-04 のお手本が 36 秒遅くなった）
+      const [nx0, nz0] = path.normal(pr.i), f0 = Math.sin(car.h), f1 = Math.cos(car.h);
+      const latV = (car.vu * f0 - car.vv * f1) * nx0 + (car.vu * f1 + car.vv * f0) * nz0;
+      const sg = Math.sign(latV), over = sg * (pr.lat + latV * WALL_LOOK) - (path.hw[pr.i] - W / 2 - 0.3);
+      if (over > 0 && sg * pr.lat > 0) { extra -= sg * Math.min(3, over * WALL_K); this.wallK = clamp(over, 0, 1); }
+    }
     const tx = path.lx[ti] + rx * extra, tz = path.lz[ti] + rz * extra;
     // laneK：車線の中央の線（LP）をたどる。先読みの点へ向けて切るだけだと、C1 の S 字で 2m 前後ずれて壁に当たった
     const LP = this.laneK != null && !line ? lanePath(path, this.laneK) : null;
@@ -673,6 +685,7 @@ export class RaceAI {
     }
     // コース外れの補正
     if (Math.abs(pr.lat) > path.hw[pr.i] - 0.5) throttle *= 0.7;
+    if (this.wallK > 0) throttle *= 1 - 0.6 * this.wallK; // 壁へ向かって振られている（上）
 
     // スタック回復
     // 後ろの車までのすき間（車の後端どうし。真後ろ近くの車だけ）

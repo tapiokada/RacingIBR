@@ -67,7 +67,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (process.env.COMP) TIRE_LS.comp = +process.env.COMP;
   const ids = process.argv[2] && process.argv[2] !== 'all' ? process.argv[2].split(',') : Object.keys(CARS);
   const kmh = +(process.argv[3] || 80);
-  let bad = 0, sq = 0; const out = {};
+  let bad = 0, sq = 0, outBand = 0; const out = {};
   for (const id of ids) {
     const eq = stockEquip(id);
     for (const kv of (process.env.PARTS || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); eq[k] = v === 'null' ? null : v; } // PARTS='tire=tire_street'（純正に上書き）
@@ -75,11 +75,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const r = latLimit(spec, kmh), T = LATG_TARGET[id];
     const mid = T ? (T[0] + T[1]) / 2 : null, ok = !T || (r.g >= T[0] - LATG_TOL && r.g <= T[1] + LATG_TOL);
     if (!ok) bad++;
+    const inBand = !T || (+r.g.toFixed(3) >= T[0] && +r.g.toFixed(3) <= T[1]); if (!inBand) outBand++; // 目安の範囲そのもの（許容 ±0.03G を含まない。小数3桁で比べる）
     if (T) sq += (r.g < T[0] ? T[0] - r.g : r.g > T[1] ? r.g - T[1] : 0) ** 2;
     out[id] = { g: +r.g.toFixed(3), bal: +r.bal.toFixed(2) };
-    console.log(`${id.padEnd(10)} ${String(eq.tire).padEnd(13)} ${r.g.toFixed(3)}G 目安 ${T ? T.join('〜') : '-'}${ok ? '' : ' ×'}  前${r.sF.toFixed(2)} 後${r.sR.toFixed(2)} 余裕${(r.bal * 100).toFixed(0)}% ${balanceWord(r.bal)}  β${r.beta.toFixed(1)}° ロール${r.roll.toFixed(1)}°  +4%: ヨー${(r.overW * 100).toFixed(0)}% β${r.overBeta.toFixed(1)}°`);
+    console.log(`${id.padEnd(10)} ${String(eq.tire).padEnd(13)} ${r.g.toFixed(3)}G 目安 ${T ? T.join('〜') : '-'}${ok ? (inBand ? '' : ' △') : ' ×'}  前${r.sF.toFixed(2)} 後${r.sR.toFixed(2)} 余裕${(r.bal * 100).toFixed(0)}% ${balanceWord(r.bal)}  β${r.beta.toFixed(1)}° ロール${r.roll.toFixed(1)}°  +4%: ヨー${(r.overW * 100).toFixed(0)}% β${r.overBeta.toFixed(1)}°`);
   }
-  console.log(`範囲外 ${bad} 台（±${LATG_TOL}G）  範囲からの二乗和 ${sq.toFixed(4)}  k=${TIRE_LS.k} comp=${TIRE_LS.comp}`);
+  console.log(`範囲外 ${bad} 台（±${LATG_TOL}G）  目安の範囲から外れた車 ${outBand} 台  範囲からの二乗和 ${sq.toFixed(4)}  k=${TIRE_LS.k} comp=${TIRE_LS.comp}`);
   if (process.env.WRITE && kmh === 80 && ids.length === Object.keys(CARS).length) {
     fs.writeFileSync('src/data/latg.js', `// 自動生成（tools/latg_fit.mjs WRITE=1）：純正の定常円旋回（80km/h）の横G[G]と限界特性（前後のすべりの差。＋＝アンダー）。ガレージの「限界特性」の表示用\nexport const STOCK_LATG = ${JSON.stringify(out)};\n`);
     console.log('wrote src/data/latg.js');

@@ -29,6 +29,7 @@ for (const id of Object.keys(CARS)) {
     const ok = r.g >= T[0] - LATG_TOL && r.g <= T[1] + LATG_TOL;
     console.log(id.padEnd(9), 'latG80', r.g.toFixed(3), `目安 ${T[0]}〜${T[1]}`, balanceWord(r.bal), ok ? 'OK' : 'NG');
     if (!ok) bad.push(`${id}: ${r.g.toFixed(3)}G（目安 ${T[0]}〜${T[1]}G ±${LATG_TOL}）`);
+    else if (+r.g.toFixed(3) < T[0] || +r.g.toFixed(3) > T[1]) bad.push(`${id}: ${r.g.toFixed(3)}G（目安の範囲 ${T[0]}〜${T[1]}G の外。許容内でも直す）`); // B15 の続き：範囲そのものに入れる
   }
   if (bad.length) { console.error('横G が実車の目安から外れた:\n  ' + bad.join('\n  ')); process.exit(1); }
 }
