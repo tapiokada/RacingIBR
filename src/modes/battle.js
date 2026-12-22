@@ -282,7 +282,7 @@ export class BattleMode {
       g.transition(() => g.setMode(this.opts.backMode ? this.opts.backMode(this.endPos(), msg) : new TownMode(g, { returnPos: this.endPos(), message: msg })));
     };
     if (win) {
-      box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(this.prize)} 獲得！${this.rematch ? '（再戦：勝利数には数えない）' : ''}`));
+      box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(this.prize)} 獲得！${this.rematch ? '（再戦：解放の勝利数には数えない）' : ''}`));
       box.appendChild(el('div', { class: 'hint' }, '戦利品：ライバルのマシンからパーツを1つ選んで持ち帰れます'));
       const parts = Object.entries(r.parts).filter(([, id]) => id).map(([cat, id]) => ({ cat, p: PART_BY_ID[id] }));
       const menu = new Menu(g, parts.map(({ cat, p }) => ({

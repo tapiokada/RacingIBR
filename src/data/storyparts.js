@@ -176,6 +176,22 @@ export function rivalOpen(st, r) {
   return r.minWins <= rivalWins(st, r.area);
 }
 
+// 噂の相手が出てくるまでの勝ち数（第5段階 #3 の続き：目標の案内）。開いていれば 0、数えられなければ null
+//   街（西・東）：そのエリアで1勝ごとに +1、相方のエリアでは2勝で +1（rivalWins）。首都高：1人倒すごとに 1.5人ずつ開く
+export function rivalNeed(st, r) {
+  if (rivalOpen(st, r)) return 0;
+  if (TOWN_PAIR[r.area]) return Math.max(1, townStep(r) - rivalWins(st, r.area));
+  if (SHUTO_GROUP.includes(r.area)) return shutoOpen(st) ? Math.max(1, Math.ceil((shutoOrder().indexOf(r.id) + 1 - shutoOpenCount(st)) / SHUTO_PER)) : null;
+  return Math.max(1, r.minWins - rivalWins(st, r.area));
+}
+// まだ手がかりを聞いていない噂の相手（ゼロに勝つまで）：{ r, open, need }。開いている相手が先、次に近い順
+export function rumorRivals(st) {
+  if (zeroDefeated(st)) return [];
+  return CLUES.filter((c) => c.rival && !prog(st).clues[c.id]).map((c) => ALL_RIVALS.find((x) => x.id === c.rival)).filter(Boolean)
+    .map((r) => ({ r, open: rivalOpen(st, r), need: rivalNeed(st, r) }))
+    .sort((a, b) => (b.open - a.open) || ((a.need ?? 99) - (b.need ?? 99)));
+}
+
 // 第三部：ライセンス試験（国内B・A）のあと、ノアのひとこと（ノア加入まで）。試験の回数も数える。戻り値：表示する一文 or null
 export function noaRemark(st, pass) {
   if (storyPart(st) !== 3 || eqDone(st, 'S303') || !eqDone(st, 'EQ010')) return null;

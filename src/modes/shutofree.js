@@ -13,8 +13,10 @@ import { ALL_RIVALS, RIVAL_BY_ID } from '../data/rivals.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { PART_BY_ID, CATEGORY_NAME, RANK_STARS } from '../data/parts.js';
 import { buildSpec } from '../physics/spec.js';
-import { activeCar, fuelState, addPart, fmtMoney } from '../save.js';
+import { activeCar, fuelState, addPart, fmtMoney, recordHtml, recordText } from '../save.js';
 import { TownMode, keyName } from './town.js';
+import { GarageMode } from './garage.js';
+import { freePauseItems } from './story.js';
 import { Hud, rivalMapColor, MAP_COLORS } from '../ui/hud.js';
 import { keysOf } from '../ui/guide.js';
 import { VIEW_NAMES } from '../render/cameras.js';
@@ -415,7 +417,7 @@ export class ShutoFreeMode {
     const name = this.cur ? laneName(this.cur) : '';
     if (story) {
       this.goal = this.bt ? null : goalInfo(st, { area: this.area, quest: this.quest, entries: this.session.entries }); // 今の目標（B4。バトル中は出さない）
-      this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[this.P.carId].name}</span></div><div>${name}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>戦績 <b>${st.wins}</b>勝 ${st.losses}敗</div>${goalHtml(this.goal, this.P.car)}`;
+      this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[this.P.carId].name}</span></div><div>${name}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>${recordHtml(st)}</div>${goalHtml(this.goal, this.P.car)}`;
       // バトル中だけ SP ゲージを表示（終わったら消す）
       const tr = this.bt && this.bt.phase === 'race' ? this.gaugeHtml() : '';
       if (this.hud.tr.innerHTML !== tr) this.hud.tr.innerHTML = tr;
@@ -443,9 +445,10 @@ export class ShutoFreeMode {
     if (this.opts.story) {
       const st = g.story;
       const inRace = this.bt && this.bt.phase === 'race';
+      const FP = freePauseItems(g, this, { go, TownMode, GarageMode }); // 物語・ガレージ・チーム（街と同じ項目。街でしか開けないものは移動つき）
       groupedPause(g, {
         reopen, select, onResume,
-        info: [`所持金 ${fmtMoney(st.money)}　/　${st.wins}勝${st.losses}敗　/　現在地：${this.cur ? laneName(this.cur) : '首都高'}　／　セーブは大黒PA の GS`],
+        info: [`所持金 ${fmtMoney(st.money)}　/　${recordText(st)}　/　現在地：${this.cur ? laneName(this.cur) : '首都高'}　／　セーブは大黒PA の GS`],
         groups: [
           { id: 'run', sub: inRace ? 'リタイア' : 'エリア切り替え（C1・大黒PA・西池袋・南横浜・東池袋・榛名山・ニュル）', items: [
             ...(inRace ? [{ label: 'リタイア', sub: '敗北扱い', action: () => { this.paused = false; this.endBattle('lose'); } }] : []),
@@ -465,10 +468,14 @@ export class ShutoFreeMode {
               ],
             })]),
           ] },
-          { id: 'team', sub: 'セッティング', items: [setting] },
-          { id: 'story', sub: '依頼', items: this.quest ? [{ label: `依頼をあきらめる：${this.quest.q.title}`, sub: '依頼は失敗になります（大黒PAに残ります）', action: () => { this.paused = false; this.abortQuest('あきらめた'); } }] : [] },
+          { id: 'team', sub: 'ガレージ・セッティング・チーム運営', items: [...(inRace ? [] : FP.team.slice(0, 1)), setting, ...(inRace ? [] : FP.team.slice(1))] },
+          { id: 'story', sub: '本編・回想・依頼', items: inRace ? [] : [
+            ...FP.story.slice(0, -1),
+            ...(this.quest ? [{ label: `依頼をあきらめる：${this.quest.q.title}`, sub: '依頼は失敗になります（大黒PAに残ります）', action: () => { this.paused = false; this.abortQuest('あきらめた'); } }] : []),
+            ...FP.story.slice(-1),
+          ] },
           { id: 'sys', sub: '操作一覧・タイトルへ（共通設定はいちばん上）', items: [
-            { label: 'タイトルへ戻る', sub: `未セーブの進行は失われます　（所持金 ${fmtMoney(st.money)}　${st.wins}勝${st.losses}敗）`, action: () => go(() => new TitleMode(g)) },
+            { label: 'タイトルへ戻る', sub: `未セーブの進行は失われます　（所持金 ${fmtMoney(st.money)}　${recordText(st)}）`, action: () => go(() => new TitleMode(g)) },
           ] },
         ],
       });

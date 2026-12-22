@@ -16,11 +16,13 @@ import { RIVAL_METHODS, MAX_HWY_RIVALS } from './rivalbattle.js';
 import { el, Menu, panel } from '../ui/ui.js';
 import { BattleMode, snapGapOf } from './battle.js';
 import { CARS, PLAYER } from '../data/cars.js';
-import { fmtMoney } from '../save.js';
+import { fmtMoney, recordHtml, recordText } from '../save.js';
 import { LAYOUTS, AREAS, areaStart } from '../data/map.js';
 import { areaOpen } from '../data/storyparts.js';
 import { getCoursePath } from '../physics/track.js';
 import { TownMode, keyName } from './town.js';
+import { GarageMode } from './garage.js';
+import { freePauseItems } from './story.js';
 import { nringAreaItem } from './nringfree.js';
 
 // ストーリー：ライバルは公道バトル用のコース（本牧ホーム・山下ふ頭・港華街〜山手・新山下・本牧ふ頭・みなとみらい。順走・逆走）を流している。
@@ -204,7 +206,7 @@ export class YokoFreeMode {
     this.hud.drawTach(this.P.car);
     if (story) {
       this.goal = this.bt ? null : goalInfo(st, { area: 'yokohama', entries: this.session.entries }); // 今の目標（B4。バトル中は出さない）
-      this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[this.P.carId].name}</span></div><div>南横浜　${this.nearPlace()}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>戦績 <b>${st.wins}</b>勝 ${st.losses}敗</div>${goalHtml(this.goal, this.P.car)}`;
+      this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[this.P.carId].name}</span></div><div>南横浜　${this.nearPlace()}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>${recordHtml(st)}</div>${goalHtml(this.goal, this.P.car)}`;
       const inRace = this.bt && this.bt.phase === 'race';
       this.hud.tc.innerHTML = inRace ? `<div class="lap">BATTLE</div><div class="time">${fmtTime(this.bt.t)}</div>` : '';
       const tr = inRace ? this.gaugeHtml() : '';
@@ -230,9 +232,10 @@ export class YokoFreeMode {
       return;
     }
     const st = g.story, go = (make) => g.transition(() => g.setMode(make()));
+    const FP = story ? freePauseItems(g, this, { go, TownMode, GarageMode }) : null; // 物語・ガレージ・チーム（街と同じ項目。街でしか開けないものは移動つき）
     groupedPause(g, {
       reopen, select, onResume,
-      info: [story ? `所持金 ${fmtMoney(st.money)}　/　${st.wins}勝${st.losses}敗　/　現在地：南横浜 ${this.nearPlace()}　／　セーブは大黒PA の GS` : `FREE RUN（南横浜）　${this.nearPlace()}`],
+      info: [story ? `所持金 ${fmtMoney(st.money)}　/　${recordText(st)}　/　現在地：南横浜 ${this.nearPlace()}　／　セーブは大黒PA の GS` : `FREE RUN（南横浜）　${this.nearPlace()}`],
       groups: [
         { id: 'run', sub: '南横浜の中で移動・エリア切り替え', items: [
           subMenuItem(g, {
@@ -256,9 +259,10 @@ export class YokoFreeMode {
             ],
           }),
         ] },
-        { id: 'team', sub: 'セッティング', items: [{ label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() }] },
+        { id: 'team', sub: story ? 'ガレージ・セッティング・チーム運営' : 'セッティング', items: [...(FP ? FP.team.slice(0, 1) : []), { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() }, ...(FP ? FP.team.slice(1) : [])] },
+        { id: 'story', sub: '本編・回想・依頼', items: FP ? FP.story : [] },
         { id: 'sys', sub: story ? '操作一覧・タイトルへ（共通設定はいちばん上）' : '操作一覧・PRACTICE メニューへ（共通設定はいちばん上）', items: [
-          story ? { label: 'タイトルへ戻る', sub: `未セーブの進行は失われます　（所持金 ${fmtMoney(st.money)}　${st.wins}勝${st.losses}敗）`, action: () => go(() => new TitleMode(g)) }
+          story ? { label: 'タイトルへ戻る', sub: `未セーブの進行は失われます　（所持金 ${fmtMoney(st.money)}　${recordText(st)}）`, action: () => go(() => new TitleMode(g)) }
             : { label: 'PRACTICEメニューへ', action: () => g.transition(() => g.setMode(new TitleMode(g, 'practice'))) },
         ] },
       ],

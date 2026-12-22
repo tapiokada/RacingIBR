@@ -21,6 +21,47 @@ ok(/リプレイの長さ/.test(S.ghostImplausible(good, rep(good.total - 10), L
 ok(S.ghostImplausible(good, rep(good.total + 1.5), LAP) === '', 'リプレイの長さは ±2秒まで許す');
 ok(/足りません/.test(S.ghostImplausible(good, { ...rep(good.total), data: new Float32Array(10) }, LAP)), 'データが frames に足りないと弾く');
 
+// 走りの検証（B2 の続き）：リプレイの位置がコースの上か・速さが車の最高速の目安を超えないか
+{
+  const { LAYOUTS } = await import('../src/data/map.js');
+  const { getCoursePath } = await import('../src/physics/track.js');
+  const { buildSpec, stockEquip } = await import('../src/physics/spec.js');
+  const { Vehicle } = await import('../src/physics/vehicle.js');
+  // 最高速の目安は物理の最高速（平地・全開 60秒）より低くない（低いと正しいゴーストを弾いてしまう）
+  for (const id of ['86-GR', 'R35-GTR', 'GT3-997', 'AE86-LV']) {
+    const sp = buildSpec(id, stockEquip(id)), v = new Vehicle(sp, { auto: true });
+    v.place(0, 0, 0, 0); v.input = { throttle: 1, brake: 0, steer: 0 };
+    let mx = 0; for (let t = 0; t < 60; t += 1 / 200) { v.step(1 / 200); mx = Math.max(mx, v.speed); }
+    const e = S.ghostTopSpeed(sp);
+    ok(mx <= e && e < mx * 1.15, `${id} 最高速の目安 ${Math.round(e * 3.6)}km/h（物理 ${Math.round(mx * 3.6)}km/h）`);
+  }
+  const L = LAYOUTS.find((l) => l.key === 'wgp_f'), path = getCoursePath(L);
+  const course = (carId = '86-GR') => ({ vTop: S.ghostTopSpeed(buildSpec(carId, stockEquip(carId))), offCourse: S.corridorOffCourse(path.corridor) });
+  // コースの中心線を一定の速さで2周走るリプレイ（lat：横のずれ[m]）。vuRec：記録する速さ（偽装用。省略で本当の速さ）
+  const ride = (kmh, { lat = 0, vuRec = null, rate = 30 } = {}) => {
+    const v = kmh / 3.6, lap = path.length / v, n = Math.round(lap * 2 * rate), data = new Float32Array(n * 19);
+    for (let i = 0; i < n; i++) { const p = path.posAt(((i / rate) * v) % path.length, lat); data[i * 19] = p.x; data[i * 19 + 1] = p.z; data[i * 19 + 9] = vuRec ?? v; }
+    return { rec: rec([lap, lap]), replay: { rate, frames: n, stride: 19, data, lead: 0, carId: '86-GR' } };
+  };
+  const a = ride(120);
+  ok(S.ghostImplausible(a.rec, a.replay, path.length, course()) === '', 'コースの上を 120km/h で走ったゴーストは通る');
+  const b = ride(120, { lat: 3 });
+  ok(S.ghostImplausible(b.rec, b.replay, path.length, course()) === '', '走れる幅の中（中心から 3m）なら通る');
+  const c = ride(120, { lat: 40 });
+  ok(/コースから外れて/.test(S.ghostImplausible(c.rec, c.replay, path.length, course())), `コースの外（中心から 40m）を走ったゴーストは弾く：${S.ghostImplausible(c.rec, c.replay, path.length, course())}`);
+  const top = course().vTop * 3.6;
+  const d = ride(top * 1.1);
+  ok(/最高速/.test(S.ghostImplausible(d.rec, d.replay, path.length, course())), `86-GR の最高速（約 ${Math.round(top)}km/h）の 10% 増しは弾く`);
+  ok(S.ghostImplausible(d.rec, d.replay, path.length, course('GT3-997')) === '', '同じ速さでも、最高速の高い車（GT3-997）なら通る');
+  const e = ride(top * 1.03);
+  ok(S.ghostImplausible(e.rec, e.replay, path.length, course()) === '', '最高速の 5% 増しまでは許す');
+  const f = ride(top * 1.2, { vuRec: 30 });
+  ok(/動き/.test(S.ghostImplausible(f.rec, f.replay, path.length, course())), '記録の速さ（vu）を書き換えても、位置の動きが速すぎれば弾く');
+  const g = ride(120); g.replay.data[300 * 19] = NaN;
+  ok(/壊れて/.test(S.ghostImplausible(g.rec, g.replay, path.length, course())), '位置が数でなければ弾く');
+  ok(S.ghostImplausible(c.rec, c.replay, path.length) === '', 'course を渡さなければ従来どおり（合計・長さだけ）');
+}
+
 // 読み込んだゴーストは pv を信用せず、コースレコード・順位に入らない
 const mine = rec([45, 44]);
 const r0 = S.addRecord('speedway_f', mine);

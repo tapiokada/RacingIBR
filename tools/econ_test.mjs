@@ -28,6 +28,45 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++
   ok(Math.abs(E.rate - 0.8) < 1e-9 && E.items[0].text.includes('再戦の勝ち 4'), `#1 チーム評価：勝利数は初勝利だけ、勝率は再戦も（${(E.rate * 100).toFixed(0)}%）`);
 }
 
+// #1 の続き：戦績の表示は再戦の勝ちも入れる（解放は st.wins だけ）。中古車の入荷は再戦の勝ちでも進み、以前のセーブは読み込んでも入れ替わらない
+{
+  const st = SV.newGameState(), r = RIVAL_BY_ID.souma;
+  for (let i = 0; i < 3; i++) RM.recordRivalWin(st, r);
+  st.losses = 1;
+  ok(SV.recordText(st) === '3勝1敗（再戦2）' && SV.totalWins(st) === 3 && st.wins === 1, `#1 戦績の表示：${SV.recordText(st)}（以前は「1勝1敗」）`);
+  ok(SV.recordText(SV.newGameState()) === '0勝0敗' && SV.winsText({ wins: 5 }) === '5勝', '#1 再戦がなければ（再戦…）は付けない');
+  const d = SV.newGameState(), p0 = DL.dealerPeriod(d);
+  RM.recordRivalWin(d, r); RM.recordRivalWin(d, r); RM.recordRivalWin(d, r); RM.recordRivalWin(d, r); // 初勝利1・再戦3
+  ok(DL.dealerPeriod(d) === p0 + 2, `#1 入荷：再戦の勝ちも1戦に数える（4戦で ${DL.dealerPeriod(d) - p0} 回入れ替わり）`);
+  const old = SV.newGameState(); delete old.dealerRw0; old.wins = 9; old.losses = 4; old.rematchWins = 7;
+  const before = Math.floor((9 + 4) / 2); // この決まりの前の dealerPeriod
+  SV.repairState(old);
+  ok(old.dealerRw0 === 7 && DL.dealerPeriod(old) === before, `#1 以前のセーブ：読み込んでも入荷の時期は同じ（${DL.dealerPeriod(old)}）`);
+  const s0 = JSON.stringify(DL.dealerStock('west', old).cars.map((c) => c.id));
+  old.rematchWins += 2; ok(DL.dealerPeriod(old) === before + 1 && JSON.stringify(DL.dealerStock('west', old).cars.map((c) => c.id)) !== s0, '#1 以前のセーブでも、その後の再戦2回で入れ替わる');
+}
+
+// #3 の続き：目標の案内。噂の相手がまだ出ていない（rivalOpen でない）ときは「あと◯勝」を出す
+{
+  const st = SV.newGameState();
+  const R = SP.rumorRivals(st);
+  ok(R.length >= 3 && R.every((x) => x.open === SP.rivalOpen(st, x.r)), `#3 噂の相手 ${R.map((x) => `${x.r.name}${x.open ? '' : `（あと${x.need}勝）`}`).join('・')}`);
+  ok(R.filter((x) => !x.open).every((x) => x.need >= 1), '#3 出ていない相手はあと1勝以上');
+  const CM = await import('../src/modes/common.js');
+  const g0 = CM.goalInfo(st, { area: 'west', entries: [] }).t;
+  ok(!R[0].open && !/黄色い輪/.test(g0) && /あと\d+勝で現れる/.test(g0), `#3 目標：まだ出ていない噂の相手は「黄色い輪を探す」でなく ${g0}`);
+  const o = SV.newGameState(); const so = R[0].r; o.wins = 5; o.winsB6 = 5;
+  const g1 = CM.goalInfo(o, { area: 'west', entries: [] }).t;
+  ok(SP.rivalOpen(o, so) && /黄色い輪/.test(g1) && g1.includes(so.name), `#3 目標：出ている噂の相手は黄色い輪（${g1}）`);
+  // 出ていない相手を、言われた勝ち数だけそのエリアで勝つと出てくる
+  const c = R.find((x) => !x.open);
+  if (c) {
+    const t = SV.newGameState(); let k = 0;
+    for (const x of ALL_RIVALS.filter((y) => y.area === c.r.area && y.id !== c.r.id && y.id !== 'zero')) { if (k >= c.need) break; if (SP.rivalOpen(t, x)) { t.defeated[x.id] = 1; t.wins++; k++; } }
+    ok(SP.rivalOpen(t, c.r), `#3 ${c.r.name}：${c.r.area} であと${c.need}勝すると出てくる`);
+  }
+}
+
 // #2 ★は腕前と戦闘力から：エリアごとの★と戦闘力の順位相関 0.85 以上
 {
   const rank = (a) => { const idx = a.map((v, i) => [v, i]).sort((x, y) => x[0] - y[0]); const r = []; for (let i = 0; i < idx.length;) { let j = i; while (j + 1 < idx.length && idx[j + 1][0] === idx[i][0]) j++; for (let k = i; k <= j; k++) r[idx[k][1]] = (i + j) / 2; i = j + 1; } return r; };

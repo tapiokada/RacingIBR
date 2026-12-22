@@ -69,8 +69,11 @@ export const COLOR_POOL = {
   'R34-GTR': [[0x3a4f9e, 'ベイサイドブルー'], [0x6b7178, 'シルバー'], [0xeaeaea, 'ホワイト'], [0x1a1a1a, 'ブラック'], [0x5a4a8a, 'ミッドナイトパープル']],
 };
 
-// 店ごとの入店時期（バトル2回ごとに入荷が入れ替わる）
-export const dealerPeriod = (st) => Math.floor(((st.wins || 0) + (st.losses || 0)) / 2);
+// 店ごとの入店時期（バトル2回ごとに入荷が入れ替わる。勝ち・再戦の勝ち・負けのどれも1戦）
+//   第5段階 #1 の続き：再戦の勝ち（st.rematchWins）も数える（以前は wins + losses だけで、再戦で勝ち続けると入荷が止まっていた）
+//   dealerRw0：この決まりになる前のセーブにあった再戦の勝ちの数（save.js の repairState）。差し引いて、読み込んだときに在庫が入れ替わらないようにする
+export const dealerBattles = (st) => (st.wins || 0) + (st.losses || 0) + Math.max(0, (st.rematchWins || 0) - (st.dealerRw0 || 0));
+export const dealerPeriod = (st) => Math.floor(dealerBattles(st) / 2);
 
 function seeded(str) {
   let h = 2166136261;

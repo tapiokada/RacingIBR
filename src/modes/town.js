@@ -15,7 +15,7 @@ import { CARS, PLAYER } from '../data/cars.js';
 import { CruiseAI } from '../ai.js';
 import { townGraph, getCoursePath } from '../physics/track.js';
 import { buildSpec } from '../physics/spec.js';
-import { saveGame, autoSave, loadSlot, SAVE_SLOTS, activeCar, fmtMoney, fmtTime } from '../save.js';
+import { saveGame, autoSave, loadSlot, SAVE_SLOTS, activeCar, fmtMoney, fmtTime, recordHtml, recordText, winsText } from '../save.js';
 import { fuelState } from '../save.js';
 import { tireChangeItems } from './tires.js';
 import { FUEL_PRICE } from '../data/cars.js';
@@ -280,7 +280,7 @@ export class TownMode {
     this.hud.drawTach(P.car);
     if (this.tutBox) this.tutTick(dt, P.car);
     this.goal = goalInfo(st, this.goalCtx());
-    this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[P.carId].name}</span></div><div>エリア <b>${AREAS[this.area].name}</b></div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>戦績 <b>${st.wins}</b>勝 ${st.losses}敗</div>${goalHtml(this.goal, P.car)}`;
+    this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[P.carId].name}</span></div><div>エリア <b>${AREAS[this.area].name}</b></div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>${recordHtml(st)}</div>${goalHtml(this.goal, P.car)}`;
     // マップ：自車＝赤、ライバル＝まだ戦っていない青・倒した濃い緑・倒しておらず負けたことがあるオレンジ（hud.js の rivalMapColor）
     const cars = s.entries.map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, self: e.isPlayer, color: e.rival ? rivalMapColor(st, e.rival.id) : MAP_COLORS.fresh, rumor: !!e.rival && rumorRival(st, e.rival.id) })); // rumor：手がかりを持つ相手（B7。マップに黄色の輪）
     const pois = g.world.poiMarkers.map((m) => ({ x: m.x, z: m.z, color: m.poi.type === 'shop' ? '#b388ff' : '#2ee6a8', label: m.poi.type === 'shop' ? 'SHOP' : 'GS' }));
@@ -458,7 +458,7 @@ export class TownMode {
       ...SAVE_SLOTS.filter((n) => n !== (g.story.slot || 1)).map((n) => {
         const old = loadSlot(n);
         return {
-          label: `スロット ${n} にセーブ`, sub: old ? `上書き：${fmtMoney(old.money)}　${old.wins}勝　${new Date(old.savedAt).toLocaleString('ja-JP')}　（以後この枠で遊ぶ）` : '空き（以後この枠で遊ぶ）',
+          label: `スロット ${n} にセーブ`, sub: old ? `上書き：${fmtMoney(old.money)}　${winsText(old)}　${new Date(old.savedAt).toLocaleString('ja-JP')}　（以後この枠で遊ぶ）` : '空き（以後この枠で遊ぶ）',
           action: () => {
             const P = s.player.car;
             g.story.pos = { x: P.x, z: P.z, h: P.h, area: this.area };
@@ -657,7 +657,7 @@ export class TownMode {
     ];
     closeUi = groupedPause(g, {
       title: 'PAUSE', groups, reopen, select, onResume: () => { this.paused = false; },
-      info: [`所持金 ${fmtMoney(st.money)}　/　${st.wins}勝${st.losses}敗　/　プレイ時間 ${Math.floor(st.playtime / 60)}分`,
+      info: [`所持金 ${fmtMoney(st.money)}　/　${recordText(st)}　/　プレイ時間 ${Math.floor(st.playtime / 60)}分`,
         `${partLabel(storyPart(st))}${storyPart(st) === 1 ? `　手がかり ${Math.min(clueCount(st), CLUE_NEED)}/${CLUE_NEED}` : ''}`,
         `現在地：${AREAS[this.area].name}エリア　／　セーブは各エリアのGSで行えます`],
     });

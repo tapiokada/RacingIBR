@@ -292,7 +292,7 @@ export const RIVAL_METHODS = {
     const close = (msg) => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; this.bt = null; this.autoOff(); if (msg) this.hud.flash(msg, 1.6); };
     let menu;
     if (win) {
-      box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(this.prize)} 獲得！${this.rematch ? '（再戦：勝利数には数えない）' : ''}`));
+      box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(this.prize)} 獲得！${this.rematch ? '（再戦：解放の勝利数には数えない）' : ''}`));
       box.appendChild(el('div', { class: 'hint' }, '戦利品：ライバルのマシンからパーツを1つ選んで持ち帰れます'));
       const parts = Object.entries(r.parts).filter(([, id]) => id).map(([cat, id]) => ({ cat, p: PART_BY_ID[id] }));
       menu = new Menu(g, parts.map(({ cat, p }) => ({

@@ -2,9 +2,9 @@
 import { NringFreeMode, NRING_AREA } from './nringfree.js';
 import { el, Menu, panel } from '../ui/ui.js';
 import { openSettings } from '../ui/settings.js';
-import { hasSave, loadGame, newGameState, fmtMoney, loadRecords, fmtTime, loadPracticeSetup, listSlots, loadSlot, exportSaves, importSaves, loadArcadeRecords, recordArcade } from '../save.js';
+import { hasSave, loadGame, newGameState, fmtMoney, loadRecords, fmtTime, loadPracticeSetup, listSlots, loadSlot, exportSaves, importSaves, loadArcadeRecords, recordArcade, winsText } from '../save.js';
 // セーブ枠の説明（所持金・勝利数・保存日時）
-const slotDesc = (st) => `${st.autoAt ? '［オート］' : `［スロット ${st.slot || 1}］`}［${diffOf(st).name}］${fmtMoney(st.money)}　${st.wins}勝　${st.savedAt ? new Date(st.savedAt).toLocaleString('ja-JP') : ''}`;
+const slotDesc = (st) => `${st.autoAt ? '［オート］' : `［スロット ${st.slot || 1}］`}［${diffOf(st).name}］${fmtMoney(st.money)}　${winsText(st)}　${st.savedAt ? new Date(st.savedAt).toLocaleString('ja-JP') : ''}`;
 import { LAYOUTS, AREAS, PRACTICE_GROUPS, groupOfLayout } from '../data/map.js';
 import { DIFFS, DIFF_IDS, diffOf, applyDiff } from '../data/difficulty.js';
 import { saveSettings } from '../input.js';
@@ -42,7 +42,7 @@ export function recommendedTest(st) { return challengeTests(st).find((t) => st.l
 import { PracticeMode } from './practice.js';
 import { TownFreeMode } from './townfree.js';
 import { ReplayMode } from './replay.js';
-import { getReplay, putReplay, addRecord, oldRule, courseRecords, validGhostRecord, ghostImplausible, deleteRecord } from '../save.js';
+import { getReplay, putReplay, addRecord, oldRule, courseRecords, validGhostRecord, ghostImplausible, ghostTopSpeed, corridorOffCourse, deleteRecord } from '../save.js';
 import { refLaps, nextRefTarget } from '../ui/ranking.js';
 import { CARS, PLAYER, CAR_IDS, CAR_COLORS } from '../data/cars.js';
 import { ShutoFreeMode } from './shutofree.js';
@@ -74,6 +74,7 @@ const DATA_CREDITS = [
 const licUrl = (c) => { const m = c.match(/CC (BY(?:-NC)?(?:-SA)?) 4\.0/); return m ? `  https://creativecommons.org/licenses/${m[1].toLowerCase()}/4.0/` : ''; };
 import { openFullTune } from '../ui/fulltune.js';
 import { buildSpec } from '../physics/spec.js';
+import { PART_BY_ID } from '../data/parts.js';
 import { ALL_RIVALS, RIVAL_BY_ID } from '../data/rivals.js';
 import { ARCADE_LAYOUTS, defaultLaps, MAX_RIVALS, GRID_MODES, autoRivals, arcadeGrid, rivalRating, levelTarget, CONDS, condText, medalOf, medalText, CUPS, CUP_BY_ID, CUP_LEVELS, CUP_POINTS, cupLevelName, cupLayout, cupRaceName, newCup, cupDone, cupStandings, cupGrid, arcadeBoost, medalMissing, FUEL_LOADS, fuelLoadName, cupUnlocked, CUP_LIVERIES, unlockedLiveries, loadArcadeStats, countArcade } from '../data/arcade.js';
 import { openCarSelect } from '../ui/carSelect.js';
@@ -699,7 +700,13 @@ export class TitleMode {
           if (o.replay.carId && o.replay.carId !== o.record.carId) throw new Error('記録とリプレイの車種が違います');
           if (!Array.isArray(o.replay.data) || o.replay.data.length < 16 || !o.replay.data.every((x) => typeof x === 'number')) throw new Error('リプレイの中身が壊れています');
           const path = getCoursePath(L), lapLen = path.open ? path.raceLen : path.length;
-          const bad = ghostImplausible(o.record, o.replay, lapLen); // ありえない速さ・合わない合計を弾く（版 pv は信用しない）
+          // 車の最高速の目安（リプレイに書いてある車種・パーツ・セッティングから）と、コースの走れる範囲
+          const eq = { ...CARS[o.record.carId].stock, ...(o.replay.equipped && typeof o.replay.equipped === 'object' ? o.replay.equipped : {}) };
+          if (Object.values(eq).some((pid) => pid && !PART_BY_ID[pid])) throw new Error('知らないパーツが付いています');
+          let spec;
+          try { spec = buildSpec(o.record.carId, eq, o.replay.setup && typeof o.replay.setup === 'object' ? o.replay.setup : null); } catch (e) { throw new Error('車の諸元が壊れています'); }
+          const course = { vTop: ghostTopSpeed(spec, { downhill: !!L.course.touge }), offCourse: corridorOffCourse(path.corridor) };
+          const bad = ghostImplausible(o.record, o.replay, lapLen, course); // ありえない速さ・合わない合計・コースの外・最高速を超える走りを弾く（版 pv は信用しない）
           if (bad) throw new Error(bad);
           const { pv, ...rest } = o.record;
           const id = `${L.key}_imp_${Date.now()}`, rec = { ...rest, id, imported: true, srcPv: Number.isFinite(pv) ? pv : null, laps: o.record.laps.slice(), sectors: o.record.sectors.map((q) => q.slice()) };

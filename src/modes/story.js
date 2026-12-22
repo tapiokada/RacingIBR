@@ -10,7 +10,7 @@ import { saveSettings } from '../input.js';
 import { EVENT_QUESTS } from '../data/eventquests.js';
 import { EXTRA_QUESTS } from '../data/story_extra.js';
 import { EQ_SETUP, EQ_SPOTS, eqParas } from '../data/eventquest_setup.js';
-import { AREAS, LAYOUTS, TOUGE_LAYOUTS, laneSpot } from '../data/map.js';
+import { AREAS, LAYOUTS, TOUGE_LAYOUTS, laneSpot, areaStart } from '../data/map.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { RIVAL_BY_ID } from '../data/rivals.js';
 import { speakersOf, portraitSrc, CHARS } from '../data/portraits.js';
@@ -19,10 +19,11 @@ import { raceCarOpen, raceCar, RACE_CAR_NAME } from '../data/racecar.js';
 import { activeCar, fmtMoney, fmtTime, saveGame } from '../save.js';
 import { EQ_ORDER, EQ_PART, EQ_NEED, EQ_VISITS, LIC_NAME, PARTS, CLUES, CLUE_NEED, prog, storyPart, partLabel, partOf, partGates, eqDone, syncClues, clueCount, zeroDefeated, clueGroup } from '../data/storyparts.js';
 import { QUEST_BY_ID } from '../data/quests.js';
-import { townRoute, questLimit } from './quest.js';
+import { townRoute, questLimit, postedQuests, questListItems } from './quest.js';
+import { pauseMenu } from './common.js';
 import { hasLicense } from '../data/licenses.js';
-import { teamNotices } from './teamui.js';
-import { scheduleNotices } from './scheduleui.js';
+import { teamNotices, teamMenuItem } from './teamui.js';
+import { scheduleNotices, scheduleMenuItem } from './scheduleui.js';
 import { teamState, acceptOffer, SPONSOR_BY_ID } from '../data/team.js';
 import { pickEntrants, classOfPwr, pwrOf, refLap } from '../data/races.js';
 
@@ -333,6 +334,53 @@ export function eqMenuItems(g, town, closeMenu) {
   const n = eqDoneCount(st);
   items.push({ label: `本編の回想・チームの記録（${n}話）`, disabled: !n, sub: '読み終えた話を読み返す（報酬はありません）', action: () => { closeMenu(); eqRecall(g, town); } });
   return items;
+}
+
+// 首都高・南横浜・ニュルのポーズの「物語」「車・チーム」（第5段階 #30 の続き）：街と同じ項目を出す
+//   本編の開始・ガレージ・スケジュールは街（西池袋など）でしか開けないので、選ぶとその場所へ移動する（説明つき）
+//   host：各モード（paused・dialog・quest・area を持つ）。go(make)：モードの切り替え。TownMode・GarageMode は呼び出し側から（循環 import を避ける）
+//   abroad：スケジュールのドイツの週（日本の街へは戻れない）　scheduleHere：このモードでスケジュール（週の行動）を開ける（ニュル）　garage：このモードのガレージ（ニュルは T13）
+//   戻り値：{ story: 物語の項目, team: 車・チームに足す項目 }
+export function freePauseItems(g, host, { go, TownMode, GarageMode, abroad = false, scheduleHere = false, garage = null }) {
+  const st = g.story;
+  const busy = host.quest ? '依頼の途中は移動できません（依頼をあきらめるか、達成してから）' : abroad ? 'ドイツにいる週は日本の街へ戻れません（週を終えて帰国）' : '';
+  const west = () => go(() => new TownMode(g, { area: 'west', returnPos: areaStart('west') }));
+  const story = [partItem(g, host, () => {})];
+  if (!eqUnlocked(st)) story.push({ label: '本編：TEAM OVERTAKE', disabled: true, sub: '不知火ゼロ（西池袋）に勝つと始まります（第一部の目標）' });
+  else {
+    const x = nextEQ(st), eq = x?.eq;
+    if (x && !x.block) {
+      const A = AREAS[eq.spot.area];
+      story.push({
+        label: `本編：${eq.id}「${eq.title}」${eqObj(st, eq) ? '（続きから）' : ''}`, disabled: !!busy,
+        sub: `${eq.objective}　／　${busy || `${A.name}「${eq.spot.name}」のマーカー（オレンジ）で始めます。選ぶとそこへ移動します`}`,
+        action: () => go(() => new TownMode(g, { area: eq.spot.area, returnPos: eqSpot(eq) })),
+      });
+    } else if (x) story.push({ label: `本編：${eq.id}「${eq.title}」`, disabled: true, sub: x.block });
+    else story.push({ label: '本編：TEAM OVERTAKE の話はここまで', disabled: true, sub: 'ニュル出場に向けた準備（資金・ドライバー・ライセンス）は今後の物語で' });
+    const n = eqDoneCount(st);
+    story.push({ label: `本編の回想・チームの記録（${n}話）`, disabled: !n, sub: '読み終えた話を読み返す（報酬はありません）', action: () => eqRecall(g, host) });
+  }
+  story.push({
+    label: `依頼一覧（${postedQuests(st).length}件）`, sub: '届いている依頼と依頼主のいるエリア。マップの★の場所で止まって Enter',
+    action: () => {
+      host.paused = true;
+      const back = () => { g.input.pressed.clear(); host.paused = false; };
+      const items = questListItems(st).map((it) => ({ ...it, action: back }));
+      pauseMenu(g, '依頼一覧', [...(items.length ? items : [{ label: '（いまは依頼がありません）', disabled: true }]), { label: '戻る', action: back }], back);
+    },
+  });
+  const team = [garage || {
+    label: 'ガレージ', disabled: !!busy,
+    sub: busy || `所有車${st.garage.length}台：乗り換え・セッティング。ガレージは西池袋にあります（選ぶとガレージを開き、出ると西池袋の GS 前から）`,
+    action: () => go(() => new GarageMode(g, { area: 'west', returnPos: areaStart('west'), view: g.rig?.mode, townMode: TownMode })),
+  }];
+  // スケジュール：週の行動（ライセンス・レース）を開けるのは街とニュル
+  const sch = scheduleMenuItem(g, host, () => {});
+  if (scheduleHere) team.push(...sch);
+  else if (sch.length) team.push({ ...sch[0], disabled: !!busy, sub: `${sch[0].sub}　／　${busy || '週の行動は街で選びます。選ぶと西池袋へ戻ります'}`, action: west });
+  team.push(...teamMenuItem(g, host, () => {}));
+  return { story, team };
 }
 
 function eqRecall(g, town) {

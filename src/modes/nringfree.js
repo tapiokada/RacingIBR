@@ -12,7 +12,7 @@ import { VIEW_NAMES } from '../render/cameras.js';
 import { pauseMenu, subMenuItem, groupedPause, goalInfo, goalHtml, goalPoi } from './common.js';
 import { openSetup } from '../ui/setup.js';
 import { openShop } from '../ui/shop.js';
-import { activeCar, fuelState, fmtMoney, fmtTime, saveGame, autoSave } from '../save.js';
+import { activeCar, fuelState, fmtMoney, fmtTime, saveGame, autoSave, recordHtml, recordText } from '../save.js';
 import { LAYOUTS, AREAS, areaStart } from '../data/map.js';
 import { areaOpen, shutoOpen } from '../data/storyparts.js';
 import { getCoursePath } from '../physics/track.js';
@@ -22,9 +22,10 @@ import { RIVAL_METHODS, MAX_HWY_RIVALS } from './rivalbattle.js';
 import { TitleMode } from './title.js';
 import { TownMode, keyName } from './town.js';
 import { GarageMode } from './garage.js';
+import { freePauseItems } from './story.js';
 import { ShutoFreeMode, paPose, c1StartPose, c1Visited } from './shutofree.js';
 import { YokoFreeMode, YOKO_STORY_SPOT } from './yokofree.js';
-import { scheduleMenuItem, scheduleNotices, registerScheduleModes } from './scheduleui.js';
+import { scheduleNotices, registerScheduleModes } from './scheduleui.js';
 import { openLicenseCenter } from './license.js';
 import { seasonOn, whereNow } from '../data/schedule.js';
 import { nrChoices, nrPick, nrCarName } from './nrcars.js';
@@ -190,7 +191,7 @@ export class NringFreeMode {
     this.hud.update(dt);
     this.hud.drawTach(this.P.car);
     this.goal = this.bt ? null : goalInfo(st, { area: NRING_AREA, entries: this.session.entries }); // 今の目標（B4。バトル中は出さない）
-    this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${this.pick.name || CARS[this.P.carId].name}</span></div><div>北コース　${this.sectionName()}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>戦績 <b>${st.wins}</b>勝 ${st.losses}敗</div>${goalHtml(this.goal, this.P.car)}`;
+    this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${this.pick.name || CARS[this.P.carId].name}</span></div><div>北コース　${this.sectionName()}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>${recordHtml(st)}</div>${goalHtml(this.goal, this.P.car)}`;
     const inRace = this.bt && this.bt.phase === 'race';
     this.hud.tc.innerHTML = inRace ? `<div class="lap">BATTLE</div><div class="time">${fmtTime(this.bt.t)}</div>` : '';
     const tr = inRace ? this.gaugeHtml() : '';
@@ -214,9 +215,12 @@ export class NringFreeMode {
     }
     const go = (make) => { this.leaving = true; g.transition(() => g.setMode(make()), 300); };
     const abroad = seasonOn(st) && whereNow(st) === 'de'; // スケジュールのドイツ行きの週（日本へは週を終えて帰国）
+    // 物語・ガレージ・チーム（街と同じ項目）。ガレージは T13 のもの（出ると T13 の駐車場から）
+    const garage = { label: 'ガレージ', sub: `所有車${st.garage.length}台：確認・乗り換え・セッティング（T13 のガレージ。出ると T13 の駐車場から）`, action: () => go(() => new GarageMode(g, { area: NRING_AREA, returnPos: nringStartPose(), view: g.rig.mode, townMode: NringReturn })) };
+    const FP = freePauseItems(g, this, { go, TownMode, GarageMode, abroad, scheduleHere: true, garage });
     groupedPause(g, {
       reopen, select, onResume: resume,
-      info: [`所持金 ${fmtMoney(st.money)}　/　${st.wins}勝${st.losses}敗　/　現在地：北コース ${this.sectionName()}　／　セーブは T13 の GS`],
+      info: [`所持金 ${fmtMoney(st.money)}　/　${recordText(st)}　/　現在地：北コース ${this.sectionName()}　／　セーブは T13 の GS`],
       groups: [
         { id: 'run', sub: 'T13 の駐車場・ライセンスセンター・エリア切り替え', items: [
           { label: 'T13 の駐車場へ戻る', sub: 'GS（給油・セーブ）・ショップ・中古車店', action: () => go(() => new NringFreeMode(g, { pose: nringStartPose() })) },
@@ -233,12 +237,14 @@ export class NringFreeMode {
             ],
           })]),
         ] },
-        { id: 'team', sub: 'セッティング・スケジュール', items: [
+        { id: 'team', sub: 'ガレージ・セッティング・スケジュール・チーム運営', items: [
+          FP.team[0],
           { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() },
-          ...scheduleMenuItem(g, this, () => {}),
+          ...FP.team.slice(1),
         ] },
+        { id: 'story', sub: '本編・回想・依頼', items: FP.story },
         { id: 'sys', sub: '操作一覧・タイトルへ（共通設定はいちばん上）', items: [
-          { label: 'タイトルへ戻る', sub: `未セーブの進行は失われます　（所持金 ${fmtMoney(st.money)}　${st.wins}勝${st.losses}敗）`, action: () => go(() => new TitleMode(g)) },
+          { label: 'タイトルへ戻る', sub: `未セーブの進行は失われます　（所持金 ${fmtMoney(st.money)}　${recordText(st)}）`, action: () => go(() => new TitleMode(g)) },
         ] },
       ],
     });

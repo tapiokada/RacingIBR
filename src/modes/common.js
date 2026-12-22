@@ -4,7 +4,8 @@ import { openKeyList } from '../ui/guide.js';
 import { openSettings } from '../ui/settings.js';
 import { AREAS } from '../data/map.js';
 import { currentEQ } from './story.js';
-import { storyPart, clueCount, CLUE_NEED, rumorRival, PARTS as STORY_PARTS } from '../data/storyparts.js';
+import { storyPart, clueCount, CLUE_NEED, rumorRival, rumorRivals, CLUES, prog, PARTS as STORY_PARTS } from '../data/storyparts.js';
+import { QUEST_BY_ID } from '../data/quests.js';
 
 export class LapTracker {
   constructor(path, startDist = 0) {
@@ -211,9 +212,23 @@ export function goalInfo(st, ctx) {
     const me = (ctx.entries || []).find((e) => e.isPlayer)?.car;
     for (const e of ctx.entries || []) if (me && e.rival && !e.sleep && rumorRival(st, e.rival.id)) { const d = Math.hypot(e.car.x - me.x, e.car.z - me.z); if (d < bd) { bd = d; best = e; } }
     if (best) return { t: `${t}　噂の相手 ${best.rival.name}`, x: best.car.x, z: best.car.z, rival: true };
-    t += ctx.area === 'west' || ctx.area === 'east' ? '　マップの黄色い輪（噂の相手・手がかりの依頼）を探す' : '　西池袋・東池袋の噂の相手・依頼を探す';
+    t += rumorGoalText(st, ctx.area);
   }
   return t ? { t } : null;
+}
+// 近くに噂の相手がいないときの案内（第5段階 #3 の続き）：まだ出てこない相手（rivalOpen でない）は「黄色い輪を探す」ではなく、どこで何勝すれば現れるか
+//   以前は開いていない相手しか残っていなくても「マップの黄色い輪を探す」と出ていた
+export function rumorGoalText(st, area) {
+  const R = rumorRivals(st), aName = (a) => AREAS[a]?.name || a;
+  const open = R.filter((x) => x.open);
+  const here = open.filter((x) => x.r.area === area);
+  if (here.length) return `　マップの黄色い輪（噂の相手 ${here.map((x) => x.r.name).join('・')}）を探す`;
+  if (open.length) return `　${aName(open[0].r.area)}に噂の相手 ${open[0].r.name}（エリア切り替えで移動）`;
+  const Q = CLUES.filter((c) => c.quest && !prog(st).clues[c.id]).map((c) => QUEST_BY_ID[c.quest]).filter((q) => q && (st.quests?.posted || []).includes(q.id)); // 届いている手がかりの依頼
+  const qt = Q.length ? `　／　依頼「${Q[0].title}」（${aName(Q[0].area)}）でも聞ける` : '';
+  const near = R.find((x) => x.need != null);
+  if (near) return `　噂の相手 ${near.r.name}は${aName(near.r.area)}であと${near.need}勝で現れる${qt}`;
+  return Q.length ? `　手がかりの依頼「${Q[0].title}」（${aName(Q[0].area)}）` : '';
 }
 // 方向（自車から見た矢印）と距離
 export function goalDir(car, x, z) {

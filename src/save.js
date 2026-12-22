@@ -19,7 +19,7 @@ export function newGameState() {
   return {
     version: SAVE_VERSION,
     money: 600000,
-    wins: 0, losses: 0, rematchWins: 0, // rematchWins：再戦の勝ち（解放には数えない。第5段階 #1）
+    wins: 0, losses: 0, rematchWins: 0, dealerRw0: 0, // rematchWins：再戦の勝ち（解放には数えない。第5段階 #1）。dealerRw0：中古車の入荷の数え始め（dealer.js の dealerBattles）
     owned,
     garage: [{ carId: PLAYER.car, color: PLAYER.color, colorName: 'クリスタルホワイト', year: 2022, km: 12400, equipped: stock }],
     active: 0,
@@ -70,6 +70,8 @@ export function repairState(st) {
   if (!Number.isFinite(st.money)) st.money = 0;
   // 再戦の勝ちの数（第5段階 #1）。以前のセーブは 0 から（それまでの st.wins はそのまま）。winsB6：そのときの勝利数（街のライバルの出現を以前の決まりのまま残す。#35）
   if (!Number.isFinite(st.rematchWins)) { st.rematchWins = 0; st.winsB6 = st.wins || 0; }
+  // 中古車の入荷（dealerPeriod）に再戦の勝ちを数えるようにしたとき（第5段階 #1 の続き）：それまでの再戦の勝ちは差し引く（読み込んで在庫が入れ替わらない）
+  if (!Number.isFinite(st.dealerRw0)) st.dealerRw0 = st.rematchWins || 0;
   for (const c of st.garage || []) if (!Number.isFinite(c.fuel)) delete c.fuel;
   if (st.pos && !(Number.isFinite(st.pos.x) && Number.isFinite(st.pos.z))) { st.pos = null; if (st.area === 'shinkan' || st.area === 'nring_ns') st.area = 'west'; }
   if ((st.version || 1) < 2) migrateB15(st);
@@ -232,8 +234,9 @@ const recGroup = (r) => (r.imported ? 2 : oldRule(r) ? 1 : 0);
 // - どの周も「1周の長さ ÷ 360km/h」より速くない
 // - 周の合計 ≒ TOTAL、各周のセクターの合計 ≒ その周（±0.05秒）
 // - リプレイの長さ（frames ÷ rate）≒ TOTAL ＋ lead（±2秒）
+// - course があれば：位置がコースの上・速さが車の最高速の目安以下（ghostTrackImplausible）
 export const GHOST_VMAX = 360 / 3.6;
-export function ghostImplausible(rec, replay, lapLen) {
+export function ghostImplausible(rec, replay, lapLen, course = null) {
   const fin = (x) => Number.isFinite(x);
   if (!(lapLen > 0)) return 'コースの長さが分かりません';
   const minLap = lapLen / GHOST_VMAX;
@@ -250,7 +253,47 @@ export function ghostImplausible(rec, replay, lapLen) {
   if (!(rate > 0) || !(frames > 0) || !replay.data || replay.data.length < frames * (replay.stride || 1)) return 'リプレイの中身が足りません';
   const dur = frames / rate;
   if (Math.abs(dur - (rec.total + lead)) > 2) return `リプレイの長さ（${dur.toFixed(1)}秒）が TOTAL（${rec.total.toFixed(1)}秒）と合いません`;
+  return course ? ghostTrackImplausible(replay, course) : '';
+}
+
+// 読み込んだゴーストの走りの検証（B2 の続き）：リプレイの位置がコースの上か・速さが車の最高速を超えていないか
+// 車の最高速の目安[m/s]：レブリミット（limiter）での最終ギアの速さと、最大出力と空気抵抗の釣り合う速さの小さい方。
+//   駆動の損失・転がり抵抗を入れないので、平地では物理の最高速より少し高い（全28車種の純正とフルチューンで、物理の 0.89〜0.99 倍。tools/records_test.mjs）
+//   downhill（峠）：下り坂は空気抵抗の釣り合いより速くなりうるので、レブリミットの速さだけで決める
+export function ghostTopSpeed(spec, { downhill = false } = {}) {
+  const vGear = (spec.limiter * 2 * Math.PI * spec.tireRadius) / 60 / (Math.min(...spec.gears) * spec.final);
+  const vDrag = Math.cbrt((spec.maxPowerKW * 1000) / (0.5 * 1.2 * spec.cd * spec.area));
+  return downhill ? vGear : Math.min(vGear, vDrag);
+}
+export const GHOST_V_TOL = 1.05; // 最高速の目安の 5% 増しまで
+export const GHOST_OFF_M = 6; // コースの走れる幅（壁まで）から外れてよい距離[m]
+export const GHOST_WIN = 0.5; // 位置から速さを出す区間[秒]（記録の取りこぼしで同じ位置が続くことがあるので、1コマではなく区間で）
+// course：{ vTop: 最高速の目安[m/s], offCourse(x, z): コースの走れる範囲からの距離[m]（負＝中）}。ありえなければ理由の文
+export function ghostTrackImplausible(replay, { vTop, offCourse }) {
+  const d = replay.data, S = replay.stride || 19, n = replay.frames, rate = replay.rate;
+  const vLim = vTop > 0 ? vTop * GHOST_V_TOL : Infinity, kmh = (v) => Math.round(v * 3.6);
+  const W = Math.max(1, Math.round(GHOST_WIN * rate));
+  for (let i = 0; i < n; i++) {
+    const x = d[i * S], z = d[i * S + 1], vu = d[i * S + 9];
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(vu)) return `リプレイの ${(i / rate).toFixed(1)} 秒の位置が壊れています`;
+    if (Math.abs(vu) > vLim) return `この車の最高速（約 ${kmh(vTop)}km/h）を超えています（${(i / rate).toFixed(1)} 秒で ${kmh(Math.abs(vu))}km/h）`;
+    if (i >= W) {
+      const v = Math.hypot(x - d[(i - W) * S], z - d[(i - W) * S + 1]) / (W / rate);
+      if (v > vLim + 1) return `この車の最高速（約 ${kmh(vTop)}km/h）を超える動きです（${(i / rate).toFixed(1)} 秒で ${kmh(v)}km/h 相当）`;
+    }
+    if (offCourse) {
+      const off = offCourse(x, z);
+      if (!(off <= GHOST_OFF_M)) return `リプレイの ${(i / rate).toFixed(1)} 秒の位置がコースから外れています（${off >= 50 ? '50m 以上' : `${off.toFixed(0)}m`}）`;
+    }
+  }
   return '';
+}
+// コースの走れる範囲からの距離（getCoursePath(layout).corridor から）。立体交差の高さの絞り込み（levelY）は外して、どの高さの路面でもよい
+export function corridorOffCourse(corridor) {
+  return (x, z) => {
+    const lv = corridor.levelY; corridor.levelY = null;
+    try { const q = corridor.query(x, z); return q.far ? 50 : q.d; } finally { corridor.levelY = lv; }
+  };
 }
 
 // 記録を消す（B2：記録画面の削除。importedOnly のときは読み込んだゴーストだけ）。戻り値：消したか
@@ -358,6 +401,12 @@ export function fmtTime(t) {
 }
 
 export function fmtMoney(v) { return '¥' + Math.round(v).toLocaleString('ja-JP'); }
+// 戦績の表示（第5段階 #1 の続き）：再戦の勝ち（st.rematchWins）も勝ちに入れて見せる。解放（ライバルの出現・中古車・依頼）は st.wins だけを使う
+//   例：souma に3回勝って再戦で1回負けると「3勝1敗（再戦2）」。以前は再戦の勝ちが表示から抜けて「1勝1敗」だった
+export const totalWins = (st) => (st?.wins || 0) + (st?.rematchWins || 0);
+export const winsText = (st) => `${totalWins(st)}勝${st?.rematchWins ? `（再戦${st.rematchWins}）` : ''}`;
+export const recordText = (st) => `${totalWins(st)}勝${st?.losses || 0}敗${st?.rematchWins ? `（再戦${st.rematchWins}）` : ''}`;
+export const recordHtml = (st) => `戦績 <b>${totalWins(st)}</b>勝 ${st?.losses || 0}敗${st?.rematchWins ? `<span style="opacity:.7">（再戦${st.rematchWins}）</span>` : ''}`;
 
 // サーキット（筑波・鈴鹿・富士）の自己ベストラップ（ガレージのタイムランキング用）
 // src: 'trackday'（走行会）／'practice'・'qualify'・'race'（サーキットレース）。pwr はその時の車のパワーウェイトレシオ（クラス表示）
