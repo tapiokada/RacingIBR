@@ -201,39 +201,60 @@ export class AIPit {
 // コントロールラインを通るたびに決める（ピットロードの入口はコントロールラインの手前なので、ここで頼むと次の周の終わりに入る）。
 // ・燃料：残りを走りきれず、次の次の入口までもたない（残り 2周分＋α を切った）なら、次の周に給油（ゴールまでの分＋半周分）
 // ・燃費走行：足りない分が少しだけなら、給油せずにアクセルを抑えて走る（saveDrive）。それでも足りなければ上の給油で入る（ガス欠はしない）
-// ・タイヤ：いまの減り方（1周あたり）でゴールまで走ると残りが限度を切るなら、残り 30%（グリップが急に落ちる所）の手前で替える。
-//   給油と同時に替えて、新品がゴールまでもつなら一緒に替える（ピットが1回で済む）。残りが少ない（3周以下）なら替えない
+// ・タイヤ：減りの見込み（wearAhead。残り 30% を切ると減りが速くなる分も見る）でゴールの残りが限度を切るなら、次の2周で nowAt を切る手前で替える。
+//   給油と同時に替えて、新品がゴールまでもつなら一緒に替える（ピットが1回で済む）。残りが少ない（3周以下）なら替えない（その前の周で、ゴールで 18% を割る見込みなら替えておく）
 // ・順位で少し変える（控えめ）：上位は安全側（限度が高く、早めに替え、燃費走行で引っ張らない）。下位は賭ける（限度が低い・燃費走行で給油を省く）
 // ・作戦（type。車ごとに決まる：stratType）：
 //     'std'      … 上のとおり
-//     'stretch'  … 引っ張る：タイヤを限度ぎりぎり（ゴールで 18%）まで使い、もつならタイヤを替えずに走りきる（上位の車。グリップが落ちて終盤は遅い）
+//     'stretch'  … 引っ張る：見込みでゴールまで 18%（STRETCH_FLOOR）以上残るなら、タイヤを替えずに走りきる（上位の車。グリップが落ちて終盤は遅い）。
+//                  もたない見込みなら、普通より遅め（次の2周の見込みが 25% を切る手前）に替える（限度の 18% は切らない）
 //     'undercut' … 早めのピット：替えればゴールまでもつようになったら、まだ残っていても早めに新品へ（前の車がピットに入る前に、新品のペースで前へ出る）
 //     'save'     … 温存：燃料・タイヤを労わる走り（saveDrive。アクセルとコーナーの速さを抑える）で、ピットを1回省くのを狙う（下位の車）。
-//                  もたないと分かったら（減りの見込みが限度を切る）普通に入る（ガス欠・タイヤの限度割れはしない）
-// 戻り値：{ pit, liters, tires, save }
+//                  労わればピットを省ける（タイヤの見込みが減り SAVE_WEAR 倍で限度の 20% 以上・燃料の不足が SAVE_FUEL 以内）ときだけ労わる。
+//                  労わっても省けない（ピットがどうしても要る）と分かったら、普通の作戦に切り替える（giveUp。ガス欠・タイヤの限度割れはしない）
+// 戻り値：{ pit, liters, tires, save, giveUp }
 export const STRATS = { std: '', stretch: '引っ張り', undercut: '早めのピット', save: '温存' };
+export const STRETCH_FLOOR = 0.18, SAVE_FLOOR = 0.2;
+// 減りの見込み：いまの残り life から、1周あたり wearLap で laps 周（端数も）走ったあとの残り。残り 30% を切ると、すべりが増えて減りが速くなる
+// （30% で 1倍 → 0% で 3倍。鈴鹿で 21% から最後の1周で 1% まで減った車があった：1周あたりの減りだけで見ると、引っ張った車が限度を割っていた）
+export function wearAhead(life, wearLap, laps) {
+  let l = life;
+  for (let r = laps; r > 0 && l > 0; r -= 1) l -= wearLap * Math.min(1, r) * (l > 0.3 ? 1 : 1 + 2 * (0.3 - l) / 0.3);
+  return Math.max(0, l);
+}
 export function pitPlan({ liters, tank, perLap, lapsLeft, life = 1, wearLap = 0, wear = false, pos = 1, n = 8, k = 0, type = 'std' }) {
   const rank = n > 1 ? clamp((pos - 1) / (n - 1), 0, 1) : 0.5; // 0＝トップ、1＝最後尾
   let th = 0.34 - 0.08 * rank + (((k * 3) % 5) - 2) * 0.005; // ゴールの時点で残したいタイヤ（0.26〜0.35）
-  let nowAt = 0.3 + 0.06 * (1 - rank); // 次の周の終わりまでにこれを切りそうなら入る
-  if (type === 'stretch') { th = 0.18; nowAt = 0.2; }
-  const saveMax = type === 'save' ? 0.15 : 0.03 + 0.07 * rank; // 燃費走行で補う不足の割合の上限（上位 3%・最後尾 10%・温存 15%）
+  let nowAt = 0.3 + 0.06 * (1 - rank); // 次の2周の見込みがこれを切るなら入る
+  const tyreOn = wear && wearLap > 0 && lapsLeft > 3;
+  if (type === 'stretch' && tyreOn) {
+    if (wearAhead(life, wearLap, lapsLeft) >= STRETCH_FLOOR) th = STRETCH_FLOOR; // ゴールまでもつ：替えずに走りきる
+    else nowAt = 0.25; // もたない：遅めに替える（見込みで限度の手前）
+  }
+  const saveMax = type === 'save' ? SAVE_FUEL : 0.03 + 0.07 * rank; // 燃費走行で補う不足の割合の上限（上位 3%・最後尾 10%・温存 SAVE_FUEL）
   const need = lapsLeft * perLap * 1.04, short = need - liters;
-  let tyreNeed = false, tyreNow = false, freshOk = false, tyreSave = false;
-  if (wear && wearLap > 0 && lapsLeft > 3) {
-    tyreNeed = life - wearLap * lapsLeft < th;
-    freshOk = 1 - wearLap * lapsLeft >= th; // いま替えればゴールまでもつ
-    tyreNow = tyreNeed && life - wearLap * 2 < nowAt;
+  let tyreNeed = false, tyreNow = false, freshOk = false;
+  if (tyreOn) {
+    tyreNeed = wearAhead(life, wearLap, lapsLeft) < th;
+    freshOk = wearAhead(1, wearLap, lapsLeft) >= th; // いま替えればゴールまでもつ
+    // 次の2周の見込みが nowAt を切る、または次の周の終わりでは残りが 3周以下（もう替えない）になるのに、ゴールで 18%（STRETCH_FLOOR）を割る見込み（どの作戦でも 18% は割らない）
+    tyreNow = tyreNeed && (wearAhead(life, wearLap, 2) < nowAt || (lapsLeft - 1 <= 3 && wearAhead(life, wearLap, lapsLeft) < STRETCH_FLOOR));
     if (type === 'undercut' && tyreNeed && freshOk && life < 0.62) tyreNow = true; // 早めに替える
-    // 温存：労わって走れば（減りが SAVE_WEAR 倍）限度の 20% を切らずに走りきれる → 入らずに労わる。限度の手前（25%）まで来たら普通に入る
-    if (type === 'save' && tyreNeed && life - wearLap * SAVE_WEAR * lapsLeft >= 0.2 && life - wearLap * 2 >= 0.25) { tyreNeed = false; tyreNow = false; tyreSave = true; }
   }
   const fuelNow = short > 0 && liters < perLap * 2 + 0.8;
-  const save = tyreSave || (short > 0 && !fuelNow && short <= need * saveMax && !tyreNeed);
-  if (!fuelNow && !tyreNow) return { pit: false, liters: 0, tires: false, save };
+  if (type === 'save' && (tyreNeed || short > 0)) {
+    // 温存：労わればピットを省けるか（タイヤ：減り SAVE_WEAR 倍の見込みでゴールに 20% 以上・次の2周で 25% 以上。燃料：不足が SAVE_FUEL 以内で、まだ次の次の入口までもつ）
+    const tyreOk = !tyreNeed || (wearAhead(life, wearLap * SAVE_WEAR, lapsLeft) >= SAVE_FLOOR && wearAhead(life, wearLap * SAVE_WEAR, 2) >= 0.25);
+    const fuelOk = short <= 0 || (!fuelNow && short <= need * SAVE_FUEL);
+    if (tyreOk && fuelOk) return { pit: false, liters: 0, tires: false, save: true, giveUp: false };
+    // 省けない：普通の作戦で決め直す（ここから先は温存しない）
+    return { ...pitPlan({ liters, tank, perLap, lapsLeft, life, wearLap, wear, pos, n, k, type: 'std' }), giveUp: true };
+  }
+  const save = short > 0 && !fuelNow && short <= need * saveMax && !tyreNeed;
+  if (!fuelNow && !tyreNow) return { pit: false, liters: 0, tires: false, save, giveUp: false };
   const tires = tyreNow || (tyreNeed && freshOk && life < 0.85);
   const add = short > 0 ? clamp(short + perLap * 0.5, 2, Math.max(0, tank - liters)) : 0;
-  return { pit: true, liters: Math.round(add * 10) / 10, tires, save: false };
+  return { pit: true, liters: Math.round(add * 10) / 10, tires, save: false, giveUp: false };
 }
 // 作戦を車ごとに決める（ライバルの id から決まった値＝毎回同じ。スタートの順位で向き不向きを変える）
 //   前の 3分の1：引っ張り 55%・普通。中団：早めのピット 50%・引っ張り 15%・普通。後ろの 3分の1：温存 60%・早めのピット 25%・普通
@@ -265,16 +286,21 @@ export class EnduStrategy {
     const e = this.e, pit = e.pit, f = e.car.fuel || { liters: 1e9, tank: 1e9 }; // 燃料を計算しない車（ARCADE の燃料 OFF）はタイヤだけ
     if (!pit || (!e.car.fuel && !this.wear)) return null;
     const life = this.life();
+    if (!start) this.lapsDone = (this.lapsDone || 0) + 1;
     if (!start && this.stops0 === pit.stops) { // ピットに入った周は数えない
-      const used = e.car.fuel ? this.fuel0 - f.liters : 0;
+      // 燃費走行で走った周は、普通に走ったときの分に直して覚える（燃料 ÷SAVE_FUEL_K・タイヤ ÷SAVE_WEAR。直さないと、温存の見込みが労わる分を2回数えていた）
+      const sv = this.save, used = (e.car.fuel ? this.fuel0 - f.liters : 0) / (sv ? SAVE_FUEL_K : 1);
       if (used > 0) { this.perLap = this.measured ? this.perLap * 0.6 + used * 0.4 : used; this.measured = true; }
-      const dl = this.life0 - life;
+      const dl = (this.life0 - life) / (sv ? SAVE_WEAR : 1);
+      if (dl > 0) this.wearN = (this.wearN || 0) + 1;
       if (dl > 0) this.wearLap = this.wearLap ? this.wearLap * 0.6 + dl * 0.4 : dl;
     }
     this.fuel0 = f.liters; this.life0 = life; this.stops0 = pit.stops;
     if ((e.car.fuel && !this.perLap) || pit.state !== 'none') return null;
     const plan = pitPlan({ liters: f.liters, tank: f.tank, perLap: this.perLap || 0, lapsLeft, life, wearLap: this.wearLap, wear: this.wear && !!(e.car.rt || e.car.sw), pos, n, k: this.k, type: this.type });
     this.save = plan.save;
+    if (plan.giveUp && this.type === 'save' && (this.wearN || 0) < 2 && !plan.pit) plan.giveUp = false; // 減りを2周測るまでは決めない（1周目はスタートの分で多めに出る）
+    if (plan.giveUp && this.type === 'save') { this.gaveUp = { from: this.type, lap: this.lapsDone ?? null }; this.type = 'std'; } // 温存でもピットを省けない：普通の作戦へ（表示も普通に）
     if (plan.pit) {
       const rt = e.car.rt;
       pit.request(plan.liters, plan.tires ? (rt ? { compound: rt.compound } : { street: true }) : null);
@@ -284,8 +310,9 @@ export class EnduStrategy {
 }
 
 // 燃費走行（温存）：アクセルを抑え（直線の終わりの手前で早めに戻すのに近い）、コーナーの速さも少し落とす（SAVE_PACE。タイヤのすべりが減る）。
-// 1周 数% 遅く、燃料は1割ほど少なく、タイヤの減りは SAVE_WEAR 倍くらい（tools/endu_ai_test.mjs で測る）
-export const SAVE_THROTTLE = 0.8, SAVE_PACE = 0.97, SAVE_WEAR = 0.85;
+// 1台で走らせて測ると（つくば・鈴鹿の5台）：1周 3〜6% 遅く、燃料 ×0.77〜0.84（SAVE_FUEL_K）、タイヤの減り ×0.65〜0.75（SAVE_WEAR は控えめに 0.75。以前は 0.85 と見ていた）。
+// SAVE_FUEL：温存の作戦が燃費走行で補えるとみる燃料の不足の割合（燃費走行で減る 16% ほどのうちの 7 割。賭けすぎてもガス欠はしない：fuelNow で入る）
+export const SAVE_THROTTLE = 0.8, SAVE_PACE = 0.97, SAVE_WEAR = 0.75, SAVE_FUEL = 0.12, SAVE_FUEL_K = 0.82;
 export function saveDrive(e, dt, others) {
   const b = e.ai.boost;
   e.ai.boost = b * SAVE_PACE;

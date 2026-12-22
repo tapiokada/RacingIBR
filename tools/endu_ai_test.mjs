@@ -3,7 +3,7 @@
 // ・COMPRESS=K：燃料の減り（fuelRate）とタイヤの減り（tireWearK）を K 倍にして、レースの時間を 60/K 分にする
 //   （1周あたりの減りが K 倍なので、タンク・タイヤ1セットで走れる周回は 1時間耐久の 1/K。ピットの判断は周回で数えるので同じ形になる。
 //    ピットの作業時間・ピットロードの時間は縮めないので、ピットで失う時間の割合は本物より大きい）
-// ・合格：タイヤを替えた車が 40% 以上、ガス欠 0台、全車がチェッカーを受ける、作戦の違いが出る（ピット・タイヤ交換の回数が 2通り以上、燃費走行（温存）が 5% を超える車がいる）
+// ・合格：タイヤを替えた車が 70% 以上（作戦どおり替えずに走りきった引っ張り・温存の車は除く）、引っ張りの車がゴール・ピットで 18% を切らない、温存のままピットに入った車が無い、ガス欠 0台、全車がチェッカーを受ける、作戦の違いが出る（ピット・タイヤ交換の回数が 2通り以上か、最初のピットの周が 2周以上ばらつく）
 // usage: node tools/endu_ai_test.mjs   （KEY=suzuka_gp CLS=C COMPRESS=4 MIN=60 SEED=1 VERBOSE=1。COMPRESS の既定は縮めたレースが約11周になる倍率）
 import { LAYOUTS } from '../src/data/map.js';
 import { getCoursePath, resolveWalls } from '../src/physics/track.js';
@@ -17,7 +17,7 @@ import { CARS } from '../src/data/cars.js';
 import { RIVAL_BY_ID } from '../src/data/rivals.js';
 import { pickEntrants, refLap } from '../src/data/races.js';
 import { LapTracker } from '../src/modes/common.js';
-import { AIPit, EnduStrategy, saveDrive, STRATS } from '../src/modes/aipit.js';
+import { AIPit, EnduStrategy, saveDrive, STRATS, STRETCH_FLOOR, SAVE_FLOOR } from '../src/modes/aipit.js';
 
 const KEY = process.env.KEY || 'tsukuba_2000', CLS = process.env.CLS || 'C', MIN = +(process.env.MIN || 60);
 const SEED = +(process.env.SEED || 1), VERBOSE = !!process.env.VERBOSE;
@@ -79,7 +79,8 @@ const changed = cars.filter((c) => c.pit.tireStops > 0).length, dry = cars.filte
 console.log(`${KEY} クラス${CLS} ${MIN}分耐久（${K}倍に縮めて ${(dur / 60).toFixed(1)}分）  計算 ${wall.toFixed(0)}秒`);
 res.forEach((c, i) => {
   const r = RIVAL_BY_ID[c.id];
-  console.log(`${i + 1}. ${r.name.padEnd(8)} ${r.car.padEnd(9)} [${(STRATS[c.strat.type] || '普通').padEnd(6, '　')}] ${String(c.finLaps ?? c.tr.lap).padStart(3)}周  ピット${c.pit.stops}回（タイヤ${c.pit.tireStops}）  ゴールのタイヤ ${c.endLife != null ? (c.endLife * 100).toFixed(0) : '--'}%  燃料 ${c.car.fuel.liters.toFixed(1)}L  燃費走行 ${(c.saveT / Math.max(1, c.fin ?? t) * 100).toFixed(0)}%  ${c.dry > 0.5 ? `ガス欠 ${c.dry.toFixed(1)}s ` : ''}${c.log.join(' ')}`);
+  const sl = c.strat.gaveUp ? `${STRATS[c.strat.gaveUp.from]}→普通L${c.strat.gaveUp.lap}` : STRATS[c.strat.type] || '普通';
+  console.log(`${i + 1}. ${r.name.padEnd(8)} ${r.car.padEnd(9)} [${sl.padEnd(6, '　')}] ${String(c.finLaps ?? c.tr.lap).padStart(3)}周  ピット${c.pit.stops}回（タイヤ${c.pit.tireStops}）  ゴールのタイヤ ${c.endLife != null ? (c.endLife * 100).toFixed(0) : '--'}%  燃料 ${c.car.fuel.liters.toFixed(1)}L  燃費走行 ${(c.saveT / Math.max(1, c.fin ?? t) * 100).toFixed(0)}%  ${c.dry > 0.5 ? `ガス欠 ${c.dry.toFixed(1)}s ` : ''}${c.log.join(' ')}`);
   if (VERBOSE) console.log('   ', c.laps.map((x) => x.toFixed(1)).join(' '));
 });
 // 作戦の違いが実際に出ているか：ピットの回数・タイヤ交換の回数・燃費走行の割合の分布
@@ -87,7 +88,18 @@ const hist = (f) => { const m = {}; for (const c of cars) { const v = f(c); m[v]
 const saveP = (c) => c.saveT / Math.max(1, c.fin ?? t);
 console.log(`作戦 ${hist((c) => STRATS[c.strat.type] || '普通')}`);
 console.log(`ピットの回数 ${hist((c) => c.pit.stops)}　タイヤ交換 ${hist((c) => c.pit.tireStops)}　燃費走行 ${cars.map((c) => `${(saveP(c) * 100).toFixed(0)}%`).join(' ')}　最初のピットの周 ${cars.map((c) => c.firstPit ?? '-').join(' ')}`);
-const variety = new Set(cars.map((c) => `${c.pit.stops}/${c.pit.tireStops}`)).size >= 2 && cars.some((c) => saveP(c) > 0.05);
-const ok = changed / cars.length >= 0.4 && dry === 0 && unfinished === 0 && variety;
-console.log(`STAT tireChanged=${changed}/${cars.length} (${Math.round((changed / cars.length) * 100)}%) dry=${dry} unfinished=${unfinished} variety=${variety} → ${ok ? 'OK' : 'NG'}`);
+// 作戦の違い：ピット・タイヤ交換の回数が 2通り以上か、最初のピットの周が 2周以上ばらつく（全車1回ずつでも、引っ張り・早めのピットで時期が分かれる）。
+// 燃費走行は、温存で省けるときだけするので、必ず出るとは限らない（省けない温存の車は普通に切り替える。以前は「燃費走行が 5% を超える車がいる」も条件にしていた）
+const fp = cars.map((c) => c.firstPit).filter((x) => x != null);
+const variety = new Set(cars.map((c) => `${c.pit.stops}/${c.pit.tireStops}`)).size >= 2 || (fp.length > 1 && Math.max(...fp) - Math.min(...fp) >= 2);
+// タイヤ交換の割合：作戦どおりに替えずに走りきった車（引っ張り：ゴールで 18% 以上・温存：20% 以上）は数えない（以前の合格は全体の 40% 以上。最初の目標は 80%）
+const type0 = (c) => c.strat.gaveUp?.from || c.strat.type;
+const planned0 = (c) => c.pit.tireStops === 0 && ((type0(c) === 'stretch' && c.endLife >= STRETCH_FLOOR) || (c.strat.type === 'save' && c.endLife >= SAVE_FLOOR));
+const elig = cars.filter((c) => !planned0(c)), chg = elig.filter((c) => c.pit.tireStops > 0).length;
+// 作戦どおりか：引っ張りの車はゴールでもピットでも 18% を切らない。最後まで温存の車はピットに入っていない（入るなら普通へ切り替えている）
+const lifePit = (c) => Math.min(...c.log.map((x) => +(/残(\d+)%/.exec(x)?.[1] ?? 100)));
+const stretchBad = cars.filter((c) => type0(c) === 'stretch' && (c.endLife < STRETCH_FLOOR || lifePit(c) < STRETCH_FLOOR * 100));
+const saveBad = cars.filter((c) => c.strat.type === 'save' && c.pit.stops > 0);
+const ok = chg / Math.max(1, elig.length) >= 0.7 && dry === 0 && unfinished === 0 && variety && !stretchBad.length && !saveBad.length;
+console.log(`STAT tireChanged=${changed}/${cars.length}（作戦どおり替えずに走りきった ${cars.length - elig.length}台を除くと ${chg}/${elig.length}＝${Math.round((chg / Math.max(1, elig.length)) * 100)}%。合格 70% 以上） dry=${dry} unfinished=${unfinished} variety=${variety} 引っ張りの限度割れ=${stretchBad.length} 温存のままピット=${saveBad.length} → ${ok ? 'OK' : 'NG'}`);
 process.exit(ok ? 0 : 1);

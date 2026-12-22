@@ -74,7 +74,8 @@ export function spStep(bt, dt, impP = 0, impR = 0) {
 //   守り：前にいて、後ろ defend m 以内に迫られた → 相手の横の位置の 60% へ寄せる（一度決めたら hold 秒は変えない＝蛇行しない）。60km/h 未満では何もしない
 //   c：状態（bt.craft）。ctx：{ gap（+ = 相手（プレイヤー）が前）, latMe, latOpp（コースの中心からの横の位置。+ が右）, hw（道の半幅）, v [m/s], swap（このフレームの入れ替わり：-1 = 自分が抜かれた）, W（車幅）,
 //     path・i（自分のコースと点の番号。この先のコーナーを見る。省略可） }
-//   tools/sp_battle_test.mjs --pass で抜き返しの割合（15〜35% が目安。0% か 60% 超で失敗）を測る
+//   tools/sp_battle_test.mjs --pass で抜き返しの割合（目安 20〜35%。全体で 15% 未満・40% 超、0% のコースがあれば失敗）を測る。
+//   抜き返しはほとんど抜かれた直後の最初のコーナーで決まる（ライバルがそのコーナーのイン側の車線にいるか）。同じ車・同じ腕前の AI 同士では、バトルの途中ではまず抜き返せない
 export const SP_CRAFT = { attackT: 16, tow: 0.3, attack: 1.02, chase: 1.01, dive: 1.06, diveT: 5, lane: 1.75, close: 25, side: 12, defend: 15, hold: 3, minV: 60 / 3.6, cornerAhead: 110, cornerK: 0.006, draft: 35 };
 // この先 dist m 以内の最初のコーナー（|曲率| > k）のイン側（+1 = 右、-1 = 左、0 = 無し）
 // d0：これより手前（m）のコーナーは数えない（いまコーナーの中にいるかは spCornerAhead(path, i, 15)）

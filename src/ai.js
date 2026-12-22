@@ -252,7 +252,7 @@ export class RaceAI {
     // ペダルはブレーキポイントで要る減速度から踏む量を決め、ハンドルはラインの曲がりから前もって切る（ultraSteer）
     // 初級は限界から大きく余裕（1 周で中級より 1 割ほど遅い）、特級・超級は限界のすぐ手前まで（planMargins）
     this.planned = canPlan; this.fullBrake = opts.fullBrake !== false;
-    if (this.planned) { const P = planProfile(path, car.spec, skill, this.level); this.profile = P.v; this.lim = P.L; this.mrg = P.M; this.kS = P.k; car.sportShift = true; }
+    if (this.planned) { const P = planProfile(path, car.spec, skill, this.level, opts.planS ? { sMax: opts.planS } : {}); this.profile = P.v; this.lim = P.L; this.mrg = P.M; this.kS = P.k; car.sportShift = true; }
     // 超級：ライバルごとに学習した目標速度（opts.rid：ライバルの id。学習していない車はそのまま。計算した目標速度で走るときは使わない）
     if (this.level === 'super' && !this.planned && opts.rid && opts.learn !== false) { const f = learnedFactors(path.C.id, opts.rid); if (f) { this.profile = applyFactors(this.profile, path, f); this.learned = true; } }
     // 段階4：追い抜き（ライン候補・それぞれの目標速度・ライン上の累積時間）

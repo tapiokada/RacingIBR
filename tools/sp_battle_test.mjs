@@ -5,7 +5,7 @@
 //   node tools/sp_battle_test.mjs --pass     … 抜き返しの確認：プレイヤーの代わりの AI がライバルを抜いた直後（3m 前・入れ替わり 1回）から始める。
 //                                              ライバルが抜き返した（入れ替わり 2回以上）割合を見る。--nocraft で抜き返しなしと比べる
 //   （AI 同士では、後ろの車が同じ車の前の車を抜けない：RaceAI の中級に追い抜きの判断が無いため。人が抜いた場面は --pass で作る）
-//   --pass の成功：抜き返しの割合が 0% より大きく 60% 以下（目安 15〜35%）、時間の中央値 45〜90秒・45〜90秒が 55% 以上
+//   --pass の成功：抜き返しの割合が全体で 15〜40%（目安 20〜35%）で 0% のコースが無い、時間の中央値 45〜90秒・45〜90秒が 55% 以上
 // プレイヤーの代わりの AI（同じ車・腕前 ±0.02）が、ライバルの斜め後ろ 8m（パッシングのあとの並走）からバトルを始める。
 // 判定は rivalbattle.js の spStep・spCraft（ゲームと同じ）。新環状は本線の終わり（C1 への JCT の 300m 手前）で引き分け。
 // 成功の目安：決着したバトルの時間の中央値が 45〜90秒、45〜90秒に入る割合 60% 以上
@@ -31,12 +31,12 @@ const TRACKS = [
 ];
 const wrap = (path, d) => { if (path.open) return d; const L = path.length; if (d > L / 2) d -= L; if (d < -L / 2) d += L; return d; };
 
-function battle(T, r, dSkill, s0) {
+function battle(T, r, dSkill, s0, side = 1) {
   const { path, corr, ground } = T;
   const mk = () => new Vehicle(buildSpec(r.car, r.parts, r.setup || null), { auto: true, ...(ground ? { ground } : {}) });
   const P = mk(), R = mk();
   const pr = lanePose(path.C, PASS ? s0 - 3 : s0), pp = lanePose(path.C, PASS ? s0 : s0 - 8);
-  const latR = PASS ? 1.9 : 1.6, latP = PASS ? -1.9 : -1.6; // ライバルは左の車線・プレイヤーは右の車線（横の位置は + が右）
+  const latR = (PASS ? 1.9 : 1.6) * side, latP = -latR; // side 1：ライバルは左の車線・プレイヤーは右の車線（横の位置は + が右）。-1：反対
   R.place(pr.x + Math.cos(pr.h) * -latR, pr.z - Math.sin(pr.h) * -latR, pr.h, 80 / 3.6, pr.y);
   P.place(pp.x + Math.cos(pp.h) * -latP, pp.z - Math.sin(pp.h) * -latP, pp.h, 80 / 3.6, pp.y);
   const aR = new RaceAI(R, path, r.skill, { margin: r.margin, level: 'mid' });
@@ -64,8 +64,9 @@ function battle(T, r, dSkill, s0) {
     const qP = path.project(P.x, P.z, hP), qR = path.project(R.x, R.z, hR); hP = qP.i; hR = qR.i;
     bt.gap += wrap(path, qP.s - sP) - wrap(path, qR.s - sR); sP = qP.s; sR = qR.s;
     const st = spStep(bt, FR, impP, impR);
+    if (st.swap && bt.swaps === 2) bt.t2 = bt.t; // 抜き返した時刻
     if (CRAFT) { const c = spCraft(C, FR, { gap: bt.gap, latMe: qR.lat, latOpp: qP.lat, hw: path.hw[qR.i], v: R.speed, swap: st.swap > 0 ? -1 : 0, W: R.spec.car.width, path, i: qR.i }); aR.boost = c.boost; aR.holdLat = c.holdLat; aR.spAttack = !!c.spAttack; R.draftMin = c.tow || 0; }
-    if (st.end) return { res: st.end, t: bt.t, swaps: bt.swaps || 0 };
+    if (st.end) return { res: st.end, t: bt.t, swaps: bt.swaps || 0, t2: bt.t2 };
     if (path.open && (qP.s > path.length - 300 || qR.s > path.length - 300)) return { res: 'draw', t: bt.t, swaps: bt.swaps || 0 };
   }
   return { res: 'cap', t: CAP, swaps: bt.swaps || 0 };
@@ -74,11 +75,17 @@ function battle(T, r, dSkill, s0) {
 const out = [];
 const t0 = Date.now();
 for (const T of QUICK ? TRACKS.slice(0, 1) : TRACKS) {
-  for (const r of T.rivals) for (const [k, d] of [[0, -0.02], [1, 0.02]]) {
-    const b = battle(T, r, d, T.s0[k]);
+  // --pass：抜き返しは、抜かれた所のすぐ先のコーナーの向き（ライバルがイン側の車線にいるか）で大きく変わる。決まった2か所・左の車線だけから始めると、
+  // その2か所の先のコーナーでコースごとの割合が決まってしまった（C1 内回り・新環状 CCW が 0%）。
+  // そこで1人4戦を、コースの上に散らした位置（黄金比で順にずらす）から、左右の車線を2戦ずつで始める（腕前差も ±0.02 を2戦ずつ）
+  const span = T.path.open ? [400, T.path.length - 5000] : [0, T.path.length];
+  const runs = PASS ? [[-0.02, 1], [0.02, 1], [0.02, -1], [-0.02, -1]] : [[-0.02, 1], [0.02, 1]];
+  T.rivals.forEach((r, j) => runs.forEach(([d, side], m) => {
+    const s0 = PASS ? span[0] + (span[1] - span[0]) * ((((j * runs.length + m + 1) * 0.6180339887) % 1)) : T.s0[m];
+    const b = battle(T, r, d, s0, side);
     out.push({ ...b, who: r.id, track: T.name });
-    console.log(T.name.padEnd(8), r.id.padEnd(13), `腕前差 ${d > 0 ? '+' : ''}${d}`, b.res.padEnd(4), `${b.t.toFixed(1)}s`, `入れ替わり ${b.swaps}`);
-  }
+    console.log(T.name.padEnd(8), r.id.padEnd(13), `腕前差 ${d > 0 ? '+' : ''}${d}`, side > 0 ? '左' : '右', `${s0.toFixed(0).padStart(5)}m`, b.res.padEnd(4), `${b.t.toFixed(1)}s`, `入れ替わり ${b.swaps}`);
+  }));
 }
 const dec = out.filter((b) => b.res === 'win' || b.res === 'lose'), ts = dec.map((b) => b.t).sort((a, b) => a - b);
 const med = ts.length ? ts[Math.floor(ts.length / 2)] : NaN, band = dec.filter((b) => b.t >= 45 && b.t <= 90).length / Math.max(1, dec.length);
@@ -87,11 +94,15 @@ console.log(`--- ${OLD ? '以前の設定' : '今の設定'}${PASS ? '（一度�
 console.log(`時間の中央値 ${med.toFixed(1)}秒　45〜90秒 ${(band * 100).toFixed(0)}%　入れ替わりがあった ${(sw * 100).toFixed(0)}%（平均 ${(out.reduce((a, b) => a + b.swaps, 0) / out.length).toFixed(2)}回）`);
 const passed = out.filter((b) => b.swaps >= 1 && PASS), re = passed.filter((b) => b.swaps >= 2).length / Math.max(1, passed.length);
 if (PASS) {
-  console.log(`一度抜かれた ${passed.length}戦のうち、ライバルが抜き返した ${(re * 100).toFixed(0)}%（目安 15〜35%。0% か 60% 超で失敗）`);
+  console.log(`一度抜かれた ${passed.length}戦のうち、ライバルが抜き返した ${(re * 100).toFixed(0)}%（目安 20〜35%。15% 未満・40% 超・0% のコースがあれば失敗）`);
   const by = {}; for (const b of passed) { const k = (by[b.track] ||= [0, 0]); k[0]++; if (b.swaps >= 2) k[1]++; }
   console.log('  コースごと：' + Object.entries(by).map(([k, [n, r]]) => `${k} ${r}/${n}`).join('　'));
+  const t2 = passed.filter((b) => b.t2 != null).map((b) => b.t2).sort((a, b) => a - b);
+  if (t2.length) console.log(`  抜き返した時刻（始めてから）：中央値 ${t2[t2.length >> 1].toFixed(1)}秒・15秒以内 ${t2.filter((x) => x <= 15).length}/${t2.length}`);
+  var courseZero = Object.values(by).some(([n, r]) => r === 0);
 }
-// 判定：ふだんは時間（中央値 45〜90秒・45〜90秒が 60% 以上）。--pass は抜き返しの割合（0% は抜き返していない、60% 超は抜き返しすぎ）と時間（中央値 45〜90秒・45〜90秒が 55% 以上）
-const pass = OLD || !CRAFT || (PASS ? re > 0 && re <= 0.6 && med >= 45 && med <= 90 && band >= 0.55 : med >= 45 && med <= 90 && band >= 0.6);
+// 判定：ふだんは時間（中央値 45〜90秒・45〜90秒が 60% 以上）。--pass は抜き返しの割合（全体で 15〜40%、0% のコースがあれば失敗）と時間（中央値 45〜90秒・45〜90秒が 55% 以上）。
+// --pass は 152戦（1人4戦）：45〜90秒の割合のばらつき（標準誤差）は約 4 ポイントなので、55% は測った値（63〜66%）から 2 標準誤差ほど下
+const pass = OLD || !CRAFT || (PASS ? re >= 0.15 && re <= 0.4 && !courseZero && med >= 45 && med <= 90 && band >= 0.55 : med >= 45 && med <= 90 && band >= 0.6);
 console.log(pass ? 'OK' : 'NG');
 process.exit(pass ? 0 : 1);

@@ -41,7 +41,8 @@ export function autoRivals(n, level, playerRating, keep = []) {
 
 // 強さの上乗せ（上位の Lv の区別）：自分の車が強いと、目安の戦闘力がライバルの最大（1622）を超えて同じ顔ぶれになり、
 // Lv9 と Lv10 が同じになる。選んだライバルの戦闘力の平均が目安に届かない分を Lv の段数で数え（目安の 1.1 倍ごとに 1 段。
-// 0.5 段までは誤差として数えない。最大 BOOST_MAX＝8 段。以前は 6 段で Lv9 と Lv10 が同じ上乗せになることがあった）、その分だけ AI の腕前を上げ（1段 +0.006、上限 1.0）、
+// 0.5 段までは誤差として数えない。最大 BOOST_MAX＝8 段。以前は 6 段で Lv9 と Lv10 が同じ上乗せになることがあった）、その分だけ AI の腕前を上げ（1段 +0.008、0.99 まで。
+// 上位のライバルは 0.95〜0.98 で、走りの計算（aiplan.js の planMargins）は 0.97 で頭打ちだったので、上乗せした車だけ 0.99 まで限界の近さに出す：boostPlanS）、
 // 他車との横の間隔の余裕を詰める（1段 −8%、下限 0.35＝攻撃的な性格と同じ）。顔ぶれが足りているときは 0（何も変えない）
 export const BOOST_MAX = 8;
 export function arcadeBoost(level, playerRating, rivals) {
@@ -50,13 +51,16 @@ export function arcadeBoost(level, playerRating, rivals) {
   const b = Math.log(levelTarget(playerRating, level) / avg) / Math.log(1.1) - 0.5;
   return Math.round(Math.max(0, Math.min(BOOST_MAX, b)) * 100) / 100;
 }
-export const boostSkill = (skill, b) => (b > 0 ? Math.min(1, skill + 0.006 * b) : skill);
 // 腕前の上乗せだけでは速さがほとんど変わらない（再採点：+0.036 で 0.3% 未満）ので、車にも上乗せ：1段ごとにトルク ×(1+BOOST.pwr)（段数ぶん掛けていく）と
 // 軽量化（車重 −BOOST.mass×段数。−15%＝BOOST.massMax まで）。グリップ・ブレーキの容量は上げない：以前は 1段ごとに ×1.05 で 8段 ×1.48 になり、
 // ストリートタイヤで 1.4G 曲がる車になっていた（実車で無理のない「パワーと軽さ」の差にする。軽いぶん曲がる・止まる速さも少し上がる）。
-// 1段の差（つくば・node tools/arcade_level_test.mjs）：Lv6→7 1.0%・7→8 0.8%・8→9 0.8%・9→10 0.5%。グリップを上げていたとき（約 2%）より小さく、
-// 目安の 1.5% には届かない（上位のライバルの車はコーナーで決まり、トルク +30% でもつくばのラップは 0.6〜3%、車重 −15% で約 2% しか縮まない）
-export const BOOST = { pwr: 0.08, mass: 0.033, massMax: 0.15 };
+// 1段の差（つくば・node tools/arcade_level_test.mjs。2・3周目の平均）：Lv6→7 0.95%・7→8 0.84%・8→9 0.61%・9→10 0.77%（鈴鹿 Lv8→9 0.93%・9→10 0.88%）。
+// 前の版（車重 1段 −3.3%・腕前 +0.006）は同じ測り方で つくば 1.14・0.83・0.84・0.61%、鈴鹿 0.80・0.82%。グリップを上げていたとき（約 2%）より小さく、
+// 目安の 1.5% には届かない（上位のライバルの車はコーナーで決まり、トルク +30% でもつくばのラップは 0.6〜3%、車重 −15% で約 2% しか縮まない。腕前 0.97→0.99 は 0.2%）。
+// 車重は 1段 −3%（Lv10 の約 4.6 段で上限の −15% に届かないように。以前の −3.3% では Lv10 で上限に当たり、Lv9→10 の差が縮んでいた）
+export const BOOST = { pwr: 0.08, mass: 0.03, massMax: 0.15, skill: 0.008, skillMax: 0.99 };
+export const boostPlanS = (b) => (b > 0 ? 1.12 : undefined); // RaceAI の planS（aiplan.js の planMargins の sMax。上乗せした腕前 0.97〜0.99 を限界の近さに出す）
+export const boostSkill = (skill, b) => (b > 0 ? Math.max(skill, Math.min(BOOST.skillMax, skill + BOOST.skill * b)) : skill);
 export const boostPower = (b) => (b > 0 ? Math.pow(1 + BOOST.pwr, b) : 1);
 export const boostMass = (b) => (b > 0 ? 1 - Math.min(BOOST.massMax, BOOST.mass * b) : 1);
 export function boostSpec(sp, b) {

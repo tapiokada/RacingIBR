@@ -11,8 +11,10 @@ const G = 9.81, VMAX = 95;
 
 // 腕前（skill 0.8〜0.97）と AI レベルから余裕（限界に対する割合）
 export const PLAN_EASY = { lat: +(globalThis.process?.env?.EASY_LAT || 0.7), brk: +(globalThis.process?.env?.EASY_BRK || 0.6) };
-export function planMargins(skill, level = 'mid') {
-  const s = Math.max(0, Math.min(1, (skill - 0.8) / 0.17));
+// sMax：腕前の割合の上限（ふだん 1＝腕前 0.97 で頭打ち）。ARCADE の上位の Lv の上乗せ（data/arcade.js の boostPlanS）だけ 1.12（腕前 0.99）まで：
+// 中級・上級でも限界の 0.96・0.93 まで攻める（特級の下限と同じくらい。グリップ・ブレーキの容量は変えない）
+export function planMargins(skill, level = 'mid', sMax = 1) {
+  const s = Math.max(0, Math.min(sMax, (skill - 0.8) / 0.17));
   if (level === 'easy') return { ...PLAN_EASY }; // 初級：中級より 1 周で 1 割ほど遅い
   if (level === 'super') return { lat: 0.97 + 0.015 * s, brk: 0.91 + 0.03 * s }; // 超級：限界の 0.97〜0.985・0.91〜0.94
   if (level === 'special') return { lat: 0.96 + 0.015 * s, brk: 0.9 + 0.03 * s }; // 特級
@@ -39,7 +41,7 @@ function smoothCurv(path, R = 5) {
 
 // 目標速度の配列（ライン上の点ごと [m/s]）と、計画に使った限界・余裕
 export function planProfile(path, spec, skill, level = 'mid', extra = {}) {
-  const L = carLimits(spec), M = { ...planMargins(skill, level), ...(extra.margins || {}) };
+  const L = carLimits(spec), M = { ...planMargins(skill, level, extra.sMax ?? 1), ...(extra.margins || {}) };
   const n = path.n, open = path.open, v = new Float32Array(n);
   const k = smoothCurv(path);
   const wrap = (i) => (open ? Math.max(0, Math.min(n - 1, i)) : ((i % n) + n) % n);

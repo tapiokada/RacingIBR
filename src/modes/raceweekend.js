@@ -19,7 +19,7 @@ import { activeCar, fuelState, fmtMoney, fmtTime, recordCircuitLap, recordCircui
 import { Night } from '../render/night.js';
 import { StreetWear } from '../physics/racetire.js';
 import { rivalFuel } from '../physics/vehicle.js';
-import { addCupResult, cupDone, racePoints, medalOf, CUP_BY_ID, boostSkill, boostMargin, boostSpec, fuelPerLapEst, fuelLoad, fuelLoadName, countArcade } from '../data/arcade.js';
+import { addCupResult, cupDone, racePoints, medalOf, CUP_BY_ID, boostSkill, boostMargin, boostSpec, boostPlanS, fuelPerLapEst, fuelLoad, fuelLoadName, countArcade } from '../data/arcade.js';
 import { openSetup } from '../ui/setup.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { LapTracker, pauseMenu, raceStartS } from './common.js';
@@ -175,7 +175,7 @@ export class RaceWeekendMode {
       e.id = id;
       const p = placeFn(k);
       e.car.place(p.x, p.z, p.h, 0);
-      e.ai = new RaceAI(e.car, this.path, boostSkill(r.skill, bst), { margin: boostMargin(r.margin, bst), rid: r.id, hazard: true, racecraft: this.phase === 'race' }); // 決勝：ペースのばらつき・ミス・スタートの反応（A4）
+      e.ai = new RaceAI(e.car, this.path, boostSkill(r.skill, bst), { margin: boostMargin(r.margin, bst), planS: boostPlanS(bst), rid: r.id, hazard: true, racecraft: this.phase === 'race' }); // 決勝：ペースのばらつき・ミス・スタートの反応（A4）
       this.cars.push(e);
     });
   }
