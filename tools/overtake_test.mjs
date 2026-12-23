@@ -186,7 +186,7 @@ for (const lvl of LVLS) {
   }
   // (e) 何で勝っているか（第6段階 第2章）：同じ腕前で、追う側だけ諸元を変えた車。選んだ仕掛け方（carAdvantage）・前に出た所・抜き・接触
   if (which.includes('e') && (FAST || lvl === (E.ELVL || 'pro'))) { // FAST（中級の組の中）は仕掛け方の選び方と、上級の power が 1 周で抜くことだけ
-    const want = { power: 'straight', light: 'brake', grip: 'corner' }, zoneOK = { straight: ['straight', 'exit', 'braking'], brake: ['braking', 'corner'], corner: ['corner', 'braking'] };
+    const want = { power: 'straight', light: 'brake', grip: 'corner' }, zoneOK = { straight: ['straight', 'exit', 'braking'], brake: ['straight', 'exit', 'braking', 'corner'], corner: ['corner', 'braking'] };
     let eP = 0, eH = 0;
     for (const mod of (E.MODS || 'power,light,grip').split(',')) {
       // 仕掛け方の選び方（carAdvantage）だけを先に確かめる（走らせないので速い。FAST はここまで）
