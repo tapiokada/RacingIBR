@@ -61,11 +61,12 @@ function mkPlayer(car, lvl, { paceK = 1, skill = 0.92, vary = 0, craft = false, 
 function player(kind, lvl, laps, sd, po = {}) {
   seed = 21 + sd * 97;
   const A = mk(po.mod), P = mk(), off = sd * 37, s0 = sStr - 200 + off, g0 = kind === 'lead' ? 14 + (sd % 3) * 5 : kind === 'behind' ? -14 - (sd % 3) * 4 : 0;
-  const side = sd % 2 ? 1 : -1;
-  if (kind === 'side') { place(A, s0, 0, 30); const q = path.posAt(s0, 0), i = path.project(q.x, q.z).i, c = path.lineOff[i] + (path.lineOff[i] > 0 ? -3 : 3); const p = path.posAt(s0, c); P.place(p.x, p.z, p.h, 30); po.hold = c; } else { place(A, s0, 0, 30); place(P, s0 + g0, 0, 30); }
+  // 置く位置は、それぞれの AI の線（上級は線が違う）の上。side は AI の線から道の内側へ 3m
   const aiA = mkAI(A, { level: lvl, skill: 0.92, racecraft: true, mistakes: false }), aiP = mkPlayer(P, lvl, { ...po, sd: sd + 1 });
   if (aiA.rc) { aiA.rc.react = 0; aiA.rc.rate = 0; aiA.rc.sigma = 0; aiA.rc.pace = aiA.rc.form = 1; }
-  if (kind === 'side') aiP.ai.holdLat = po.hold;
+  place(A, s0, 0, 30, aiA.path);
+  const lo = aiA.path.lineOff[path.project(path.posAt(s0, 0).x, path.posAt(s0, 0).z).i], hold = lo + (lo > 0 ? -3 : 3);
+  if (kind === 'side') { const p = path.posAt(s0, hold); P.place(p.x, p.z, p.h, 30); aiP.ai.holdLat = hold; } else place(P, s0 + g0, 0, 30, aiP.ai.path);
   let t = 0, k = 0, dA = 0, dP = g0, pA = s0, pP = s0 + g0, hits = 0, cT = -9, first = null, passes = 0, last = Math.sign(g0) || 0, wall = 0, wT = -9, yN = 0, yD = 0, near = 0;
   while (dA < laps * path.length && t < laps * 130) {
     if (k++ % AIN === 0) { aiA.update(dt * AIN, [P]); aiP.update(dt * AIN, [A]); updateDraft([A, P], dt * AIN); }
