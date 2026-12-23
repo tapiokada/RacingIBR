@@ -43,7 +43,7 @@ function smoothCurv(path, R = 5) {
 export function planProfile(path, spec, skill, level = 'mid', extra = {}) {
   const L = carLimits(spec), M = { ...planMargins(skill, level, extra.sMax ?? 1), ...(extra.margins || {}) };
   const n = path.n, open = path.open, v = new Float32Array(n);
-  const k = smoothCurv(path);
+  const k = smoothCurv(path), kvA = new Float32Array(n);
   const wrap = (i) => (open ? Math.max(0, Math.min(n - 1, i)) : ((i % n) + n) % n);
   const aLat = (vv) => M.lat * L.aLat(vv), aBrk = (vv) => M.brk * L.aBrk(vv);
   for (let i = 0; i < n; i++) {
@@ -52,6 +52,7 @@ export function planProfile(path, spec, skill, level = 'mid', extra = {}) {
     let ds1 = path.s[i] - path.s[a], ds2 = path.s[b] - path.s[i];
     if (!open) { if (ds1 <= 0) ds1 += path.length; if (ds2 <= 0) ds2 += path.length; }
     const kv = ds1 > 1 && ds2 > 1 ? ((path.y[b] - path.y[i]) / ds2 - (path.y[i] - path.y[a]) / ds1) / ((ds1 + ds2) / 2) : 0;
+    kvA[i] = kv;
     const kk = Math.abs(k[i]);
     // v²κ = (a0 + c·v²)·(1 + v²κv/g)（横G は荷重に比例）→ v² = a0 / (κ − c − a0·κv/g)（κv の項は凸のときだけ）
     const a0 = M.lat * L.a0, c = M.lat * L.c;
@@ -78,5 +79,34 @@ export function planProfile(path, spec, skill, level = 'mid', extra = {}) {
       if (vb < v[i]) v[i] = vb;
     }
   }
-  return { v, L, M, k };
+  return { v, L, M, k, kv: kvA };
+}
+
+// ---- A0（第6段階）：ラインから横へ off m ずらした線を走るときの目標速度 ----
+// ずらした線の曲率：同じ向きに平行にずらした線は、曲がりの内側へ off ずらすと半径が off 縮む（κ' = κ / (1 − κ·off)。+ が右・右旋回で κ > 0）。
+// 道の端（hw − 1.2m）より外へはずらせないので、その点でずらせる分だけで見る
+export function offsetCornerV(P, path, i, off) {
+  const L = P.L, M = P.M, kS = P.k[i];
+  const lo = path.lineOff ? path.lineOff[i] : 0, lim = Math.max(0, path.hw[i] - 1.2);
+  const o = Math.max(-lim, Math.min(lim, lo + off)) - lo;
+  const kk = Math.abs(kS / Math.max(0.25, 1 - kS * o));
+  const a0 = M.lat * L.a0, c = M.lat * L.c, kv = P.kv ? P.kv[i] : 0;
+  const den = kk - c - (kv < 0 ? (a0 * kv) / G : 0);
+  return den <= 1e-6 ? VMAX : Math.min(VMAX, Math.sqrt(a0 / den));
+}
+// 今の点 i から先 D m の「ずらした線のコーナーの速さ」から、計画の減速度（摩擦円の分を引く）で後ろ向きにつないだ今の点の速さ（包絡線）。
+// offAt(j)：点 j でのラインからのずらし量。aK：計画の減速度に掛ける倍率（遅らせたブレーキ B3 で 1 より大きい）
+export function offsetEnvelope(P, path, i, offAt, D, aK = 1) {
+  const n = path.n, open = path.open, L = P.L, M = P.M;
+  let best = VMAX, d = 0;
+  for (let k = 0; d < D; k++) {
+    const j = open ? Math.min(n - 1, i + k) : (i + k) % n;
+    const vc = offsetCornerV(P, path, j, offAt(j));
+    const use = Math.min(1, (vc * vc * Math.abs(P.k[j])) / Math.max(0.1, M.lat * L.aLat(vc)));
+    const ab = Math.max(1.5, aK * M.brk * L.aBrk(vc) * brakeShare(use));
+    best = Math.min(best, Math.sqrt(vc * vc + 2 * ab * d));
+    d += path.lseg[j] || 2;
+    if (open && j === n - 1) break;
+  }
+  return best;
 }
