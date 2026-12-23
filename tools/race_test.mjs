@@ -6,7 +6,9 @@ import { CircuitGround, CIRCUITS } from '../src/physics/circuit.js';
 import { buildSpec } from '../src/physics/spec.js';
 import { Vehicle, collideCars } from '../src/physics/vehicle.js';
 import { updateDraft } from '../src/physics/draft.js';
-import { RaceAI } from '../src/ai.js';
+import { RaceAI as RaceAI0 } from '../src/ai.js';
+// AI=<名前>：試験用の AI（src/ai_<名前>.js の export default のクラス）に切り替える。既定は今の AI（RaceAI）
+const RaceAI = process.env.AI ? (await import(`../src/ai_${process.env.AI}.js`)).default : RaceAI0;
 import { RIVAL_BY_ID } from '../src/data/rivals.js';
 import { pickEntrants, RACE_FORMAT, refLap, simSession, SESSION_LEN } from '../src/data/races.js';
 import { LapTracker } from '../src/modes/common.js';
