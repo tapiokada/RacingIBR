@@ -539,7 +539,8 @@ export class TownMode {
       if ((this.tutTurn || 0) > 1.2) this.tutNext(); // 70°くらい
     } else if (T.step === 3 && inp.hit('flash')) this.tutNext();
     else if (E === 0) {
-      if (tutWins(st) > (T.w0 ?? tutWins(st))) {
+      if (T.w0 == null) { T.w0 = tutWins(st); T.l0 = st.losses || 0; T.own0 = { ...(st.owned || {}) }; } // 念のため（記録の無いまま続きに入ったとき）
+      if (tutWins(st) > T.w0) {
         // 勝った：増えたパーツ（戦利品）を探す
         const got = Object.keys(st.owned || {}).find((id) => (st.owned[id] || 0) > (T.own0?.[id] || 0));
         T.part = got || null;

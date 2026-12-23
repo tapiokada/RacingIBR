@@ -80,6 +80,7 @@ import { ARCADE_LAYOUTS, defaultLaps, MAX_RIVALS, GRID_MODES, autoRivals, arcade
 import { openCarSelect } from '../ui/carSelect.js';
 import { RaceWeekendMode } from './raceweekend.js';
 import { arcadeStrength, midGrid, QUICK_LAPS } from '../data/hints.js';
+import { dailyChallenge, dailyBest, dailyStreak } from '../data/daily.js';
 
 // ARCADE の設定（タイトルに戻っても残す）。rivalsLv：ライバルを自動で選んだ強さ（手動で変えたら null。メダルの対象は 7台を今の強さで自動で選んだときだけ）
 // cond：走る条件（夜・タイヤの摩耗・燃料）。cup：遊んでいるカップ（途中でやめたら捨てる。記録しない）
@@ -310,11 +311,24 @@ export class TitleMode {
 
   showPractice() {
     this.setMenu([
+      this.dailyItem(),
       { label: 'TIME ATTACK', sub: 'セクタータイム・リプレイを記録', action: () => this.pickLayout('ta') },
       { label: 'FREE RUN', sub: 'タイムを気にせず自由に走行', action: () => this.pickLayout('free') },
       { label: 'RECORDS / REPLAY', sub: '記録の確認とリプレイ再生', action: () => this.pickLayout('rec') },
       { label: '戻る', action: () => this.showMain() },
-    ], () => this.showMain(), 'PRACTICE');
+    ], () => this.showMain(), 'PRACTICE', null, { compact: true }); // 今日のチャレンジ（M10）を足しても 720p で「戻る」まで見えるように詰める
+  }
+
+  // 日替わりのチャレンジ（M10。ローカルだけ）：今日のコース × 車（ノーマル）で TIME ATTACK。今日のベスト・この組み合わせの自己ベスト・続けた日数
+  dailyItem() {
+    const ch = dailyChallenge(), L = LAYOUTS.find((x) => x.key === ch.layoutKey);
+    if (!L || !CARS[ch.carId]) return { label: '今日のチャレンジ', disabled: true, sub: '今日は選べません' };
+    const all = loadRecords(), B = dailyBest(courseRecords(all[L.key] || []), ch), n = dailyStreak(all);
+    return {
+      label: '今日のチャレンジ',
+      sub: `${ch.key}：${L.name} × ${CARS[ch.carId].name}（ノーマル）の TIME ATTACK。毎日変わる　今日のベスト ${B.today ? fmtTime(B.today.best) : '—'}　この組み合わせの自己ベスト ${B.ever ? fmtTime(B.ever.best) : '—'}${n ? `　${n}日連続` : ''}`,
+      action: () => this.startPractice('ta', L, null, { carId: ch.carId, equipped: { ...CARS[ch.carId].stock }, color: CAR_COLORS[ch.carId], setup: null, setupKey: null }),
+    };
   }
 
   // コース選択：エリア → レイアウト → 向き（順走・逆走など）

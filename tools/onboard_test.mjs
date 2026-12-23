@@ -5,6 +5,8 @@ import { noteBattle, lossStreak, rivalTendency, rivalHint, sparePartGains, arcad
 import { newGameState, activeCar } from '../src/save.js';
 import { RIVAL_BY_ID, ALL_RIVALS } from '../src/data/rivals.js';
 import { rivalRating, autoRivals, ARCADE_LAYOUTS } from '../src/data/arcade.js';
+import { dailyChallenge, dailyBest, dailyStreak, dayKey, DAILY_LAYOUTS } from '../src/data/daily.js';
+import { CAR_IDS } from '../src/data/cars.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('ok', name); };
@@ -112,5 +114,32 @@ t('おすすめのグリッド：自分が真ん中（8台なら4番手）、ラ
   const r = g.filter((x) => x !== 'player').map(rivalRating);
   for (let i = 1; i < r.length; i++) assert.ok(r[i - 1] >= r[i]);
   assert.ok(ARCADE_LAYOUTS.length > 0);
+});
+// ---- M10：日替わりのチャレンジ ----
+t('日替わり：同じ日は同じ組み合わせ、日によって変わる、長いコースは選ばない', () => {
+  assert.deepEqual(dailyChallenge('2026-12-23'), dailyChallenge('2026-12-23'));
+  const set = new Set(), cars = new Set();
+  for (let d = 1; d <= 60; d++) { const c = dailyChallenge(dayKey(new Date(2027, 0, d))); set.add(c.layoutKey); cars.add(c.carId); assert.ok(DAILY_LAYOUTS.includes(c.layoutKey) && CAR_IDS.includes(c.carId)); }
+  assert.ok(set.size >= 20 && cars.size >= 15, `${set.size} ${cars.size}`);
+  assert.ok(!DAILY_LAYOUTS.some((k) => /haruna_full|nring_ns|nring_24h|c1_|shinkan/.test(k)));
+  assert.equal(dayKey(new Date(2026, 0, 5)), '2026-01-05');
+});
+t('日替わり：今日のベスト（その車のノーマルだけ）と続けた日数', () => {
+  const today = new Date(2026, 11, 23, 12), ch = dailyChallenge(dayKey(today));
+  const at = (d, h = 12) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h).toISOString();
+  const recs = [
+    { best: 80, carId: ch.carId, tune: 'stock', date: at(today) },
+    { best: 70, carId: ch.carId, tune: 'abc', date: at(today) }, // チューンは数えない
+    { best: 60, carId: 'nope', date: at(today) },
+    { best: 75, carId: ch.carId, tune: 'stock', date: at(new Date(2026, 11, 1)) },
+    { best: 50, carId: ch.carId, imported: true, date: at(today) },
+  ];
+  const B = dailyBest(recs, ch);
+  assert.equal(B.today.best, 80); assert.equal(B.ever.best, 75);
+  const all = {};
+  for (let k = 0; k < 3; k++) { const d = new Date(2026, 11, 23 - k), c = dailyChallenge(dayKey(d)); (all[c.layoutKey] ||= []).push({ best: 90, carId: c.carId, tune: 'stock', date: at(d) }); }
+  assert.equal(dailyStreak(all, today), 3);
+  assert.equal(dailyStreak(all, new Date(2026, 11, 24, 9)), 3); // 今日はまだでも昨日まで続いていれば数える
+  assert.equal(dailyStreak({}, today), 0);
 });
 console.log(`onboard_test: ${n} ok`);
