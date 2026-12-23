@@ -407,7 +407,7 @@ export class RaceAI {
     // 自分は計画の目標速度（加速は約 3m/s²・減速は計画の減速度）で、ライン＋今のずらし量を進むとみる。相手は今の速さ（コースに沿った分）のまま進むとみる。
     // H：3.5 秒か、止まるまでの時間＋1 秒の大きいほう（遠くで気付いて、ブレーキではなく横へ動いて避ける）
     const aB = this.planned ? this.mrg.brk * this.lim.aBrk(v) : 7;
-    const H = Math.max(3.5, v / Math.max(4, aB) + 1);
+    const H = Math.max(this.level === 'mid' ? 4.0 : 3.5, v / Math.max(4, aB) + 1); // 第6段階 第4章：中級は 3.5 → 4.0 秒（上級は 4.0 にするとヘアピンの頂点の止まった車の手前で早く落としすぎた）（コーナーの入口の止まった車で、中級の横へ動き始めが TTC 2.91 秒だった）
     const own = this.scanOn ? this.predictOwn(pr, v, H, aB) : null;
     const ttcOf = (q) => {
       const vo = Math.max(0, q.vAlong), rW = W / 2 + q.ext + this.margin * 0.5;
@@ -808,8 +808,8 @@ export class RaceAI {
     }
     let extra = clamp(this.offTarget + lsh + wob, -lim - path.lineOff[ti], lim - path.lineOff[ti]);
     // 中級のレース（先読みの点へ向けて切るハンドル）：ブレーキの区間で、目標の横の位置から 0.8m 以上ずれているときは、先読みの点を今の横の位置から 0.8m までにする
-    // （第6段階 第4章：後ろについた・並びかけた位置からフルブレーキのままラインへ戻ろうとして大きく切り、後ろが流れて反対側まで振られていた：SUGO の 2km 付近の右）
-    if (this.craft && path.circuit && !this.ultra && this.level === 'mid' && v > 20 && v > this.profile[pr.i] + 1 && Math.abs(path.lineOff[pr.i] + this.offTarget - pr.lat) > 0.8) {
+    // （ほかの車がいるときだけ：単独の走り＝参考タイムは変えない。第6段階 第4章：後ろについた・並びかけた位置からフルブレーキのままラインへ戻ろうとして大きく切り、後ろが流れて反対側まで振られていた：SUGO の 2km 付近の右）
+    if (this.craft && others.length && path.circuit && !this.ultra && this.level === 'mid' && v > 20 && v > this.profile[pr.i] + 1 && Math.abs(path.lineOff[pr.i] + this.offTarget - pr.lat) > 0.8) {
       const cur = pr.lat - path.lineOff[ti]; extra = clamp(extra, cur - 0.8, cur + 0.8);
     }
     // 壁へ向かう横の速さ（先読みの点へ向けて切るだけのハンドル。中級・上級の街のコース・峠・首都高）：ヘアピンの立ち上がりでラインを越えて反対側へ振られ、
@@ -1073,10 +1073,10 @@ export class RaceAI {
       // つくばの最終の直線は途中の曲がり（約 150km/h）で両方とも抑えられるので、ブレーキの点までの時間で見ると、出るのが遅すぎて並べなかった
       let tS = 0;
       if (!inCorner && dAcc > 0.15) { const aMe = Math.max(0.5, accAt(car.spec)); for (let d = 0, j = pi, vv = v; tS < 8; ) { const l = path.lseg[j] || 2; const v2 = Math.sqrt(vv * vv + 2 * aMe * l); if (this.profile[j] < v2) break; tS += l / Math.max(5, (vv + v2) / 2); vv = v2; d += l; j = path.open ? Math.min(path.n - 1, j + 1) : (j + 1) % path.n; if (path.open && j === path.n - 1) break; } }
-      // この先（ブレーキまで、120m まで）がほぼ直線（半径 140m 以上）のときだけ（S 字の切り返しの間の短いまっすぐで出ると、相手のラインが寄ってきて tight でやめていた：鈴鹿の S 字）
+      // この先（ブレーキまで、120m まで）がほぼ直線（半径 400m 以上。第6段階 第4章：140m では鈴鹿の 3km 付近の長い右（半径 200m 前後・150km/h で横の限界の近く）のアウト側から出て、外へ滑り出ていた）のときだけ（S 字の切り返しの間の短いまっすぐで出ると、相手のラインが寄ってきて tight でやめていた：鈴鹿の S 字）
       let strK = 0;
       if (!inCorner && dAcc > 0.15) for (let d = 0, j = pi; d < Math.min(120, Number.isFinite(brakeD) ? brakeD : 120); ) { strK = Math.max(strK, Math.abs(this.kS[j])); d += path.lseg[j] || 2; j = path.open ? Math.min(path.n - 1, j + 1) : (j + 1) % path.n; if (path.open && j === path.n - 1) break; }
-      const powGo = !inCorner && !go && !runGo && dAcc > 0.15 && tS > 1.5 && strK < 1 / 140 && gapB < v * 0.5 + 4 && gapB + CL * 1.1 + 1 < pw(tS) + Math.max(0, cl) * tS && this.clockT - (this.lastAbort ?? -9) > 2;
+      const powGo = !inCorner && !go && !runGo && dAcc > 0.15 && tS > 1.5 && strK < 1 / 400 && gapB < v * 0.5 + 4 && gapB + CL * 1.1 + 1 < pw(tS) + Math.max(0, cl) * tS && this.clockT - (this.lastAbort ?? -9) > 2;
       if (go || runGo || powGo || slowO || cornerGo || (diveOK && !noBrk && this.clockT - (this.lastAbort ?? -9) > 2)) {
         const cur = Math.abs(dlat) > 0.5 ? (dlat > 0 ? -1 : 1) : 0; // もう寄っている側（相手の前を横切らない）
         const cS = cornerSg || (dlat > 0 ? -1 : 1);
@@ -1111,7 +1111,9 @@ export class RaceAI {
         || (!A.slow && tightC && Number.isFinite(brakeD) && brakeD < v * 1.0 && gapB > -0.3)
         || (A.pow && tk.ovBrk != null && brkNow && ovAt(0) < tk.ovBrk);
       const clearLat = A.side * -dlat >= W + 0.2;
-      const roomLow = (!A.slow && Number.isFinite(brakeD) && brakeD < v * 0.3 && !clearLat && gapB > -0.5) || (!overl && (!fit || !roomOK(A.side, 0.6) || tight));
+      // 自分が出る側の端（目標の端 lim より 0.4m 外）を越えて滑り出ている：並んでいてもやめる（第6段階 第4章：鈴鹿の 3.3km 付近の長い右で、アウト側に並んだまま 150km/h で外へ滑り出ていた）
+      const offEdge = A.side * pr0lat > lim + 0.4;
+      const roomLow = offEdge || (!A.slow && Number.isFinite(brakeD) && brakeD < v * 0.3 && !clearLat && gapB > -0.5) || (!overl && (!fit || !roomOK(A.side, 0.6) || tight));
       const tEnd = !overl && (A.t > 12 || (A.slow && A.t > 4) || (A.cg && (A.t > 6 || Math.abs(this.kS[pi]) > 1 / 25)));
       const why = ovLow ? 'ov' : roomLow ? 'room' : tEnd ? 'time' : null;
       if (why) { A.st = 'follow'; A.t = 0; A.side = 0; this.lastAbort = this.clockT; this.abortWhy = why; }
