@@ -251,7 +251,7 @@ function countEvent(S, ev) {
       const one = ev.one != null ? !!ev.one : !ev.two && ev.how !== 'sp';
       if (one) S.oneW++;
       if (ev.how !== 'sp') S.roadW++;
-      if (ev.how === 'snap') S.snapW++;
+      if (ev.how === 'snap' && one) S.snapW++; // 先駆者の率（分母 oneW）。2本勝負のちぎり決着は数えない
       if (ev.passed > 0) S.passW++;
       if (ev.how !== 'snap' && ev.how !== 'retire' && Number.isFinite(ev.gap) && Math.abs(ev.gap) < 15) S.closeW++;
       if (ev.boss) S.bossW++;

@@ -873,7 +873,7 @@ export class RaceWeekendMode {
       : wk.arcade
       ? [
         { label: 'もう一度（同じ条件で）', action: () => { menu.destroy(); dlg.remove(); countArcade('singleStart', wk.layout.key); g.transition(() => g.setMode(new RaceWeekendMode(g, { wk: { ...wk, done: {}, arcade: { ...wk.arcade, finCounted: false } }, phase: 'race' }))); } },
-        { label: 'レース設定に戻る', sub: 'コース・周回数・ライバルを変える', action: () => { menu.destroy(); dlg.remove(); this.leave(); } },
+        wk.arcade.backTop ? { label: 'ARCADE の入口に戻る', sub: 'シングルレース・カップ戦を選ぶ', action: () => { menu.destroy(); dlg.remove(); this.leave(); } } : { label: 'レース設定に戻る', sub: 'コース・周回数・ライバルを変える', action: () => { menu.destroy(); dlg.remove(); this.leave(); } },
       ]
       : wk.story
       ? [{ label: storyOk ? '次へ' : '結果を閉じる', action: () => { menu.destroy(); dlg.remove(); if (storyOk) eqDriveDone(g, wk.story, beat ? `${pos}位　${this.nameOf(beat)}（${beatPos ? `${beatPos}位` : 'リタイア'}）に先着！` : `初参戦　${pos}位で完走`); else eqFailDialog(g, wk.story, !pos ? `リタイアしました。${beat ? `${this.nameOf(beat)}より前でゴールする` : '完走'}が条件です。` : `${pos}位。${this.nameOf(beat)}（${beatPos}位）に先着できなかった…`, () => g.transition(() => g.setMode(new RaceWeekendMode(g, { wk, phase: 'race' })))); } }]

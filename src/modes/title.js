@@ -548,7 +548,7 @@ export class TitleMode {
     const rivals = autoRivals(MAX_RIVALS, A.level, pr);
     const boost = arcadeBoost(A.level, pr, rivals);
     const wk = { layout: L, entrants: [...rivals], laps: QUICK_LAPS, grid: midGrid(rivals, rivalRating), done: {}, money: null,
-      arcade: { car, cond: { night: false, wear: false, fuel: false, fuelLaps: 0 }, medalLv: null, boost, ...this.liveryOpt(), back: () => new TitleMode(g, from) } };
+      arcade: { car, cond: { night: false, wear: false, fuel: false, fuelLaps: 0 }, medalLv: null, boost, ...this.liveryOpt(), backTop: from === 'arcadeTop', back: () => new TitleMode(g, from) } };
     countArcade('singleStart', L.key);
     g.transition(() => g.setMode(new RaceWeekendMode(g, { wk, phase: 'race' })), 450);
   }

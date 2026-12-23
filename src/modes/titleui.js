@@ -25,7 +25,7 @@ export function titleMenuItem(g, host, closeMenu = () => {}) {
 function statLines(st) {
   const S = statsOf(st), pct = (a, b) => (b ? `${Math.round(a / b * 100)}%` : '—');
   return [
-    `戦数 ${S.n}（バトル ${S.b}・レース ${S.r}）　バトル ${S.bw}勝 ${S.bl}敗${S.bd ? ` ${S.bd}分` : ''}　ちぎり勝ち ${pct(S.snapW, S.bw)}・抜いて勝った ${pct(S.passW, S.bw)}　接戦の勝ち ${S.closeW}`,
+    `戦数 ${S.n}（バトル ${S.b}・レース ${S.r}）　バトル ${S.bw}勝 ${S.bl}敗${S.bd ? ` ${S.bd}分` : ''}　ちぎり勝ち ${pct(S.snapW, S.oneW)}（1本勝負）・抜いて勝った ${pct(S.passW, S.roadW)}（SP 以外）　接戦の勝ち ${S.closeW}`,
     `2本勝負 ${S.twoW}/${S.twoN}勝　SP バトル ${S.spW}/${S.spN}勝　レース 優勝 ${S.rw}・表彰台 ${S.podium}・上げた順位 ${S.gained}・耐久の完走 ${S.enduFin}　ペナルティ ${S.pen}（なしの連続 最長 ${S.cleanMax}戦）`,
   ];
 }

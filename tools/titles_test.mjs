@@ -178,5 +178,11 @@ const run = (st, evs) => { for (const e of evs) logTeamEvent(G(st), e); };
   st.garage[1].km += 30; TT.checkTitles(st);
   ok(Math.round(st.stats.km) === 150, `走行距離の累計 ${Math.round(st.stats.km)}km（買った車の距離計は数えない）`);
 }
+{
+  // 2本勝負をちぎりで勝っても、先駆者の率（分母は1本勝負の勝ち）には数えない
+  const st = fresh();
+  run(st, [...Array.from({ length: 7 }, () => battle({ how: 'snap', gap: 200, one: 0, two: 1 })), ...Array.from({ length: 10 }, () => battle({ one: 1, how: 'finish' }))]);
+  ok(st.stats.snapW === 0 && st.stats.oneW === 10 && !TT.hasTitle(st, 'n_snap'), `2本勝負のちぎり勝ちは snapW に数えない（snapW ${st.stats.snapW}・oneW ${st.stats.oneW}）`);
+}
 if (fails) { console.log(`${fails} 件失敗`); process.exit(1); }
 console.log('すべて成功');
