@@ -18,6 +18,7 @@ export const ACTIONS = [
   { id: 'interact', name: '決定／入店', def: 'Enter' },
   { id: 'reset', name: '車両リセット', def: 'KeyR' },
   { id: 'ghost', name: 'ゴースト表示（TIME ATTACK）', def: 'KeyP' },
+  { id: 'restart', name: 'リスタート（TIME ATTACK）', def: 'Backspace' }, // 第6段階 H6：1キーで最初から走り直す
 ];
 
 const SETTINGS_KEY = 'ibr.settings.v1';
@@ -143,7 +144,7 @@ export function loadSettings() {
 // ---------------- 操作の配置のプリセット（M1） ----------------
 // 初めて起動したときに選ぶ（設定のキー配置からも変えられる）。設定は端末ごと（セーブ枠とは別）。
 // keys：主キー、keys2：副キー（ACTIONS のすべての操作。重ならない）。メニューは配置にかかわらず矢印キー・Enter・Esc で動く
-const PRESET_COMMON = { mapZoom: 'KeyM', mapUp: 'KeyO', interact: 'Enter', reset: 'KeyR', ghost: 'KeyP' };
+const PRESET_COMMON = { mapZoom: 'KeyM', mapUp: 'KeyO', interact: 'Enter', reset: 'KeyR', ghost: 'KeyP', restart: 'Backspace' };
 export const LAYOUT_PRESETS = [
   { id: 'arrows', name: '矢印＋Z/X', desc: '矢印キーだけで走れる。片手で遊べる昔ながらの配置',
     keys: { ...PRESET_COMMON, throttle: 'ArrowUp', brake: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', shiftDown: 'KeyZ', shiftUp: 'KeyX', reverse: 'KeyC', handbrake: 'Space', partialThrottle: 'KeyA', partialBrake: 'KeyS', mirror: 'KeyB', view: 'KeyV', flash: 'KeyQ' },

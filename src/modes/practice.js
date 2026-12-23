@@ -2,7 +2,8 @@
 import { DriveSession, Recorder } from '../session.js';
 import { Hud } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
-import { fmtTime, addRecord, putReplay, getReplay, loadRecords, savePracticeSetup, ruleRecords, courseRecords, tuneKey, sameTune } from '../save.js';
+import { fmtTime, addRecord, putReplay, getReplay, loadRecords, savePracticeSetup, ruleRecords, courseRecords, tuneKey, sameTune, validBest, theoBest, bestLapIndex } from '../save.js';
+import { offTrack } from '../license/race.js';
 import { refLaps, nextRefTarget } from '../ui/ranking.js';
 import { saveSettings } from '../input.js';
 import { keysOf } from '../ui/guide.js';
@@ -13,7 +14,7 @@ import { openSetup } from '../ui/setup.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { LapTracker, Countdown, pauseMenu, subMenuItem } from './common.js';
 import { coursePath } from './town.js';
-import { areaOfLayout } from '../data/map.js';
+import { areaOfLayout, AREAS } from '../data/map.js';
 import { TitleMode } from './title.js';
 import { ReplayMode } from './replay.js';
 import { eqDriveDone, eqFailDialog } from './story.js';
@@ -42,10 +43,18 @@ export function ghostDistCurve(path, rep, off, dur, G) {
   }
   return { d: Float64Array.from(d), t: Float64Array.from(t), n: d.length };
 }
+// 走路外の判定（第6段階 H1）をする TIME ATTACK のコース：白線のあるサーキット（つくば・鈴鹿・富士・袖ヶ浦・茂木・菅生・ニュル）。
+// 街・峠・首都高・尼崎・横浜のコースは道の外が壁や建物なので判定しない（道幅いっぱいを使っても INVALID にしない）
+export function trackLimitsOn(area) {
+  const A = AREAS[area];
+  return !!A?.circuit && !A.highway && !A.amagasaki && !A.yokohama && !A.touge;
+}
 const GHOST_SRC_NAME = { self: '自己ベスト', record: 'コースレコード', import: '読み込んだゴースト' };
 
 export class PracticeMode {
   constructor(game, opts) { this.game = game; this.opts = opts; }
+  // 画面の下の操作ガイド（H4）：TIME ATTACK はリスタート・ゴースト、FREE RUN・本編の走行は車両リセット
+  get guideCtx() { return this.ta && !this.sd ? 'ta' : 'free'; }
 
   enter() {
     const g = this.game;
@@ -69,6 +78,10 @@ export class PracticeMode {
     P.car.place(sp.x, sp.z, sp.h, 0);
     this.P = P;
     this.tracker = new LapTracker(path, -8);
+    // 走路外の周（H1）：TIME ATTACK（本編の走行は除く）のサーキットだけ。invalid：INVALID の周の番号（0 から）
+    this.limits = this.ta && !this.sd && trackLimitsOn(this.area);
+    this.invalid = []; this.lapOff = false;
+    this.offCtx = { path, P, trk: new Map([[P, { tr: this.tracker }]]) }; // offTrack（license/race.js。レースと同じ判定）に渡す形
     this.recorder = this.ta && !this.sd ? new Recorder(30) : null;
     g.mirrorModel = P.model;
     if (g.rig.mode === 'gallery') g.rig.mode = 'chase';
@@ -100,6 +113,11 @@ export class PracticeMode {
     });
   }
 
+  // 有効な周の中のベスト（H1。走路外の周を除く。判定の無いコース・本編はすべての周）
+  get vBest() { return validBest(this.tracker.laps, this.invalid); }
+  // 今の走りの理論ベスト（M6。有効な周の区間ベストの合計）
+  get vTheo() { return theoBest([{ sectors: this.tracker.sectors, invalid: this.invalid }]); }
+
   // ゴーストの候補（src：'self' 自己ベスト／'record' コースレコード／'import' 読み込んだゴースト）。無ければ次の候補
   ghostCandidate(src) {
     const all = this.allRecs, own = courseRecords(all), carId = this.opts.carId, tk = this.tk;
@@ -123,7 +141,7 @@ export class PracticeMode {
     getReplay(rec.id).then((rep) => {
       if (g.mode !== this || !rep || tok !== this.ghostTok) return;
       this.ghostRep = rep; this.ghostCar = replayCar(rep);
-      const bi = rec.laps.indexOf(rec.best);
+      const bi = bestLapIndex(rec);
       this.ghostOff = rec.laps.slice(0, bi).reduce((a, b) => a + b, 0) + (rep.lead || 0); // ベストラップが始まる時刻（記録の中の）
       this.ghostCurve = ghostDistCurve(this.path, rep, this.ghostOff, rec.best, this.ghostCar);
       const model = buildCarModel(CARS[rep.carId], 0xff66cc, {});
@@ -167,6 +185,8 @@ export class PracticeMode {
     if (this.paused) return;
     if (this.ghostRec && g.input.hit('ghost')) { this.ghostOn = !this.ghostOn; g.settings.taGhost = this.ghostOn; saveSettings(g.settings); this.hud.flash('', 1, `ゴースト ${this.ghostOn ? 'ON' : 'OFF'}`); }
     if (g.input.hitCode('Escape') && this.state !== 'done') { this.pause(); return; }
+    // 1キーでリスタート（H6。既定 Backspace。共通設定のキー配置で変えられる）：TIME ATTACK の走行中・カウントダウン中
+    if (this.ta && !this.sd && this.state !== 'done' && g.input.hit('restart')) { this.restart(); return; }
     if (this.state === 'count') this.countdown.update(dt);
     if (this.state === 'run') this.t += dt;
     this.session.update(dt);
@@ -178,6 +198,11 @@ export class PracticeMode {
     }
     const ev = this.tracker.update(this.P.car, this.t);
     if (ev && this.state === 'run') this.onEvent(ev);
+    // 走路外（H1）：4輪とも白線の外に出たら、その周は INVALID（周の終わりで invalid に入れる）
+    if (this.limits && this.state === 'run' && this.tracker.started && !this.lapOff && offTrack(this.offCtx, this.P)) {
+      this.lapOff = true;
+      this.hud.flash('', 1.6, 'TRACK LIMITS — この周は INVALID（ベスト・ゴースト・記録に入りません）');
+    }
     this.updateGhost();
     if (g.input.hit('view')) this.hud.setView(VIEW_NAMES[g.rig.cycle(['chase', 'near', 'cockpit', 'hood'])]);
     if (g.input.hit('mirror')) g.mirrorOn = !g.mirrorOn;
@@ -193,17 +218,20 @@ export class PracticeMode {
     const dl = this.ghostDelta();
     const dlHtml = dl == null ? '' : `<div class="ghost-delta ${dl <= 0 ? 'neg' : 'pos'}">GHOST ${dl <= 0 ? '−' : '+'}${Math.abs(dl).toFixed(2)}</div>`;
     this.hud.tc.innerHTML = `<div class="lap">${lapNo}</div><div class="time">${fmtTime(cur)}</div>${dlHtml}<div class="sectors">${this.sectorFlash}</div>`;
-    const rows = tr.laps.map((l, i) => `<div class="${l === tr.best ? 'best' : ''}">L${i + 1} ${fmtTime(l)}</div>`).slice(-5).join('');
+    const vb = this.vBest, th = this.ta && !this.sd ? this.vTheo : null;
+    const rows = tr.laps.map((l, i) => this.invalid.includes(i) ? `<div class="invalid">L${i + 1} ${fmtTime(l)} INVALID</div>` : `<div class="${l === vb ? 'best' : ''}">L${i + 1} ${fmtTime(l)}</div>`).slice(-5).join('');
     const gh = this.ghostRec ? `<div class="lbl">GHOST ${this.ghostOn ? `${GHOST_SRC_NAME[this.ghostSrc] || ''} ${fmtTime(this.ghostRec.best)}` : 'OFF'}（${g.input.hintFor(keysOf('ghost', g.settings), 'R←→')}）</div>` : '';
     // 次の目標（街・峠のコース）：自分のベスト（今回の走り・同じ仕様の記録の速いほう）より速い中で、いちばん遅いライバル
     let nx = '';
     if (this.refs.length) {
-      const mb = [tr.best, this.carBest].filter((x) => x != null);
+      const mb = [vb, this.carBest].filter((x) => x != null);
       const T = nextRefTarget(this.refs, mb.length ? Math.min(...mb) : null);
       nx = T ? `<div class="lbl next-target">次の目標 ${T.name} ${fmtTime(T.lap)}</div>` : `<div class="lbl next-target">参考タイムの全員より速い！</div>`;
     }
     const rec = this.sd ? (this.sd.target ? `<div class="lbl">${this.sd.targetName} ${fmtTime(this.sd.target)}</div>` : '') : this.ta ? `<div class="lbl">RECORD ${fmtTime(this.recordBest)}</div><div class="lbl">${CARS[this.opts.carId].name}${this.tk === 'stock' ? '（ノーマル）' : '（チューン）'} ${fmtTime(this.carBest)}</div>${gh}${nx}` : '';
-    this.hud.tr.innerHTML = `<div class="lbl">BEST</div><div class="big">${fmtTime(tr.best)}</div>${rec}<div class="laps">${rows}</div>`;
+    const cur0 = this.lapOff ? '<div class="lbl invalid">この周 INVALID（走路外）</div>' : '';
+    const thH = th != null && th < vb - 0.0005 ? `<div class="lbl theo">理論ベスト ${fmtTime(th)}</div>` : ''; // 区間ベストの合計（ベストと同じなら出さない）
+    this.hud.tr.innerHTML = `<div class="lbl">BEST</div><div class="big">${fmtTime(vb)}</div>${thH}${cur0}${rec}<div class="laps">${rows}</div>`;
     const gl = this.sd?.goal ? `<div class="hint eq-goal">課題：${goalText(this.sd.goal)}${this.sd.goal.type === 'clean' && this.goalHits.some((x) => x) ? `　接触 ${this.goalHits.reduce((a, x) => a + (x || 0), 0)}回` : ''}</div>` : '';
     this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">${this.sd ? `本編：${this.sd.label}` : this.ta ? (this.path.open ? 'TIME ATTACK' : 'TIME ATTACK ' + this.laps + '周') : 'FREE RUN　Escでメニュー'}</div>${gl}`;
     const gc = this.ghostModel?.visible ? this.ghostCar : null;
@@ -214,14 +242,17 @@ export class PracticeMode {
     const tr = this.tracker;
     if (ev.type === 'sector') {
       const i = ev.idx - 1;
-      const bestSecs = tr.sectors.map((s) => s[i]).filter((x) => x != null);
+      const bestSecs = tr.sectors.filter((_, k) => !this.invalid.includes(k)).map((s) => s[i]).filter((x) => x != null); // INVALID の周の区間とは比べない
       const b = bestSecs.length ? Math.min(...bestSecs) : null;
       const diff = b != null ? ev.time - b : null;
       this.sectorFlash = `S${ev.idx} ${fmtTime(ev.time)} ${diff != null ? `<span class="${diff <= 0 ? 'neg' : 'pos'}">${diff <= 0 ? '−' : '+'}${Math.abs(diff).toFixed(3)}</span>` : ''}`;
     } else if (ev.type === 'lap') {
-      const isBest = ev.time === tr.best;
+      const bad = this.lapOff;
+      if (bad) this.invalid.push(ev.lap - 1);
+      this.lapOff = false;
+      const isBest = !bad && ev.time === this.vBest;
       this.sectorFlash = `S3 ${fmtTime(tr.sectors[tr.sectors.length - 1][2])}`;
-      this.hud.flash(fmtTime(ev.time), 2, isBest ? 'BEST LAP!' : `LAP ${ev.lap}`);
+      this.hud.flash(fmtTime(ev.time), 2, bad ? `LAP ${ev.lap}　INVALID（走路外を走った周）` : isBest ? 'BEST LAP!' : `LAP ${ev.lap}`);
       if (this.sd && tr.lap >= this.laps) this.finishStory();
       else if (this.ta && tr.lap >= this.laps) this.finishTA();
       else if (this.path.open) this.restartRun();
@@ -237,7 +268,7 @@ export class PracticeMode {
       const sp = path.posAt(path.startS - 8, 0);
       this.P.car.place(sp.x, sp.z, sp.h, 0);
       const tr = this.tracker; // 記録（laps/sectors）は残して距離だけ戻す
-      tr.dist = -8; tr.prevS = null; tr.hint = -1; tr.lap = 0; tr.sector = 0; tr.curSectors = []; tr.started = false;
+      tr.dist = -8; tr.prevS = null; tr.hint = -1; tr.lap = 0; tr.sector = 0; tr.curSectors = []; tr.started = false; this.lapOff = false;
       this.state = 'count';
       this.session.frozen = true; this.session.controlsEnabled = false;
       this.game.rig.reset();
@@ -286,30 +317,36 @@ export class PracticeMode {
     const tr = this.tracker;
     const id = `${this.opts.layout.key}_${Date.now()}`;
     const rec = {
-      id, date: new Date().toISOString(), laps: tr.laps, sectors: tr.sectors, best: tr.best,
+      id, date: new Date().toISOString(), laps: tr.laps, sectors: tr.sectors, best: this.vBest,
       total: tr.laps.reduce((a, b) => a + b, 0), carId: this.opts.carId, tune: this.tk,
+      ...(this.invalid.length ? { invalid: [...this.invalid] } : {}), // 走路外の周（H1）。best はそれを除いたベスト
     };
     const replay = this.recorder.finish({ carId: this.opts.carId, equipped: this.opts.equipped, setup: this.opts.setup || null, color: this.opts.color, layoutKey: this.opts.layout.key });
-    const rank = addRecord(this.opts.layout.key, rec);
-    await putReplay(id, replay);
+    // 有効な周が1つも無い走り（全部の周が走路外）は記録に残さない（コースレコード・ゴーストに使えないため）
+    const rank = rec.best == null ? -2 : addRecord(this.opts.layout.key, rec);
+    if (rec.best != null) await putReplay(id, replay);
     setTimeout(() => this.showResult(rec, rank, replay), 1500);
   }
 
   showResult(rec, rank, replay) {
     const g = this.game;
     const table = el('table', { class: 'rec-table' }, el('tr', {}, el('th', {}, 'LAP'), el('th', {}, 'S1'), el('th', {}, 'S2'), el('th', {}, 'S3'), el('th', {}, 'TIME')));
+    const inv = rec.invalid || [], bi = bestLapIndex(rec);
     rec.laps.forEach((l, i) => {
-      const s = rec.sectors[i];
-      table.appendChild(el('tr', { class: l === rec.best ? 'best' : '' }, el('td', {}, String(i + 1)), el('td', {}, fmtTime(s[0])), el('td', {}, fmtTime(s[1])), el('td', {}, fmtTime(s[2])), el('td', { class: 'hl' }, fmtTime(l))));
+      const s = rec.sectors[i], bad = inv.includes(i);
+      table.appendChild(el('tr', { class: bad ? 'invalid' : i === bi ? 'best' : '' }, el('td', {}, String(i + 1)), el('td', {}, fmtTime(s[0])), el('td', {}, fmtTime(s[1])), el('td', {}, fmtTime(s[2])), el('td', { class: 'hl' }, fmtTime(l) + (bad ? '　INVALID' : ''))));
     });
+    const th = theoBest([rec]);
     const box = panel('TIME ATTACK RESULT',
-      el('div', { class: 'reward' }, `BEST LAP ${fmtTime(rec.best)}　${rank === 0 ? '★ コースレコード更新！' : rank >= 0 ? `（${rank + 1}位）` : ''}`),
+      el('div', { class: 'reward' }, rec.best == null ? '有効な周がありません（どの周も走路外を走った）。記録には残りません' : `BEST LAP ${fmtTime(rec.best)}　${rank === 0 ? '★ コースレコード更新！' : rank >= 0 ? `（${rank + 1}位）` : ''}`),
       table,
-      this.refs.length ? el('div', { class: 'hint' }, (() => { const T = nextRefTarget(this.refs, rec.best), beat = this.refs.filter((r) => r.lap >= rec.best).length; return `ライバルの参考タイム（1周あたり）：${this.refs.length}人中 ${beat}人より速い　${T ? `次の目標 ${T.name}（${T.car}）${fmtTime(T.lap)}　あと ${(rec.best - T.lap).toFixed(3)} 秒` : '全員より速い！'}`; })()) : null,
+      inv.length ? el('div', { class: 'hint' }, `INVALID の周（${inv.map((i) => i + 1).join('・')}周目）：4輪とも白線の外に出た周。ベスト・ゴースト・コースレコード・理論ベストには使いません`) : null,
+      th != null ? el('div', { class: 'hint' }, `理論ベスト ${fmtTime(th)}（有効な周の区間ベスト S1＋S2＋S3 の合計${rec.best != null && rec.best - th > 0.0005 ? `。ベストラップまで あと ${(rec.best - th).toFixed(3)} 秒縮められる` : '。ベストラップと同じ'}）`) : null,
+      this.refs.length && rec.best != null ? el('div', { class: 'hint' }, (() => { const T = nextRefTarget(this.refs, rec.best), beat = this.refs.filter((r) => r.lap >= rec.best).length; return `ライバルの参考タイム（1周あたり）：${this.refs.length}人中 ${beat}人より速い　${T ? `次の目標 ${T.name}（${T.car}）${fmtTime(T.lap)}　あと ${(rec.best - T.lap).toFixed(3)} 秒` : '全員より速い！'}`; })()) : null,
       el('div', { class: 'hint' }, `TOTAL ${fmtTime(rec.total)}　/　${new Date(rec.date).toLocaleString('ja-JP')}`));
     const dlg = el('div', { class: 'screen dialog result' }, box);
     const menu = new Menu(g, [
-      { label: 'リプレイを見る', action: () => { menu.destroy(); g.transition(() => g.setMode(new ReplayMode(g, { layout: this.opts.layout, replay, record: rec, back: () => new PracticeMode(g, this.opts) }))); } },
+      { label: 'リプレイを見る', disabled: rec.best == null, sub: rec.best == null ? '有効な周が無い走りはリプレイを残しません' : undefined, action: () => { menu.destroy(); g.transition(() => g.setMode(new ReplayMode(g, { layout: this.opts.layout, replay, record: rec, back: () => new PracticeMode(g, this.opts) }))); } },
       { label: 'もう一度走る', action: () => { menu.destroy(); g.transition(() => g.setMode(new PracticeMode(g, this.opts))); } },
       { label: 'PRACTICEメニューへ', action: () => { menu.destroy(); g.transition(() => g.setMode(new TitleMode(g, 'practice'))); } },
     ]);
@@ -331,12 +368,19 @@ export class PracticeMode {
     }
     pauseMenu(g, 'PAUSE', [
       { label: '再開', action: () => { this.paused = false; } },
-      { label: 'リスタート', action: () => g.transition(() => g.setMode(new PracticeMode(g, this.opts))) },
+      { label: 'リスタート', sub: this.ta && !this.sd && !g.input.padActive() ? `走行中は ${keysOf('restart', g.settings)} キーでもすぐにリスタート` : undefined, action: () => g.transition(() => g.setMode(new PracticeMode(g, this.opts))) },
       ...(this.ghostRec ? [{ label: `ゴースト：${this.ghostOn ? 'ON' : 'OFF'}`, sub: `${GHOST_SRC_NAME[this.ghostSrc] || ''}　${CARS[this.ghostRec.carId]?.name || ''} ${fmtTime(this.ghostRec.best)} のベストラップ（${g.input.hintFor(`${keysOf('ghost', g.settings)} キー`, '右スティック←→')}でも切り替え）`, action: () => { this.ghostOn = !this.ghostOn; g.settings.taGhost = this.ghostOn; saveSettings(g.settings); this.paused = false; } }] : []),
       ...(this.ta && !this.sd ? [this.ghostPickItem()] : []),
       ...(this.ta ? [] : [{ label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECU（タイムアタック中は変更できません）', action: () => this.openSetting() }]),
       { label: 'PRACTICEメニューへ', action: () => g.transition(() => g.setMode(new TitleMode(g, 'practice'))) },
     ], () => { this.paused = false; }, { select });
+  }
+
+  // 1キーのリスタート（H6）：暗転して最初から（カウントダウンから）。何度押しても1回だけ
+  restart() {
+    if (this.restarting) return;
+    this.restarting = true; this.state = 'done'; this.session.controlsEnabled = false;
+    this.game.transition(() => this.game.setMode(new PracticeMode(this.game, this.opts)), 200);
   }
 
   // ゴーストを選ぶ（B2）：自己ベスト／コースレコード／読み込んだゴースト（1件ずつ）。選ぶと走りはそのまま、ゴーストだけ入れ替える

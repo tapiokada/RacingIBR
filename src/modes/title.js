@@ -10,6 +10,7 @@ import { LAYOUTS, AREAS, PRACTICE_GROUPS, groupOfLayout } from '../data/map.js';
 import { DIFFS, DIFF_IDS, diffOf, applyDiff } from '../data/difficulty.js';
 import { saveSettings, LAYOUT_PRESETS, applyLayoutPreset, presetKeys, needsLayoutChoice, keyLabel } from '../input.js';
 import { setAiLevel } from '../ai.js';
+import { storyPart, partLabel } from '../data/storyparts.js';
 
 // FREE RUN：エリアの全道路
 const TOWN_SUB = {
@@ -43,7 +44,7 @@ export function recommendedTest(st) { return challengeTests(st).find((t) => st.l
 import { PracticeMode } from './practice.js';
 import { TownFreeMode } from './townfree.js';
 import { ReplayMode } from './replay.js';
-import { getReplay, putReplay, addRecord, oldRule, courseRecords, validGhostRecord, ghostImplausible, ghostTopSpeed, corridorOffCourse, deleteRecord } from '../save.js';
+import { getReplay, putReplay, addRecord, oldRule, courseRecords, validGhostRecord, ghostImplausible, ghostTopSpeed, corridorOffCourse, deleteRecord, bestLapIndex, theoBest } from '../save.js';
 import { refLaps, nextRefTarget } from '../ui/ranking.js';
 import { CARS, PLAYER, CAR_IDS, CAR_COLORS } from '../data/cars.js';
 import { ShutoFreeMode } from './shutofree.js';
@@ -198,7 +199,13 @@ export class TitleMode {
   showMain() {
     let chOk = false; // 取得済みの段階が1つも無ければ LICENSE CHALLENGE は選べない（低-2）
     try { chOk = listSlots().some(({ st }) => st && challengeTests(st).length > 0); } catch (e) { /* */ } // どれかの枠で
+    // つづきから（第6段階 H9）：いちばん新しいセーブを、STORY → CONTINUE を選ばずに1回で
+    let save = null;
+    try { save = hasSave() ? loadGame() : null; } catch (e) { save = null; }
+    let where = '';
+    if (save) { try { where = `${partLabel(storyPart(save))}　${fmtMoney(save.money)}　${AREAS[save.area]?.name || ''}${save.pos ? '' : '（GS前）'}`; } catch (e) { where = slotDesc(save); } }
     this.setMenu([
+      ...(save ? [{ label: 'つづきから', sub: where, action: () => this.startStory(save) }] : []),
       { label: 'STORY', sub: 'レーシングRPGモード', action: () => this.showStory() },
       { label: 'ARCADE', sub: '好きなサーキットでストーリーのライバル最大7台とレース／3〜5戦のカップ戦', action: () => this.arcadeTop() },
       { label: 'PRACTICE', sub: 'タイムアタック／フリーラン', action: () => this.showPractice() },
@@ -748,7 +755,7 @@ export class TitleMode {
     list.forEach((r, i) => {
       // 旧ルール（B15 の物理の変更より前）の記録・読み込んだゴーストは後ろにまとめて、見出しを付ける
       if (grp(r) && (i === 0 || grp(list[i - 1]) !== grp(r))) table.appendChild(el('tr', {}, el('td', { colspan: '9', class: 'hint' }, grp(r) === 1 ? '旧ルールの記録（車の個性とパーツの効き方の調整より前。今の順位とは別）' : '読み込んだゴースト（速さを検証済み。コースレコード・順位には入りません。Y で削除）')));
-      const bi = r.laps.indexOf(r.best);
+      const bi = bestLapIndex(r); // 走路外（INVALID）の周を除いたベストの周
       const sec = r.sectors[bi] || [];
       const btn = el('button', { class: 'mini-btn' }, '▶ リプレイ');
       btn.onclick = (e) => { e.stopPropagation(); replay(r, btn); };
@@ -818,7 +825,10 @@ export class TitleMode {
       else if (e.code === 'KeyI' && !e.repeat) doImport();
     });
     this.menu = { destroy: () => off() };
-    this.menuWrap.appendChild(panel(`${L.name} — 記録`, filt, list.length ? el('div', { class: 'rec-scroll' }, table) : el('div', { class: 'hint' }, 'まだ記録がありません'), keys, msg, refBox, el('div', {}, imp), back));
+    // 理論ベスト（第6段階 M6）：今のルールの自分の記録（車種で絞り込んでいればその車種）の、有効な周の区間ベストの合計
+    const thRecs = carF ? own.filter((r) => r.carId === carF) : own, th = theoBest(thRecs);
+    const theo = th != null ? el('div', { class: 'hint rec-theo' }, `理論ベスト ${fmtTime(th)}（${carF ? CARS[carF]?.name || carF : '全車種'}の記録の区間ベスト S1＋S2＋S3。ベスト ${fmtTime(thRecs[0]?.best)}${thRecs[0] && thRecs[0].best - th > 0.0005 ? `　あと ${(thRecs[0].best - th).toFixed(3)} 秒` : ''}）`) : null;
+    this.menuWrap.appendChild(panel(`${L.name} — 記録`, filt, theo, list.length ? el('div', { class: 'rec-scroll' }, table) : el('div', { class: 'hint' }, 'まだ記録がありません'), keys, msg, refBox, el('div', {}, imp), back));
     paint();
   }
 

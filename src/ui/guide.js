@@ -13,11 +13,20 @@ export function keysOf(id, s = S) {
   return k.length ? k.join(' / ') : '未割り当て';
 }
 
-// 走行中に出すもの（よく使う操作だけ）
-const SHORT = [
-  ['アクセル', ['throttle']], ['ブレーキ', ['brake']], ['ハンドル', ['left', 'right']], ['バック', ['reverse']],
-  ['シフト（MT）', ['shiftUp', 'shiftDown']], ['パッシング（バトルを申し込む）', ['flash']], ['決定・入店（止まって）', ['interact']], ['視点', ['view']],
-];
+// 走行中に出すもの（よく使う操作だけ）。第6段階 H4：モードごとに中身を変える
+// （以前は TIME ATTACK やレースでも「パッシング（バトルを申し込む）」「入店」が出ていた）
+const DRIVE = [['アクセル', ['throttle']], ['ブレーキ', ['brake']], ['ハンドル', ['left', 'right']], ['バック', ['reverse']], ['シフト（MT）', ['shiftUp', 'shiftDown']]];
+export const GUIDE_ROWS = {
+  town: [...DRIVE, ['パッシング（バトルを申し込む）', ['flash']], ['決定・入店（止まって）', ['interact']], ['視点', ['view']]], // 街（バトルの相手がいる所）
+  ta: [...DRIVE.filter(([, ids]) => ids[0] !== 'reverse'), ['リスタート', ['restart']], ['ゴースト表示', ['ghost']], ['車両リセット', ['reset']], ['視点', ['view']]], // TIME ATTACK
+  free: [...DRIVE, ['車両リセット', ['reset']], ['視点', ['view']], ['バックミラー', ['mirror']]], // FREE RUN・走行会・本編の走行
+  race: [...DRIVE, ['視点', ['view']], ['バックミラー', ['mirror']], ['車両リセット', ['reset']]], // レース・ライセンス試験・ARCADE
+  battle: [...DRIVE, ['視点', ['view']], ['バックミラー', ['mirror']], ['車両リセット（10km/h 以下）', ['reset']]], // 街のバトル
+};
+let G = null; // ゲーム（今のモードの guideCtx を読む。main.js から）
+export function setGuideGame(g) { G = g; }
+// 今のモードのガイドの種類：モードの guideCtx（無ければ 'town'）。'none' は出さない（リプレイなど）
+export const guideCtxOf = (mode) => (mode && typeof mode.guideCtx === 'string' ? mode.guideCtx : 'town');
 let firstShown = false; // 起動して最初の走行のときだけ、走り出しても少しの間出す
 
 export class KeyGuide {
@@ -28,14 +37,22 @@ export class KeyGuide {
     this.first = !firstShown; firstShown = true;
     this.html = '';
   }
+  // ダイアログ（ポーズ・結果・会話など）が開いている間は出さない（H4：結果画面に重なっていた）。
+  // 首都高の案内のように走りながら出す小さい枠（.hwy）は除く
+  dialogOpen() {
+    const ui = this.root.closest?.('.ui-root') || this.root.parentElement?.parentElement;
+    return !!ui?.querySelector?.('.screen.dialog:not(.hwy), .screen.settings, .screen.shop, .screen.garage');
+  }
   update(car) {
     const now = performance.now(), dt = Math.min(0.2, (now - this.last) / 1000); this.last = now;
     this.age += dt;
     const v = Math.abs(car?.vu || 0);
     this.stopT = v < 0.6 ? this.stopT + dt : 0;
-    const on = S && S.keyGuide !== false && ((this.first && this.age < 25) || this.stopT > 2.5);
+    const ctx = guideCtxOf(G?.mode);
+    const on = S && S.keyGuide !== false && ctx !== 'none' && ((this.first && this.age < 25) || this.stopT > 2.5) && !this.dialogOpen();
     if (on) {
-      const html = SHORT.map(([name, ids]) => `<div><b>${ids.map((id) => keysOf(id)).join('　')}</b><span>${name}</span></div>`).join('') + '<div class="g-foot">Esc：ポーズ（操作一覧・キー配置）</div>';
+      const rows = GUIDE_ROWS[ctx] || GUIDE_ROWS.town;
+      const html = rows.map(([name, ids]) => `<div><b>${ids.map((id) => keysOf(id)).join('　')}</b><span>${name}</span></div>`).join('') + '<div class="g-foot">Esc：ポーズ（操作一覧・キー配置）</div>';
       if (html !== this.html) { this.root.innerHTML = html; this.html = html; }
     }
     this.root.classList.toggle('show', !!on);

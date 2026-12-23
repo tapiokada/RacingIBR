@@ -991,6 +991,8 @@ export class RaceWeekendMode {
       const S = this.stint;
       pauseMenu(g, '決勝', [
         { label: '再開', action: resume },
+        // ARCADE（第6段階 H6）：同じ条件（車・コース・周回数・ライバル・グリッド・走る条件）でスタートからやり直す。カップは同じ戦を走り直す
+        ...(this.wk.arcade ? [{ label: 'リスタート（同じ条件）', sub: this.wk.arcade.cup ? 'このレースをスタートからやり直す（カップの順位はそのまま）' : 'スタートからやり直す', action: () => { const wk = this.wk; if (!wk.arcade.cup) countArcade('singleStart', wk.layout.key); g.transition(() => g.setMode(new RaceWeekendMode(g, { wk: { ...wk, done: {}, arcade: { ...wk.arcade, finCounted: false } }, phase: 'race' }))); } }] : []),
         ...(S ? [{ label: 'ピットイン指示', sub: S.due ? 'ゼロはピットへ戻る途中です' : 'ゼロを次にピットへ戻す（ピットロードの入口を過ぎていれば次の周）。止まったらカケルに交代して、タイヤ・給油を選べる', disabled: !!S.due, action: () => { resume(); this.callZeroIn(); } }] : []),
         { label: 'リタイア', sub: this.wk.arcade?.cup ? 'このレースは0ポイント。カップは続きます' : this.wk.arcade ? 'レース設定に戻ります' : '賞金なし。街へ戻ります', action: () => { this.paused = false; this.showRaceResult(true); } },
       ], resume);

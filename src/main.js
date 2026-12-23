@@ -28,8 +28,25 @@ import { loadGlbCars } from './render/glbCars.js';
 import { buildCarModel } from './render/carModel.js';
 import { LAMP_POINTS } from './render/brakeGlow.js';
 import { CARS, CAR_IDS } from './data/cars.js';
+import { setGuideGame, guideCtxOf } from './ui/guide.js';
 
 const game = new Game(document.getElementById('app'));
+// 画面の下の操作ガイドの種類（第6段階 H4。ui/guide.js の GUIDE_ROWS）。街のモード（バトル・入店がある）は既定の 'town'
+setGuideGame(game);
+for (const [M, ctx] of [[RaceWeekendMode, 'race'], [LicenseTestMode, 'race'], [TrackDayMode, 'free'], [TownFreeMode, 'free'], [AmaFreeMode, 'free'], [YokoFreeMode, 'free'], [ReplayMode, 'none']]) {
+  if (!Object.getOwnPropertyDescriptor(M.prototype, 'guideCtx')) Object.defineProperty(M.prototype, 'guideCtx', { value: ctx, configurable: true });
+}
+// ウィンドウから離れたら自動でポーズ（第6段階 H2）：走行画面（HUD がある）で、ポーズ中・ダイアログ・暗転中でなければ、
+// 次のフレームで Esc を押したことにする（ポーズの開き方・開けない状態（ゴール後など）はモードごとの Esc の扱いのまま）
+function autoPause() {
+  const m = game.mode;
+  if (!m?.hud || m.paused || guideCtxOf(m) === 'none') return;
+  if (game.overlay?.classList.contains('on')) { setTimeout(() => { if (!document.hasFocus()) autoPause(); }, 500); return; } // 暗転中（モードの切り替え中）は、終わってからもう一度
+  if (game.ui.querySelector('.screen.dialog:not(.hwy), .screen.settings, .screen.shop, .screen.garage')) return;
+  game.input.pressed.add('Escape');
+}
+window.addEventListener('blur', autoPause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) autoPause(); });
 // 実車の3Dモデル（86-GR・Z-32）を読み込んでから開始（失敗時は簡易モデル）
 loadGlbCars().then(() => {
   game.setMode(new TitleMode(game));

@@ -1,7 +1,7 @@
 // ガレージ（ポーズメニューから）：①車を全方位から確認 ②乗り換え ③セッティング
 // 第五部からは別枠にレーシング仕様の GR86（カルマ仕上げ）：セッティングとタイヤのコンパウンドだけ変えられる
 import * as THREE from 'three';
-import { el, Menu, panel } from '../ui/ui.js';
+import { el, Menu, panel, splitPct } from '../ui/ui.js';
 import { CARS } from '../data/cars.js';
 import { PART_BY_ID, CATEGORIES, aeroWing } from '../data/parts.js';
 import { buildSpec } from '../physics/spec.js';
@@ -166,9 +166,9 @@ export class GarageMode {
     const fw = sp.frontWeight;
     const rows = [
       ['シャシー', ''],
-      ['駆動方式', (CARS[sp.carId || car?.carId]?.driveName === 'MR' ? 'MR（ミッドシップ・後輪駆動）' : DRIVE_NAME[sp.drive]) + (sp.center ? `　センターデフ 前${Math.round(sp.center.split * 100)}:後${Math.round(100 - sp.center.split * 100)}${sp.center.visc ? '（後輪空転で前へ伝達）' : ''}` : '')],
+      ['駆動方式', (CARS[sp.carId || car?.carId]?.driveName === 'MR' ? 'MR（ミッドシップ・後輪駆動）' : DRIVE_NAME[sp.drive]) + (sp.center ? `　センターデフ 前${splitPct(sp.center.split)[0]}:後${splitPct(sp.center.split)[1]}${sp.center.visc ? '（後輪空転で前へ伝達）' : ''}` : '')],
       ['ホイールベース／トレッド前後', `${sp.wheelbase.toFixed(3)} m ／ ${sp.trackF.toFixed(3)}・${sp.trackR.toFixed(3)} m`],
-      ['車両重量／前後重量配分', `${sp.mass.toFixed(0)} kg ／ ${Math.round(fw * 100)} : ${Math.round(100 - fw * 100)}`],
+      ['車両重量／前後重量配分', `${sp.mass.toFixed(0)} kg ／ ${splitPct(fw).join(' : ')}`],
       ['重心高', `${(sp.cgHeight * 1000).toFixed(0)} mm`],
       ['ヨー慣性モーメント', `${Math.round(sp.mass * sp.wheelbase * fw * sp.wheelbase * (1 - fw) * (def.yawK || 0.95) * 1.08)} kg·m²`],
       ['ロール剛性配分（前）', `${(sp.rollFront * 100).toFixed(0)} %`],

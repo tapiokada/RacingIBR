@@ -21,6 +21,7 @@ import { isBoss } from '../data/rivals.js';
 import { logTeamEvent } from './teamui.js';
 import { lastNewTitles, newTitleText } from '../data/titles.js';
 import { noteBattle, rivalHint, hintBox } from '../data/hints.js';
+import { DistLog, battleGapReport, battleGapText } from './battlegap.js';
 
 // ちぎり判定距離[m]：コースの長さの7%（120〜300m）。短い峠道で200mは遠すぎ、長い外周では近すぎるため（B16）
 export function snapGapOf(path) {
@@ -40,6 +41,7 @@ export function leadFlip(o, gap, hyst = 1.5) {
 
 export class BattleMode {
   constructor(game, opts) { this.game = game; this.opts = opts; }
+  get guideCtx() { return 'battle'; } // 画面の下の操作ガイド（第6段階 H4）：バトル中はパッシング・入店を出さない
 
   enter() {
     const g = this.game;
@@ -76,6 +78,7 @@ export class BattleMode {
     this.snapGap = snapGapOf(path);
     this.followGap = followGapOf(path);
     this.flip = {}; this.passes = 0; this.passed = 0;
+    this.logP = new DistLog(); this.logR = new DistLog(); // 負けたときの振り返り（H3）：走った距離 → 時刻
     this.laps = SD?.laps || layout.course.laps;
     this.total = SD?.dist || this.laps * (path.open ? path.raceLen : path.length); // dist：ツーリングの距離
     this.session.frozen = true;
@@ -118,6 +121,7 @@ export class BattleMode {
     { const c = activeCar(g.story); c.km = (c.km || 0) + this.P.car.speed * dt / 1000; }
     this.tp.update(this.P.car, this.raceT);
     this.tr.update(this.R.car, this.raceT);
+    if (this.state === 'race') { this.logP.push(this.raceT, this.tp.dist); this.logR.push(this.raceT, this.tr.dist); }
     if (this.state === 'race') { this.checkPenalty(dt, gap); if (this.raceT > 6) this.checkPass(gap); } // 発進直後の前後の入れ替わりは数えない（低-3）
     if (g.input.hit('view')) this.hud.setView(VIEW_NAMES[g.rig.cycle(['chase', 'near', 'cockpit', 'hood'])]);
     if (g.input.hit('mirror')) g.mirrorOn = !g.mirrorOn;
@@ -143,6 +147,8 @@ export class BattleMode {
       if (res) {
         this.state = 'finish';
         this.result = res;
+        const L = this.path.open ? this.path.raceLen : this.path.length;
+        this.gapRep = battleGapReport(this.logP, this.logR, this.raceT, L, this.path.sectorBounds); // 決着した時点の差と、いちばん離された区間
         this.finishT = 2.5;
         this.session.controlsEnabled = false;
         // ゴール後はAIに任せて減速
@@ -301,7 +307,13 @@ export class BattleMode {
       })), { className: 'scroll' });
       box.appendChild(menu.root);
     } else {
-      const menu = new Menu(g, [{ label: '街に戻る', action: () => { menu.destroy(); back(draw ? '引き分け。次こそ決着を' : '次は負けない…'); } }]);
+      // 負け・引き分け（H3）：ゴール時（ちぎりなら決着時）の差と、いちばん離された区間を1行で。2本勝負・リタイアは出さない
+      if (!draw && this.gapRep && !this.run && this.result.how !== 'retire') box.appendChild(el('div', { class: 'hint gap-line' }, battleGapText(this.gapRep, { laps: this.path.open ? 1 : this.laps, finish: this.result.how === 'finish' })));
+      // もう一度挑む：同じ相手・同じコースで、すぐにスタートから（2本勝負は1本目から）。本編の課題は eqFailDialog の再挑戦
+      const menu = new Menu(g, [
+        { label: 'もう一度挑む', sub: `${r.name}と同じコースで、すぐに再戦${this.run ? '（1本目から）' : ''}`, action: () => { menu.destroy(); g.transition(() => g.setMode(new BattleMode(g, { ...this.opts, run: undefined, runLog: undefined }))); } },
+        { label: '街に戻る', action: () => { menu.destroy(); back(draw ? '引き分け。次こそ決着を' : '次は負けない…'); } },
+      ]);
       box.appendChild(menu.root);
     }
   }

@@ -76,7 +76,7 @@ export class Menu {
     const it = this.items[this.index];
     if (!it || it.disabled) return;
     this.game.audio.beep(990, 0.06, 0.1);
-    if (it.adjust && !it.action) { it.adjust(1); this.render(); return; } // クリック・Enter でも値を送る
+    if (it.adjust && !it.action) { it.adjust(1); this.render(); return; } // クリックでも値を送る（キーの Enter・Space は次の行へ。L3）
     it.action && it.action();
   }
 
@@ -89,11 +89,20 @@ export class Menu {
     if (it?.adjust && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { it.adjust(e.code === 'ArrowLeft' ? -1 : 1); this.game.audio.beep(720, 0.04, 0.08); this.render(); return; }
     if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') this.move(-1);
     else if (e.code === 'ArrowDown' || e.code === 'ArrowRight') this.move(1);
+    // 値を変える行（adjust だけの行）では Enter・Space は次の行へ移るだけ（第6段階 L3：Enter で周回数が 5→7 と進んでしまっていた）。
+    // 値は ←→ で変える。クリックは今までどおり値を送る
+    else if ((e.code === 'Enter' || e.code === 'Space') && it?.adjust && !it.action) this.move(1);
     else if (e.code === 'Enter' || e.code === 'Space') this.activate();
     else if ((e.code === 'Escape' || e.code === 'Backspace') && this.onBack) { this.game.audio.beep(440, 0.05, 0.08); this.onBack(); }
   }
 
   destroy() { this.off(); this.root.remove(); }
+}
+
+// 前後の配分を、合計がちょうど 100 になる整数の組に（第6段階 L1：前後を別々に丸めると 54 : 47 のように 101 になっていた）
+export function splitPct(f) {
+  const a = Math.round(Math.max(0, Math.min(1, +f || 0)) * 100);
+  return [a, 100 - a];
 }
 
 export function panel(title, ...children) {

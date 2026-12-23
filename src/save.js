@@ -225,7 +225,29 @@ export function validGhostRecord(r) {
   const fin = (x) => Number.isFinite(x) && x > 0;
   return !!r && fin(r.best) && fin(r.total) && Array.isArray(r.laps) && r.laps.length > 0 && r.laps.length <= 50 && r.laps.every(fin)
     && Array.isArray(r.sectors) && r.sectors.length === r.laps.length && r.sectors.every((q) => Array.isArray(q) && q.length <= 8 && q.every((x) => x == null || Number.isFinite(x)))
-    && r.laps.includes(r.best) && !!CARS[r.carId];
+    && (r.invalid == null || (Array.isArray(r.invalid) && r.invalid.every((i) => Number.isInteger(i) && i >= 0 && i < r.laps.length)))
+    && bestLapIndex(r) >= 0 && !!CARS[r.carId];
+}
+
+// 走路外の周（第6段階 H1）：TIME ATTACK で4輪とも白線の外に出た周は INVALID。rec.invalid に周の番号（0 から）を持つ。
+// 周の表には残すが、ベスト・ゴースト・コースレコード・理論ベストには使わない（以前の記録は invalid が無い＝全部の周が有効）
+export const lapValid = (r, i) => !(Array.isArray(r?.invalid) && r.invalid.includes(i));
+// ベストラップの周の番号（有効な周の中で。ゴースト・記録の表の区間タイムに使う）
+export const bestLapIndex = (r) => (r?.laps || []).findIndex((l, i) => l === r.best && lapValid(r, i));
+// 有効な周の中のベスト（無ければ null）
+export function validBest(laps, invalid = []) {
+  const v = (laps || []).filter((l, i) => Number.isFinite(l) && !invalid.includes(i));
+  return v.length ? Math.min(...v) : null;
+}
+// 理論ベスト（第6段階 M6）：有効な周の区間（S1・S2・S3）ごとのベストの合計。recs：[{ sectors, invalid }]（記録・今の走り）。
+// どれかの区間に有効なタイムが1つも無ければ null
+export function theoBest(recs) {
+  const best = [];
+  for (const r of recs || []) (r?.sectors || []).forEach((q, i) => {
+    if (!lapValid(r, i) || !Array.isArray(q) || q.length < 3) return;
+    q.slice(0, 3).forEach((x, k) => { if (Number.isFinite(x) && x > 0 && !(best[k] <= x)) best[k] = x; });
+  });
+  return best.length === 3 && best.every(Number.isFinite) ? best[0] + best[1] + best[2] : null;
 }
 
 // コースレコード・順位・自己ベストに使う記録：今のルールの、自分で走った記録だけ（B2：読み込んだゴーストは版 pv を信用せず、数えない）
@@ -245,7 +267,7 @@ export function ghostImplausible(rec, replay, lapLen, course = null) {
   if (!(lapLen > 0)) return 'コースの長さが分かりません';
   const minLap = lapLen / GHOST_VMAX;
   if (!(rec.best >= minLap) || rec.laps.some((l) => !(l >= minLap))) return `ありえない速さです（この長さ ${(lapLen / 1000).toFixed(2)}km は 360km/h でも ${minLap.toFixed(1)} 秒かかります）`;
-  if (rec.best !== Math.min(...rec.laps)) return 'ベストラップが周回の記録と合いません';
+  if (rec.best !== validBest(rec.laps, rec.invalid || [])) return 'ベストラップが周回の記録と合いません'; // 走路外の周（INVALID）は除いたベスト
   const sum = rec.laps.reduce((a, b) => a + b, 0);
   if (Math.abs(sum - rec.total) > 0.05) return `周の合計（${sum.toFixed(3)}）と TOTAL（${rec.total.toFixed(3)}）が合いません`;
   for (let i = 0; i < rec.laps.length; i++) {
