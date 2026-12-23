@@ -175,6 +175,10 @@ export function openSettings(game, onClose) {
     const LEG = { auto: '自動（最初の20秒と拡大中だけ）', always: 'いつも出す', off: '出さない' };
     opt('マップの凡例', () => LEG[s.mapLegend || 'auto'], () => { s.mapLegend = setLegendMode({ auto: 'always', always: 'off', off: 'auto' }[s.mapLegend || 'auto']); });
     list.appendChild(el('div', { class: 'hint' }, '自動：エリアに入って最初の20秒と、マップを拡大している間だけ色の意味を出します（ほかは「凡例：M」の1行）。'));
+    // 本編の本文（第6段階 C5）：短縮版（初期値。台詞を残して地の文を削った本文）／全文（原作どおり）
+    list.appendChild(el('div', { class: 'key-sep' }, '物語'));
+    opt('本文（本編・第五部の話）', () => (s.storyText === 'full' ? '全文' : '短縮版'), () => { s.storyText = s.storyText === 'full' ? 'short' : 'full'; });
+    list.appendChild(el('div', { class: 'hint' }, '短縮版（初期値）：台詞はそのまま、地の文を削った本文（約半分の長さ）。幕間の4話はあらすじ1行に、同じ場所の続きの5話は隣の話にまとめて読みます。全文：原作どおりの本文（まとめた話もつなげて読む）。本編の回想では、どちらの設定でも削った話を全文で読めます。'));
     list.appendChild(el('div', { class: 'key-sep' }, 'サウンド'));
     vol('BGM音量', 'bgm');
     vol('効果音・エンジン音量', 'se');

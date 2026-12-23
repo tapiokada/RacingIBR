@@ -5,12 +5,16 @@
 //   走行の回：（走行前の本文 →）走行 → 目的達成で objective を記録（ここで報酬・オートセーブ）→ 街に戻って走行後の本文 → 完了
 //   目的達成後に中断しても、次に始めると未読の本文から（走り直し・報酬の重複なし）。本文のスキップは既読扱い
 //   回想（読み返し）は完了・報酬の処理をしない
+//   第6段階 C1〜C5：本文は設定「本文：短縮版（初期値）／全文」（g.settings.storyText）で切り替える（短縮版は data/story_short.js）
+//     統合した話（EQ_SETUP の merge）・削除した話（cut）は単独では始めない。統合先・前の話を完了すると一緒に完了（fillSkippedEQ）
+//     削除した話のあらすじは、一緒に完了する話の終わりに出す。回想では、統合・削除した話も全文で読める
 import { defeatedCount } from '../data/record.js';
 import { el, Menu, panel } from '../ui/ui.js';
 import { saveSettings } from '../input.js';
 import { EVENT_QUESTS } from '../data/eventquests.js';
 import { EXTRA_QUESTS } from '../data/story_extra.js';
-import { EQ_SETUP, EQ_SPOTS, eqParas, goalText, goalCheck, GOAL_HIT_DV } from '../data/eventquest_setup.js';
+import { EQ_SETUP, EQ_SPOTS, EQ_SKIP, eqParas, goalText, goalCheck, GOAL_HIT_DV, fillSkippedEQ } from '../data/eventquest_setup.js';
+import { STORY_SHORT, storyView } from '../data/story_short.js';
 import { AREAS, LAYOUTS, TOUGE_LAYOUTS, laneSpot, areaStart } from '../data/map.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { RIVAL_BY_ID } from '../data/rivals.js';
@@ -38,10 +42,28 @@ export const EQS = [...EVENT_QUESTS, ...EXTRA_QUESTS].map((e) => {
 });
 export const EQ_BY_ID = Object.fromEntries(EQS.map((e) => [e.id, e]));
 for (const e of EQS) { e.part = EQ_PART[e.id]; e.need = EQ_NEED[e.id] || null; e.visits = EQ_VISITS[e.id] || 0; }
-export const EQ_SEQ = EQ_ORDER.map((id) => EQ_BY_ID[id]);
+export const EQ_SEQ_ALL = EQ_ORDER.map((id) => EQ_BY_ID[id]); // 統合・削除した話も含む（回想）
+export const EQ_SEQ = EQ_SEQ_ALL.filter((e) => !EQ_SKIP[e.id]); // 始められる話（第6段階 C2・C3：統合・削除した話を飛ばす）
+// 統合した話（統合先の前・後ろに読む）と、一緒に完了する削除した話
+for (const e of EQ_SEQ) { e.before = []; e.after = []; e.cuts = []; }
+for (const [id, host] of Object.entries(EQ_SKIP)) {
+  const t = EQ_BY_ID[host], e = EQ_BY_ID[id];
+  if (EQ_SETUP[id].merge) (EQ_ORDER.indexOf(id) < EQ_ORDER.indexOf(host) ? t.before : t.after).push(e);
+  else t.cuts.push(e);
+}
+// 表示する本文（短縮版／全文）。{ paras, pre, spk }。話ごと・設定ごとに作っておく
+export const storyFull = (g) => g.settings?.storyText === 'full';
+const VIEWS = new WeakMap();
+export function eqView(eq, full) {
+  let V = VIEWS.get(eq);
+  if (!V) VIEWS.set(eq, (V = {}));
+  return (V[full ? 'full' : 'short'] ||= storyView(eq, speakersOf, { before: eq.before || [], after: eq.after || [], full }));
+}
+// 削除した話のあらすじ（完了のときに出す）
+const cutInfo = (eq) => (eq.cuts || []).map((c) => `あらすじ：${c.id}「${c.title}」— ${STORY_SHORT[c.id]?.summary || ''}（全文は回想で読めます）`);
 
 // st.eq = { log: {id: 日時}, objId：走行の目的を達成済みの話 }（以前の通し番号 n は prog() が log に移す）
-export function eqState(st) { prog(st); const S = (st.eq ||= { log: {} }); S.log ||= {}; return S; }
+export function eqState(st) { prog(st); const S = (st.eq ||= { log: {} }); S.log ||= {}; fillSkippedEQ(st); return S; }
 export function eqUnlocked(st) { return (st.defeated?.zero || 0) >= 1; }
 export const eqDoneCount = (st) => EQ_SEQ.filter((e) => eqDone(st, e.id)).length;
 // 次の一話（{eq, block}）。block：まだ始められない理由（前の部が残っている・ライセンスが要る）
@@ -71,7 +93,7 @@ export function eqRival(id) { return id === 'eq_final' ? FINAL_RIVAL() : RIVAL_B
 // 1字あたりの秒：遅い 0.15（400字/分）・ふつう 0.11（約550字/分）・速い 0.075（800字/分）。日本語の平均は 400〜600字/分（低-4）
 export const AUTO_SPEEDS = [null, { name: '遅い', base: 2.0, perChar: 0.15 }, { name: 'ふつう', base: 1.5, perChar: 0.11 }, { name: '速い', base: 1.0, perChar: 0.075 }];
 export const autoWait = (lv, text) => { const a = AUTO_SPEEDS[lv]; return a ? a.base + a.perChar * text.length : null; };
-function sceneDialog(g, eq, paras, end, { replay = false, part = '', offset = 0 } = {}) {
+function sceneDialog(g, eq, paras, end, { replay = false, part = '', offset = 0, spk: spk0 = null } = {}) {
   const log = el('div', { class: 'eq-log' });
   const hint = el('div', { class: 'hint q-next' });
   const autoLv = () => g.settings.storyAuto || 0;
@@ -85,7 +107,7 @@ function sceneDialog(g, eq, paras, end, { replay = false, part = '', offset = 0 
     el('div', { class: 'eq-meta' }, `${eq.place}　／　${eq.type}${part ? `　／　${part}` : ''}${replay ? '　／　回想' : ''}`),
     log, hint);
   // 立ち絵：話している人（本文から推定。data/portraits.js）。地の文では直前の話者を暗く残す
-  const spk = speakersOf(eq);
+  const spk = spk0 || speakersOf(eq); // spk0：短縮版・統合した話の話者（eqView）
   const full = el('img', { class: 'full', alt: '' }), face = el('img', { class: 'face', alt: '' }), who = el('div', { class: 'who' });
   const stage = el('div', { class: 'eq-stage off' }, full, face, who);
   const cast = new Set(spk.map((x) => x.id).filter(Boolean));
@@ -152,7 +174,7 @@ function sceneDialog(g, eq, paras, end, { replay = false, part = '', offset = 0 
 }
 
 // 第五部のスケジュールの話（data/season_scenes.js）。end：{info, items, onBack}
-export const seasonScene = (g, eq, end) => sceneDialog(g, eq, eq.paras, end);
+export const seasonScene = (g, eq, end) => { const V = eqView(eq, storyFull(g)); return sceneDialog(g, eq, V.paras, end, { spk: V.spk }); };
 
 // 走行の説明（目的・コース・車・報酬）
 function driveInfo(eq) {
@@ -187,24 +209,25 @@ export function openEQ(g, town) {
   const P = s.player.car;
   const ret = { x: P.x, z: P.z, h: P.h, area: town.area };
   const release = () => { town.dialog = null; s.controlsEnabled = true; s.frozen = false; town.poiCool = 0.5; g.input.pressed.clear(); };
+  const V = eqView(eq, storyFull(g)), E = V.head ? { ...eq, ...V.head } : eq; // E：見出しの上書き（短縮版で削った場面。STORY_SHORT の head）
   if (!eq.drive || done) {
-    const paras = eq.drive ? eq.paras.slice(eq.pre) : eq.paras;
-    town.dialog = sceneDialog(g, eq, paras, {
-      info: [eq.drive ? '目的達成' : `目的：${eq.objective}`],
+    const paras = eq.drive ? V.paras.slice(V.pre) : V.paras;
+    town.dialog = sceneDialog(g, E, paras, {
+      info: [eq.drive ? '目的達成' : `目的：${E.objective}`, ...cutInfo(eq)],
       items: [{ label: '閉じる', sub: '本編を進める', action: () => { const msg = completeEQ(g); release(); town.buildQuestMarkers(); town.hud.flash('本編', 3, msg); } }],
-    }, { part: eq.drive ? '走行のあと' : '', offset: eq.drive ? eq.pre : 0 });
+    }, { part: eq.drive ? '走行のあと' : '', offset: eq.drive ? V.pre : 0, spk: V.spk });
     return;
   }
   const go = eq.drive.kind === 'street' ? () => { release(); startStreet(g, town, eq, ret); } // 街の中の走行：エリアを出ずにこの場で
     : () => { release(); town.leaving = true; s.controlsEnabled = false; launchDrive(g, eq, ret); };
-  town.dialog = sceneDialog(g, eq, eq.paras.slice(0, eq.pre), {
+  town.dialog = sceneDialog(g, E, V.paras.slice(0, V.pre), {
     info: driveInfo(eq),
     items: [
-      { label: '走行を開始する', sub: eq.pre ? '' : '本文は走行のあとに再生されます', action: go },
+      { label: '走行を開始する', sub: V.pre ? '' : '本文は走行のあとに再生されます', action: go },
       { label: 'あとにする', sub: '本編はいつでも再開できます（読んだところから）', action: release },
     ],
     onBack: release,
-  }, { part: eq.pre ? '走行の前' : '' });
+  }, { part: V.pre ? '走行の前' : '', spk: V.spk });
 }
 
 // 走行を始める（各モードは opts.story を受け取り、結果を eqDriveDone / 再挑戦で返す）
@@ -315,6 +338,7 @@ export function completeEQ(g) {
   const part0 = storyPart(st);
   S.log[eq.id] = new Date().toISOString();
   delete S.objId;
+  const skipped = fillSkippedEQ(st); // 統合・削除した話も完了（第6段階 C4）
   // EQ020「最初のスポンサー」：本編の会社（サンライズ測器）と最初の契約。ここからスポンサー・クラウドファンディングが動く
   let spon = '';
   if (eq.id === 'EQ020') { const T = teamState(st); T.open = true; if (!T.sponsors.some((c) => c.id === 'sokki')) { T.offers = T.offers.filter((x) => x !== 'sokki'); acceptOffer(st, 'sokki'); spon = `　／　${SPONSOR_BY_ID.sokki.name}と契約（ポーズメニュー「チーム運営」）`; } }
@@ -322,7 +346,9 @@ export function completeEQ(g) {
   const part = storyPart(st), x = nextEQ(st);
   const nxt = part > part0 ? `　／　${partLabel(part0)} 了 → ${partLabel(part)}` : '';
   const nx = !x ? '　／　本編の話はここまで' : x.block ? `　／　次の本編：${x.eq.id}「${x.eq.title}」は${x.block.replace('始まります', '始められます')}` : `　／　次の本編：${x.eq.id}「${x.eq.title}」（${x.eq.spot.name}）`;
-  return `${eq.id}「${eq.title}」完了${eq.milestone ? `　— ${eq.milestone}` : ''}${spon}${nxt}${nx}`;
+  const cut = skipped.filter((id) => EQ_SETUP[id].cut);
+  const cm = cut.length ? `　／　${cut.join('・')}はあらすじのみ（全文は回想で）` : '';
+  return `${eq.id}「${eq.title}」完了${eq.milestone ? `　— ${eq.milestone}` : ''}${spon}${cm}${nxt}${nx}`;
 }
 
 // ---------------- ポーズメニュー ----------------
@@ -393,23 +419,35 @@ export function freePauseItems(g, host, { go, TownMode, GarageMode, abroad = fal
   return { story, team };
 }
 
-function eqRecall(g, town) {
+function eqRecall(g, town, at = null) {
   const st = g.story;
   town.paused = true;
   const back = () => { g.input.pressed.clear(); town.paused = false; };
-  const done = EQ_SEQ.filter((e) => eqDone(st, e.id));
+  const full = storyFull(g);
+  // 統合・削除した話も並べる（第6段階 C5）。統合・削除した話は全文で読む（短縮版では統合先の本文に入っている／あらすじだけ）
+  const done = EQ_SEQ_ALL.filter((e) => eqDone(st, e.id));
   const ms = done.filter((e) => e.milestone);
   const box = panel('TEAM OVERTAKE — 回想・チームの記録',
     el('div', { class: 'hint' }, ms.length ? `チームの記録：${ms.map((e) => e.milestone).join('　／　')}` : 'チームの記録：まだありません'));
   const dlg = el('div', { class: 'screen dialog' }, box);
   const close = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); };
+  const reopen = (k) => () => { town.dialog = null; eqRecall(g, town, k); };
+  const read = (e, k) => {
+    const skip = EQ_SKIP[e.id], V = skip ? { paras: e.paras, spk: null } : eqView(e, full);
+    close();
+    town.dialog = sceneDialog(g, V.head ? { ...e, ...V.head } : e, V.paras, { items: [{ label: '閉じる', action: reopen(k) }], onBack: reopen(k) }, { replay: true, spk: V.spk, part: skip ? '全文' : full ? '' : '短縮版' });
+  };
+  const items = done.map((e, k) => {
+    const S = EQ_SETUP[e.id];
+    const tag = S.cut ? '（あらすじ・全文で読む）' : S.merge ? `（${S.merge}と一緒に読んだ話・全文で読む）` : '';
+    const sub = S.cut ? `${partLabel(e.part)}　${STORY_SHORT[e.id]?.summary || ''}` : `${partLabel(e.part)}　${e.place}　${e.type}`;
+    return { label: `${e.id}「${e.title}」${tag}`, sub, action: () => read(e, k + 1) };
+  });
   const menu = new Menu(g, [
-    ...done.map((e) => ({
-      label: `${e.id}「${e.title}」`, sub: `${partLabel(e.part)}　${e.place}　${e.type}`,
-      action: () => { close(); town.dialog = sceneDialog(g, e, e.paras, { items: [{ label: '閉じる', action: () => { town.dialog = null; eqRecall(g, town); } }], onBack: () => { town.dialog = null; eqRecall(g, town); } }, { replay: true }); },
-    })),
+    { label: `本文：${full ? '全文' : '短縮版'}（Enter で切り替え）`, sub: '短縮版は台詞を残して地の文を削った本文。全文は原作どおり（統合した話もつなげて読む）。本編・第五部の話に使います（共通設定でも変えられます）', action: () => { g.settings.storyText = full ? 'short' : 'full'; saveSettings(g.settings); close(); eqRecall(g, town, 0); } },
+    ...items,
     { label: '戻る', action: () => { close(); back(); } },
-  ], { className: 'scroll', onBack: () => { close(); back(); }, index: Math.max(0, done.length - 1) });
+  ], { className: 'scroll', onBack: () => { close(); back(); }, index: at ?? Math.max(0, done.length) });
   box.appendChild(menu.root);
   g.ui.appendChild(dlg);
 }

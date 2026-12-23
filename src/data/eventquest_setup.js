@@ -15,6 +15,11 @@
 //       'lap'     { max, lap? } … ベストラップ（lap を書けばその周）が max 秒以内
 //       'clean'   { laps? }     … 指定の周（省略で全部の周）に壁へ強く当てない（速度の変化 GOAL_HIT_DV m/s を超える接触が無い）
 //       'hits'    { max }       … 街の走行：強い接触が max 回まで（1秒以内の続けての接触は1回）
+//   merge・cut（第6段階 C2〜C4。本文の短縮）：その話は単独では始めない（マーカーを出さない・nextEQ が飛ばす）。id は消さない
+//     merge：'EQ002' … その話の本文を統合先の話に続けて読む（前の話なら統合先の走行の前、後ろの話なら統合先の最後）。チームの記録も統合先へ
+//     cut  ：'EQ002' … 削除した話（幕間・繰り返し）。あらすじ1行（src/data/story_short.js の summary）を、この話の完了のときに出す
+//     どちらも、指定した話を完了したときに「完了」として記録する（部の関門・写真・スポンサー・古いセーブが壊れない）。fillSkippedEQ
+//     本文：設定「本文：短縮版（初期値）／全文」。短縮版は src/data/story_short.js、全文は原稿（統合した話は全文をつなげる）。回想では削除した話も全文で読める
 
 // 開始マーカーを置く場所（街のエリア・道路ノード）。名前は架空
 export const EQ_SPOTS = {
@@ -28,9 +33,9 @@ export const EQ_SPOTS = {
 
 export const EQ_SETUP = {
   EQ001: { at: 'livehouse' },
-  EQ002: { at: 'circuit', drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 3, label: '練習走行（3周）' }, reward: 50000 },
-  EQ003: { at: 'circuit' },
-  EQ004: { at: 'garage' },
+  EQ002: { at: 'circuit', objective: '専用の練習セッションを完走し、ゼロと二台分の車載映像を比較する。そのあと、ゼロにニュルの目標を話す。順位条件なし。', drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 3, label: '練習走行（3周）' }, reward: 50000 },
+  EQ003: { at: 'circuit', merge: 'EQ002' }, // 第6段階 C3：EQ002 の走行のあとに続けて読む
+  EQ004: { at: 'garage', cut: 'EQ002' }, // 第6段階 C2：ゼロの幕間。あらすじ1行（全文は回想で）
   // ゼロ視点。何も買わずに話したあと、今の車のまま慣らしの2周（話の最後の「合鍵」の前）
   EQ005: { at: 'garage', type: '会話・走行', objective: 'ゼロとチューニングの構想を話し合い、今の車のまま慣らしの2周を、一定のペース（2周のタイム差 3秒以内。1周目はスタートの 5秒を引いて比べる）で走る。',
     drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '今の車のまま慣らし（2周）', goal: { type: 'consist', tol: 3.0, startLoss: 5.0, text: '慣らし：2周のタイム差を 3秒以内に（攻めずに、同じペースで。1周目はスタートの 5秒を引いて比べる）' } }, preUntil: '「これ、次にあたしが来たときの分ね」', reward: 30000,
@@ -47,10 +52,10 @@ export const EQ_SETUP = {
         '「でしょ。夢を盛るのは、もう少し先」',
       ],
     } },
-  EQ006: { at: 'circuit' },
+  EQ006: { at: 'circuit', cut: 'EQ005' }, // C2：ゼロの幕間
   EQ007: { at: 'garage' },
   // カルマが「曲がらない」の場所を見るための確認走行（最初の段落のあと）
-  EQ008: { at: 'garage', type: '整備相談・走行', objective: 'カルマの前で確認の2周を走り（2周目は壁に当てずに）、車の曲がり方について整備方針の説明を聞く。',
+  EQ008: { at: 'garage', type: '整備相談・走行', objective: 'カルマの前で確認の2周を走り（2周目は壁に当てずに）、車の曲がり方について整備方針の説明を聞いて、整備を正式に頼む。', milestone: '天城カルマに整備を正式に依頼した',
     drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 2, label: '曲がり方の確認走行（2周）', goal: { type: 'clean', laps: [2], text: '確認走行：計測の2周目は壁に当てない（データを取る周）' } }, preUntil: 'どう動いたかを順に聞く。', reward: 30000,
     bridge: {
       pre: [
@@ -63,7 +68,7 @@ export const EQ_SETUP = {
         'ゼロと顔を見合わせた。二人とも、同じ文句だと思っていた。',
       ],
     } },
-  EQ009: { at: 'garage', milestone: '天城カルマに整備を正式に依頼した' },
+  EQ009: { at: 'garage', merge: 'EQ008' }, // C3：EQ008 の走行のあとに続けて読む（チームの記録は EQ008 へ）
   EQ010: { at: 'garage' },
   // 役割表を書く前に、二人で交代して走ってみる（本文の頭）
   EQ011: { at: 'garage', type: '調査・走行', objective: '二人で交代して2周ずつ走ってみて（カケルの2周目は 1分35秒以内）、役割表の不足を確認し、カルマから兄の手掛かりを聞く。',
@@ -78,9 +83,9 @@ export const EQ_SETUP = {
         '二十四時間を二人で回すなら、これを何十回も繰り返す。',
       ],
     } },
-  EQ012: { at: 'haruna' },
+  EQ012: { at: 'haruna', merge: 'EQ013' }, // C3：EQ013 のバトルの前に読む
   // 原作どおりカナタが先着する専用バトル。最後まで走れば（負けても）成功。リタイアは再挑戦
-  EQ013: { at: 'haruna', drive: { kind: 'battle', mode: 'lead', rival: 'kanata', layout: 'haruna_s2_d', label: 'カナタとの専用バトル' }, reward: 100000 },
+  EQ013: { at: 'haruna', objective: 'カナタ（カルマの兄）を榛名に訪ねて計画を話し、専用バトルを最後まで走る。勝利条件なし。途中棄権は再挑戦。', drive: { kind: 'battle', mode: 'lead', rival: 'kanata', layout: 'haruna_s2_d', label: 'カナタとの専用バトル' }, reward: 100000 },
   EQ014: { at: 'haruna', milestone: '天城カナタがチームに参加した' },
   EQ015: { at: 'garage' },
   EQ016: { at: 'garage' },
@@ -102,10 +107,10 @@ export const EQ_SETUP = {
     } },
   EQ020: { at: 'office', milestone: '最初のスポンサー（サンライズ測器）を獲得した' },
   EQ021: { at: 'circuit', drive: { kind: 'laps', layout: 'sodegaura_gp', laps: 3, label: 'テスト走行（3周でピットへ戻る）' }, preUntil: '確認者欄に、二人の名前が並んだ。', reward: 80000 },
-  EQ022: { at: 'garage' },
-  EQ023: { at: 'circuit' },
+  EQ022: { at: 'garage', cut: 'EQ021' }, // C2：カルマの幕間
+  EQ023: { at: 'circuit', merge: 'EQ024' }, // C3：EQ024 のレースの前に読む
   // 初参戦の専用レース（8台・完走が条件。順位は問わない）
-  EQ024: { at: 'circuit', drive: { kind: 'race', layout: 'sodegaura_gp', laps: 3, label: '初参戦レース（8台・3周）' }, reward: 150000, milestone: 'チームとして初参戦し、完走した' },
+  EQ024: { at: 'circuit', objective: 'TEAM OVERTAKE として最初のレースのグリッドへ向かい、初参戦の専用レースを完走して、課題を報告書にまとめる。', drive: { kind: 'race', layout: 'sodegaura_gp', laps: 3, label: '初参戦レース（8台・3周）' }, reward: 150000, milestone: 'チームとして初参戦し、完走した' },
   EQ025: { at: 'office' },
   // 第三部：ノアも出走するレースで、ノアより前でゴールする（負け・リタイアは再挑戦）。国内A取得後
   EQ026: { at: 'circuit', drive: { kind: 'race', layout: 'tsukuba_2000', laps: 3, with: 'noa', beat: 'noa', label: 'ノアと走るレース（8台・3周）' }, reward: 200000 },
@@ -130,11 +135,11 @@ export const EQ_SETUP = {
   // 最終周チャレンジ：相手の後ろからスタートし、最終ラップで逆転して優勝する
   EQ027: { at: 'circuit', drive: { kind: 'battle', mode: 'final', rival: 'eq_final', layout: 'tsukuba_2000', laps: 1, gap: 28, label: '決勝 最終ラップ（後方から逆転）' }, preUntil: '白いGR86は、まだ後ろだった。', reward: 300000, milestone: 'チームの公式戦初優勝' },
   EQ028: { at: 'garage', milestone: '五人で記念撮影をした' },
-  EQ029: { at: 'garage' },
+  EQ029: { at: 'garage', cut: 'EQ028' }, // C2：記事の繰り返し
   EQ030: { at: 'circuit', drive: { kind: 'laps', layout: 'tsukuba_2000', laps: 4, consistency: true, label: '専用テスト（4周・ペースを揃える）' }, reward: 100000 },
   EQ031: { at: 'office' },
   // 面談のあと、劇場通りから山手通りのガレージまで車で帰る（街の中の短い走行。依頼と同じ仕組み）
-  EQ032: { at: 'street', type: '交流・走行', objective: '面談のあと、池袋の街からガレージまで車で帰り（制限時間内・強い接触は2回まで）、ゼロへ現状を連絡する。',
+  EQ032: { at: 'street', type: '交流・走行', objective: '面談のあと、池袋の街からガレージまで車で帰り（制限時間内・強い接触は2回まで）、ゼロへ現状を連絡して、走り始めた理由を話す。',
     drive: { kind: 'street', area: 'west', from: 'G1', to: 'Y2', goalLabel: 'ガレージ（山手通り沿い）', pace: 18, extra: 60, label: 'ガレージまで帰る（池袋の街）', goal: { type: 'hits', max: 2, text: '帰り道：考えごとをしていても、強い接触は2回まで' } }, preUntil: '考えると、誰の顔も浮かばなくなった。', reward: 30000,
     bridge: {
       pre: [
@@ -151,9 +156,22 @@ export const EQ_SETUP = {
       near: ['（もうすぐガレージだ）'],
       low: ['（急がないと、シャッターが閉まる）'],
     } },
-  EQ033: { at: 'garage' },
+  EQ033: { at: 'garage', merge: 'EQ032' }, // C3：EQ032 の走行のあとに続けて読む
   EQ034: { at: 'office', milestone: '再面談で決意を伝えた（第一部 了）' },
 };
+
+// 単独では始めない話 → 一緒に完了する話（merge・cut）
+export const EQ_SKIP = Object.fromEntries(Object.entries(EQ_SETUP).filter(([, S]) => S.merge || S.cut).map(([id, S]) => [id, S.merge || S.cut]));
+// 統合・削除した話の完了の記録（第6段階 C4）：一緒に完了する話が完了していれば、同じ日時で記録する。新しく記録した id を返す
+//   completeEQ のあと・セーブの読み込み（save.js の repairState）・eqState で呼ぶ。
+//   以前のセーブ：その話より先へ進んでいれば、もう記録がある（何もしない）。その話の手前で止まっていたセーブは、次の話へ進む
+export function fillSkippedEQ(st) {
+  const L = st?.eq?.log, out = [];
+  if (!L) return out;
+  for (const [id, host] of Object.entries(EQ_SKIP)) if (L[host] && !L[id]) { L[id] = L[host]; out.push(id); }
+  if (out.includes(st.eq.objId)) delete st.eq.objId; // 念のため（統合・削除した話に走行は無い）
+  return out;
+}
 
 // 本文と走行の区切り：原稿の段落に bridge（橋渡しの本文）を差し込んだ段落の列と、走行前に読む段落の数 pre
 // （preUntil が見つからなければ例外。原稿の書き換えで一文が変わったときに気づけるように）
