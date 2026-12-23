@@ -13,6 +13,7 @@ import { DriveSession } from '../session.js';
 import { Hud, MAP_COLORS, rivalMapColor } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
 import { RaceAI } from '../ai.js';
+import { RacePlanAI } from '../ai_race.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { RIVAL_BY_ID } from '../data/rivals.js';
 import { activeCar, fuelState, fmtMoney, fmtTime, recordCircuitLap, recordCircuitAvg, saveGame, recordArcade } from '../save.js';
@@ -202,7 +203,7 @@ export class RaceWeekendMode {
       e.id = id;
       const p = placeFn(k);
       e.car.place(p.x, p.z, p.h, 0);
-      e.ai = new RaceAI(e.car, this.path, boostSkill(r.skill, bst), { margin: boostMargin(r.margin, bst), planS: boostPlanS(bst), rid: r.id, hazard: true, racecraft: this.phase === 'race' }); // 決勝：ペースのばらつき・ミス・スタートの反応（A4）
+      e.ai = new RacePlanAI(e.car, this.path, boostSkill(r.skill, bst), { margin: boostMargin(r.margin, bst), planS: boostPlanS(bst), rid: r.id, hazard: true, racecraft: this.phase === 'race' }); // 決勝：ペースのばらつき・ミス・スタートの反応（A4）
       this.cars.push(e);
     });
   }
@@ -465,7 +466,7 @@ export class RaceWeekendMode {
     // 国内の耐久レース：ピットでセカンドドライバーのゼロと交代できる（第一部でゼロに勝ってから。ARCADE・ライセンス試験は除く）
     if (this.endu && !wk.license && !wk.arcade && g.story && zeroDefeated(g.story) && path.C.pit) this.setupZeroChange();
     // ノアのレースの観戦：ノア（AI）が走る
-    if (wk.spectate) { this.P.ai = new RaceAI(this.P.car, path, wk.spectate.skill, { margin: 0.9, rid: 'noa', hazard: true }); this.P.car.auto = true; this.ff = 1; } // AI はシフトを操作しないので AT（共通設定が MT だと1速のままだった）
+    if (wk.spectate) { this.P.ai = new RacePlanAI(this.P.car, path, wk.spectate.skill, { margin: 0.9, rid: 'noa', hazard: true }); this.P.car.auto = true; this.ff = 1; } // AI はシフトを操作しないので AT（共通設定が MT だと1速のままだった）
     this.session.frozen = true; this.session.controlsEnabled = false;
     if (wk.license) {
       this.session.frozen = false; this.session.controlsEnabled = true; this.pen = new RacePenalty(this);
@@ -690,7 +691,7 @@ export class RaceWeekendMode {
     this.stintAuto = P.car.auto; P.car.auto = true; // ゼロは自動で変速する（共通設定が MT でも）
     // ゼロの評価（スケジュールの行動で伸びる）：スピード → 目標速度、バトル → 他車との横の余裕、安定性・安全性 → コーナーでのミス
     const R = teamRatings(this.game.story).find((m) => m.name === 'ゼロ').v;
-    P.ai = new RaceAI(P.car, this.path, 0.97, { ...teammateAIOpts(R), hazard: true });
+    P.ai = new RacePlanAI(P.car, this.path, 0.97, { ...teammateAIOpts(R), hazard: true });
     P.ai.mistakeRate = teammateMistakeRate(R);
     P.pit = pit; P.aiOverride = (dt, others) => pit.update(dt, others);
     this.stint = { target: o.tr.lap + laps, toEnd: laps >= 9999, due: false };
@@ -703,6 +704,7 @@ export class RaceWeekendMode {
     const P = this.P, ps = this.pitStop, s = this.session;
     this.stint = null;
     P.ai = null; P.pit = null; P.aiOverride = null;
+    for (const k of ['aiProf', 'aiPace', 'aiMrg']) delete P.car[k]; // ほかの車の AI が、カケルの走りをゼロの計画の速さで見ないように
     this.session.applySettings(); // 変速（AT/MT）を共通設定に戻す
     ps.off = false; ps.zeroIn = true; // 作業時間にドライバー交代の分を足す
     ps.coast = s.coastBrake; s.coastBrake = 1; s.controlsEnabled = false;
@@ -747,7 +749,7 @@ export class RaceWeekendMode {
     // ゴール後はAIでクールダウン走行
     this.session.controlsEnabled = false;
     if (this.wk.spectate) this.ff = Math.max(this.ff, 3); // ノアのゴール後は、残りの車のゴールまで早送り
-    this.P.ai = new RaceAI(this.P.car, this.path, 0.8, { level: 'mid', hazard: true }); // プレイヤーの車は AI レベルの設定に関係なく標準
+    this.P.ai = new (this.wk.license ? RaceAI : RacePlanAI)(this.P.car, this.path, 0.8, { level: 'mid', hazard: true }); // プレイヤーの車は AI レベルの設定に関係なく標準
     this.P.ai.boost = 0.75;
   }
 

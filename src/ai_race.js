@@ -21,10 +21,6 @@ const OFFS = [-4.5, -3, -1.5, 0, 1.5, 3, 4.5]; // 候補：ラインからの横
 const DBG = !!globalThis.process?.env?.B_DBG; // 候補ごとの損（時間・後ろにつく・危険）を記録に出す
 const DT_P = 0.2, HOR = 4.0; // 予測の刻み・先読み[s]
 const OBS_ALL = globalThis.process?.env?.OBS === 'all', EFF = +(globalThis.process?.env?.EFF || 1), OBS_LOG = globalThis.process?.env?.OBS_LOG;
-const HB = +(globalThis.process?.env?.HB ?? 1.3);
-const SD = globalThis.process?.env?.SD !== '0';
-const LD = globalThis.process?.env?.LD !== '0';
-const HX = globalThis.process?.env?.HX !== '0';
 const OBS_L = 100; // 相手の走りを見る区間の長さ[m]
 const PLAN_DT = 1 / 30; // 選び直す間隔[s]（その間も速さの上限は毎回の位置で計算する）
 const W_RISK = 4; // ぶつかる危険：重なる時間 1 秒あたりの損失[s]
@@ -113,8 +109,7 @@ export class RacePlanAI extends RaceAI {
     if ((this.bT -= dt) <= 0) { this.bT = PLAN_DT; this.bPlan(pr, v, others); }
     // 横のずれ：選んだ候補へ、横へ動く速さの上限（中級は小さめ：先読みの点へ向けて切るハンドルで行き過ぎない）で寄せる
     const tgt = OFFS[this.bSel], rL = this.bRate(v) * dt;
-    const lo = path.lineOff[pr.i], dl = LD ? clamp(lo - (this.bLo ?? lo), -0.2, 0.2) : 0; this.bLo = lo; // ラインが横へ動く分は、打ち消して今の横の位置に留まってよい
-    this.bOff += clamp((tgt - this.bOff) * Math.min(1, dt * 4), -rL - Math.max(0, dl), rL + Math.max(0, -dl));
+    this.bOff += clamp((tgt - this.bOff) * Math.min(1, dt * 4), -rL, rL);
     // 速さの上限：選んだ候補の上で重なる相手の後ろにつく（止まれる）速さ
     let cap = 1e9;
     const CL = car.spec.car.length, aB = this.mrg.brk * this.lim.aBrk(v);
@@ -181,9 +176,9 @@ export class RacePlanAI extends RaceAI {
       let ds = po.s - pr.s; if (!open) { if (ds < -path.length / 2) ds += path.length; if (ds > path.length / 2) ds -= path.length; }
       if (Math.abs(u) < 12 && Math.abs(ds) > 15) { if (Math.abs(w) < 8) ds = u; else continue; } // ヘアピンの反対側の車
       const dh = o.h - Math.atan2(path.tx[po.i], path.tz[po.i]), vo = o.vu * Math.cos(dh), dev = po.lat - path.lineOff[po.i];
-      if (m.t != null && this.clockB > m.t) { const tt = this.clockB - m.t, f = Math.min(1, tt / 0.3); m.a += ((vo - m.v) / tt - m.a) * f; m.dv += ((dev - m.dev) / tt - m.dv) * f; m.lv = (m.lv || 0) + (clamp((po.lat - m.lat) / tt, -4, 4) - (m.lv || 0)) * f; } else { m.a = 0; m.dv = 0; }
+      if (m.t != null && this.clockB > m.t) { const tt = this.clockB - m.t, f = Math.min(1, tt / 0.3); m.a += ((vo - m.v) / tt - m.a) * f; m.dv += ((dev - m.dev) / tt - m.dv) * f; } else { m.a = 0; m.dv = 0; }
       if (OBS_ALL || !o.aiProf) this.bObs(m, Math.max(0, vo), po.i, o.spec, m.t != null ? this.clockB - m.t : 0);
-      m.t = this.clockB; m.v = vo; m.dev = dev; m.lat = po.lat;
+      m.t = this.clockB; m.v = vo; m.dev = dev;
       if (ds < -(CL + 25) || ds > v * HOR + 60) continue;
       const Lo = o.spec?.car?.length || CL, Wo = o.spec?.car?.width || W;
       const ext = Math.abs(Math.sin(dh)) * Lo / 2 + Math.abs(Math.cos(dh)) * Wo / 2, extU = Math.abs(Math.cos(dh)) * Lo / 2 + Math.abs(Math.sin(dh)) * Wo / 2;
@@ -191,11 +186,10 @@ export class RacePlanAI extends RaceAI {
       const seen = !OBS_ALL && o.aiProf && o.aiProf.length === n, pp = seen ? o.aiProf : m.pp, pace = (seen && o.aiPace) || 1;
       m.L ??= o.spec ? carLimits(o.spec) : this.lim;
       const aBo = (o.aiMrg?.brk || 0.9) * m.L.aBrk(Math.max(5, vo));
-      const beside = HB && Math.abs(ds) < HB * (CL / 2 + extU);
       const so = new Float32Array(K), lo = new Float32Array(K), hi = new Float32Array(K);
       let j = po.i, dj = 0, vv = Math.max(0, vo), acc = 0;
       for (let k = 0; k < K; k++) {
-        const t = k * DT_P, base = path.lineOff[j], a1 = base + dev + clamp(m.dv, -4, 4) * Math.min(t, 0.6), a2 = stall ? a1 : beside ? po.lat + (m.lv || 0) * Math.min(t, 0.6) : base + dev * Math.exp(-t / 1.5);
+        const t = k * DT_P, base = path.lineOff[j], a1 = base + dev + clamp(m.dv, -4, 4) * Math.min(t, 0.6), a2 = stall ? a1 : base + dev * Math.exp(-t / 1.5);
         so[k] = acc; lo[k] = Math.min(a1, a2); hi[k] = Math.max(a1, a2);
         if (!stall) { const p = pp[j] * pace; vv = p < vv ? Math.max(p, vv - aBo * DT_P) : Math.min(p, vv + clamp(m.a, 0, o.spec ? accOf(o.spec, vv) : 3) * DT_P); }
         acc += vv * DT_P;
@@ -203,15 +197,13 @@ export class RacePlanAI extends RaceAI {
       }
       // ⑥前に出れば得られる時間：この先 GAIN_L 周を、相手は相手の目標速度で・自分は自分の目標速度で走ったときの時間の差（相手が遅い分。諸元の差もここに出る）
       const gain = ds > 0 && pp !== prof && o.spec ? Math.max(0, this.bWin(pp, o.spec, pace, po.i) - this.bWin(prof, car.spec, this.rc ? this.rc.pace * this.rc.form : 1, po.i)) : 0;
-      opp.push({ sd: SD && Math.abs(ds) < CL / 2 + extU ? Math.sign(pr.lat - po.lat) : 0, o, ds, so, lo, hi, ext, extU, h: po.i, dev, gain });
+      opp.push({ sd: Math.abs(ds) < CL / 2 + extU ? Math.sign(pr.lat - po.lat) : 0, o, ds, so, lo, hi, ext, extU, h: po.i, dev, gain });
       if (Math.abs(ds) < CL + 5 && Math.abs(po.lat - pr.lat) < W + this.margin + 0.6) near = true;
       // 攻める（push）：自分の線の上の前の車に 1 秒以内まで迫っている
       if (ds > CL * 0.9 && ds - CL < v + 2 && Math.abs(po.lat - pr.lat) < W + this.margin + 0.6 && !stall) { pushT = 1; pushF = clamp((this.advOf(o).pace || 0) / 0.004, 0, 1); }
     }
     this.bPress = press; this.bPush = pushT; this.bPushF = pushF;
     const dev0 = pr.lat - path.lineOff[pr.i], rLat = this.bRate(v), mL = this.margin;
-    const up = new Float32Array(K), dn = new Float32Array(K); // 先読みの各時刻までに、ラインからのずれを右・左へ動かせる量
-    for (let k = 1; k < K; k++) { const dl = LD ? path.lineOff[J[k]] - path.lineOff[J[k - 1]] : 0; up[k] = up[k - 1] + rLat * DT_P + Math.max(0, -dl); dn[k] = dn[k - 1] + rLat * DT_P + Math.max(0, dl); }
     const V0 = this.bV[OFFS.indexOf(0)];
     let best = Infinity, bi = this.bSel, capOf = null;
     const dbg = [];
@@ -222,7 +214,7 @@ export class RacePlanAI extends RaceAI {
       const hits = new Set(), st = new Uint8Array(opp.length), pen = new Float32Array(opp.length); // st：1 後ろについている・2 横・前で重なっている
       for (let k = 0; k < K; k++) {
         const t = k * DT_P, j = J[k], lim = Math.max(0, path.hw[j] - 1.4);
-        const off = dev0 + clamp(oc - dev0, -dn[k], up[k]), lat = clamp(path.lineOff[j] + off, -lim, lim), latStay = clamp(path.lineOff[j] + dev0, -lim, lim);
+        const off = dev0 + clamp(oc - dev0, -rLat * t, rLat * t), lat = clamp(path.lineOff[j] + off, -lim, lim), latStay = clamp(path.lineOff[j] + dev0, -lim, lim);
         if (k > 0) { const dd = d[k] - d[k - 1], oe = clamp(path.lineOff[j] + oc, -lim, lim) - path.lineOff[j]; loss += ((1 - this.P.k[j] * oe) / Math.max(3, Vc[j]) - 1 / Math.max(3, V0[j])) * dd; } // ずらした線は曲がりの外側ほど長い
         edge += Math.max(0, Math.abs(lat) - Math.max(Math.abs(path.lineOff[j]), path.hw[j] - W / 2 - 1.0)) * DT_P; // ライン自身より端へ寄る分だけ
         for (let qi = 0; qi < opp.length; qi++) {
@@ -246,7 +238,7 @@ export class RacePlanAI extends RaceAI {
         if (q.gain > 0) { const Ls = CL / 2 + q.extU + 0.8, dsE = q.ds + q.so[K - 1] - d[K - 1]; win += W_GAIN * q.gain * (pen[qi] > 0 ? 1 : clamp((dsE + Ls) / (2 * Ls), 0, 1)); }
       }
       const cost = Math.max(0, loss) + fol + win + W_OFF * Math.abs(oc) + W_RISK * risk + W_EDGE * edge + (c === this.bSel ? 0 : H_SW + H_MV * Math.abs(oc - OFFS[this.bSel]));
-      const costH = c === this.bSel ? cost : cost + H_REL * (cost - (HX ? win : 0));
+      const costH = c === this.bSel ? cost : cost + H_REL * (cost - win);
       if (DBG) dbg.push(`${OFFS[c]}:${Math.max(0, loss).toFixed(2)}/${(fol + win).toFixed(2)}/${risk.toFixed(2)}`);
       if (costH < best) { best = costH; bi = c; capOf = hits; }
     }
