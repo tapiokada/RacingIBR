@@ -17,6 +17,7 @@ import { rivalOpen } from '../data/storyparts.js';
 import { isBoss } from '../data/rivals.js';
 import { logTeamEvent } from './teamui.js';
 import { titleText } from '../data/titles.js';
+import { noteBattle, rivalHint, hintBox } from '../data/hints.js';
 import * as THREE from 'three';
 import { el, Menu, panel } from '../ui/ui.js';
 import { RaceAI, laneLat } from '../ai.js';
@@ -237,6 +238,7 @@ export const RIVAL_METHODS = {
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-car' }, `${CARS[r.car].name}　（${CARS[r.car].ref}）`),
       el('div', { class: 'hint' }, rivalInfo(this.game.story, r)), // 強さの★と賞金（B6）
+      hintBox(el, rivalHint(this.game.story, r, activeCar(this.game.story)), true), // 3連敗中の相手の手がかり（M7）
       el('div', { class: 'enc-line' }, `「${r.lines.meet}」`),
       el('div', { class: 'enc-vs' },
         el('div', {}, el('small', {}, 'YOU'), el('b', {}, String(this.P.car.spec.rating)), this.game.story?.titles ? el('small', { class: 'enc-title' }, `『${titleText(this.game.story)}』`) : null),
@@ -333,6 +335,8 @@ export const RIVAL_METHODS = {
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-line' }, `「${win ? r.lines.win : r.lines.lose}」`),
       el('div', { class: 'hint' }, `バトル時間 ${fmtTime(bt.t)}　入れ替わり ${bt.swaps || 0}回　SP 残り YOU ${bt.spP.toFixed(0)}% / RIVAL ${bt.spR.toFixed(0)}%`));
+    noteBattle(st, r.id, win ? 'win' : 'lose'); // 同じ相手への連敗（M7）：3連敗以上で相手の手がかり
+    if (!win) { const hb = hintBox(el, rivalHint(st, r, activeCar(st))); if (hb) box.appendChild(hb); }
     const dlg = el('div', { class: 'screen dialog result hwy' }, box);
     const close = (msg) => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; this.bt = null; this.autoOff(); if (msg) this.hud.flash(msg, 1.6); };
     let menu;

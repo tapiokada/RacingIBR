@@ -8,7 +8,7 @@ import { hasSave, loadGame, newGameState, fmtMoney, loadRecords, fmtTime, loadPr
 const slotDesc = (st) => `${st.autoAt ? '［オート］' : `［スロット ${st.slot || 1}］`}［${diffOf(st).name}］${fmtMoney(st.money)}　${winsText(st)}　『${titleText(st)}』　${st.savedAt ? new Date(st.savedAt).toLocaleString('ja-JP') : ''}`;
 import { LAYOUTS, AREAS, PRACTICE_GROUPS, groupOfLayout } from '../data/map.js';
 import { DIFFS, DIFF_IDS, diffOf, applyDiff } from '../data/difficulty.js';
-import { saveSettings } from '../input.js';
+import { saveSettings, LAYOUT_PRESETS, applyLayoutPreset, presetKeys, needsLayoutChoice, keyLabel } from '../input.js';
 import { setAiLevel } from '../ai.js';
 
 // FREE RUN：エリアの全道路
@@ -80,10 +80,16 @@ import { ALL_RIVALS, RIVAL_BY_ID } from '../data/rivals.js';
 import { ARCADE_LAYOUTS, defaultLaps, MAX_RIVALS, GRID_MODES, autoRivals, arcadeGrid, rivalRating, levelTarget, CONDS, condText, medalOf, medalText, CUPS, CUP_BY_ID, CUP_LEVELS, CUP_POINTS, cupLevelName, cupLayout, cupRaceName, newCup, cupDone, cupStandings, cupGrid, arcadeBoost, medalMissing, FUEL_LOADS, fuelLoadName, cupUnlocked, CUP_LIVERIES, unlockedLiveries, loadArcadeStats, countArcade } from '../data/arcade.js';
 import { openCarSelect } from '../ui/carSelect.js';
 import { RaceWeekendMode } from './raceweekend.js';
+import { arcadeStrength, midGrid, QUICK_LAPS } from '../data/hints.js';
+import { dailyChallenge, dailyBest, dailyStreak } from '../data/daily.js';
 
 // ARCADE の設定（タイトルに戻っても残す）。rivalsLv：ライバルを自動で選んだ強さ（手動で変えたら null。メダルの対象は 7台を今の強さで自動で選んだときだけ）
 // cond：走る条件（夜・タイヤの摩耗・燃料）。cup：遊んでいるカップ（途中でやめたら捨てる。記録しない）
 const arcadeState = { car: null, layout: null, laps: 3, grid: 'last', count: 7, level: 5, rivals: null, rivalsLv: null, cond: { night: false, wear: false, fuel: false, fuelLaps: 0 }, cup: null, cupLv: 5, livery: null }; // livery：カップのごほうびのカラーリング（CUP_LIVERIES の id）
+// おすすめで今すぐ走る（M3）の車：前に ARCADE で選んだ車、無ければノーマル 86-GR
+const quickCar = () => (arcadeState.car ? { car: arcadeState.car, name: CARS[arcadeState.car.carId].name } : { car: { carId: PLAYER.car, equipped: { ...CARS[PLAYER.car].stock }, color: PLAYER.color, setup: null, setupKey: 'stock' }, name: `ノーマル ${CARS[PLAYER.car].name}` });
+// 初めて起動したか（M1）。?debug のときは出さない（自動テストのキー操作を変えないように）。?firstrun で出す
+const firstLaunch = () => { const q = typeof location !== 'undefined' ? location.search : ''; return (!q.includes('debug') || q.includes('firstrun')) && needsLayoutChoice(); };
 const medalSpan = (pos) => { const m = medalOf(pos); return m ? el('span', { class: `medal-${m.id}` }, `${m.name}メダル`) : null; };
 
 export class TitleMode {
@@ -109,7 +115,17 @@ export class TitleMode {
     else if (this.sub?.license) { this.showMain(); this.licenseChallenge(this.sub.license); }
     else if (this.sub === 'arcade' && arcadeState.layout) this.arcadeSetup();
     else if (this.sub === 'cup' && arcadeState.cup) this.cupHub();
+    else if (firstLaunch()) this.layoutChoice();
     else this.showMain();
+  }
+
+  // 初めて起動したとき（M1）：操作の配置を選ぶ。設定（端末ごと）に保存し、あとからポーズ・タイトルの設定（キー配置）で変えられる
+  layoutChoice() {
+    const g = this.game;
+    const done = (id) => { applyLayoutPreset(g.settings, id); saveSettings(g.settings); g.input.notify(`操作の配置：${LAYOUT_PRESETS.find((P) => P.id === id).name}`, '設定（COMMON SETTING）のキー配置でいつでも変えられます'); this.showMain(); };
+    const keysText = (id) => { const k = presetKeys(id).keys, n = (a) => keyLabel(k[a]); return id === 'pad' ? 'ハンドル 左スティック　アクセル RT　ブレーキ LT　シフト LB/RB　パッシング 左スティック押し込み' : `アクセル ${n('throttle')}　ブレーキ ${n('brake')}　ハンドル ${n('left')}/${n('right')}　シフト ${n('shiftDown')}/${n('shiftUp')}　パッシング ${n('flash')}`; };
+    this.setMenu(LAYOUT_PRESETS.map((P) => ({ label: P.name, sub: `${keysText(P.id)}　｜　${P.desc}`, action: () => done(P.id) })),
+      () => done('esdf'), 'はじめに — 操作の配置を選んでください（あとから設定の「操作の配置」で変えられます）', 'ESDF（標準）', { wide: true });
   }
 
   // opts.wide：ロゴを隠して一覧を広く・高くする（ARCADE の画面。1280×720 でスクロールせずに収める）。opts.compact：項目の間を詰める
@@ -121,8 +137,12 @@ export class TitleMode {
     if (title) this.menuWrap.appendChild(el('div', { class: 'menu-title' }, title));
     this.credits.style.display = title ? 'none' : '';
     this.menuWrap.classList.toggle('tall', !!title);
-    this.menu = new Menu(this.game, items, { onBack, index, className: opts.compact ? 'compact' : '' });
+    this.menu = new Menu(this.game, items, { onBack, index, className: [opts.compact ? 'compact' : '', opts.dense ? 'dense' : ''].join(' ').trim() });
     this.menuWrap.appendChild(this.menu.root);
+    // opts.side：画面の右半分に出す要素（ARCADE の設定のコース・条件・自己ベストの見本。M3）
+    this.root.querySelector('.title-side')?.remove();
+    this.root.classList.toggle('with-side', !!opts.side);
+    if (opts.side) this.root.appendChild(opts.side);
   }
 
   // LICENSE CHALLENGE（B1）：まずセーブ枠を選ぶ（取得済みの段階・メダルの数つき）。記録はその枠へ保存する
@@ -292,11 +312,24 @@ export class TitleMode {
 
   showPractice() {
     this.setMenu([
+      this.dailyItem(),
       { label: 'TIME ATTACK', sub: 'セクタータイム・リプレイを記録', action: () => this.pickLayout('ta') },
       { label: 'FREE RUN', sub: 'タイムを気にせず自由に走行', action: () => this.pickLayout('free') },
       { label: 'RECORDS / REPLAY', sub: '記録の確認とリプレイ再生', action: () => this.pickLayout('rec') },
       { label: '戻る', action: () => this.showMain() },
-    ], () => this.showMain(), 'PRACTICE');
+    ], () => this.showMain(), 'PRACTICE', null, { compact: true }); // 今日のチャレンジ（M10）を足しても 720p で「戻る」まで見えるように詰める
+  }
+
+  // 日替わりのチャレンジ（M10。ローカルだけ）：今日のコース × 車（ノーマル）で TIME ATTACK。今日のベスト・この組み合わせの自己ベスト・続けた日数
+  dailyItem() {
+    const ch = dailyChallenge(), L = LAYOUTS.find((x) => x.key === ch.layoutKey);
+    if (!L || !CARS[ch.carId]) return { label: '今日のチャレンジ', disabled: true, sub: '今日は選べません' };
+    const all = loadRecords(), B = dailyBest(courseRecords(all[L.key] || []), ch), n = dailyStreak(all);
+    return {
+      label: '今日のチャレンジ',
+      sub: `${ch.key}：${L.name} × ${CARS[ch.carId].name}（ノーマル）の TIME ATTACK。毎日変わる　今日のベスト ${B.today ? fmtTime(B.today.best) : '—'}　この組み合わせの自己ベスト ${B.ever ? fmtTime(B.ever.best) : '—'}${n ? `　${n}日連続` : ''}`,
+      action: () => this.startPractice('ta', L, null, { carId: ch.carId, equipped: { ...CARS[ch.carId].stock }, color: CAR_COLORS[ch.carId], setup: null, setupKey: null }),
+    };
   }
 
   // コース選択：エリア → レイアウト → 向き（順走・逆走など）
@@ -408,6 +441,7 @@ export class TitleMode {
     const played = `遊んだ回数：シングル ${S.singleStarts}戦（完走 ${S.singleFinishes}）・カップ ${cs.reduce((a, c) => a + c.starts, 0)}回（最後まで ${cs.reduce((a, c) => a + c.finishes, 0)}回）`;
     this.setMenu([
       ...(cup ? [{ label: 'カップの続き', sub: `${C.name}（${cupLevelName(cup.lv)}）　次は第${cup.idx + 1}戦 ${cupLayout(C.races[cup.idx].key).name}`, action: () => this.cupHub() }] : []),
+      { label: 'おすすめで今すぐ走る', sub: `${quickCar().name}で${(A.layout || ARCADE_LAYOUTS[0]).name}を${QUICK_LAPS}周。ライバル7台（Lv${A.level}）・グリッドの真ん中から・昼（メダルの対象外）`, action: () => this.arcadeQuick(A.layout || ARCADE_LAYOUTS[0], quickCar().car) },
       { label: 'シングルレース', sub: `コース・周回数・ライバル・走る条件を決めて1戦　${played}`, action: () => this.arcadeStart() },
       { label: 'カップ戦', sub: `3〜5戦のポイント制（1位${CUP_POINTS[0]}点〜8位${CUP_POINTS[7]}点）。最終順位で金・銀・銅メダル${cup ? '（今のカップは記録されずに終わります）' : ''}`, action: () => this.pickCar((car) => { A.car = car; this.arcadeCups(); }, () => this.arcadeTop('カップ戦'), 'ARCADE カップ戦 — マシン選択') },
       { label: '戻る', action: () => this.showMain() },
@@ -446,19 +480,70 @@ export class TitleMode {
     const re = (label) => this.arcadeSetup(L, label);
     const cl = (v, a, b) => Math.max(a, Math.min(b, v));
     const gm = () => GRID_MODES.find((m) => m.id === A.grid);
+    // 強さの説明（M3）：選ばれたライバルの戦闘力の平均と自分の戦闘力の比から（以前は Lv5 なら「同じくらい」と決め打ちで、実際の顔ぶれと合わないことがあった）
+    const strength = () => arcadeStrength(A.rivals.map(rivalRating), pr, boost());
     const items = [
+      { label: 'おすすめで今すぐ走る', sub: `このコースを${QUICK_LAPS}周・Lv${A.level} の7台を自動で選び直す・グリッドの真ん中から・昼・摩耗/燃料 OFF（メダルの対象外。下の設定は変えない）`, action: () => this.arcadeQuick(L, A.car) },
       { get label() { return `周回数：◀ ${A.laps}周 ▶`; }, sub: '←→で変更', adjust: (d) => { A.laps = cl(A.laps + d, 1, 20); } },
       { get label() { return `スタート位置：◀ ${gm().name} ▶`; }, get sub() { return gm().desc; }, adjust: (d) => { const i = GRID_MODES.indexOf(gm()); A.grid = GRID_MODES[(i + d + GRID_MODES.length) % GRID_MODES.length].id; } },
       { label: `ライバルの台数：◀ ${A.rivals.length}台 ▶`, sub: `1〜${MAX_RIVALS}台（増やした分は自動で選ぶ）`, adjust: (d) => { const n = cl(A.rivals.length + d, 1, MAX_RIVALS); A.count = n; A.rivals = n < A.rivals.length ? A.rivals.slice(0, n) : autoRivals(n, A.level, pr, A.rivals); if (A.rivalsLv !== A.level) A.rivalsLv = null; setTimeout(() => re(`ライバルの台数：◀ ${n}台 ▶`)); } },
-      { get label() { return `自動で選ぶ強さ：◀ Lv${A.level} ▶`; }, get sub() { const b = boost(); return `Lv5 が自分の車（戦闘力 ${pr}）と同じくらい。目安の戦闘力 ${Math.round(levelTarget(pr, A.level))}${b > 0 ? `（ライバルの戦闘力が目安に届かない分、上乗せ ＋${b.toFixed(1)}段：AI の腕前・攻めと、車の出力・軽量化。グリップは上げない）` : ''}`; }, adjust: (d) => { A.level = cl(A.level + d, 1, 10); } },
+      { get label() { return `自動で選ぶ強さ：◀ Lv${A.level} ▶`; }, get sub() { const b = boost(); return `${strength().text}${A.rivalsLv !== A.level ? `　※今の顔ぶれは Lv${A.level} ではない（「ライバルを自動で選ぶ」で選び直す。目安の戦闘力 ${Math.round(levelTarget(pr, A.level))}）` : ''}${b > 0 ? `（目安に届かない分、上乗せ ＋${b.toFixed(1)}段：AI の腕前・攻めと、車の出力・軽量化）` : ''}`; }, adjust: (d) => { A.level = cl(A.level + d, 1, 10); } },
       ...this.condItems(A.cond),
       this.liveryItem(),
       { label: 'ライバルを自動で選ぶ', sub: `強さ Lv${A.level} で ${A.rivals.length}台を選び直す${A.rivalsLv !== A.level ? '（今のライバルは別の強さか手動で選んだもの）' : ''}`, action: () => { A.rivals = autoRivals(A.rivals.length, A.level, pr); A.rivalsLv = A.level; re('ライバルを自動で選ぶ'); } },
-      ...A.rivals.map((id, k) => { const r = RIVAL_BY_ID[id]; return { label: `ライバル${k + 1}：${r.name}`, sub: `${CARS[r.car].name}　戦闘力 ${rivalRating(id)}　${r.team}　（Enter で変更）`, action: () => this.arcadePickRival(k, pr) }; }),
+      ...A.rivals.map((id, k) => { const r = RIVAL_BY_ID[id]; return { label: `ライバル${k + 1}：${r.name}（${rivalRating(id)}）`, sub: `${CARS[r.car].name}　戦闘力 ${rivalRating(id)}　${r.team}　（Enter で変更）`, action: () => this.arcadePickRival(k, pr) }; }),
       { get label() { return 'レース開始'; }, get sub() { const w = why(); return `${L.name}　${A.laps}周・${A.rivals.length + 1}台・${condText(A.cond)}　${!w.length ? `メダルの対象（Lv${A.level}）` : `メダルの対象外（${w.join('・')}で対象）`}`; }, action: () => this.arcadeGo() },
       { label: '戻る', action: () => this.arcadeCourse(L.base) },
     ];
-    this.setMenu(items, () => this.arcadeCourse(L.base), `ARCADE — ${L.name}　｜　${CARS[A.car.carId].name}（戦闘力 ${pr}）`, sel, { wide: true, compact: true });
+    this.setMenu(items, () => this.arcadeCourse(L.base), `ARCADE — ${L.name}　｜　${CARS[A.car.carId].name}（戦闘力 ${pr}）`, sel, { wide: true, compact: true, dense: true, side: this.arcadeSide(L, pr, strength, why) });
+  }
+
+  // ARCADE の設定の右半分（M3）：コース・走る条件・強さ・自己ベスト・メダル。値を変えると書き換える
+  arcadeSide(L, pr, strength, why) {
+    const A = arcadeState, box = el('div', { class: 'title-side panel' });
+    const path = getCoursePath(L), len = (path.raceLen || path.length || 0) / 1000;
+    const recs = courseRecords(loadRecords()[L.key] || []), mine = recs.filter((r) => r.carId === A.car.carId);
+    const best = (list) => list.reduce((b, r) => (!b || r.best < b.best ? r : b), null);
+    const pbAll = best(recs), pbCar = best(mine), medals = medalText(loadArcadeRecords().course[L.key]);
+    const render = () => {
+      const gm = GRID_MODES.find((m) => m.id === A.grid), S = strength(), w = why();
+      const row = (k, v) => el('div', { class: 'ts-row' }, el('span', {}, k), el('b', {}, v));
+      box.replaceChildren(
+        el('div', { class: 'ts-head' }, L.name),
+        el('div', { class: 'ts-desc' }, L.course.desc || ''),
+        row('長さ', `${len.toFixed(2)}km × ${A.laps}周（規定 ${defaultLaps(L)}周）`),
+        row('スタート', gm.name),
+        row('条件', condText(A.cond)),
+        el('div', { class: 'ts-sep' }, '相手の強さ'),
+        row('ライバル', `${A.rivals.length}台・平均 戦闘力 ${Math.round(S.avg)}`),
+        row('あなた', `戦闘力 ${pr}（${CARS[A.car.carId].name}）`),
+        el('div', { class: `ts-word ts-${S.ratio >= 1.15 ? 'hard' : S.ratio < 0.95 ? 'easy' : 'even'}` }, `${S.word}（${S.ratio.toFixed(2)}倍）`),
+        el('div', { class: 'ts-sep' }, '自己ベスト（TIME ATTACK）'),
+        row('この車', pbCar ? fmtTime(pbCar.best) : '—'),
+        row('全車', pbAll ? `${fmtTime(pbAll.best)}（${CARS[pbAll.carId]?.name || pbAll.carId}）` : '—'),
+        row('メダル', medals || 'なし'),
+        el('div', { class: 'ts-medal' }, !w.length ? `メダルの対象（Lv${A.level}）` : `メダルの対象外：${w.join('・')}`));
+    };
+    render();
+    // メニューの ←→ で値が変わるので、表示中は少しずつ見直す（画面から外れたら止める）
+    let last = '';
+    const tick = () => { if (!box.isConnected) return; const k = JSON.stringify([A.laps, A.grid, A.cond, A.level, A.rivals, A.rivalsLv]); if (k !== last) { last = k; render(); } setTimeout(tick, 200); };
+    setTimeout(tick, 200);
+    return box;
+  }
+
+  // おすすめで今すぐ走る（M3）：Lv の7台を自動で選び、グリッドの真ん中から QUICK_LAPS 周。昼・摩耗/燃料なし。設定の画面の値は変えない
+  arcadeQuick(L, car) {
+    const g = this.game, A = arcadeState;
+    A.car = car;
+    const pr = buildSpec(car.carId, car.equipped, car.setup || null).rating;
+    const rivals = autoRivals(MAX_RIVALS, A.level, pr);
+    const boost = arcadeBoost(A.level, pr, rivals);
+    if (L !== A.layout) { A.layout = L; A.laps = defaultLaps(L); }
+    const wk = { layout: L, entrants: [...rivals], laps: QUICK_LAPS, grid: midGrid(rivals, rivalRating), done: {}, money: null,
+      arcade: { car, cond: { night: false, wear: false, fuel: false, fuelLaps: 0 }, medalLv: null, boost, ...this.liveryOpt(), back: () => new TitleMode(g, 'arcade') } };
+    countArcade('singleStart', L.key);
+    g.transition(() => g.setMode(new RaceWeekendMode(g, { wk, phase: 'race' })), 450);
   }
 
   arcadePickRival(k, pr) {

@@ -140,6 +140,49 @@ export function loadSettings() {
   return structuredClone(DEFAULT_SETTINGS);
 }
 
+// ---------------- 操作の配置のプリセット（M1） ----------------
+// 初めて起動したときに選ぶ（設定のキー配置からも変えられる）。設定は端末ごと（セーブ枠とは別）。
+// keys：主キー、keys2：副キー（ACTIONS のすべての操作。重ならない）。メニューは配置にかかわらず矢印キー・Enter・Esc で動く
+const PRESET_COMMON = { mapZoom: 'KeyM', mapUp: 'KeyO', interact: 'Enter', reset: 'KeyR', ghost: 'KeyP' };
+export const LAYOUT_PRESETS = [
+  { id: 'arrows', name: '矢印＋Z/X', desc: '矢印キーだけで走れる。片手で遊べる昔ながらの配置',
+    keys: { ...PRESET_COMMON, throttle: 'ArrowUp', brake: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', shiftDown: 'KeyZ', shiftUp: 'KeyX', reverse: 'KeyC', handbrake: 'Space', partialThrottle: 'KeyA', partialBrake: 'KeyS', mirror: 'KeyB', view: 'KeyV', flash: 'KeyQ' },
+    keys2: {} },
+  { id: 'wasd', name: 'WASD', desc: 'PC ゲームで一般的な配置。矢印キーでも走れる',
+    keys: { ...PRESET_COMMON, throttle: 'KeyW', brake: 'KeyS', left: 'KeyA', right: 'KeyD', shiftDown: 'KeyQ', shiftUp: 'KeyE', reverse: 'KeyX', handbrake: 'Space', partialThrottle: 'KeyF', partialBrake: 'KeyC', mirror: 'KeyB', view: 'KeyV', flash: 'KeyG' },
+    keys2: { ...DEFAULT_KEYS2 } },
+  { id: 'esdf', name: 'ESDF（標準）', desc: '左手でペダル、右手でハンドル（これまでの標準）。矢印キーでも走れる',
+    keys: { ...DEFAULT_SETTINGS.keys }, keys2: { ...DEFAULT_KEYS2 } },
+  { id: 'pad', name: 'ゲームパッド', desc: 'キーボードは ESDF のまま',
+    keys: { ...DEFAULT_SETTINGS.keys }, keys2: { ...DEFAULT_KEYS2 } },
+];
+export const LAYOUT_PRESET_BY_ID = Object.fromEntries(LAYOUT_PRESETS.map((p) => [p.id, p]));
+// プリセットのキー（全操作の主キー・副キー）。足りない操作は未割当（''）
+export function presetKeys(id) {
+  const P = LAYOUT_PRESET_BY_ID[id] || LAYOUT_PRESET_BY_ID.esdf;
+  return {
+    keys: Object.fromEntries(ACTIONS.map((a) => [a.id, P.keys[a.id] || ''])),
+    keys2: Object.fromEntries(ACTIONS.map((a) => [a.id, P.keys2[a.id] || ''])),
+  };
+}
+// 設定へプリセットを入れる（キーの割り当てを置き換える。ほかの設定はそのまま）
+export function applyLayoutPreset(s, id) {
+  const k = presetKeys(id);
+  s.keys = k.keys; s.keys2 = k.keys2;
+  s.layoutPreset = LAYOUT_PRESET_BY_ID[id] ? id : 'esdf';
+  return s;
+}
+// 今のキーの割り当てがどのプリセットと同じか（手で変えていれば null）。パッドは ESDF と同じキーなので、選んだ印（layoutPreset）で見分ける
+export function currentPreset(s) {
+  const same = (P) => { const k = presetKeys(P.id); return ACTIONS.every((a) => (s.keys?.[a.id] || '') === k.keys[a.id] && (s.keys2?.[a.id] || '') === k.keys2[a.id]); };
+  if (s.layoutPreset && LAYOUT_PRESET_BY_ID[s.layoutPreset] && same(LAYOUT_PRESET_BY_ID[s.layoutPreset])) return s.layoutPreset;
+  return LAYOUT_PRESETS.find((P) => P.id !== 'pad' && same(P))?.id || null;
+}
+// 初めて起動したか（設定がまだ保存されていない＝配置を選ぶ画面を出す）。以前から遊んでいる人（設定あり）には出さない
+export function needsLayoutChoice() {
+  try { return typeof localStorage !== 'undefined' && !localStorage.getItem(SETTINGS_KEY); } catch (e) { return false; }
+}
+
 export function saveSettings(s) {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch (e) { /* ignore */ }
 }

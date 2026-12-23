@@ -1,7 +1,7 @@
 // CommonSetting（キー配置変更ほか）
 import { TIRE_MODES, TIRE_MODE_NAME } from '../physics/racetire.js';
 import { el, panel } from './ui.js';
-import { ACTIONS, DEFAULT_SETTINGS, keyLabel, saveSettings, PAD_RSTICK, padButtonMap } from '../input.js';
+import { ACTIONS, DEFAULT_SETTINGS, keyLabel, saveSettings, PAD_RSTICK, padButtonMap, LAYOUT_PRESETS, LAYOUT_PRESET_BY_ID, applyLayoutPreset, currentPreset } from '../input.js';
 import { AI_LEVELS, AI_LEVEL_NAME, setAiLevel } from '../ai.js';
 import { setMapUp, setLegendMode } from './hud.js';
 import { setRadarOn, radarSetting } from './radar.js';
@@ -25,6 +25,22 @@ export function openSettings(game, onClose) {
     wrap.innerHTML = '';
     rows.length = 0;
     const list = el('div', { class: 'key-list' });
+    // 操作の配置のプリセット（M1）：←→ で選び、Enter で入れる（キーの割り当てをまとめて置き換える）
+    {
+      const cur = currentPreset(s);
+      let pick = cur || 'esdf';
+      const lab = el('span', { class: 'lv-val' });
+      const show = () => { const P = LAYOUT_PRESET_BY_ID[pick]; lab.textContent = `◀ ${P.name} ▶${pick === cur ? '（今の配置）' : '　Enter で入れる'}`; desc.textContent = P.desc + (cur ? '' : '　※今のキーは手で変えた配置です'); };
+      const desc = el('div', { class: 'hint' });
+      const step = (d) => { const i = LAYOUT_PRESETS.findIndex((P) => P.id === pick); pick = LAYOUT_PRESETS[(i + d + LAYOUT_PRESETS.length) % LAYOUT_PRESETS.length].id; show(); };
+      const apply = () => { if (pick === cur) return; applyLayoutPreset(s, pick); saveSettings(s); game.audio.beep(990, 0.06, 0.1); setTimeout(build, 0); };
+      lab.onclick = () => step(1);
+      const row = el('div', { class: 'key-row' }, el('span', { class: 'key-name' }, '操作の配置（プリセット）'), lab);
+      rows.push({ row, act: apply, left: () => step(-1), right: () => step(1) });
+      list.appendChild(row);
+      list.appendChild(desc);
+      show();
+    }
     list.appendChild(el('div', { class: 'hint' }, '操作ごとにキーを2つ割り当てられます（右の欄は副キー）。←→で欄を選び Enter で変更、キー待ちの間に Backspace で副キーを外す'));
     ACTIONS.forEach((a) => {
       const btn = el('button', { class: 'key-btn' }, keyLabel(s.keys[a.id]));
@@ -186,7 +202,7 @@ export function openSettings(game, onClose) {
     vol('BGM音量', 'bgm');
     vol('効果音・エンジン音量', 'se');
     const reset = el('button', { class: 'menu-item small' }, 'キー配置を初期化');
-    reset.onclick = () => { s.keys = { ...DEFAULT_SETTINGS.keys }; s.keys2 = { ...DEFAULT_SETTINGS.keys2 }; saveSettings(s); build(); };
+    reset.onclick = () => { s.keys = { ...DEFAULT_SETTINGS.keys }; s.keys2 = { ...DEFAULT_SETTINGS.keys2 }; s.layoutPreset = 'esdf'; saveSettings(s); build(); };
     rows.push({ row: reset, act: () => reset.onclick() });
     const back = el('button', { class: 'menu-item small' }, '戻る');
     back.onclick = () => close();
