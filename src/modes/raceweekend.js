@@ -23,6 +23,9 @@ import { addCupResult, cupDone, racePoints, medalOf, CUP_BY_ID, boostSkill, boos
 import { openSetup } from '../ui/setup.js';
 import { VIEW_NAMES } from '../render/cameras.js';
 import { LapTracker, pauseMenu, raceStartS } from './common.js';
+import { RaceLog, sectorGaps, worstSector, positionChartSvg, reviewTabs } from '../ui/racereview.js';
+import { buildSpec } from '../physics/spec.js';
+import { rivalStars, starText } from '../data/rivalmeta.js';
 import { tireChangeItems, tireLifeText } from './tires.js';
 import { PitStop } from './pitstop.js';
 import { tireLife } from '../save.js';
@@ -86,13 +89,14 @@ function openEntry(game, L, cls, pwr, money, { returnPos, townMode, onCancel, en
   const mine = rc || activeCar(st);
   const seed = (st.raceCount || 0) + 1;
   const entrants = pickEntrants(cls.id, defeatedCount(st), seed + L.key.length * 31);
-  const rows = entrants.map((id) => { const r = RIVAL_BY_ID[id]; const p = pwrOf(r.car, r.parts, r.setup || null); return el('tr', {}, el('td', {}, r.name), el('td', {}, r.team), el('td', {}, CARS[r.car].name), el('td', {}, `${p.toFixed(2)}kg/PS`), el('td', {}, classOfPwr(p).id)); });
+  const rows = entryRows(st, L, entrants, mine, pwr, !!rc);
   const E = endurance && ENDURANCE.find((x) => x.min === endurance.min);
   const box = panel(title || `${L.course.name}${E ? `　${E.name}` : ''} — エントリー`,
     el('div', { class: 'hint' }, `${cls.name}（${cls.desc}）　あなたの車：${rc ? RACE_CAR_NAME : CARS[mine.carId].name} ${pwr.toFixed(2)}kg/PS`),
     rc ? el('div', { class: 'hint' }, 'カルマがこのレースに合わせて仕上げた、レーシング仕様の 86 で出ます（セッティングはガレージの「レーシングマシン」で）') : '',
     el('div', { class: 'hint' }, `プラクティス${SESSION_LEN.practice / 60}分・予選${SESSION_LEN.qualify / 60}分（どちらも省略可）→ ${E ? `決勝${E.min}分（時間になってトップがコントロールラインを通過したらチェッカー。周回数の多い順。給油はピットイン）` : `決勝${RACE_FORMAT[L.course.circuit].laps}周`}（スタンディングスタート）`),
-    el('table', { class: 'rec-table' }, el('tr', {}, el('th', {}, '出走者'), el('th', {}, 'チーム'), el('th', {}, '車'), el('th', {}, 'PWR'), el('th', {}, 'クラス')), ...rows),
+    el('table', { class: 'rec-table entry-table' }, el('tr', {}, el('th', {}, '出走者'), el('th', {}, 'チーム'), el('th', {}, '車'), el('th', {}, 'PWR'), el('th', {}, 'クラス'), el('th', {}, '戦闘力'), el('th', {}, '強さ'), el('th', {}, '参考ラップ')), ...rows),
+    el('div', { class: 'hint' }, entryNote(st, L)),
     el('div', { class: 'hint' }, `賞金：${money.prize.map((v, i) => `${i + 1}位 ${fmtMoney(v)}`).join('　')}`));
   const dlg = el('div', { class: 'screen dialog' }, box);
   const done = () => { game.input.pressed.clear(); menu.destroy(); dlg.remove(); };
@@ -113,6 +117,29 @@ function openEntry(game, L, cls, pwr, money, { returnPos, townMode, onCancel, en
   ], { onBack: () => { done(); onCancel && onCancel(); } });
   box.appendChild(menu.root);
   game.ui.appendChild(dlg);
+}
+
+// 出走表（M5）：ライバルは参考ラップの速い順。戦闘力（spec.js の rating）・強さの★（data/rivalmeta.js）・このコースの参考ラップ。
+// いちばん上に自分（戦闘力と、このコースの自己ベスト）。raceKit：第五部のレース（ライバルもレース用の4点・参考ラップは RIVAL_RACE_K 倍）
+export function entryRows(st, L, entrants, mine, pwr, raceKit) {
+  const ref = (id) => { const t = refLap(L.key, id); return t != null && raceKit ? t * RIVAL_RACE_K : t; };
+  const ids = [...entrants].sort((a, b) => (ref(a) ?? 1e9) - (ref(b) ?? 1e9));
+  const myRating = (() => { const fn = raceKit ? tuneSpecFn(st) : null; const sp = buildSpec(mine.carId, mine.equipped, mine.setup || null); return (fn ? fn(sp) : sp).rating; })();
+  const pb = st.circuitLaps?.[L.key];
+  const meRow = el('tr', { class: 'best' }, el('td', {}, `${PLAYER.name}（あなた）`), el('td', {}, '—'), el('td', {}, raceKit ? RACE_CAR_NAME : CARS[mine.carId].name), el('td', {}, `${pwr.toFixed(2)}kg/PS`), el('td', {}, classOfPwr(pwr).id),
+    el('td', {}, String(myRating ?? '--')), el('td', {}, '—'), el('td', { class: 'hl' }, pb ? `自己ベスト ${fmtTime(pb.time)}` : '自己ベスト なし'));
+  return [meRow, ...ids.map((id) => {
+    const r = RIVAL_BY_ID[id], p = pwrOf(r.car, r.parts, r.setup || null);
+    const rating = buildSpec(r.car, raceKit ? { ...r.parts, ...RIVAL_RACE_KIT } : r.parts, r.setup || null).rating;
+    const t = ref(id);
+    return el('tr', {}, el('td', {}, r.name), el('td', {}, r.team), el('td', {}, CARS[r.car].name), el('td', {}, `${p.toFixed(2)}kg/PS`), el('td', {}, classOfPwr(p).id),
+      el('td', {}, String(rating)), el('td', { class: 'stars' }, starText(rivalStars(r))), el('td', {}, t != null ? fmtTime(t) : '--'));
+  })];
+}
+// 出走表の下の一言：自己ベストと、いちばん速いライバルの参考ラップとの差
+function entryNote(st, L) {
+  const pb = st.circuitLaps?.[L.key];
+  return `参考ラップ：そのライバルがこのコースを1人で走ったときの目安（AI のレベルで変わる）。${pb ? `あなたの自己ベスト ${fmtTime(pb.time)}（${CARS[pb.carId]?.name || pb.carId}${pb.src === 'race' ? '・レース中' : ''}）` : 'あなたはまだこのコースの記録がありません（走行会・プラクティスで記録されます）'}`;
 }
 
 // ---------------- 週末（ハブ・各セッション） ----------------
@@ -400,6 +427,7 @@ export class RaceWeekendMode {
     this.addRivals((k) => { const s = slot(rivalSlot[k]); return path.posAt(S0 + s.s, s.lat); });
     this.trk = new Map();
     for (const e of this.cars) { const k = grid.indexOf(e.id); this.trk.set(e, { tr: new LapTracker(path, slot(k).s), laps: [], finish: null }); }
+    this.rlog = new RaceLog(grid); // 振り返り（H8）：周ごとの順位とペナルティの周
     // 耐久・ライセンス試験の模擬レース（aiPit）：ライバルのピットイン（給油・タイヤ）。ボックスはガレージの列に割り振る
     const LTp = wk.license ? licenseTest(wk) : null;
     // ARCADE の「タイヤの摩耗」：OFF は全車減らない。ON はストリートタイヤも減る（レーシングタイヤは温度・摩耗の計算どおり）
@@ -478,6 +506,7 @@ export class RaceWeekendMode {
     if (this.state === 'race' || this.state === 'finish') this.raceT += dt;
     if (this.cond && this.state === 'race') this.condStep(dt);
     if (this.pen && this.state !== 'finish' && this.state !== 'result' && this.dqT == null) this.pen.update(dt, this.state === 'grid');
+    if (this.pen && this.rlog) this.rlog.watchPen(this.pen, Math.max(1, (this.trk.get(this.P)?.tr.lap || 0) + 1)); // いま走っている周に付ける
     // ライセンス試験：ペナルティが1つでもあれば不合格なので、その時点で失格にして結果へ（最後まで走らせない）
     if (this.pen && this.wk.license && this.pen.list.length && this.dqT == null && this.state !== 'result') {
       this.dqT = 2.5;
@@ -494,6 +523,7 @@ export class RaceWeekendMode {
       }
       if (ev && ev.type === 'lap' && this.state !== 'grid') {
         o.laps.push(ev.time);
+        if (o.finish == null && this.rlog) this.rlog.lap(e.id, this.raceOrder().findIndex((x) => x.e === e) + 1); // ゴール後のクールダウンの周は数えない
         if (e === this.P && o.finish == null && !wk.arcade) { recordCircuitLap(this.game.story, this.wk.layout.key, ev.time, this.mine, 'race', this.P.car.spec.pwr); recordCircuitAvg(this.game.story, this.wk.layout.key, o.laps, this.mine); }
         if (this.endu && o.finish == null) { this.enduLap(e, o, ev.time); if (e === this.P) this.zeroStintLap(o); }
         else if (o.finish == null && e.pit) { if (wk.license) this.licPitLap(e, o); else if (wk.arcade) this.arcadeFuelLap(e, o); }
@@ -826,7 +856,10 @@ export class RaceWeekendMode {
     const storyOk = !!pos && (!beat || !beatPos || pos < beatPos);
     const box = panel(wk.spectate ? `${wk.spectate.short}のレース — 決勝 結果` : wk.arcade?.label ? `${wk.arcade.label} — 決勝 結果` : wk.story ? `本編 ${wk.story.eq.id} — 決勝 結果` : this.endu ? `${enduName(wk)} — 決勝 結果` : '決勝 結果',
       el('div', { class: 'reward' }, pos ? `${wk.spectate ? `${wk.spectate.short} ` : ''}${pos}位${pos === 1 ? '　優勝！' : ''}${wk.spectate ? `　賞金 ${fmtMoney(prize)}（参戦資金）` : wk.story ? (beat ? (storyOk ? `　${this.nameOf(beat)}に先着！` : `　${this.nameOf(beat)}に届かず`) : '　完走！') : wk.arcade ? arcNote : `　賞金 ${fmtMoney(prize)}`}` : `リタイア${cup ? '　0ポイント' : ''}`),
-      table, ...(penNote ? [penNote] : []), ...licGranted.map((id) => el('div', { class: 'reward' }, `${grantInfo(id).name} 達成！（ライセンスセンター）`)), el('div', { class: 'hint' }, this.endu ? '* はチェッカーを受ける前の車のペースから見積もった周回数・タイム' : '* はゴール前の車のペースから見積もったタイム'));
+      ...licGranted.map((id) => el('div', { class: 'reward' }, `${grantInfo(id).name} 達成！（ライセンスセンター）`)));
+    // 振り返り（H8）：結果の表・周ごとのラップ・順位の推移・勝った人との区間の差のタブ
+    const tabs = this.reviewTabs(rows, el('div', {}, table, ...(penNote ? [penNote] : []), el('div', { class: 'hint' }, this.endu ? '* はチェッカーを受ける前の車のペースから見積もった周回数・タイム' : '* はゴール前の車のペースから見積もったタイム')));
+    box.appendChild(tabs.root);
     // 優勝したら相棒のゼロが一緒に喜ぶ（本編のレース・ARCADE は除く）
     const cheer = pos === 1 && !wk.story && !wk.arcade && !wk.spectate ? zeroCheer(st, this.endu ? (this.zeroFinished ? 'endu_zero' : 'endu') : 'race') : null;
     if (cheer) box.insertBefore(cheer, box.children[2] || null);
@@ -843,8 +876,66 @@ export class RaceWeekendMode {
       : wk.story
       ? [{ label: storyOk ? '次へ' : '結果を閉じる', action: () => { menu.destroy(); dlg.remove(); if (storyOk) eqDriveDone(g, wk.story, beat ? `${pos}位　${this.nameOf(beat)}（${beatPos ? `${beatPos}位` : 'リタイア'}）に先着！` : `初参戦　${pos}位で完走`); else eqFailDialog(g, wk.story, !pos ? `リタイアしました。${beat ? `${this.nameOf(beat)}より前でゴールする` : '完走'}が条件です。` : `${pos}位。${this.nameOf(beat)}（${beatPos}位）に先着できなかった…`, () => g.transition(() => g.setMode(new RaceWeekendMode(g, { wk, phase: 'race' })))); } }]
       : [{ label: '街へ戻る', action: () => { menu.destroy(); dlg.remove(); this.leave(pos ? `決勝 ${pos}位　賞金 ${fmtMoney(prize)}` : 'リタイア…'); } }]);
+    { const md = menu.destroy.bind(menu); menu.destroy = () => { tabs.destroy(); md(); }; } // タブのキーの受け付けも一緒に外す
     box.appendChild(menu.root);
     setTimeout(() => { if (g.mode === this) g.ui.appendChild(dlg); }, retired ? 0 : 1200);
+  }
+
+  // ---------- 決勝の振り返り（第6段階 H8） ----------
+  // rows：結果の順（{ e, o }）。first：「結果」タブの中身
+  reviewTabs(rows, first) {
+    const me = rows.find((x) => x.e === this.P), log = this.rlog;
+    const myLaps = me?.o.laps || [], mySec = me?.o.tr.sectors || [];
+    const best = myLaps.length ? Math.min(...myLaps) : null;
+    const win = rows[0], ref = win && win.e !== this.P ? win : rows[1] || null; // 区間の差の相手：優勝者（自分が優勝なら2位）
+    const sg = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(3)}`;
+    const evText = (lap) => (log ? log.eventsOn(lap) : []).map((x) => el('span', { class: x.kind === 'pen' ? 'rv-pen' : 'rv-warn' }, x.kind === 'pen' ? `ペナルティ：${x.text}` : x.text));
+    const penLaps = log ? [...new Set(log.events.filter((x) => x.kind === 'pen').map((x) => x.lap))] : [];
+    const noData = (t) => el('div', { class: 'hint' }, t);
+    const lapsTab = () => {
+      if (!myLaps.length) return noData('記録された周がありません（1周目の途中でリタイア）');
+      const winLaps = win?.o.laps || [];
+      return el('div', { class: 'rv-scroll' },
+        el('table', { class: 'rec-table rv-table' },
+          el('tr', {}, el('th', {}, '周'), el('th', {}, 'ラップ'), el('th', {}, 'S1'), el('th', {}, 'S2'), el('th', {}, 'S3'), el('th', {}, '順位'), el('th', {}, win && win.e !== this.P ? `${this.nameOf(win.e.id)}（優勝）` : 'ベストとの差'), el('th', {}, '出来事')),
+          ...myLaps.map((t, i) => {
+            const pos = log?.pos.player?.[i + 1], prev = log?.pos.player?.[i];
+            const mv = pos != null && prev != null && pos !== prev ? el('small', { class: pos < prev ? 'rv-up' : 'rv-down' }, pos < prev ? ` ▲${prev - pos}` : ` ▼${pos - prev}`) : null;
+            return el('tr', { class: t === best ? 'best' : '' }, el('td', {}, String(i + 1)), el('td', { class: 'hl' }, fmtTime(t), t === best ? el('small', {}, ' BEST') : null),
+              ...[0, 1, 2].map((k) => el('td', {}, mySec[i]?.[k] != null ? mySec[i][k].toFixed(2) : '--')),
+              el('td', {}, pos != null ? `${pos}位` : '--', mv),
+              el('td', {}, win && win.e !== this.P ? (winLaps[i] != null ? fmtTime(winLaps[i]) : '--') : sg(t - best)),
+              el('td', {}, ...evText(i + 1)));
+          })),
+        i1note());
+    };
+    const i1note = () => el('div', { class: 'hint' }, `1周目はグリッドの位置からの時間。順位はコントロールラインを通過した瞬間の順位${penLaps.length ? `。ペナルティが付いた周：${penLaps.map((l) => `${l}周目`).join('・')}` : ''}`);
+    const chartTab = () => {
+      // 結果の列：タイムのペナルティを足したあとの順位（リタイアは無し）
+      const series = rows.map((x, i) => ({ name: this.nameOf(x.e.id), pos: log?.pos[x.e.id] || [], fin: x.o.finish != null ? i + 1 : null, me: x.e === this.P, win: i === 0 }));
+      const wrap = el('div', { class: 'rv-chart-wrap', html: positionChartSvg(series, rows.length, penLaps) });
+      const g0 = log?.pos.player?.[0], fin = me && me.o.finish != null ? rows.indexOf(me) + 1 : null, gain = g0 != null && fin ? g0 - fin : 0;
+      return el('div', {}, wrap, el('div', { class: 'hint' }, `赤：${this.wk.spectate ? this.wk.spectate.short : 'あなた'}　黄：優勝者　▲：ペナルティが付いた周　点線：最後の周の通過順 → 結果（タイムのペナルティ込み）${g0 != null ? `　グリッド ${g0}番手 → ${fin ? `${fin}位（${gain > 0 ? `${gain}つ上げた` : gain < 0 ? `${-gain}つ落とした` : '変わらず'}）` : 'リタイア'}` : ''}`));
+    };
+    const gapTab = () => {
+      if (!ref) return noData('比べる相手がいません');
+      const G = sectorGaps(mySec, ref.o.tr.sectors);
+      if (!G.length) return noData('比べられる周がありません');
+      const W = worstSector(G), who = this.nameOf(ref.e.id);
+      const cell = (r, k) => el('td', {}, el('span', { class: r.gap[k] > 0 ? 'rv-behind' : 'rv-ahead' }, sg(r.gap[k])), el('small', { class: r.d[k] > 0.005 ? 'rv-down' : r.d[k] < -0.005 ? 'rv-up' : '' }, ` (${sg(r.d[k])})`));
+      return el('div', {},
+        el('div', { class: 'hint' }, `${who}（${ref === win ? '優勝' : '2位'}）との差：各区間の終わりを通過した時刻の差（+ は遅れ。タイムのペナルティは含まない）。かっこはその区間で広がった（+）／縮めた（−）差。1周目の S1 はグリッドの位置の差も含む`),
+        el('div', { class: 'rv-scroll' }, el('table', { class: 'rec-table rv-table' },
+          el('tr', {}, el('th', {}, '周'), el('th', {}, 'S1'), el('th', {}, 'S2'), el('th', {}, 'S3')),
+          ...G.map((r) => el('tr', {}, el('td', {}, String(r.lap)), ...[0, 1, 2].map((k) => (r.gap[k] != null ? cell(r, k) : el('td', {}, '--'))))))),
+        W ? el('div', { class: 'reward rv-sum' }, W.lost > 0 ? `いちばん差を広げられた区間：S${W.k + 1}（合計 ${sg(W.lost)}秒）　S1 ${sg(W.sum[0])}・S2 ${sg(W.sum[1])}・S3 ${sg(W.sum[2])}` : `どの区間でも ${who}より速かった（S1 ${sg(W.sum[0])}・S2 ${sg(W.sum[1])}・S3 ${sg(W.sum[2])}）`) : null);
+    };
+    return reviewTabs(this.game, [
+      { id: 'result', name: '結果', body: () => first },
+      { id: 'laps', name: 'ラップ', body: lapsTab },
+      { id: 'pos', name: '順位の推移', body: chartTab },
+      { id: 'gap', name: '区間の差', body: gapTab },
+    ]);
   }
 
   // ---------- 共通 ----------

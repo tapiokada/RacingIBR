@@ -5,6 +5,38 @@ const BGM = {
   license: 'assets/audio/license_stand_up.mp3', // ライセンスセンター・ライセンス試験
 };
 
+// ---- タイヤスキール（第6段階 H7） ----
+// すべり s（vehicle.js の wheelSlip＝縦・横のすべりをピークで割った合成。1 でグリップのピーク）から音量・高さ・荒さ。
+//   0.8 未満：鳴らない／0.8〜1.0：限界の手前の小さな音（最大の 25% まで）／1.0〜1.7：大きくなり、荒く・低く・太くなる
+//   前輪（アンダー）は高めで細い、後輪（オーバー）は低めで太い（左右に広げる）。両方が鳴っても合計の音量は以前（最大 0.18）と同じくらい
+export const SQUEAL = {
+  on: 0.8, peak: 1.0, full: 1.7, pre: 0.25, max: 0.13, total: 0.18,
+  front: { f0: 1250, q: 7 },
+  rear: { f0: 820, q: 4.5 },
+};
+export function squealParams(s, speed, axle = 'front') {
+  const A = SQUEAL[axle] || SQUEAL.front;
+  const sp = Math.min(1, Math.max(0, speed) / 5); // 止まりかけでは鳴らさない
+  let k = 0;
+  if (s > SQUEAL.peak) k = SQUEAL.pre + (1 - SQUEAL.pre) * Math.min(1, (s - SQUEAL.peak) / (SQUEAL.full - SQUEAL.peak));
+  else if (s > SQUEAL.on) k = SQUEAL.pre * (s - SQUEAL.on) / (SQUEAL.peak - SQUEAL.on);
+  const over = Math.max(0, Math.min(1, (s - SQUEAL.peak) / (SQUEAL.full - SQUEAL.peak))); // 限界をどれだけ超えたか
+  return {
+    gain: SQUEAL.max * k * sp,
+    freq: A.f0 + Math.min(Math.max(0, speed), 40) * 6 - over * A.f0 * 0.22, // 速いほど少し高く、超えるほど低く
+    q: A.q * (1 - 0.45 * over), // 超えるほど帯域が広い（ざらついた音）
+    rough: over * sp,
+  };
+}
+// 前輪・後輪それぞれのいちばん大きいすべり（浮いている輪＝wheelLoads が 0 の輪は数えない。car.slip と同じ。wheelSlip が無い車は car.slip を両方に）
+export function axleSlip(car) {
+  const ws = car.wheelSlip, wh = car.wheels, ld = car.wheelLoads;
+  if (!ws || !wh) return [car.slip || 0, car.slip || 0];
+  let f = 0, r = 0;
+  for (let i = 0; i < 4; i++) { if (ld && !(ld[i] > 0)) continue; const v = ws[i] || 0; if (wh[i]?.front) f = Math.max(f, v); else r = Math.max(r, v); }
+  return [f, r];
+}
+
 export class AudioSys {
   constructor(settings) {
     this.settings = settings;
@@ -88,11 +120,23 @@ export class AudioSys {
     o1.connect(g1).connect(lp); o2.connect(g2).connect(lp); o3.connect(g3).connect(lp);
     lp.connect(out);
     if (pan) { out.connect(pan); pan.connect(this.master); } else out.connect(this.master);
-    // タイヤスキール
+    // タイヤスキール（H7）：前輪と後輪で別の音。前輪＝高めで細い音（真ん中）、後輪＝低めで太い音（左右に広げる）。
+    // 限界を超えると（squealParams の rough）低い周期で音量を揺らして荒くする
     const sq = c.createBufferSource(); sq.buffer = this.noise; sq.loop = true;
-    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 6;
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = SQUEAL.front.f0; bp.Q.value = SQUEAL.front.q;
     const sqg = c.createGain(); sqg.gain.value = 0;
-    sq.connect(bp).connect(sqg).connect(this.master);
+    const sqr = c.createGain(); sqr.gain.value = 1; // 荒さ（揺らす）
+    sq.connect(bp).connect(sqr).connect(sqg).connect(this.master);
+    const bpR = c.createBiquadFilter(); bpR.type = 'bandpass'; bpR.frequency.value = SQUEAL.rear.f0; bpR.Q.value = SQUEAL.rear.q;
+    const bpR2 = c.createBiquadFilter(); bpR2.type = 'bandpass'; bpR2.frequency.value = SQUEAL.rear.f0 * 1.07; bpR2.Q.value = SQUEAL.rear.q;
+    const sqgR = c.createGain(); sqgR.gain.value = 0;
+    const sqrR = c.createGain(); sqrR.gain.value = 1;
+    const wide = (node, p) => { if (c.createStereoPanner) { const pn = c.createStereoPanner(); pn.pan.value = p; node.connect(pn).connect(sqgR); } else node.connect(sqgR); };
+    sq.connect(bpR); sq.connect(bpR2); // 少しずらした2本を左右に（広がりのある後ろの音）
+    wide(bpR, -0.45); wide(bpR2, 0.45);
+    sqgR.connect(sqrR).connect(this.master);
+    const rlfo = c.createOscillator(); rlfo.type = 'triangle'; rlfo.frequency.value = 22;
+    const rdep = c.createGain(); rdep.gain.value = 0; rlfo.connect(rdep); rdep.connect(sqr.gain); rdep.connect(sqrR.gain);
     // ターボ
     const tb = c.createOscillator(); tb.type = 'sine'; tb.frequency.value = 3000;
     const tbg = c.createGain(); tbg.gain.value = 0;
@@ -115,8 +159,8 @@ export class AudioSys {
     const grg = c.createGain(); grg.gain.value = 0;
     rd.connect(klp).connect(kam).connect(kg); rd.connect(gbp).connect(gg); rd.connect(ghp).connect(grg);
     for (const g of [kg, gg, grg]) { if (pan) g.connect(pan); else g.connect(this.master); }
-    for (const n of [o1, o2, o3, sq, tb, wind, rd, kosc]) n.start();
-    const e = { spec, out, lp, o1, o2, o3, sqg, bp, tbg, tb, wg, pan, kg, kosc, gg, grg, nodes: [o1, o2, o3, sq, tb, wind, rd, kosc] };
+    for (const n of [o1, o2, o3, sq, tb, wind, rd, kosc, rlfo]) n.start();
+    const e = { spec, out, lp, o1, o2, o3, sqg, bp, sqgR, bpR, bpR2, rdep, rlfo, tbg, tb, wg, pan, kg, kosc, gg, grg, nodes: [o1, o2, o3, sq, tb, wind, rd, kosc, rlfo] };
     this.engines.push(e);
     return e;
   }
@@ -132,9 +176,18 @@ export class AudioSys {
     e.o3.frequency.setTargetAtTime(fire * 2, t, 0.02);
     e.lp.frequency.setTargetAtTime(500 + thr * 2200 + s.loud * 1500 + car.rpm * 0.15, t, 0.05);
     e.out.gain.setTargetAtTime(vol * (0.1 + thr * 0.16 + s.loud * 0.08), t, 0.05);
-    const sl = Math.max(0, Math.min(1, (car.slip - 1.05) * 1.5)) * Math.min(1, car.speed / 5);
-    e.sqg.gain.setTargetAtTime(vol * sl * 0.18, t, 0.05);
-    e.bp.frequency.setTargetAtTime(900 + Math.min(car.speed, 40) * 8, t, 0.1);
+    // スキール（H7）：前輪・後輪それぞれのいちばん大きいすべり（vehicle.js の wheelSlip。1＝グリップのピーク）から
+    const [sf, sr] = axleSlip(car);
+    const F = squealParams(sf, car.speed, 'front'), Rr = squealParams(sr, car.speed, 'rear');
+    const cap = Math.min(1, SQUEAL.total / Math.max(1e-6, F.gain + Rr.gain)); // 前後が両方鳴っても合計は以前の最大（0.18）まで
+    e.sqg.gain.setTargetAtTime(vol * F.gain * cap, t, 0.05);
+    e.bp.frequency.setTargetAtTime(F.freq, t, 0.08); e.bp.Q.setTargetAtTime(F.q, t, 0.08);
+    e.sqgR.gain.setTargetAtTime(vol * Rr.gain * cap * 0.7, t, 0.05); // 後輪は2本の帯域を足すので 0.7 倍で前輪と同じ大きさ
+    e.bpR.frequency.setTargetAtTime(Rr.freq, t, 0.08); e.bpR2.frequency.setTargetAtTime(Rr.freq * 1.07, t, 0.08);
+    e.bpR.Q.setTargetAtTime(Rr.q, t, 0.08); e.bpR2.Q.setTargetAtTime(Rr.q, t, 0.08);
+    const rough = Math.max(F.rough, Rr.rough);
+    e.rdep.gain.setTargetAtTime(rough * 0.45, t, 0.08); // 揺れの深さ（0＝なめらか）
+    e.rlfo.frequency.setTargetAtTime(18 + rough * 16 + Math.random() * 4, t, 0.1);
     e.tb.frequency.setTargetAtTime(2500 + car.boost * 4000, t, 0.05);
     e.tbg.gain.setTargetAtTime(vol * Math.min(0.025, car.boost * 0.02), t, 0.05);
     e.wg.gain.setTargetAtTime(vol * Math.min(0.12, car.speed * car.speed * 0.00006), t, 0.1);
@@ -217,13 +270,13 @@ export class AudioSys {
     this.enginesPaused = on;
     if (!on) return;
     const t = this.ctx.currentTime;
-    for (const e of this.engines) for (const g of [e.out, e.sqg, e.tbg, e.wg, e.kg, e.gg, e.grg]) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.03); }
+    for (const e of this.engines) for (const g of [e.out, e.sqg, e.sqgR, e.tbg, e.wg, e.kg, e.gg, e.grg]) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.03); }
   }
 
   destroyEngine(e) {
     if (!e) return;
     for (const n of e.nodes) { try { n.stop(); } catch (er) { /* */ } }
-    try { e.out.disconnect(); e.sqg.disconnect(); e.tbg.disconnect(); e.wg.disconnect(); e.kg.disconnect(); e.gg.disconnect(); e.grg.disconnect(); } catch (er) { /* */ }
+    try { e.out.disconnect(); e.sqg.disconnect(); e.sqgR.disconnect(); e.tbg.disconnect(); e.wg.disconnect(); e.kg.disconnect(); e.gg.disconnect(); e.grg.disconnect(); } catch (er) { /* */ }
     this.engines = this.engines.filter((x) => x !== e);
   }
 

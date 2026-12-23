@@ -602,3 +602,33 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .photo-card .photo-cv { width: 100%; height: auto; display: block; }
 .photo-card.big { transform: none; max-width: 760px; margin: 6px auto; }
 .lic-src { font-size: 11px; opacity: .75; margin-top: 2px; }
+
+/* ===== 第6段階 H5・H8・M5（振り返りと手がかり） ===== */
+/* 真横の車（H5）：画面の左右の端の光。並んでいる間だけ（近いほど濃く、当たりそうなら赤） */
+.hud-side { top: 18%; bottom: 18%; width: 64px; opacity: 0; transition: opacity .12s linear; }
+.hud-side.left { left: 0; background: linear-gradient(to right, rgba(255,180,50,.85), rgba(255,180,50,0)); border-left: 4px solid #ffb43a; }
+.hud-side.right { right: 0; background: linear-gradient(to left, rgba(255,180,50,.85), rgba(255,180,50,0)); border-right: 4px solid #ffb43a; }
+.hud-side.close.left { background: linear-gradient(to right, rgba(255,60,50,.9), rgba(255,60,50,0)); border-left-color: #ff4a3a; }
+.hud-side.close.right { background: linear-gradient(to left, rgba(255,60,50,.9), rgba(255,60,50,0)); border-right-color: #ff4a3a; }
+/* 円形のレーダー（共通設定。既定は OFF）：マップの右隣 */
+.hud-radar { display: none; left: calc(26px + 200px * var(--hud, 1.3)); bottom: 14px; width: 120px; height: 120px; transform: scale(var(--hud, 1.3)); transform-origin: 0 100%; }
+.hud-radar[style*="block"] ~ .hud-legend { left: calc(34px + 320px * var(--hud, 1.3)); }
+/* 決勝の振り返りのタブ（H8） */
+.rv-tabs { align-items: center; margin: 8px 0 4px; }
+.rv-tabs .tab { padding: 4px 14px; font-size: 14px; }
+.rv-keys { margin-left: auto; font-size: 11px; color: var(--dim); }
+.rv-body { min-height: 120px; }
+.rv-scroll { max-height: 38vh; overflow: auto; }
+.rv-table td, .rv-table th { padding: 3px 7px; white-space: nowrap; font-size: 13px; }
+.rv-table small { font-size: 11px; opacity: .9; }
+.rv-up { color: #5dff8f; } .rv-down { color: #ff6d6d; }
+.rv-ahead { color: #5dff8f; } .rv-behind { color: #ffb0b0; }
+.rv-pen { display: inline-block; color: #ffb35a; margin-right: 6px; font-size: 12px; }
+.rv-warn { display: inline-block; color: #e6d27a; margin-right: 6px; font-size: 12px; }
+.rv-chart-wrap { overflow-x: auto; }
+.rv-chart { display: block; max-width: 100%; height: auto; background: rgba(5,10,20,.35); border-radius: 6px; }
+.rv-sum { font-size: 14px; margin-top: 6px; }
+/* 出走表（M5） */
+.entry-table td, .entry-table th { padding: 3px 7px; white-space: nowrap; font-size: 13px; }
+.entry-table td.stars { color: var(--yellow); letter-spacing: -1px; }
+.rv { min-width: min(760px, 86vw); }

@@ -2,6 +2,7 @@
 import { el } from './ui.js';
 import { KeyGuide } from './guide.js';
 import { NODES, AREAS } from '../data/map.js';
+import { sideProximity, drawRadar, radarSetting } from './radar.js';
 
 // 左下のマップの拡大率（全モード共通）
 // 段階 lv の倍率は 2^lv（×1 は常に全体）。段階の数はマップの広さで変わる（×8 まで、それでも一辺 250m より広ければさらに倍に）
@@ -40,7 +41,11 @@ export class Hud {
     this.viewLabel = el('div', { class: 'hud-view' });
     // 左上：コース名などの枠の下に LAP・タイム（中央の上はバックミラーと重なるので左へ）
     this.left = el('div', { class: 'hud-left' }, this.tl, this.tc);
-    this.root.append(this.left, this.tr, this.msg, this.sub, this.prompt, this.tach, this.map, this.mirrorFrame, this.viewLabel);
+    // 真横の車（H5）：画面の左右の端の光と、円形のレーダー（共通設定。既定は OFF）
+    this.sideL = el('div', { class: 'hud-side left' });
+    this.sideR = el('div', { class: 'hud-side right' });
+    this.radar = el('canvas', { class: 'hud-radar', width: 240, height: 240 });
+    this.root.append(this.sideL, this.sideR, this.left, this.tr, this.msg, this.sub, this.prompt, this.tach, this.map, this.radar, this.mirrorFrame, this.viewLabel);
     parent.appendChild(this.root);
     this.guide = new KeyGuide(this.root);
     this.msgT = 0;
@@ -203,7 +208,20 @@ export class Hud {
   // 任意の折れ線群（首都高のネットワークなど）。[[x,z],...] の配列
   setMapLines(lines) { this.mapLines = lines; this.course = null; this.roads = []; this.mapBounds = null; }
 
+  // 真横の車（H5）：drawMap に渡された車の一覧から（self が自車。ghost は数えない）。左右の端を光らせ、設定が ON ならレーダーも描く
+  updateSide(cars) {
+    const self = cars.find((k) => k.self);
+    const p = sideProximity(self, cars);
+    this.side = p;
+    const set = (e, k, close) => { e.style.opacity = k > 0.02 ? (0.35 + 0.65 * k).toFixed(2) : '0'; e.classList.toggle('close', close); };
+    set(this.sideL, p.left, p.leftClose); set(this.sideR, p.right, p.rightClose);
+    const on = radarSetting() && !!self && cars.length > 1;
+    this.radar.style.display = on ? 'block' : 'none';
+    if (on) drawRadar(this.radar.getContext('2d'), 120, self, cars);
+  }
+
   drawMap(cars, pois = []) {
+    this.updateSide(cars);
     const c = this.map.getContext('2d');
     const W = 240, H = 240;
     c.setTransform(2, 0, 0, 2, 0, 0);
