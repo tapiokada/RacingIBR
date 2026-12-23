@@ -11,6 +11,8 @@ import { RIVAL_BY_ID } from '../src/data/rivals.js';
 import { pickEntrants, RACE_FORMAT, refLap, simSession, SESSION_LEN } from '../src/data/races.js';
 import { LapTracker } from '../src/modes/common.js';
 const dt = 1 / 500;
+// SEED=n：乱数（ペースのばらつき・ミス・スタートの反応）を固定して同じレースを再現する
+if (process.env.SEED) { let seed = +process.env.SEED; Math.random = () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const KEY = process.env.KEY || 'tsukuba_2000', CLS = process.env.CLS || 'C';
 const L = LAYOUTS.find((l) => l.key === KEY), path = getCoursePath(L), ground = new CircuitGround(CIRCUITS[L.course.circuit]);
 const ids = pickEntrants(CLS, 5, 1).concat(pickEntrants(CLS, 5, 2)).filter((v, i, a) => a.indexOf(v) === i).slice(0, 8);
@@ -27,26 +29,38 @@ const cars = ids.map((id, k) => {
   return { id, car, ai: new RaceAI(car, path, r.skill, { margin: r.margin, racecraft: process.env.RC !== '0' }), tr: new LapTracker(path, s), fin: null, hits: 0 };
 });
 cars.forEach((c) => c.tr.start(0));
-let t = 0, contacts = 0;
+let t = 0, contacts = 0, overtakes = 0, lastOrd = null; // overtakes：走っている順（周回＋位置）の隣どうしの入れ替わり（0.5 秒ごと）
 const pairs = new Set();
 while (t < 1200 && cars.some((c) => c.fin == null)) {
   for (const c of cars) c.ai.update(dt * 1, cars.filter((x) => x !== c).map((x) => x.car));
   updateDraft(cars.map((c) => c.car), dt); // スリップストリーム
   for (let k = 0; k < 1; k++) {
-    for (const c of cars) { c.car.step(dt); if (resolveWalls(c.car, path.corridor) > 0) c.hits++; }
+    for (const c of cars) {
+      c.car.step(dt);
+      if (resolveWalls(c.car, path.corridor) > 0) {
+        c.hits++;
+        // WALLLOG=1：壁に当たり始めた所と、そのときの AI の状態（追い抜きの相手・状態・遅らせたブレーキ・横のずらし量）
+        if (process.env.WALLLOG && t - (c.wallT ?? -9) > 2) { const pr = path.project(c.car.x, c.car.z), A = c.ai.atk; console.log(`WALL t ${t.toFixed(1)} ${RIVAL_BY_ID[c.id].name} s ${pr.s.toFixed(0)} lat ${pr.lat.toFixed(1)} hw ${path.hw[pr.i].toFixed(1)} v ${(c.car.speed * 3.6).toFixed(0)} atk ${A ? A.st + A.side + ' ' + A.type : '-'} why ${c.ai.abortWhy || '-'} late ${c.ai.lateOn ? 1 : 0} off ${c.ai.offTarget.toFixed(1)} push ${(c.ai.push || 0).toFixed(1)} mis ${c.ai.mistake ? c.ai.mistake.type : '-'}`); }
+        c.wallT = t;
+      }
+      // CTRACE=名前 T1= T2=：その車の 0.1 秒ごとの状態（壁に当たった所の前後を調べる）
+      if (process.env.CTRACE && RIVAL_BY_ID[c.id].name === process.env.CTRACE && t >= +(process.env.T1 || 0) && t <= +(process.env.T2 || 1e9) && Math.round(t / dt) % 50 === 0) { const pr = path.project(c.car.x, c.car.z, c.ai.hint), A = c.ai.atk, I = c.car.input; console.log(`TR t ${t.toFixed(1)} s ${pr.s.toFixed(0)} lat ${pr.lat.toFixed(1)} hw ${path.hw[pr.i].toFixed(1)} line ${path.lineOff[pr.i].toFixed(1)} v ${(c.car.speed * 3.6).toFixed(0)} thr ${I.throttle.toFixed(2)} brk ${I.brake.toFixed(2)} st ${I.steer.toFixed(2)} off ${c.ai.offTarget.toFixed(1)} atk ${A ? A.st + A.side + (A.where || '') : '-'} why ${c.ai.abortWhy || '-'} late ${c.ai.lateOn ? 1 : 0} haz ${(c.car.hazardT ?? 0).toFixed(1)} mis ${c.ai.mistake ? c.ai.mistake.type : '-'}`); }
+      if (process.env.WALLLOG && Math.round(t / dt) % 25 === 0) { const pr = path.project(c.car.x, c.car.z, c.ai.hint); if (Math.abs(pr.lat) > path.hw[pr.i] + 0.5 && t - (c.offT ?? -9) > 3) { const A = c.ai.atk; console.log(`OFF  t ${t.toFixed(1)} ${RIVAL_BY_ID[c.id].name} s ${pr.s.toFixed(0)} lat ${pr.lat.toFixed(1)} hw ${path.hw[pr.i].toFixed(1)} v ${(c.car.speed * 3.6).toFixed(0)} atk ${A ? A.st + A.side + ' ' + A.type : '-'} why ${c.ai.abortWhy || '-'} late ${c.ai.lateOn ? 1 : 0} off ${c.ai.offTarget.toFixed(1)} mis ${c.ai.mistake ? c.ai.mistake.type : '-'}`); } if (Math.abs(pr.lat) > path.hw[pr.i] + 0.5) c.offT = t; }
+    }
     for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
       const a = cars[i].car, b = cars[j].car;
-      if (Math.abs(a.x - b.x) < 8 && Math.abs(a.z - b.z) < 8) { const vx = a.vu, vy = b.vu; collideCars(a, b); if (Math.abs(a.vu - vx) + Math.abs(b.vu - vy) > 0.3) { const key = `${i}-${j}-${Math.floor(t)}`; if (!pairs.has(key)) { pairs.add(key); contacts++; } } }
+      if (Math.abs(a.x - b.x) < 8 && Math.abs(a.z - b.z) < 8) { const vx = a.vu, vy = b.vu; collideCars(a, b); if (Math.abs(a.vu - vx) + Math.abs(b.vu - vy) > 0.3) { const key = `${i}-${j}-${Math.floor(t)}`; if (!pairs.has(key)) { pairs.add(key); contacts++; if (process.env.WALLLOG) { const pa = path.project(a.x, a.z, cars[i].ai.hint), pb = path.project(b.x, b.z, cars[j].ai.hint), Ai = cars[i].ai.atk, Aj = cars[j].ai.atk; console.log(`HIT  t ${t.toFixed(1)} ${RIVAL_BY_ID[cars[i].id].name}(${Ai ? Ai.st + Ai.side : '-'} lat ${pa.lat.toFixed(1)} s ${pa.s.toFixed(0)}) ${RIVAL_BY_ID[cars[j].id].name}(${Aj ? Aj.st + Aj.side : '-'} lat ${pb.lat.toFixed(1)} s ${pb.s.toFixed(0)}) dv ${(Math.abs(a.vu - vx) + Math.abs(b.vu - vy)).toFixed(1)}`); } } } }
     }
   }
   t += dt;
+  if (Math.round(t / dt) % 250 === 0 && t > 3) { const ord = cars.map((c, i) => [i, c.fin ?? -c.tr.dist]).filter(([i]) => cars[i].fin == null).sort((a, b) => a[1] - b[1]).map(([i]) => i); if (lastOrd && ord.length === lastOrd.length) for (let k = 0; k < ord.length; k++) if (ord[k] !== lastOrd[k] && lastOrd.indexOf(ord[k]) > k) overtakes++; lastOrd = ord; }
   for (const c of cars) { const ev = c.tr.update(c.car, t); if (ev && ev.type === 'lap' && c.tr.lap >= laps && c.fin == null) c.fin = t; }
 }
 const order = [...cars].sort((a, b) => (a.fin ?? 1e9) - (b.fin ?? 1e9));
 // 順位の入れ替わり（グリッド順と完走順の違い）
 const same = order.every((c, i) => ids.indexOf(c.id) === i);
 let inv = 0; for (let i = 0; i < order.length; i++) for (let j = i + 1; j < order.length; j++) if (ids.indexOf(order[i].id) > ids.indexOf(order[j].id)) inv++;
-console.log(`STAT same=${same ? 1 : 0} swaps=${inv}`);
+console.log(`STAT same=${same ? 1 : 0} swaps=${inv} overtakes=${overtakes} walls=${cars.reduce((a, c) => a + c.hits, 0)}`);
 console.log(`${KEY} class ${CLS}  ${laps}laps  contacts(>0.3m/s) ${contacts}`);
 order.forEach((c, i) => console.log(`${i + 1}. grid${ids.indexOf(c.id) + 1} ${RIVAL_BY_ID[c.id].name.padEnd(6)} ${RIVAL_BY_ID[c.id].car.padEnd(9)} ${c.fin ? c.fin.toFixed(2) + 's' : 'DNF'}  laps ${c.tr.laps.map((x) => x.toFixed(1)).join(' ')}  ref ${refLap(KEY, c.id)}  wall ${c.hits}`));
 // 見積もり（セッション15分）
