@@ -7,7 +7,8 @@ import { CircuitGround, CIRCUITS } from '../src/physics/circuit.js';
 import { buildSpec } from '../src/physics/spec.js';
 import { Vehicle, collideCars } from '../src/physics/vehicle.js';
 import { updateDraft } from '../src/physics/draft.js';
-import { RaceAI as RaceAI0 } from '../src/ai.js';
+import { RaceAI as RaceAI0, setAiLevel } from '../src/ai.js';
+if (process.env.LEVEL) setAiLevel(process.env.LEVEL); // LEVEL=pro：上級で走らせる（既定は中級）
 // 既定はゲームのサーキットレースと同じ AI（RacePlanAI）。AI=old：元の AI（RaceAI。街・峠・ニュル・ライセンス試験で使う）
 const RaceAI = process.env.AI === 'old' ? RaceAI0 : RacePlanAI;
 import { RIVAL_BY_ID } from '../src/data/rivals.js';
