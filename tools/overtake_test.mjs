@@ -1,15 +1,15 @@
 // AI の追い抜きと障害物の回避の測定・合格判定（第6段階 A0〜A4・B1〜B6）
 // usage: node tools/overtake_test.mjs            （全部：約 3〜5 分）
 //        FAST=1 node tools/overtake_test.mjs     （npm test 用の速い組：止まった車・遅い車・10% 遅い車）
-//        ONLY=a|b|c|d（a：止まった車、d：遅い車、b：10% 遅い車、c：同じ車・腕前の差） LVLS=mid,pro  HAZ=0（hazard を切る：レース以外のモード）
+//        ONLY=a|b|c|d|e（a：止まった車、d：遅い車、b：10% 遅い車、c：同じ車・腕前の差、e：諸元の差（パワー・軽さ・グリップ）と仕掛け方） LVLS=mid,pro  HAZ=0（hazard を切る：レース以外のモード）
 //        KEY=tsukuba_2000 CAR=86-GR AIDT=60（AI の更新：1/60 秒＝ゲームと同じ。物理は 1/500 秒） SEEDS=4 VERBOSE=1
 import { LAYOUTS } from '../src/data/map.js';
 import { getCoursePath, resolveWalls } from '../src/physics/track.js';
 import { CircuitGround, CIRCUITS } from '../src/physics/circuit.js';
-import { buildSpec, stockEquip } from '../src/physics/spec.js';
+import { buildSpec, stockEquip, refreshSpecStats } from '../src/physics/spec.js';
 import { Vehicle, collideCars } from '../src/physics/vehicle.js';
 import { updateDraft } from '../src/physics/draft.js';
-import { RaceAI, setAiLevel } from '../src/ai.js';
+import { RaceAI, setAiLevel, carAdvantage } from '../src/ai.js';
 
 const E = process.env;
 let seed = 7;
@@ -18,7 +18,13 @@ const dt = 1 / 500, AIN = Math.max(1, Math.round(500 / +(E.AIDT || 60))); // AI 
 const FAST = !!E.FAST, VERBOSE = !!E.VERBOSE;
 const KEY = E.KEY || 'tsukuba_2000', CAR = E.CAR || '86-GR';
 const L = LAYOUTS.find((l) => l.key === KEY), path = getCoursePath(L), ground = new CircuitGround(CIRCUITS[L.course.circuit]);
-const mk = () => new Vehicle(buildSpec(CAR, stockEquip(CAR)), { auto: true, ground });
+// mod：諸元を変えた車（e：何で勝っているかの試験）。power：エンジンのトルク 1.25 倍、light：車重 0.85 倍、grip：タイヤの摩擦 1.06 倍
+const MODS = {
+  power: (s) => { const f = s.fullTorque; s.fullTorque = (r, b) => f(r, b) * 1.25; refreshSpecStats(s); },
+  light: (s) => { s.mass *= 0.85; refreshSpecStats(s); },
+  grip: (s) => { s.mu *= 1.06; refreshSpecStats(s); },
+};
+const mk = (mod) => { const sp = buildSpec(CAR, stockEquip(CAR)); if (mod) MODS[mod](sp); return new Vehicle(sp, { auto: true, ground }); };
 const wrap = (d) => { const Lg = path.length; if (d > Lg / 2) d -= Lg; if (d < -Lg / 2) d += Lg; return d; };
 // 直線（曲率の小さい区間の最長）の真ん中と、ヘアピン（曲率が最大の点）
 let best = [0, 0], cur = 0, st = 0;
@@ -70,10 +76,10 @@ function obstacle(sObs, label, lvl, vSlow = 0) {
 }
 
 // (b)(c) 前の車を追う（laps 周）。passes：前後が入れ替わった回数（追う側が前に出た・抜き返された）
-function chase(kLead, gap0, laps, lvl, skillF = 0.92, skillL = 0.92, sOff = 0, rc = false) {
-  const A = mk(), B = mk(); const s0 = sStr - 200 + sOff; place(B, s0 + gap0, 0, 30); place(A, s0, 0, 30);
+function chase(kLead, gap0, laps, lvl, skillF = 0.92, skillL = 0.92, sOff = 0, rc = false, mod = null) {
+  const A = mk(mod), B = mk(); const s0 = sStr - 200 + sOff; place(B, s0 + gap0, 0, 30); place(A, s0, 0, 30);
   const aiA = mkAI(A, { level: lvl, skill: skillF, racecraft: rc }), aiB = mkAI(B, { level: lvl, skill: skillL, paceK: kLead, racecraft: rc });
-  let t = 0, k = 0, dA = 0, dB = gap0, pA = s0, pB = s0 + gap0, hits = 0, passes = 0, lastSign = 1, contactT = -9, firstPass = null, wallA = 0, wallB = 0;
+  let t = 0, k = 0, dA = 0, dB = gap0, pA = s0, pB = s0 + gap0, hits = 0, passes = 0, lastSign = 1, contactT = -9, firstPass = null, wallA = 0, wallB = 0, zones = [], type = null, wheres = new Map();
   const lapLen = path.length;
   while (dA < laps * lapLen && t < laps * 120) {
     if (k++ % AIN === 0) { aiA.update(dt * AIN, [B]); aiB.update(dt * AIN, [A]); updateDraft([A, B], dt * AIN); }
@@ -83,13 +89,20 @@ function chase(kLead, gap0, laps, lvl, skillF = 0.92, skillL = 0.92, sOff = 0, r
     const ra = path.project(A.x, A.z, aiA.hint), rb = path.project(B.x, B.z, aiB.hint);
     dA += wrap(ra.s - pA); pA = ra.s; dB += wrap(rb.s - pB); pB = rb.s;
     const g = dB - dA, sg = Math.sign(g);
-    if (sg !== lastSign && Math.abs(g) > 1) { passes++; lastSign = sg; if (firstPass == null && sg < 0) firstPass = dA / lapLen; }
+    if (E.TRB && k % 125 === 0) console.log(`   t ${t.toFixed(1)} s ${ra.s.toFixed(0)} g ${g.toFixed(1)} vA ${(A.speed * 3.6).toFixed(0)} vB ${(B.speed * 3.6).toFixed(0)} latA ${ra.lat.toFixed(1)} latB ${rb.lat.toFixed(1)} atk ${aiA.atk ? aiA.atk.st + aiA.atk.side : '-'} why ${aiA.abortWhy || '-'}`); // TRB=1：追う様子（0.25 秒ごと）
+    if (aiA.atk && aiA.atk.o === B) { type = aiA.atk.type; if (aiA.atk.where) wheres.set(aiA.atk.where, (wheres.get(aiA.atk.where) || 0) + (aiA.atk.st === 'pull' && aiA.atk.t === 0 && k % AIN === 1 ? 1 : 0)); }
+    if (sg !== lastSign && Math.abs(g) > 1) {
+      passes++; lastSign = sg; if (firstPass == null && sg < 0) firstPass = dA / lapLen;
+      // 前に出た所：ブレーキを踏んでいる（braking）・曲がっている（corner：半径 250m 未満）・直線（straight）。抜いた側（前に出た車）で見る
+      const W = sg < 0 ? A : B, wi = path.project(W.x, W.z).i;
+      if (sg < 0) zones.push(W.input.brake > 0.05 ? 'braking' : Math.abs(path.curv[wi]) > 0.004 ? 'corner' : 'straight');
+    }
   }
-  return { passes, hits, firstPass, gap: dB - dA, laps: dA / lapLen, wallA, wallB };
+  return { passes, hits, firstPass, gap: dB - dA, laps: dA / lapLen, wallA, wallB, zones, type: type ?? aiA.advOf(B).type, sc: aiA.advOf(B).sc, wheres: [...wheres].filter(([, n]) => n).map(([w, n]) => `${w}×${n}`).join(' ') };
 }
 
 console.log(`${KEY} ${CAR} 長さ ${path.length.toFixed(0)}m 直線 s=${sStr.toFixed(0)} ヘアピン s=${sCor.toFixed(0)} R=${(1 / Math.abs(path.curv[iC])).toFixed(0)}m  AI 1/${Math.round(500 / AIN)}s  hazard ${HAZ}`);
-const which = E.ONLY || (FAST ? 'abd' : 'abcd');
+const which = E.ONLY || (FAST ? 'abde' : 'abcde');
 const SEEDS = +(E.SEEDS || 4);
 for (const lvl of (E.LVLS || (FAST ? 'mid' : 'mid,pro')).split(',')) {
   setAiLevel(lvl);
@@ -125,6 +138,26 @@ for (const lvl of (E.LVLS || (FAST ? 'mid' : 'mid,pro')).split(',')) {
     check(`腕前 +0.04・${lvl}：4周で1回以上抜く（種の50%以上）`, sk >= SEEDS / 2, `${sk}/${SEEDS}`);
     check(`同じ腕前・${lvl}：1周に0.2〜1回抜く`, eqP / eqL >= 0.2 && eqP / eqL <= 1, `${(eqP / eqL).toFixed(2)}/周`);
     check(`接触は抜き1回あたり0.1回以下・${lvl}`, (eqH + skH) <= 0.1 * Math.max(1, eqP + skP), `接触 ${eqH + skH} 抜き ${eqP + skP}`);
+  }
+  // (e) 何で勝っているか（第6段階 第2章）：同じ腕前で、追う側だけ諸元を変えた車。選んだ仕掛け方（carAdvantage）・前に出た所・抜き・接触
+  if (which.includes('e') && (FAST || lvl === (E.ELVL || 'pro'))) { // FAST（中級だけ）は仕掛け方の選び方だけ
+    const want = { power: 'straight', light: 'brake', grip: 'corner' }, zoneOK = { straight: ['straight', 'braking'], brake: ['braking', 'corner'], corner: ['corner', 'braking'] };
+    let eP = 0, eH = 0;
+    for (const mod of (E.MODS || 'power,light,grip').split(',')) {
+      // 仕掛け方の選び方（carAdvantage）だけを先に確かめる（走らせないので速い。FAST はここまで）
+      const sA = buildSpec(CAR, stockEquip(CAR)); MODS[mod](sA);
+      const ad = carAdvantage(sA, null, buildSpec(CAR, stockEquip(CAR)), null);
+      check(`${mod}：仕掛け方は ${want[mod]}`, ad.type === want[mod], `${ad.type}（${Object.entries(ad.sc).map(([k, v]) => `${k} ${(v * 100).toFixed(1)}%`).join(' ')}）`);
+      if (FAST) continue;
+      seed = 5;
+      const r = chase(1, 12, 3, lvl, 0.92, 0.92, 0, false, mod);
+      eP += r.passes; eH += r.hits;
+      const sc = Object.entries(r.sc || {}).map(([k, v]) => `${k} ${(v * 100).toFixed(1)}%`).join(' ');
+      console.log(`[${mod} ${lvl}] 仕掛け方 ${r.type}（${sc}） 出た所 ${r.wheres || '-'}  抜き ${r.passes}（前に出た所 ${r.zones.join(',') || '-'}） 初めて ${r.firstPass?.toFixed(2) ?? '-'}周 接触 ${r.hits} wall ${r.wallA}/${r.wallB}`);
+      check(`${mod}・${lvl}：走っている間の仕掛け方も ${want[mod]}`, r.type === want[mod], r.type);
+      check(`${mod}・${lvl}：3周で抜く（前に出た所が ${zoneOK[want[mod]].join('か')}）`, r.passes >= 1 && r.zones.length > 0 && zoneOK[want[mod]].includes(r.zones[0]), `抜き ${r.passes} ${r.zones.join(',') || '-'}`);
+    }
+    if (!FAST) check(`諸元の差・${lvl}：接触は抜き1回あたり0.1回以下`, eH <= 0.1 * Math.max(1, eP), `接触 ${eH} 抜き ${eP}`);
   }
 }
 console.log(fails.length ? `\n不合格 ${fails.length}/${results.length}\n` + fails.join('\n') : `\nすべて合格（${results.length}）`);
