@@ -4,6 +4,7 @@ import { CATEGORIES } from './data/parts.js';
 import { TUNE_K, TUNE_COST, cornerGain } from './data/tune86.js';
 import { teamState } from './data/team.js';
 import { initTitles, migrateTitles } from './data/titles.js';
+import { fillSkippedEQ } from './data/eventquest_setup.js';
 
 // セーブの版（version）。2：B15（車の個性とパーツの効き方の調整）。3：第5段階の純正タイヤの見直し。古い版のセーブは repairState で移行する
 export const SAVE_VERSION = 3;
@@ -75,6 +76,7 @@ export function repairState(st) {
   if (!Number.isFinite(st.dealerRw0)) st.dealerRw0 = st.rematchWins || 0;
   for (const c of st.garage || []) if (!Number.isFinite(c.fuel)) delete c.fuel;
   if (st.pos && !(Number.isFinite(st.pos.x) && Number.isFinite(st.pos.z))) { st.pos = null; if (st.area === 'shinkan' || st.area === 'nring_ns') st.area = 'west'; }
+  fillSkippedEQ(st); // 第6段階 C4：統合・削除した本編の話（EQ003 など）を、一緒に完了する話が済んでいれば完了にする（その手前で止まっていたセーブは次の話へ）
   if ((st.version || 1) < 2) migrateB15(st);
   if ((st.version || 1) < 3) migrateStockTire(st);
   st.version = Math.max(st.version || 1, SAVE_VERSION);
