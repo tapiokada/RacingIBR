@@ -452,7 +452,7 @@ export class HarunaWorld {
         const lamp = new THREE.PointLight(0xff6a8a, 40, 40, 2); lamp.position.set(0, 5.5, 0); g.add(lamp);
       }
       this.scene.add(g);
-      this.poiMarkers.push({ poi, group: g, ring, x: n.x, z: n.z });
+      this.poiMarkers.push({ poi, group: g, ring, marks: [ring, beam, sign], x: n.x, z: n.z }); // marks：コースを走る間は隠す目印（L2）
     }
   }
 
@@ -471,6 +471,7 @@ export class HarunaWorld {
   // コース（スタート・ゴールのゲート）
   setCourse(path) {
     if (this.courseGroup) { this.scene.remove(this.courseGroup); this.courseGroup = null; }
+    for (const m of this.poiMarkers || []) for (const o of m.marks || []) o.visible = !path; // 店・GS の看板・光の柱・輪は峠を自由に走るときだけ（第6段階 L2。建物は残す）
     if (!path || !path.open) return;
     const g = new THREE.Group();
     const chk = canvasTex(128, 32, (c) => { for (let x = 0; x < 16; x++) for (let y = 0; y < 4; y++) { c.fillStyle = (x + y) % 2 ? '#111' : '#eee'; c.fillRect(x * 8, y * 8, 8, 8); } }, false);

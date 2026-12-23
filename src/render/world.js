@@ -357,7 +357,7 @@ export class World {
         band.position.set(17, 12, 0); g.add(band);
       }
       this.scene.add(g);
-      this.poiMarkers.push({ poi, group: g, ring, x: p.x, z: p.z });
+      this.poiMarkers.push({ poi, group: g, ring, marks: [label, beam], x: p.x, z: p.z }); // marks：コースを走る間は隠す目印（L2）
     }
   }
 
@@ -419,6 +419,7 @@ export class World {
     if (this.courseGroup) { this.scene.remove(this.courseGroup); this.courseGroup = null; }
     this.townEdges.visible = !path;
     for (const gm of this.gateMarkers || []) gm.group.visible = !path;
+    for (const m of this.poiMarkers || []) for (const o of m.marks || []) o.visible = !path; // 店・GS の看板・光の柱・輪は街を走るときだけ（第6段階 L2：TIME ATTACK・バトルのコースで浮いて見えた。建物は残す）
     this.detail.setCourseMode(!!path);
     if (!path) return;
     const g = new THREE.Group();

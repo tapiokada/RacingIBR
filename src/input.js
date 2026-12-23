@@ -18,6 +18,7 @@ export const ACTIONS = [
   { id: 'interact', name: '決定／入店', def: 'Enter' },
   { id: 'reset', name: '車両リセット', def: 'KeyR' },
   { id: 'ghost', name: 'ゴースト表示（TIME ATTACK）', def: 'KeyP' },
+  { id: 'restart', name: 'リスタート（TIME ATTACK）', def: 'Backspace' }, // 第6段階 H6：1キーで最初から走り直す
 ];
 
 const SETTINGS_KEY = 'ibr.settings.v1';
