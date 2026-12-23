@@ -32,6 +32,16 @@ export function logTeamEvent(g, ev) {
   return recordEvent(st, ev, { hasLic: hasLic(st) });
 }
 
+// 本編の課題（battle.js の storyResult・本編のレース）：称号の累計（st.stats）にだけ数える。
+// チームの記録（T.log）・シーズンの支援金・人気には入れない（logTeamEvent は呼ばない → 2重に数えない）。戻り値：新しく取った称号
+export function countTitleEvent(g, ev) {
+  const st = g.story;
+  if (!st) return [];
+  const got = bumpStats(st, ev);
+  if (got.length) notifyTitles(g, got.map((d) => d.name));
+  return got;
+}
+
 // 新しい称号の知らせ：画面の上に数秒（決着画面の上にも出る）と、チームの知らせ（第四部から街で読む）
 function notifyTitles(g, names) {
   const st = g.story, T = sync(st), text = newTitleText(names);

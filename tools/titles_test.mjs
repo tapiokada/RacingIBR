@@ -4,7 +4,7 @@ globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), se
 globalThis.indexedDB = undefined; globalThis.window = {};
 const S = await import('../src/save.js');
 const TT = await import('../src/data/titles.js');
-const { logTeamEvent } = await import('../src/modes/teamui.js');
+const { logTeamEvent, countTitleEvent } = await import('../src/modes/teamui.js');
 const { HARUNA_RIVALS, ALL_RIVALS } = await import('../src/data/rivals.js');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
@@ -36,6 +36,37 @@ const run = (st, evs) => { for (const e of evs) logTeamEvent(G(st), e); };
   ok(TT.hasTitle(mk(7, 10), 'n_snap'), '先駆者：10勝のうち7がちぎり（70%）で取れる');
   ok(!TT.hasTitle(mk(6, 10), 'n_snap'), '先駆者：10勝のうち6（60%）では取れない');
   ok(!TT.hasTitle(mk(9, 9), 'n_snap'), '先駆者：9勝・100% は勝ちが足りず取れない');
+}
+// 先駆者・差し屋の分母：先駆者は1本勝負（ちぎり決着のある）の勝ちだけ、差し屋は SP 以外の勝ち（SP・2本勝負の勝ちで率が下がらない）
+{
+  const st = fresh();
+  run(st, [...Array.from({ length: 7 }, () => battle({ how: 'snap', gap: 200, one: 1 })), ...Array.from({ length: 3 }, () => battle({ one: 1 })),
+    ...Array.from({ length: 6 }, () => battle({ how: 'sp', gap: 99 })), ...Array.from({ length: 6 }, () => battle({ how: 'two', two: 1 }))]);
+  ok(st.stats.oneW === 10 && st.stats.bw === 22 && TT.hasTitle(st, 'n_snap'), `先駆者：1本勝負 10勝のうち7ちぎり（SP 6勝・2本勝負 6勝は分母に入らない。勝ち ${st.stats.bw}・1本勝負 ${st.stats.oneW}）`);
+  const st2 = fresh();
+  run(st2, [...Array.from({ length: 6 }, () => battle({ passed: 1, one: 1 })), ...Array.from({ length: 4 }, () => battle({ how: 'two', two: 1, passed: 0 })), ...Array.from({ length: 8 }, () => battle({ how: 'sp', gap: 99 }))]);
+  ok(st2.stats.roadW === 10 && TT.hasTitle(st2, 'n_pass'), `差し屋：SP 以外 10勝のうち6が抜いて勝った（SP 8勝は分母に入らない。SP 以外 ${st2.stats.roadW}）`);
+  const st3 = fresh();
+  run(st3, [...Array.from({ length: 7 }, () => battle({ how: 'snap', gap: 200, one: 1 })), ...Array.from({ length: 3 }, () => battle({ one: 0, how: 'finish' }))]);
+  ok(!TT.hasTitle(st3, 'n_snap') && st3.stats.oneW === 7, '本編の決勝の再現など、ちぎり決着の無いバトル（one: 0）は 1本勝負の分母にも数えない');
+  // 以前の累計（oneW・roadW の無い st.stats）：今の数から推定
+  const st4 = fresh();
+  run(st4, Array.from({ length: 12 }, () => battle({ how: 'sp', gap: 99 })));
+  delete st4.stats.oneW; delete st4.stats.roadW;
+  TT.statsOf(st4);
+  ok(st4.stats.oneW === 0 && st4.stats.roadW === 0, `oneW・roadW の無い累計は「勝ち − 2本勝負 − SP」から（${st4.stats.oneW}・${st4.stats.roadW}）`);
+}
+// 本編の課題（countTitleEvent）：累計には入るが、チームの記録・シーズンの支援金には入れない（2重に数えない）
+{
+  const st = fresh();
+  const log0 = (st.team?.log || []).length;
+  countTitleEvent(G(st), battle({ story: 1, how: 'snap', gap: 200, one: 1 }));
+  countTitleEvent(G(st), battle({ story: 1, win: false }));
+  countTitleEvent(G(st), race({ story: 1, pos: 1, grid: 6 }));
+  ok(st.stats.n === 3 && st.stats.b === 2 && st.stats.bw === 1 && st.stats.bl === 1 && st.stats.r === 1 && st.stats.rw === 1 && st.stats.podium === 1 && st.stats.gained === 5, `本編のバトル2・レース1を累計に（戦数 ${st.stats.n}・${st.stats.bw}勝${st.stats.bl}敗・優勝 ${st.stats.rw}・上げた順位 ${st.stats.gained}）`);
+  ok((st.team?.log || []).length === log0 && !(st.team?.popularity > 0), 'チームの記録・人気は変わらない');
+  run(st, Array.from({ length: 8 }, () => battle({ win: false })));
+  ok(TT.hasTitle(st, 'p_rumor') && TT.lastNewTitles(st).includes('噂の'), '本編の戦と街の戦を合わせて 11戦で「噂の」');
 }
 // 再戦の勝ち・負けの両方を数える（ev は同じ形。累計は勝ち・負けとも数える）
 {
@@ -78,6 +109,7 @@ const run = (st, evs) => { for (const e of evs) logTeamEvent(G(st), e); };
   ok(A.stats.mig && A.stats.bw === 20 && A.stats.bl === 5 && A.stats.r === 5 && A.stats.n === 30, `推定：${A.stats.bw}勝${A.stats.bl}敗・レース ${A.stats.r}・戦数 ${A.stats.n}`);
   ok(Object.keys(A.stats.revenge).length === 2 && A.stats.gained === 11 && A.stats.enduFin === 1, '雪辱（負けた相手を倒した2人）・上げた順位・耐久の完走を記録から');
   ok(A.titles.got.p_rumor?.mig && TT.titleText(A) === '噂の走り屋', `推定で取った称号に印（${TT.titleText(A)}）`);
+  ok(A.titles.got.p_rookie && !A.titles.got.p_rookie.mig, `10戦を超えた以前のセーブでも「駆け出しの」を持っている（一覧を埋められる）`);
   const B = JSON.parse(JSON.stringify(S.repairState(JSON.parse(JSON.stringify(A)))));
   ok(JSON.stringify(A.stats) === JSON.stringify(B.stats) && JSON.stringify(A.titles) === JSON.stringify(B.titles), '2回目の読み込みでは何も変わらない');
   // セーブ → 読み込みで選んだ称号が残る
@@ -114,7 +146,7 @@ const run = (st, evs) => { for (const e of evs) logTeamEvent(G(st), e); };
 }
 // 組み合わせの数・文字数・まだの特別称号の名前を出さない
 {
-  ok(TT.COMBOS >= 100 && TT.PREFIXES.length === 12 && TT.NOUNS.length === 17 && TT.SPECIALS.length === 8, `組み合わせ ${TT.COMBOS}通り（接頭語 ${TT.PREFIXES.length}・本体 ${TT.NOUNS.length}・特別 ${TT.SPECIALS.length}）`);
+  ok(TT.COMBOS === 204 && TT.COMBOS === TT.PREFIXES.length * TT.NOUNS.length && TT.PREFIXES.length === 12 && TT.NOUNS.length === 17 && TT.SPECIALS.length === 8, `組み合わせ ${TT.COMBOS}通り（接頭語 ${TT.PREFIXES.length}・本体 ${TT.NOUNS.length}・特別 ${TT.SPECIALS.length}）`);
   const long = TT.ALL_TITLES.filter((d) => [...d.name].length > 12);
   ok(!long.length, `どの称号も 12 文字以内${long.length ? `（${long.map((d) => d.name)}）` : ''}`);
   ok(new Set(TT.ALL_TITLES.map((d) => d.name)).size === TT.ALL_TITLES.length && new Set(TT.ALL_TITLES.map((d) => d.id)).size === TT.ALL_TITLES.length, '名前・id の重複なし');

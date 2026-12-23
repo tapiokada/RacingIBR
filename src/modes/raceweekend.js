@@ -35,7 +35,7 @@ import { areaOfLayout, STORY_RACE_LAYOUTS, raceShortName } from '../data/map.js'
 import { eqDriveDone, eqFailDialog } from './story.js';
 import { CLASSES, classOfPwr, pwrOf, pickEntrants, raceMoney, RACE_FORMAT, SESSION_LEN, refLap, simSession, simLap, ENDURANCE, hasPitLane, enduranceMoney } from '../data/races.js';
 import { AIPit, EnduStrategy, saveDrive } from './aipit.js';
-import { logTeamEvent } from './teamui.js';
+import { logTeamEvent, countTitleEvent } from './teamui.js';
 import { tuneSpecFn } from '../data/tune86.js';
 import { newCond, drainStamina, restStamina, fatigueFilter, hitDamage, repairDamage, condText } from '../physics/driver.js';
 import { raceCar, raceLivery, RACE_CAR_NAME, RIVAL_RACE_KIT, RIVAL_RACE_K } from '../data/racecar.js';
@@ -823,6 +823,8 @@ export class RaceWeekendMode {
       if (pos) { rec.best = Math.min(rec.best, pos); if (pos === 1) rec.wins++; }
       logTeamEvent(g, { kind: 'race', win: pos === 1, pos, n: rows.length, grid: (this.grid?.indexOf('player') ?? -1) + 1 || null, pen: this.pen?.list.length || 0, layout: wk.layout.key, endu: wk.endurance?.min || null, zero: !!this.zeroFinished });
     }
+    // 本編のレース：賞金・チームの記録には入れず、称号の累計（戦数・優勝・表彰台・上げた順位・耐久の完走）にだけ数える（第6段階）
+    if (wk.story && !wk.arcade && !wk.spectate && g.story) countTitleEvent(g, { kind: 'race', story: 1, win: pos === 1, pos, n: rows.length, grid: (this.grid?.indexOf('player') ?? -1) + 1 || null, pen: this.pen?.list.length || 0, layout: wk.layout.key, endu: wk.endurance?.min || null });
     // ライセンス：国内A取得後の完走を「国内公認レース参戦」に数える
     const licGranted = !wk.arcade && !wk.spectate && g.story ? recordRaceFinish(st, { layout: wk.layout.key, pos }) : [];
     // ARCADE（B12）：カップの1戦の結果（リタイアは0ポイント）と、コースのメダル（ライバル7台を自動で選んだレースとカップのレースだけ。Lv ごと）

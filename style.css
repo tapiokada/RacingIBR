@@ -644,7 +644,7 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 /* 出走表（M5） */
 .entry-table td, .entry-table th { padding: 3px 7px; white-space: nowrap; font-size: 13px; }
 .entry-table td.stars { color: var(--yellow); letter-spacing: -1px; }
-.rv { min-width: min(760px, 86vw); }
+.rv { min-width: min(1060px, 88vw); } /* タブを切り替えても枠の幅が変わらないように（結果の表の幅に合わせる） */
 /* 第6段階 M3：ARCADE の設定（右半分にコース・条件・自己ベスト。1280×720 で「戻る」まで見えるように行を詰める） */
 .menu.dense { gap: 1px; }
 .menu.dense .menu-item { padding: 2px 14px; }

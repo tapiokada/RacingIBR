@@ -1,12 +1,13 @@
-// 称号（第6段階 第3章）：「接頭語（経験）＋本体（走り方）」の組み合わせ（12 × 16 ＝ 192通り。最初から持っている「走り屋」を入れて 204通り）と、
+// 称号（第6段階 第3章）：「接頭語（経験）＋本体（走り方）」の組み合わせ（選べるのは 12 × 17 ＝ 204通り。最初から持っている「走り屋」・おふざけの「暴れ馬」も入れて）と、
 // 組み合わせ全体を置き換える特別称号 8つ。DOM を使わない（node のテストから読み込む）。
 //
 // 記録（st.stats：生涯の累計）
 //   T.log（チームの記録）は直近200件で切れ、第五部のシーズン中は一部の戦が入らないので、別に数える。
 //   logTeamEvent（src/modes/teamui.js）のいちばん最初に bumpStats を呼ぶ → シーズンの支援金の対象外の戦も、再戦の勝ち・負けも数える。
-//   本編の課題（battle.js の storyResult・本編のレース）は logTeamEvent を呼ばないので数えない。
+//   本編の課題（battle.js の storyResult・本編のレース）は logTeamEvent を呼ばない（チームの記録・シーズンの支援金に入れない）が、
+//   countTitleEvent（teamui.js）で累計には数える（勝ち負けのある課題だけ。先導について走るだけの lead・tour は数えない）。
 //   { n 戦数（バトル＋レース）, b バトル, bw 勝ち, bl 負け, bd 引き分け, snapW ちぎり勝ち, passW 抜いて勝った, twoN/twoW 2本勝負,
-//     spN/spW SP バトル, closeW 接戦の勝ち, bossW ボスに勝った, r レース, rw 優勝, podium 表彰台, gained 上げた順位の合計, enduFin 耐久の完走,
+//     spN/spW SP バトル, oneW 1本勝負の街・峠のバトル（ちぎり決着のあるもの）の勝ち（先駆者の分母）, roadW SP 以外のバトルの勝ち（差し屋の分母）, closeW 接戦の勝ち, bossW ボスに勝った, r レース, rw 優勝, podium 表彰台, gained 上げた順位の合計, enduFin 耐久の完走,
 //     pen ペナルティの合計, penN ペナルティを数えた戦数（以前のセーブでは記録の残っている戦だけ）, clean/cleanMax ペナルティなしの連続, unb/unbMax 負けなしの連続（バトル。引き分けは続く）, revenge {id:1} 負けたあとに倒した相手,
 //     km 走行距離の累計（ガレージの車の距離計の増えた分）, mig 以前の記録から推定した }
 //
@@ -24,6 +25,9 @@ const MAX_ODO_STEP = 300; // 1回の確かめで数える距離の上限（km）
 export function statsOf(st) {
   const S = (st.stats ||= {});
   for (const k of ['n', 'b', 'bw', 'bl', 'bd', 'snapW', 'passW', 'twoN', 'twoW', 'spN', 'spW', 'closeW', 'bossW', 'r', 'rw', 'podium', 'gained', 'enduFin', 'pen', 'penN', 'clean', 'cleanMax', 'unb', 'unbMax', 'km']) if (!Number.isFinite(S[k])) S[k] = 0;
+  // 先駆者・差し屋の分母（あとから足した数）：無い記録は今の数から推定（1本勝負＝勝ち − 2本勝負 − SP、SP 以外＝勝ち − SP）
+  if (!Number.isFinite(S.oneW)) S.oneW = Math.max(S.snapW, S.bw - S.twoW - S.spW);
+  if (!Number.isFinite(S.roadW)) S.roadW = Math.max(S.passW, S.bw - S.spW);
   S.revenge ||= {};
   return S;
 }
@@ -66,8 +70,10 @@ export const PREFIXES = [
 // 本体（走り方）。勝率の条件には最低の数を付ける（偶然取れないように）。joke：おふざけ枠（自動では選ばない）
 export const NOUNS = [
   { id: 'n_base', name: '走り屋', rank: 0, cond: '最初から持っている', items: () => [] },
-  { id: 'n_snap', name: '先駆者', rank: 3, cond: 'ちぎり勝ち率 70% 以上（バトル 10 勝以上）', items: (S) => [it('バトルの勝ち', S.bw, 10), it('ちぎり勝ち率', rate(S.snapW, S.bw), 0.7, 'pct')] },
-  { id: 'n_pass', name: '差し屋', rank: 3, cond: '抜いて勝った率 60% 以上（バトル 10 勝以上）', items: (S) => [it('バトルの勝ち', S.bw, 10), it('抜いて勝った率', rate(S.passW, S.bw), 0.6, 'pct')] },
+  // 先駆者：ちぎり決着のある「1本勝負の街・峠のバトル」（2本勝負・SP バトル・本編の決勝の再現などを除く）の勝ちのうち、ちぎり勝ちの率
+  { id: 'n_snap', name: '先駆者', rank: 3, cond: 'ちぎり勝ち率 70% 以上（1本勝負のバトル 10 勝以上。2本勝負・SP は数えない）', items: (S) => [it('1本勝負の勝ち', S.oneW, 10), it('ちぎり勝ち率', rate(S.snapW, S.oneW), 0.7, 'pct')] },
+  // 差し屋：SP バトル（抜く・抜かれるを数えない）以外のバトルの勝ちのうち、抜いて勝った率
+  { id: 'n_pass', name: '差し屋', rank: 3, cond: '抜いて勝った率 60% 以上（SP 以外のバトル 10 勝以上）', items: (S) => [it('SP 以外の勝ち', S.roadW, 10), it('抜いて勝った率', rate(S.passW, S.roadW), 0.6, 'pct')] },
   { id: 'n_two', name: '影法師', rank: 3, cond: '2本勝負で 10 勝以上・勝率 60% 以上', items: (S) => [it('2本勝負の勝ち', S.twoW, 10), it('2本勝負の勝率', rate(S.twoW, S.twoN), 0.6, 'pct')] },
   { id: 'n_sp', name: '削り屋', rank: 3, cond: 'SP バトルで 15 勝以上・勝率 60% 以上', items: (S) => [it('SP バトルの勝ち', S.spW, 15), it('SP バトルの勝率', rate(S.spW, S.spN), 0.6, 'pct')] },
   { id: 'n_close', name: '勝負師', rank: 2, cond: '接戦（差 15m 未満）の勝ちが 10 以上', items: (S) => [it('接戦の勝ち', S.closeW, 10)] },
@@ -101,8 +107,8 @@ for (const d of SPECIALS) d.kind = 'sp';
 export const ALL_TITLES = [...PREFIXES, ...NOUNS, ...SPECIALS];
 export const TITLE_BY_ID = Object.fromEntries(ALL_TITLES.map((d) => [d.id, d]));
 export const KIND_NAME = { p: '接頭語', n: '本体', sp: '特別' };
-// 組み合わせの数（接頭語 × 本体。最初から持っている「走り屋」を除いて 192）
-export const COMBOS = PREFIXES.length * (NOUNS.length - 1);
+// 組み合わせの数（選べる接頭語 × 選べる本体。最初から持っている「走り屋」・おふざけの「暴れ馬」も選べるので入れて 12 × 17 ＝ 204）
+export const COMBOS = PREFIXES.length * NOUNS.length;
 
 // ---------------- 進み具合 ----------------
 const fmt = (x, f) => (f === 'pct' ? `${Math.round(x * 100)}%` : f === 'f2' ? x.toFixed(2) : f === 'h' ? `${x.toFixed(1)}時間` : f === 'km' ? `${Math.round(x).toLocaleString()}km` : f === 'yen' ? `¥${Math.round(x).toLocaleString()}` : f === 'yn' ? (x ? '済' : '未') : `${Math.round(x)}${f === 'n' ? '' : f}`);
@@ -139,9 +145,11 @@ export function checkTitles(st, { mig = false } = {}) {
   const out = [];
   for (const d of ALL_TITLES) {
     if (T.got[d.id]) continue;
-    if (d.id === 'n_base' || titleProgress(st, d).ok) {
-      T.got[d.id] = { d: today(), ...(mig && d.id !== 'n_base' ? { mig: 1 } : {}) };
-      if (d.id !== 'n_base' && !mig) { out.push(d); T.fresh.push(d.id); }
+    // 走り屋・駆け出しの：最初から持っている（誰でも一度は駆け出しだった。以前のセーブで 10戦を超えていても取れる → 一覧を埋められる）
+    const base = d.id === 'n_base' || d.id === 'p_rookie';
+    if (base || titleProgress(st, d).ok) {
+      T.got[d.id] = { d: today(), ...(mig && !base ? { mig: 1 } : {}) };
+      if (!base && !mig) { out.push(d); T.fresh.push(d.id); }
     }
   }
   if (T.fresh.length > 40) T.fresh.splice(0, T.fresh.length - 40);
@@ -222,6 +230,7 @@ export function migrateTitles(st) {
   S.b = Math.max(S.b, S.bw + S.bl + S.bd);
   S.r = Math.max(S.r, starts); S.rw = Math.max(S.rw, rwins);
   S.n = Math.max(S.n, S.b + S.r);
+  S.oneW = Math.max(S.oneW, S.bw - S.twoW - S.spW); S.roadW = Math.max(S.roadW, S.bw - S.spW); // 記録の切れた勝ちは 1本勝負・SP 以外とみなす
   for (const id of Object.keys(st.lostTo || {})) if ((st.lostTo[id] || 0) > 0 && (st.defeated?.[id] || 0) > 0) S.revenge[id] = 1;
   const g0 = st.garage?.[0];
   if (g0 && g0.carId === '86-GR' && g0.km > 12400) S.km = Math.round(g0.km - 12400); // 最初の車の走った分（それ以外の車は分からない）
@@ -238,6 +247,10 @@ function countEvent(S, ev) {
     if (ev.draw) S.bd++;
     else if (ev.win) {
       S.bw++; S.unb++; S.unbMax = Math.max(S.unbMax, S.unb);
+      // 1本勝負（ちぎり決着のあるバトル）：ev.one（無い以前の記録は 2本勝負・SP 以外を 1本勝負とみなす）
+      const one = ev.one != null ? !!ev.one : !ev.two && ev.how !== 'sp';
+      if (one) S.oneW++;
+      if (ev.how !== 'sp') S.roadW++;
       if (ev.how === 'snap') S.snapW++;
       if (ev.passed > 0) S.passW++;
       if (ev.how !== 'snap' && ev.how !== 'retire' && Number.isFinite(ev.gap) && Math.abs(ev.gap) < 15) S.closeW++;

@@ -116,6 +116,7 @@ export class TitleMode {
     else if (this.sub?.license) { this.showMain(); this.licenseChallenge(this.sub.license); }
     else if (this.sub === 'arcade' && arcadeState.layout) this.arcadeSetup();
     else if (this.sub === 'cup' && arcadeState.cup) this.cupHub();
+    else if (this.sub === 'arcadeTop') this.arcadeTop();
     else if (firstLaunch()) this.layoutChoice();
     else this.showMain();
   }
@@ -203,7 +204,7 @@ export class TitleMode {
     let save = null;
     try { save = hasSave() ? loadGame() : null; } catch (e) { save = null; }
     let where = '';
-    if (save) { try { where = `${partLabel(storyPart(save))}　${fmtMoney(save.money)}　${AREAS[save.area]?.name || ''}${save.pos ? '' : '（GS前）'}`; } catch (e) { where = slotDesc(save); } }
+    if (save) { try { where = `${partLabel(storyPart(save))}　${fmtMoney(save.money)}　${AREAS[save.area]?.name || ''}${save.pos ? 'の最後にセーブしたGS' : 'の開始地点'}から`; } catch (e) { where = slotDesc(save); } }
     this.setMenu([
       ...(save ? [{ label: 'つづきから', sub: where, action: () => this.startStory(save) }] : []),
       { label: 'STORY', sub: 'レーシングRPGモード', action: () => this.showStory() },
@@ -448,7 +449,7 @@ export class TitleMode {
     const played = `遊んだ回数：シングル ${S.singleStarts}戦（完走 ${S.singleFinishes}）・カップ ${cs.reduce((a, c) => a + c.starts, 0)}回（最後まで ${cs.reduce((a, c) => a + c.finishes, 0)}回）`;
     this.setMenu([
       ...(cup ? [{ label: 'カップの続き', sub: `${C.name}（${cupLevelName(cup.lv)}）　次は第${cup.idx + 1}戦 ${cupLayout(C.races[cup.idx].key).name}`, action: () => this.cupHub() }] : []),
-      { label: 'おすすめで今すぐ走る', sub: `${quickCar().name}で${(A.layout || ARCADE_LAYOUTS[0]).name}を${QUICK_LAPS}周。ライバル7台（Lv${A.level}）・グリッドの真ん中から・昼（メダルの対象外）`, action: () => this.arcadeQuick(A.layout || ARCADE_LAYOUTS[0], quickCar().car) },
+      { label: 'おすすめで今すぐ走る', sub: `${quickCar().name}で${(A.layout || ARCADE_LAYOUTS[0]).name}を${QUICK_LAPS}周。ライバル7台（Lv${A.level}）・グリッドの真ん中から・昼（メダルの対象外）`, action: () => this.arcadeQuick(A.layout || ARCADE_LAYOUTS[0], quickCar().car, 'arcadeTop') },
       { label: 'シングルレース', sub: `コース・周回数・ライバル・走る条件を決めて1戦　${played}`, action: () => this.arcadeStart() },
       { label: 'カップ戦', sub: `3〜5戦のポイント制（1位${CUP_POINTS[0]}点〜8位${CUP_POINTS[7]}点）。最終順位で金・銀・銅メダル${cup ? '（今のカップは記録されずに終わります）' : ''}`, action: () => this.pickCar((car) => { A.car = car; this.arcadeCups(); }, () => this.arcadeTop('カップ戦'), 'ARCADE カップ戦 — マシン選択') },
       { label: '戻る', action: () => this.showMain() },
@@ -490,7 +491,7 @@ export class TitleMode {
     // 強さの説明（M3）：選ばれたライバルの戦闘力の平均と自分の戦闘力の比から（以前は Lv5 なら「同じくらい」と決め打ちで、実際の顔ぶれと合わないことがあった）
     const strength = () => arcadeStrength(A.rivals.map(rivalRating), pr, boost());
     const items = [
-      { label: 'おすすめで今すぐ走る', sub: `このコースを${QUICK_LAPS}周・Lv${A.level} の7台を自動で選び直す・グリッドの真ん中から・昼・摩耗/燃料 OFF（メダルの対象外。下の設定は変えない）`, action: () => this.arcadeQuick(L, A.car) },
+      { label: 'おすすめで今すぐ走る', sub: `このコースを${QUICK_LAPS}周・Lv${A.level} の7台を自動で選び直す・グリッドの真ん中から・昼・摩耗/燃料 OFF（メダルの対象外。下の設定は変えない）`, action: () => this.arcadeQuick(L, A.car, 'arcade') },
       { get label() { return `周回数：◀ ${A.laps}周 ▶`; }, sub: '←→で変更', adjust: (d) => { A.laps = cl(A.laps + d, 1, 20); } },
       { get label() { return `スタート位置：◀ ${gm().name} ▶`; }, get sub() { return gm().desc; }, adjust: (d) => { const i = GRID_MODES.indexOf(gm()); A.grid = GRID_MODES[(i + d + GRID_MODES.length) % GRID_MODES.length].id; } },
       { label: `ライバルの台数：◀ ${A.rivals.length}台 ▶`, sub: `1〜${MAX_RIVALS}台（増やした分は自動で選ぶ）`, adjust: (d) => { const n = cl(A.rivals.length + d, 1, MAX_RIVALS); A.count = n; A.rivals = n < A.rivals.length ? A.rivals.slice(0, n) : autoRivals(n, A.level, pr, A.rivals); if (A.rivalsLv !== A.level) A.rivalsLv = null; setTimeout(() => re(`ライバルの台数：◀ ${n}台 ▶`)); } },
@@ -540,15 +541,14 @@ export class TitleMode {
   }
 
   // おすすめで今すぐ走る（M3）：Lv の7台を自動で選び、グリッドの真ん中から QUICK_LAPS 周。昼・摩耗/燃料なし。設定の画面の値は変えない
-  arcadeQuick(L, car) {
+  arcadeQuick(L, car, from = 'arcade') { // from：決着のあとに戻る画面（'arcadeTop' 入口・'arcade' シングルレースの設定）
+    // 保存してある ARCADE の設定（arcadeState のコース・周回数・車）は書き換えない（その場だけの設定で走る。Lv・カラーリングは読むだけ）
     const g = this.game, A = arcadeState;
-    A.car = car;
     const pr = buildSpec(car.carId, car.equipped, car.setup || null).rating;
     const rivals = autoRivals(MAX_RIVALS, A.level, pr);
     const boost = arcadeBoost(A.level, pr, rivals);
-    if (L !== A.layout) { A.layout = L; A.laps = defaultLaps(L); }
     const wk = { layout: L, entrants: [...rivals], laps: QUICK_LAPS, grid: midGrid(rivals, rivalRating), done: {}, money: null,
-      arcade: { car, cond: { night: false, wear: false, fuel: false, fuelLaps: 0 }, medalLv: null, boost, ...this.liveryOpt(), back: () => new TitleMode(g, 'arcade') } };
+      arcade: { car, cond: { night: false, wear: false, fuel: false, fuelLaps: 0 }, medalLv: null, boost, ...this.liveryOpt(), back: () => new TitleMode(g, from) } };
     countArcade('singleStart', L.key);
     g.transition(() => g.setMode(new RaceWeekendMode(g, { wk, phase: 'race' })), 450);
   }

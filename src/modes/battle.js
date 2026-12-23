@@ -18,7 +18,7 @@ import { markQuestDone } from './quest.js';
 import { eqDriveDone, eqFailDialog } from './story.js';
 import { carsOverlap } from '../physics/vehicle.js';
 import { isBoss } from '../data/rivals.js';
-import { logTeamEvent } from './teamui.js';
+import { logTeamEvent, countTitleEvent } from './teamui.js';
 import { lastNewTitles, newTitleText } from '../data/titles.js';
 import { noteBattle, rivalHint, hintBox } from '../data/hints.js';
 import { DistLog, battleGapReport, battleGapText } from './battlegap.js';
@@ -255,6 +255,11 @@ export class BattleMode {
     const ok = res.how !== 'retire' && (this.sd.mode === 'lead' || res.win);
     const tourMsg = res.how === 'tour_pen' ? `ペナルティ（壁に強く接触・追突）が ${this.penN} 回。ぶつけないのが条件です。` : res.how === 'tour_lost' ? `${this.opts.rival.name}から 150m 以上離された。` : null;
     story.ret = this.endPos();
+    // 称号の累計（第6段階）：勝ち負けのある本編のバトル（win・final）は、再挑戦の1回ずつを数える（先導について走るだけの lead・tour は数えない）
+    if (this.sd.mode === 'win' || this.sd.mode === 'final') {
+      const r = this.opts.rival;
+      countTitleEvent(g, { kind: 'battle', story: 1, win: !!ok, how: res.how, gap: this.tp.dist - this.tr.dist, skill: r.skill, boss: isBoss(r.id), pen: this.penN || 0, rival: r.name, rid: r.id, passed: this.passed || 0, two: 0, one: this.snap ? 1 : 0 });
+    }
     if (ok) { eqDriveDone(g, story, this.sd.mode === 'tour' ? `${this.opts.rival.name}について首都高を走りきった` : this.sd.mode === 'lead' ? '最後まで走りきった' : `${this.opts.rival.name}に先着した！`); return; }
     eqFailDialog(g, story, res.how === 'retire' ? 'リタイアしました。' : tourMsg || `${this.opts.rival.name}に先着できなかった…（タイム ${fmtTime(this.raceT)}）`, () => g.transition(() => g.setMode(new BattleMode(g, this.opts))));
   }
@@ -276,7 +281,7 @@ export class BattleMode {
       if (this.opts.quest) { markQuestDone(st, this.opts.quest); unlockMsg ||= `依頼達成：${this.opts.quest.title}`; }
     }
     else { st.losses++; st.lostTo = st.lostTo || {}; st.lostTo[r.id] = (st.lostTo[r.id] || 0) + 1; } // 負けた相手（マップの色分け）
-    logTeamEvent(g, { kind: 'battle', win, how: this.result.how, gap: this.tp.dist - this.tr.dist, skill: r.skill, boss: isBoss(r.id), pen: this.penN || 0, rival: r.name, rid: r.id, passed: this.passed || 0, two: this.run ? 1 : 0, ...(draw ? { draw: 1 } : {}) });
+    logTeamEvent(g, { kind: 'battle', win, how: this.result.how, gap: this.tp.dist - this.tr.dist, skill: r.skill, boss: isBoss(r.id), pen: this.penN || 0, rival: r.name, rid: r.id, passed: this.passed || 0, two: this.run ? 1 : 0, one: this.snap && !this.run ? 1 : 0, ...(draw ? { draw: 1 } : {}) });
     const newTitles = lastNewTitles(st); // この1戦で取った称号（第6段階）
     const box = panel(draw ? 'BATTLE DRAW' : win ? 'BATTLE WIN' : 'BATTLE LOSE',
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
