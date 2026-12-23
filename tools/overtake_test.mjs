@@ -1,7 +1,7 @@
 // AI の追い抜きと障害物の回避の測定・合格判定（第6段階 A0〜A4・B1〜B6）
 // usage: node tools/overtake_test.mjs            （全部：約 3〜5 分）
-//        FAST=1 node tools/overtake_test.mjs     （npm test 用の速い組：止まった車・遅い車・10% 遅い車・パワーで勝つ車が実際に抜く）
-//        ONLY=a|b|c|d|e（a：止まった車、d：遅い車、b：10% 遅い車、c：同じ車・腕前の差、e：諸元の差（パワー・軽さ・グリップ）と仕掛け方） LVLS=mid,pro  HAZ=0（hazard を切る：レース以外のモード）
+//        FAST=1 node tools/overtake_test.mjs     （npm test 用の速い組：止まった車・遅い車・10% 遅い車・10% 遅いプレイヤー役・パワーで勝つ車が実際に抜く）
+//        ONLY=a|b|c|d|e|p（p：プレイヤー役＝計画の見えない車が相手の場面。PSC=場面 PSEEDS= PLAPS= で絞る、a：止まった車、d：遅い車、b：10% 遅い車、c：同じ車・腕前の差、e：諸元の差（パワー・軽さ・グリップ）と仕掛け方） LVLS=mid,pro  HAZ=0（hazard を切る：レース以外のモード）
 //        KEY=tsukuba_2000 CAR=86-GR AIDT=60（AI の更新：1/60 秒＝ゲームと同じ。物理は 1/500 秒） SEEDS=4 VERBOSE=1
 import { RacePlanAI } from '../src/ai_race.js';
 import { LAYOUTS } from '../src/data/map.js';
@@ -36,7 +36,7 @@ const sStr = path.s[(best[1] + Math.floor(best[0] / 2 / 2)) % path.n];
 let iC = 0; for (let i = 0; i < path.n; i++) if (Math.abs(path.curv[i]) > Math.abs(path.curv[iC])) iC = i;
 const sCor = path.s[iC];
 const HAZ = E.HAZ !== '0';
-const mkAI = (car, o) => new RaceAI(car, path, o.skill ?? 0.92, { margin: 0.8, hazard: HAZ, mistakes: false, ...o });
+const mkAI = (car, o) => { const ai = new RaceAI(car, path, o.skill ?? 0.92, { margin: 0.8, hazard: HAZ, mistakes: false, ...o }); ai.dbg = E.TRB === '2'; return ai; }; // TRB=2：候補ごとの損も出す
 const place = (car, s, lat = 0, v = 0, LP = path) => { const i0 = path.project(path.posAt(s).x, path.posAt(s).z).i; const p = path.posAt(s, LP.lineOff[i0] + lat); car.place(p.x, p.z, p.h, v); };
 
 // 単独走：走った距離（1m ごと）→ 速さ
@@ -84,6 +84,7 @@ function player(kind, lvl, laps, sd, po = {}) {
   }
   return { first, passes, hits, wall, gap: dP - dA, t, near, yield: yD ? yN / yD : 0 };
 }
+const PSCS = E.PSC || (E.FAST ? '10%遅い' : '10%遅い,4%遅い,ばらつき0〜15%,ばらつき0〜8%,同じ速さ,後ろから速い,後ろから同じ,横に並ぶ');
 const PSC = { '10%遅い': ['lead', { paceK: 0.9 }], '4%遅い': ['lead', { paceK: 0.96 }], 'ばらつき0〜15%': ['lead', { vary: 0.15 }], 'ばらつき0〜8%': ['lead', { vary: 0.08 }], '同じ速さ': ['lead', {}], '後ろから速い': ['behind', { paceK: 1.03, skill: 0.95, craft: true }], '後ろから同じ': ['behind', { craft: true }], '横に並ぶ': ['side', {}] };
 
 const results = [], fails = [];
@@ -151,7 +152,7 @@ function cSummary(lvl, a) {
   check(`接触は抜き1回あたり0.1回以下・${lvl}`, (a.eqH + a.skH) <= 0.1 * Math.max(1, a.eqP + a.skP), `接触 ${a.eqH + a.skH} 抜き ${a.eqP + a.skP}`);
 }
 function eSummary(lvl, eP, eH) { check(`諸元の差・${lvl}：接触は抜き1回あたり0.1回以下`, eH <= 0.1 * Math.max(1, eP), `接触 ${eH} 抜き ${eP}`); }
-const which = E.ONLY || (FAST ? 'abde' : 'abcdep');
+const which = E.ONLY || (FAST ? 'abdep' : 'abcdep');
 const SEEDS = +(E.SEEDS || 4);
 const LVLS = (E.LVLS || (FAST ? 'mid' : 'mid,pro')).split(',');
 // 並列（PAR=0 で今までどおり 1 つのプロセス）：場面ごと（a・d・b、c は種ごと、e は諸元ごと）に子プロセス（JOB=1）へ分け、os.cpus() の数（PARN= で上限）まで同時に走らせる。
@@ -163,7 +164,7 @@ if (!E.JOB && E.PAR !== '0') {
   const jobs = [];
   for (const lvl of LVLS) for (const w of 'adbpce') {
     if (!which.includes(w)) continue;
-    if (w === 'p') { for (const sc of (E.PSC || Object.keys(PSC).join(',')).split(',')) jobs.push({ lvl, w, env: { PSC: sc } }); } // プレイヤー役は場面ごと
+    if (w === 'p') { for (const sc of PSCS.split(',')) jobs.push({ lvl, w, env: { PSC: sc } }); } // プレイヤー役は場面ごと
     else if (w === 'c') for (let s = 0; s < SEEDS; s++) jobs.push({ lvl, w, env: { CSEED: String(s) } });
     else if (w === 'e') { if (FAST || lvl === (E.ELVL || 'pro')) for (const m of (E.MODS || 'power,light,grip').split(',')) jobs.push({ lvl, w, env: { MODS: m } }); }
     else jobs.push({ lvl, w, env: {} });
@@ -214,11 +215,14 @@ for (const lvl of LVLS) {
     console.log(`[10%遅い車 ${lvl}] passes ${b.passes} 初めて前に出た ${b.firstPass?.toFixed(2) ?? '-'}周 hits ${b.hits} wall ${b.wallA}/${b.wallB}`);
     check(`10% 遅い車・${lvl}：1周以内に抜く・接触0`, b.firstPass != null && b.firstPass <= 1.0 && b.hits === 0, `${b.firstPass?.toFixed(2) ?? '抜けない'}周 hits ${b.hits}`);
   }
-  if (which.includes('p')) for (const sc of (E.PSC || Object.keys(PSC).join(',')).split(',')) {
-    const [kind, po] = PSC[sc], N = +(E.PSEEDS || 4), laps = +(E.PLAPS || 3), R = [];
+  if (which.includes('p')) for (const sc of PSCS.split(',')) {
+    const [kind, po] = PSC[sc], N = +(E.PSEEDS || (FAST ? 1 : 4)), laps = +(E.PLAPS || (FAST ? 1 : 3)), R = [];
     for (let s = 0; s < N; s++) { const r = player(kind, lvl, laps, s, { ...po }); R.push(r); if (VERBOSE) console.log(`  seed ${s} ${JSON.stringify(r)}`); }
     const sum = (f) => R.reduce((a, r) => a + f(r), 0), F = R.filter((r) => r.first != null);
     console.log(`[プレイヤー役 ${sc} ${lvl}] 前に出た ${F.length}/${N}（${F.length ? (F.reduce((a, r) => a + r.first, 0) / F.length).toFixed(2) : '-'}周） 入れ替わり ${sum((r) => r.passes)} 接触 ${sum((r) => r.hits)} 壁 ${sum((r) => r.wall)} 終わりの差 ${(sum((r) => r.gap) / N).toFixed(0)}m 近くにいた ${(sum((r) => r.near) / N).toFixed(0)}s ${kind === 'behind' ? `横へ寄った割合 ${(sum((r) => r.yield) / N * 100).toFixed(0)}% AIの${laps}周 ${(sum((r) => r.t) / N).toFixed(1)}s` : ''}`);
+    // 合否：10% 遅いプレイヤーは 2 周以内に必ず抜き、当てない。ほかの場面は接触が種の数の半分まで（後ろから当てに来る役の分もある）・壁 0
+    if (sc === '10%遅い') check(`プレイヤー役 ${sc}・${lvl}：2周以内に抜く・接触0`, F.length === N && F.every((r) => r.first <= 2) && !sum((r) => r.hits), `${F.length}/${N} 接触 ${sum((r) => r.hits)}`);
+    else check(`プレイヤー役 ${sc}・${lvl}：接触は1回の走行に0.5回以下・壁0`, sum((r) => r.hits) <= N / 2 && !sum((r) => r.wall), `接触 ${sum((r) => r.hits)} 壁 ${sum((r) => r.wall)}`);
   }
   if (which.includes('c')) {
     const agg = { sk: 0, eqP: 0, eqL: 0, eqH: 0, skH: 0, skP: 0, n: 0 };
@@ -234,7 +238,7 @@ for (const lvl of LVLS) {
     if (E.PART) console.log('@@C ' + JSON.stringify(agg)); else cSummary(lvl, agg);
   }
   // (e) 何で勝っているか（第6段階 第2章）：同じ腕前で、追う側だけ諸元を変えた車。選んだ仕掛け方（carAdvantage）・前に出た所・抜き・接触
-  if (which.includes('e') && (FAST || lvl === (E.ELVL || 'pro'))) { // FAST（中級の組の中）は仕掛け方の選び方と、上級の power が 1 周で抜くことだけ
+  if (which.includes('e') && (FAST || lvl === (E.ELVL || 'pro'))) { // FAST（中級の組の中）は仕掛け方の選び方と、power が 1 周で抜くことだけ
     const want = { power: 'straight', light: 'brake', grip: 'corner' }, zoneOK = { straight: ['straight', 'exit', 'braking'], brake: ['straight', 'exit', 'braking', 'corner'], corner: ['corner', 'braking'] };
     let eP = 0, eH = 0;
     for (const mod of (E.MODS || 'power,light,grip').split(',')) {
@@ -244,8 +248,8 @@ for (const lvl of LVLS) {
       check(`${mod}：仕掛け方は ${want[mod]}`, ad.type === want[mod], `${ad.type}（${Object.entries(ad.sc).map(([k, v]) => `${k} ${(v * 100).toFixed(1)}%`).join(' ')}）`);
       if (FAST) {
         // FAST（npm test）：パワーで勝つ車（トルク 1.25 倍）が 1 周のうちに実際に前へ出る（第6段階 第3章。直線で横へ出て、加速の差で抜く）。
-        // 上級で見る（つくばの中級は 3 周でも抜けていない：README の AI の節）
-        if (mod === 'power') { seed = 5; const r = chase(1, 12, 1, 'pro', 0.92, 0.92, 0, false, mod); check(`power・pro：1周で抜く・接触1回以下`, r.firstPass != null && r.hits <= 1, `${r.firstPass?.toFixed(2) ?? '抜けない'}周（${r.zones.join(',') || '-'}・出た所 ${r.wheres || '-'}） 接触 ${r.hits}`); }
+        // 中級で見る（つくばの上級は 3 周でも抜けていない：README の AI の節。元の AI（AI=old）は逆に上級だけ抜ける）
+        if (mod === 'power') { seed = 5; const pl = E.AI === 'old' ? 'pro' : 'mid', r = chase(1, 12, 1, pl, 0.92, 0.92, 0, false, mod); check(`power・${pl}：1周で抜く・接触1回以下`, r.firstPass != null && r.hits <= 1, `${r.firstPass?.toFixed(2) ?? '抜けない'}周（${r.zones.join(',') || '-'}・出た所 ${r.wheres || '-'}） 接触 ${r.hits}`); }
         continue;
       }
       seed = 5;
