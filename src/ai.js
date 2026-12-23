@@ -1073,10 +1073,10 @@ export class RaceAI {
       // つくばの最終の直線は途中の曲がり（約 150km/h）で両方とも抑えられるので、ブレーキの点までの時間で見ると、出るのが遅すぎて並べなかった
       let tS = 0;
       if (!inCorner && dAcc > 0.15) { const aMe = Math.max(0.5, accAt(car.spec)); for (let d = 0, j = pi, vv = v; tS < 8; ) { const l = path.lseg[j] || 2; const v2 = Math.sqrt(vv * vv + 2 * aMe * l); if (this.profile[j] < v2) break; tS += l / Math.max(5, (vv + v2) / 2); vv = v2; d += l; j = path.open ? Math.min(path.n - 1, j + 1) : (j + 1) % path.n; if (path.open && j === path.n - 1) break; } }
-      // この先（ブレーキまで、120m まで）がほぼ直線（半径 400m 以上。第6段階 第4章：140m では鈴鹿の 3km 付近の長い右（半径 200m 前後・150km/h で横の限界の近く）のアウト側から出て、外へ滑り出ていた）のときだけ（S 字の切り返しの間の短いまっすぐで出ると、相手のラインが寄ってきて tight でやめていた：鈴鹿の S 字）
+      // この先（ブレーキまで、120m まで）がほぼ直線（半径 400m 以上：中級。上級より上は 140m のまま＝400m にすると鈴鹿の青旗の試験 IC-07 で上位クラスの車が譲る車に当たった。第6段階 第4章：中級は 140m では鈴鹿の 3km 付近の長い右（半径 200m 前後・150km/h で横の限界の近く）のアウト側から出て、外へ滑り出ていた）のときだけ（S 字の切り返しの間の短いまっすぐで出ると、相手のラインが寄ってきて tight でやめていた：鈴鹿の S 字）
       let strK = 0;
       if (!inCorner && dAcc > 0.15) for (let d = 0, j = pi; d < Math.min(120, Number.isFinite(brakeD) ? brakeD : 120); ) { strK = Math.max(strK, Math.abs(this.kS[j])); d += path.lseg[j] || 2; j = path.open ? Math.min(path.n - 1, j + 1) : (j + 1) % path.n; if (path.open && j === path.n - 1) break; }
-      const powGo = !inCorner && !go && !runGo && dAcc > 0.15 && tS > 1.5 && strK < 1 / 400 && gapB < v * 0.5 + 4 && gapB + CL * 1.1 + 1 < pw(tS) + Math.max(0, cl) * tS && this.clockT - (this.lastAbort ?? -9) > 2;
+      const powGo = !inCorner && !go && !runGo && dAcc > 0.15 && tS > 1.5 && strK < (this.level === 'mid' ? 1 / 400 : 1 / 140) && gapB < v * 0.5 + 4 && gapB + CL * 1.1 + 1 < pw(tS) + Math.max(0, cl) * tS && this.clockT - (this.lastAbort ?? -9) > 2;
       if (go || runGo || powGo || slowO || cornerGo || (diveOK && !noBrk && this.clockT - (this.lastAbort ?? -9) > 2)) {
         const cur = Math.abs(dlat) > 0.5 ? (dlat > 0 ? -1 : 1) : 0; // もう寄っている側（相手の前を横切らない）
         const cS = cornerSg || (dlat > 0 ? -1 : 1);
