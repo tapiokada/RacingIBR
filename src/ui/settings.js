@@ -4,6 +4,7 @@ import { el, panel } from './ui.js';
 import { ACTIONS, DEFAULT_SETTINGS, keyLabel, saveSettings, PAD_RSTICK, padButtonMap } from '../input.js';
 import { AI_LEVELS, AI_LEVEL_NAME, setAiLevel } from '../ai.js';
 import { setMapUp, setLegendMode } from './hud.js';
+import { setRadarOn, radarSetting } from './radar.js';
 import { DIFFS, DIFF_IDS, applyDiff, diffOf } from '../data/difficulty.js';
 
 export function openSettings(game, onClose) {
@@ -175,6 +176,8 @@ export function openSettings(game, onClose) {
     const LEG = { auto: '自動（最初の20秒と拡大中だけ）', always: 'いつも出す', off: '出さない' };
     opt('マップの凡例', () => LEG[s.mapLegend || 'auto'], () => { s.mapLegend = setLegendMode({ auto: 'always', always: 'off', off: 'auto' }[s.mapLegend || 'auto']); });
     list.appendChild(el('div', { class: 'hint' }, '自動：エリアに入って最初の20秒と、マップを拡大している間だけ色の意味を出します（ほかは「凡例：M」の1行）。'));
+    opt('円形のレーダー', () => (radarSetting() ? 'ON' : 'OFF'), () => { s.radar = setRadarOn(!radarSetting()); });
+    list.appendChild(el('div', { class: 'hint' }, '自車のまわり約20mの車を、マップの右隣に円で出します（進行方向が上）。OFF でも、真横に車が並んでいる間は画面の左右の端が光ります（当たりそうなほど濃く、赤く）。'));
     // 本編の本文（第6段階 C5）：短縮版（初期値。台詞を残して地の文を削った本文）／全文（原作どおり）
     list.appendChild(el('div', { class: 'key-sep' }, '物語'));
     opt('本文（本編・第五部の話）', () => (s.storyText === 'full' ? '全文' : '短縮版'), () => { s.storyText = s.storyText === 'full' ? 'short' : 'full'; });

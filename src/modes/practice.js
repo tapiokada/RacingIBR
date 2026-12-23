@@ -207,7 +207,7 @@ export class PracticeMode {
     const gl = this.sd?.goal ? `<div class="hint eq-goal">課題：${goalText(this.sd.goal)}${this.sd.goal.type === 'clean' && this.goalHits.some((x) => x) ? `　接触 ${this.goalHits.reduce((a, x) => a + (x || 0), 0)}回` : ''}</div>` : '';
     this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">${this.sd ? `本編：${this.sd.label}` : this.ta ? (this.path.open ? 'TIME ATTACK' : 'TIME ATTACK ' + this.laps + '周') : 'FREE RUN　Escでメニュー'}</div>${gl}`;
     const gc = this.ghostModel?.visible ? this.ghostCar : null;
-    this.hud.drawMap([...(gc ? [{ x: gc.x, z: gc.z, h: gc.h, color: 'rgba(255,102,204,0.7)' }] : []), { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }]);
+    this.hud.drawMap([...(gc ? [{ x: gc.x, z: gc.z, h: gc.h, color: 'rgba(255,102,204,0.7)', ghost: true }] : []), { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }]);
   }
 
   onEvent(ev) {
