@@ -19,7 +19,8 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const G = 9.81, VMAX = 95;
 const OFFS = [-4.5, -3, -1.5, 0, 1.5, 3, 4.5]; // 候補：ラインからの横のずれ[m]（+ が右）。ヘアピンのイン側に止まった車の横を抜けるには ±3m では足りない
 const DBG = !!globalThis.process?.env?.B_DBG; // 候補ごとの損（時間・後ろにつく・危険）を記録に出す
-const DT_P = 0.2, HOR = 4.0; // 予測の刻み・先読み[s]
+const DT_P = +(globalThis.process?.env?.B_DT || 0.2), HOR = +(globalThis.process?.env?.B_HOR || 4.0); // 予測の刻み・先読み[s]
+const R3 = globalThis.process?.env?.B_R3 === '1';
 const PLAN_DT = 1 / 30; // 選び直す間隔[s]（その間も速さの上限は毎回の位置で計算する）
 const W_RISK = 4; // ぶつかる危険：重なる時間 1 秒あたりの損失[s]
 const W_FOL = +(globalThis.process?.env?.B_WFOL || 3); // 後ろにつく損（後ろにつく位置を越える距離÷速さ）の重み：先読みより先も後ろにつき続けるので、先読みの中の分より重く見る
@@ -201,7 +202,7 @@ export default class RaceAIB extends RaceAI {
         for (let qi = 0; qi < opp.length; qi++) {
           const q = opp[qi], dsK = q.ds + q.so[k] - d[k];
           // 後ろの車：今の横の位置のまま走る分には、ぶつけないのは後ろの車の役目（見ないと、追いついてくる車を避けて道を譲っていた）。自分から寄る分だけ見る
-          if (q.ds < -(CL / 2 + q.extU + 0.8) && Math.abs(lat - latStay) < 0.3) { st[qi] = 0; continue; } // 今並んでいる車は除く（並んだ車へ寄らない）
+          if (q.ds < 0 && (q.ds < -(CL / 2 + q.extU + 0.8) ? Math.abs(lat - latStay) < 0.3 : R3 && Math.abs(lat - pr.lat) < 0.3)) { st[qi] = 0; continue; } // 今並んでいる車は除く（並んだ車へ寄らない）
           const dl = lat < q.lo[k] ? q.lo[k] - lat : lat > q.hi[k] ? lat - q.hi[k] : 0;
           const latF = clamp((W / 2 + q.ext + mL - dl) / 0.6, 0, 1);
           if (latF <= 0) { st[qi] = 0; continue; }
