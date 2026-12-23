@@ -19,16 +19,17 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const G = 9.81, VMAX = 95;
 const OFFS = [-4.5, -3, -1.5, 0, 1.5, 3, 4.5]; // 候補：ラインからの横のずれ[m]（+ が右）。ヘアピンのイン側に止まった車の横を抜けるには ±3m では足りない
 const DBG = !!globalThis.process?.env?.B_DBG; // 候補ごとの損（時間・後ろにつく・危険）を記録に出す
-const DT_P = +(globalThis.process?.env?.B_DT || 0.2), HOR = +(globalThis.process?.env?.B_HOR || 4.0); // 予測の刻み・先読み[s]
-const R3 = globalThis.process?.env?.B_R3 === '1';
+const DT_P = 0.2, HOR = 4.0; // 予測の刻み・先読み[s]
+const OBS_ALL = globalThis.process?.env?.OBS === 'all', EFF = +(globalThis.process?.env?.EFF || 1), OBS_LOG = globalThis.process?.env?.OBS_LOG;
+const OBS_L = 100; // 相手の走りを見る区間の長さ[m]
 const PLAN_DT = 1 / 30; // 選び直す間隔[s]（その間も速さの上限は毎回の位置で計算する）
 const W_RISK = 4; // ぶつかる危険：重なる時間 1 秒あたりの損失[s]
-const W_FOL = +(globalThis.process?.env?.B_WFOL || 3); // 後ろにつく損（後ろにつく位置を越える距離÷速さ）の重み：先読みより先も後ろにつき続けるので、先読みの中の分より重く見る
+const W_FOL = 3; // 後ろにつく損（後ろにつく位置を越える距離÷速さ）の重み：先読みより先も後ろにつき続けるので、先読みの中の分より重く見る
 const W_EDGE = 0.3; // 道の端：端から車幅の半分＋1m より外（ラインがそこより外ならラインより外）へ出る 1m・1 秒あたりの損失[s]
 const W_OFF = 0.004; // ラインから外れる 1m あたりの小さな損失[s]（直線で損が同じなら、ラインへ戻る）
 const H_SW = 0.05, H_MV = 0.02, H_REL = 0.15; // ためらい：選ぶ候補を変えるときに足す損失[s]（＋動く横の距離 1m あたり、＋その候補の損の 15%）
 const FOL_G = (v) => 0.6 + 0.08 * v; // 後ろにつくバンパーの間[m]（100km/h で約 2.8m：後流に入る）
-const W_GAIN = +(globalThis.process?.env?.B_WG ?? 3); // ⑥前に出れば得られる時間の重み（1・3 を比べて 3）
+const W_GAIN = 3; // ⑥前に出れば得られる時間の重み（1・3 を比べて 3）
 const GAIN_L = 0.5; // ⑥を見積もる長さ（1 周の何倍）
 
 // 車の加速度の見積もり（出力・空気抵抗・質量。タイヤの限界 0.6G まで）[m/s²]
@@ -38,7 +39,7 @@ function accOf(spec, v) {
   return clamp(a, 0, 0.6 * G);
 }
 
-export default class RaceAIB extends RaceAI {
+export class RacePlanAI extends RaceAI {
   constructor(car, path, skill = 0.85, opts = {}) {
     super(car, path, skill, opts);
     this.bOn = !!(this.craft && this.P); // サーキットの中級・上級（計算した目標速度で走る AI）だけ。ほかは今の AI のまま
@@ -83,6 +84,21 @@ export default class RaceAIB extends RaceAI {
       C = new Float64Array(n + 1); for (let q = 0; q < n; q++) C[q + 1] = C[q] + (path.lseg[q] || 2) / Math.max(3, v[q]); this.bTc.set(p, C);
     }
     const j = this.bW[i]; return (j >= i ? C[j] - C[i] : C[n] - C[i] + C[j]) / k;
+  }
+
+  // 見えている走りから、相手のこの先の速さを見積もる（相手の計画は見えない）。区間（OBS_L m）ごとに、区間の入口の速さから自分の計画どおりに走ったとき（加速は相手の諸元の出力）と
+  // 比べた実際の速さの比 R を覚え、自分の計画に掛けたもの（m.pp）を相手の計画とみる。まだ見ていない区間は、これまでの平均 m.r
+  bObs(m, vo, i, spec, tt) {
+    const path = this.path, prof = this.profile, nb = Math.max(1, Math.round(path.length / OBS_L)), b = Math.min(nb - 1, Math.floor((path.s[i] / path.length) * nb));
+    if (!m.R) { m.R = new Float32Array(nb); m.r = 1; m.nR = 0; m.b = b; m.vi = vo; m.sv = m.si = 0; m.pp = prof; }
+    m.vi = Math.min(prof[i], m.vi + (spec ? accOf(spec, m.vi) : 3) * tt); m.sv += vo * tt; m.si += m.vi * tt;
+    if (b === m.b) return;
+    const x = clamp(m.sv / Math.max(0.1, m.si), 0.5, 1.1);
+    m.R[m.b] = x; m.nR = Math.min(nb, m.nR + 1); m.r += (x - m.r) / m.nR;
+    if (OBS_LOG && m.log) console.log(`OBS ${m.b} ${x.toFixed(3)} r ${m.r.toFixed(3)}`);
+    m.b = b; m.vi = vo; m.sv = m.si = 0;
+    this.bTc.delete(m.pp);
+    m.pp = Float32Array.from(prof, (p, q) => p * (m.R[Math.min(nb - 1, Math.floor((path.s[q] / path.length) * nb))] || m.r) / EFF);
   }
 
   update(dt, others = []) {
@@ -133,6 +149,7 @@ export default class RaceAIB extends RaceAI {
   // 候補を選ぶ（PLAN_DT ごと）
   bPlan(pr, v, others) {
     const car = this.car, path = this.path, n = path.n, open = path.open, W = car.spec.car.width, CL = car.spec.car.length;
+    if (OBS_LOG) { const mm = (this.mSelf ??= { log: true }); this.bObs(mm, v, pr.i, car.spec, PLAN_DT); }
     const K = Math.round(HOR / DT_P) + 1, nx = open ? (i) => Math.min(n - 1, i + 1) : (i) => (i + 1) % n;
     const aB = this.mrg.brk * this.lim.aBrk(v), prof = this.profile, pV = this.pushV || 1;
     // 自分の予測：計画の目標速度（攻めている分も）へ、加速は出力から・減速は計画の減速度で近づける
@@ -160,12 +177,13 @@ export default class RaceAIB extends RaceAI {
       if (Math.abs(u) < 12 && Math.abs(ds) > 15) { if (Math.abs(w) < 8) ds = u; else continue; } // ヘアピンの反対側の車
       const dh = o.h - Math.atan2(path.tx[po.i], path.tz[po.i]), vo = o.vu * Math.cos(dh), dev = po.lat - path.lineOff[po.i];
       if (m.t != null && this.clockB > m.t) { const tt = this.clockB - m.t, f = Math.min(1, tt / 0.3); m.a += ((vo - m.v) / tt - m.a) * f; m.dv += ((dev - m.dev) / tt - m.dv) * f; } else { m.a = 0; m.dv = 0; }
+      if (OBS_ALL || !o.aiProf) this.bObs(m, Math.max(0, vo), po.i, o.spec, m.t != null ? this.clockB - m.t : 0);
       m.t = this.clockB; m.v = vo; m.dev = dev;
       if (ds < -(CL + 25) || ds > v * HOR + 60) continue;
       const Lo = o.spec?.car?.length || CL, Wo = o.spec?.car?.width || W;
       const ext = Math.abs(Math.sin(dh)) * Lo / 2 + Math.abs(Math.cos(dh)) * Wo / 2, extU = Math.abs(Math.cos(dh)) * Lo / 2 + Math.abs(Math.sin(dh)) * Wo / 2;
       const stall = vo < 3 || Math.cos(dh) < 0.5;
-      const pp = o.aiProf && o.aiProf.length === n ? o.aiProf : prof, pace = o.aiPace || 1;
+      const seen = !OBS_ALL && o.aiProf && o.aiProf.length === n, pp = seen ? o.aiProf : m.pp, pace = (seen && o.aiPace) || 1;
       m.L ??= o.spec ? carLimits(o.spec) : this.lim;
       const aBo = (o.aiMrg?.brk || 0.9) * m.L.aBrk(Math.max(5, vo));
       const so = new Float32Array(K), lo = new Float32Array(K), hi = new Float32Array(K);
@@ -202,7 +220,7 @@ export default class RaceAIB extends RaceAI {
         for (let qi = 0; qi < opp.length; qi++) {
           const q = opp[qi], dsK = q.ds + q.so[k] - d[k];
           // 後ろの車：今の横の位置のまま走る分には、ぶつけないのは後ろの車の役目（見ないと、追いついてくる車を避けて道を譲っていた）。自分から寄る分だけ見る
-          if (q.ds < 0 && (q.ds < -(CL / 2 + q.extU + 0.8) ? Math.abs(lat - latStay) < 0.3 : R3 && Math.abs(lat - pr.lat) < 0.3)) { st[qi] = 0; continue; } // 今並んでいる車は除く（並んだ車へ寄らない）
+          if (q.ds < 0 && (q.ds < -(CL / 2 + q.extU + 0.8) ? Math.abs(lat - latStay) < 0.3 : false)) { st[qi] = 0; continue; } // 今並んでいる車は除く（並んだ車へ寄らない）
           const dl = lat < q.lo[k] ? q.lo[k] - lat : lat > q.hi[k] ? lat - q.hi[k] : 0;
           const latF = clamp((W / 2 + q.ext + mL - dl) / 0.6, 0, 1);
           if (latF <= 0) { st[qi] = 0; continue; }

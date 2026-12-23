@@ -1,5 +1,6 @@
 // サーキットレース（8台・スタンディングスタート）をAIだけで走らせ、接触・順位・完走を確認する
 // usage: KEY=tsukuba_2000 CLS=C node tools/race_test.mjs
+import { RacePlanAI } from '../src/ai_race.js';
 import { LAYOUTS } from '../src/data/map.js';
 import { getCoursePath, resolveWalls } from '../src/physics/track.js';
 import { CircuitGround, CIRCUITS } from '../src/physics/circuit.js';
@@ -7,8 +8,8 @@ import { buildSpec } from '../src/physics/spec.js';
 import { Vehicle, collideCars } from '../src/physics/vehicle.js';
 import { updateDraft } from '../src/physics/draft.js';
 import { RaceAI as RaceAI0 } from '../src/ai.js';
-// AI=<名前>：試験用の AI（src/ai_<名前>.js の export default のクラス）に切り替える。既定は今の AI（RaceAI）
-const RaceAI = process.env.AI ? (await import(`../src/ai_${process.env.AI}.js`)).default : RaceAI0;
+// 既定はゲームのサーキットレースと同じ AI（RacePlanAI）。AI=old：元の AI（RaceAI。街・峠・ニュル・ライセンス試験で使う）
+const RaceAI = process.env.AI === 'old' ? RaceAI0 : RacePlanAI;
 import { RIVAL_BY_ID } from '../src/data/rivals.js';
 import { pickEntrants, RACE_FORMAT, refLap, simSession, SESSION_LEN } from '../src/data/races.js';
 import { LapTracker } from '../src/modes/common.js';
