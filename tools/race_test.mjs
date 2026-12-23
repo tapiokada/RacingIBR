@@ -19,7 +19,7 @@ const ids = pickEntrants(CLS, 5, 1).concat(pickEntrants(CLS, 5, 2)).filter((v, i
 // グリッド：本編と同じく予選（基準ラップ＋ばらつきの見積もり）のベストの順。GRID=ref なら基準ラップの速い順
 const qb = new Map(ids.map((id) => [id, process.env.GRID === 'ref' ? (refLap(KEY, id) ?? 999) : Math.min(...simSession(id, refLap(KEY, id) ?? 999, SESSION_LEN.qualify))]));
 ids.sort((a, b) => qb.get(a) - qb.get(b));
-const laps = RACE_FORMAT[L.course.circuit].laps;
+const laps = +(process.env.LAPS || RACE_FORMAT[L.course.circuit].laps); // LAPS=n：周回数を変える（npm test の見張りは短く）
 const lat = Math.min(2.8, path.hw[0] - 1.6);
 const cars = ids.map((id, k) => {
   const r = RIVAL_BY_ID[id];
@@ -31,7 +31,8 @@ const cars = ids.map((id, k) => {
 cars.forEach((c) => c.tr.start(0));
 let t = 0, contacts = 0, overtakes = 0, lastOrd = null; // overtakes：走っている順（周回＋位置）の隣どうしの入れ替わり（0.5 秒ごと）
 const pairs = new Set();
-while (t < 1200 && cars.some((c) => c.fin == null)) {
+const TEND = +(process.env.TEND || 1200); // TEND=秒：その時刻で打ち切る（CTRACE で途中の所だけ見るとき）
+while (t < TEND && cars.some((c) => c.fin == null)) {
   for (const c of cars) c.ai.update(dt * 1, cars.filter((x) => x !== c).map((x) => x.car));
   updateDraft(cars.map((c) => c.car), dt); // スリップストリーム
   for (let k = 0; k < 1; k++) {
