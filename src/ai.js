@@ -240,6 +240,14 @@ let AI_NO = 0;
 // corner＝計画の横G（物理で測った限界 × 計画の余裕：腕前も入る）、brake＝計画の減速度のうちグリップで説明できない分＋軽さ（1 − 質量比）。
 // いちばん大きい点数が ADV_MIN 未満（ほぼ同じ車）ならブレーキング（ふつうの駆け引き：スリップから横へ出てブレーキ勝負）
 export const ADV_MIN = 0.03;
+// 何で勝っているか（carAdvantage の type）ごとの仕掛け方の数値（第6段階 第3章：ばらばらに書いていた分を 1 つの表へ）
+// hp：ヘアピンへのダイブに出る車間（車長の何倍まで詰めていれば）　bk：ブレーキの区間で後ろにつく車間の上乗せ[s]（bkLong：この先が 150m 以上の直線のとき）
+// brk：きついコーナーの手前のブレーキ勝負（go・ダイブ）へ出るか（パワーで勝つ車は出ない：直線で並ぶ）　cor：コーナーの中で並びにいくか（cornerGo）
+const ADV = {
+  straight: { hp: 0.3, bk: 0.08, bkLong: 0.06, brk: false, cor: false },
+  brake: { hp: 0.5, bk: 0.04, bkLong: 0.04, brk: true, cor: false },
+  corner: { hp: 0.3, bk: 0.04, bkLong: 0.04, brk: true, cor: true },
+};
 const DEF_MRG = { lat: 0.95, brk: 0.9 }; // 相手がプレイヤー（計画の余裕が無い）のとき
 export function carAdvantage(mySpec, myM, oSpec, oM) {
   const Lm = carLimits(mySpec), Lo = carLimits(oSpec), mm = myM || DEF_MRG, om = oM || DEF_MRG;
@@ -630,7 +638,7 @@ export class RaceAI {
     // 使うかはコーナーごとに一度だけ決める（腕前 0.88 以上で、腕前が高いほど・攻撃的な性格ほど多く使う）
     this.lateOn = false;
     const hpDive = this.atk && this.atk.st !== 'follow' && this.atk.side === cornerSg && cornerSg !== 0; // ヘアピンへのダイブ中（attack）も遅らせたブレーキ
-    if (this.craft && this.skill >= 0.88 && cornerJ >= 0 && (Math.abs(this.kS[cornerJ]) < 1 / 30 || hpDive) && cornerD < (v * v) / (2 * Math.max(3, aB)) + 40) {
+    if (this.craft && this.skill >= 0.88 && cornerJ >= 0 && (Math.abs(this.kS[cornerJ]) < 1 / 30 || (hpDive && Math.abs(this.kS[cornerJ]) < 1 / 22 && this.atk.type === 'brake')) && cornerD < (v * v) / (2 * Math.max(3, aB)) + 40) {
       let side = false;
       for (const o of others) {
         if (far(o)) continue;
@@ -933,6 +941,18 @@ export class RaceAI {
     // コース外れの補正
     if (Math.abs(pr.lat) > path.hw[pr.i] - 0.5) throttle *= 0.7;
     if (this.wallK > 0) throttle *= 1 - 0.6 * this.wallK; // 壁へ向かって振られている（上）
+    // 並んでいる車へ横に寄っていく（0.4 秒後の横の間隔が車幅＋0.3m を切る）ときはアクセルを戻す（第6段階 第3章）：イン側で並んだ車が立ち上がりで踏んではらみ、
+    // アウト側の相手へ寄って当たっていた（つくばの1コーナーの先。トルク 1.25 倍の車）。追い抜きの駆け引きをする AI（craft）だけ
+    if (this.craft && throttle > 0 && v > 5) {
+      for (const o of others) {
+        if (far(o)) continue;
+        const q = projOf(o);
+        if (q.xs || Math.abs(q.ds) > CL || Math.abs(q.po.lat - pr.lat) > G + 0.5) continue;
+        const dl = q.po.lat - pr.lat, sg = Math.sign(dl), oLatV = Math.max(0, o.vu) * Math.sin(Math.atan2(path.tx[q.po.i], path.tz[q.po.i]) - o.h);
+        const vLat = sg * (this.latV - oLatV);
+        if (vLat > 0.4 && Math.abs(dl) - vLat * 0.4 < W + 0.3) throttle *= clamp((Math.abs(dl) - vLat * 0.4 - W) / 0.3, 0, 1) * 0.7;
+      }
+    }
 
     // スタック回復
     // 後ろの車までのすき間（車の後端どうし。真後ろ近くの車だけ）
@@ -1007,15 +1027,19 @@ export class RaceAI {
     const ad = this.advOf(o), cJ0 = c.cornerJ ?? -1, vc = cJ0 >= 0 ? Math.min(v, this.profile[cJ0]) : v;
     const myDec = this.planned ? this.mrg.brk * this.lim.aBrk(v) * this.lateK() : 7, oDec = ad.Lo ? (o.aiMrg?.brk ?? DEF_MRG.brk) * ad.Lo.aBrk(v) : myDec / 1.05;
     const gainB = clamp(((v * v - vc * vc) / 2) * (1 / Math.max(1, oDec) - 1 / Math.max(1, myDec)), 0, 25);
-    const reach = (x, bonus = 0) => {
-      for (let d = 0, j = po.i; d < 150; ) { if (Math.abs(path.lineOff[j] - x) < W + 0.35) { const t = d / Math.max(5, vo); return gapB - 1.5 < cl * t + (brakeD < v * t ? Math.max(5, gainB) : 0) + bonus; } d += path.lseg[j] || 2; j = path.open ? Math.min(path.n - 1, j + 1) : (j + 1) % path.n; if (path.open && j === path.n - 1) break; }
+    // 加速で勝つ分（第6段階 第3章）：今の速さでの加速度の差（馬力×0.8÷（車重×速さ）−空気抵抗。相手より大きい分だけ）。直線の残り（ブレーキまで）で詰められる距離 ½Δa·t² の見積もりに使う
+    const accAt = (sp) => (sp.maxPowerKW * 800) / (sp.mass * Math.max(8, v)) - (0.6 * sp.cd * sp.area * v * v) / sp.mass;
+    const dAcc = o.spec ? clamp(accAt(car.spec) - accAt(o.spec), 0, 3) : 0, pw = (t) => 0.5 * dAcc * t * t;
+    const reach = (x, bonus = 0, pwT = false) => {
+      for (let d = 0, j = po.i; d < 150; ) { if (Math.abs(path.lineOff[j] - x) < W + 0.35) { const t = d / Math.max(5, vo); return gapB - 1.5 < cl * t + (brakeD < v * t ? Math.max(5, gainB) : 0) + bonus + (pwT ? pw(Math.min(t, brakeD / Math.max(5, v))) : 0); } d += path.lseg[j] || 2; j = path.open ? Math.min(path.n - 1, j + 1) : (j + 1) % path.n; if (path.open && j === path.n - 1) break; }
       return true;
     };
     // ヘアピン（半径 30m 未満）へはダイブしない：小さく回るコーナーでは相手がラインの頂点へ寄るのを止めきれず、イン側で並びかけた車に当たっていた
     const cJ = c.cornerJ ?? -1, wideC = cJ >= 0 && Math.abs(this.kS[cJ]) < 1 / 30;
     // 第6段階 第2章：ヘアピンへのダイブ。ブレーキの手前で相手のバンパーに半車長以内まで詰めていて（後流・近づいている）、イン側が空いていれば出る。
     // 切り込み（頂点の手前 v×0.9 秒）までに 40% 以上並べなければやめて後ろへ（下の overlap）。並んだら相手は B5 で幅を残す
-    const hpClose = !wideC && gapB < CL * (ty === 'brake' ? 0.5 : 0.3) + 0.5 && (tow > 0.1 || cl > 0.3); // ブレーキングで勝る相手には半車長、ほかは 0.3 車長まで詰めていれば
+    const tk = ADV[ty] ?? ADV.brake;
+    const hpClose = !wideC && gapB < CL * tk.hp + 0.5 && (tow > 0.1 || cl > 0.3); // ブレーキングで勝る相手には半車長、ほかは 0.3 車長まで詰めていれば
     const diveOK = (wideC || hpClose || (A.st !== 'follow' && !wideC && A.side === cornerSg)) && cornerSg !== 0 && diveRoom && brakeD < v * 0.6 && gapB < v * 0.3 + 2 && cornerD > 20;
     if (A.st === 'follow') {
       // B2：直線で、後流が効いている・近づいている、次のブレーキまで 3 秒以内（横へ出て並びかけ、並びきれなくてもブレーキの区間で B3 にもちこむ）
@@ -1024,7 +1048,9 @@ export class RaceAI {
       // パワーで勝る相手（straight）：150m 以上の直線では、ブレーキの 4 秒手前から出る（直線のうちに前へ出る。届く見込みは近づく速さ＋パワーの差の分）
       // 出始め：ブレーキの 2 秒前（後流・ゆっくり近づいているときは 3 秒前。3m/s 以上で近づいているときは 2 秒前のまま：早く出ると、頂点までに並べずにアウトへはらんでいた）
       const longS = ty === 'straight' && brakeD > 150, goT = longS ? 4 : (cl > 0.5 && cl < 3) || (tow > 0.25 && cl < 3) ? 3 : 2, goB = longS ? 3 + 40 * (A.sc ?? 0) : 8 + Math.max(0, gainB - 5);
-      const go = !inCorner && Number.isFinite(brakeD) && brakeD < v * goT && gapB + CL * 0.5 < Math.max(0, cl) * (Math.min(brakeD, v * goT) / Math.max(5, v)) + goB && (tow > 0.12 || cl > 0.8) && this.clockT - (this.lastAbort ?? -9) > 2;
+      // パワーで勝つ相手（straight）は、きついコーナー（半径 30m 未満）の手前のブレーキ勝負へは出ない（直線と立ち上がりで仕掛ける。同じブレーキの車がイン側へ飛び込んで滑り、並んだ相手へ寄っていた）
+      const noBrk = !tk.brk && !wideC && !longS;
+      const go = !noBrk && !inCorner && Number.isFinite(brakeD) && brakeD < v * goT && gapB + CL * 0.5 < Math.max(0, cl) * (Math.min(brakeD, v * goT) / Math.max(5, v)) + goB && (tow > 0.12 || cl > 0.8) && this.clockT - (this.lastAbort ?? -9) > 2;
       // 前の車がずっと遅い（ミスで立て直している・遅いペース：近づく速さ 2.5m/s 以上）：コーナーの中でも、空いている側へ出て速さを保って抜く
       const oP = o.aiProf && o.aiProf.length === path.n ? o.aiProf : this.profile; // 前の車（AI）は、その車自身の計画の速さで見る
       // 急に近づいている（前の車がミスで急に遅くなった：バンパーまで 1 秒以内）ときは、やめた直後でも、もう寄っている側へ避けて抜く
@@ -1032,18 +1058,29 @@ export class RaceAI {
       const slowO = cl > 2.5 && gapB < cl * 1.5 + 3 && vo < oP[po.i] * Math.min(1, o.aiOffK ?? 1) * 0.93 && (urgent || this.clockT - (this.lastAbort ?? -9) > 2);
       // グリップで勝る相手（corner）：中速のコーナー（半径 25〜200m）の中で、すぐ後ろ（0.4 車長以内）について近づいているとき、空いている側へ出て並ぶ（速く回れる分で前へ）
       const kNow = Math.abs(this.kS[pi]), midC = kNow > 1 / 200 && kNow < 1 / 25;
-      const cornerGo = ty === 'corner' && midC && !slowO && gapB < CL * 0.4 + 0.5 && cl > 0.2 && this.clockT - (this.lastAbort ?? -9) > 2;
+      const cornerGo = tk.cor && midC && !slowO && gapB < CL * 0.6 + 1.0 + Math.max(0, cl) && cl > -0.3 && this.clockT - (this.lastAbort ?? -9) > 2;
       // 立ち上がりで速く近づいている（前のコーナーの出口で相手より速い・後流）：直線の途中でも、その勢いのまま横へ出て並ぶ（ブレーキの 3 秒手前まで待つと、近づく速さが消えて真後ろに収まっていた）
       const runGo = !inCorner && !go && Number.isFinite(brakeD) && brakeD > v * 1.0 && cl > 1.2 && gapB < cl * 2 + 1 && this.clockT - (this.lastAbort ?? -9) > 2;
-      if (go || runGo || slowO || cornerGo || (diveOK && this.clockT - (this.lastAbort ?? -9) > 2)) {
+      // 加速で勝つ相手（パワー・軽さ）：直線（ブレーキまで 1.5 秒以上）で後ろについていて、ブレーキまでに加速の差（½Δa·t²）と近づく速さで前に出られる見込みなら、
+      // 直線の始めから横へ出る（後流の中で前の車の速さに合わせていると、加速の差が使えないまま次のコーナーへ入っていた：トルク 1.25 倍の車が直線で抜けなかった原因）
+      // tS：加速の差が効く時間＝この先で自分の計画の速さに頭を抑えられる（加速していった速さが計画の目標速度に届く：ブレーキの点か、全開で回れない曲がり）までの時間（8 秒まで）。
+      // つくばの最終の直線は途中の曲がり（約 150km/h）で両方とも抑えられるので、ブレーキの点までの時間で見ると、出るのが遅すぎて並べなかった
+      let tS = 0;
+      if (!inCorner && dAcc > 0.15) { const aMe = Math.max(0.5, accAt(car.spec)); for (let d = 0, j = pi, vv = v; tS < 8; ) { const l = path.lseg[j] || 2; const v2 = Math.sqrt(vv * vv + 2 * aMe * l); if (this.profile[j] < v2) break; tS += l / Math.max(5, (vv + v2) / 2); vv = v2; d += l; j = path.open ? Math.min(path.n - 1, j + 1) : (j + 1) % path.n; if (path.open && j === path.n - 1) break; } }
+      // この先（ブレーキまで、120m まで）がほぼ直線（半径 140m 以上）のときだけ（S 字の切り返しの間の短いまっすぐで出ると、相手のラインが寄ってきて tight でやめていた：鈴鹿の S 字）
+      let strK = 0;
+      if (!inCorner && dAcc > 0.15) for (let d = 0, j = pi; d < Math.min(120, Number.isFinite(brakeD) ? brakeD : 120); ) { strK = Math.max(strK, Math.abs(this.kS[j])); d += path.lseg[j] || 2; j = path.open ? Math.min(path.n - 1, j + 1) : (j + 1) % path.n; if (path.open && j === path.n - 1) break; }
+      const powGo = !inCorner && !go && !runGo && dAcc > 0.15 && tS > 1.5 && strK < 1 / 140 && gapB < v * 0.5 + 4 && gapB + CL * 1.1 + 1 < pw(tS) + Math.max(0, cl) * tS && this.clockT - (this.lastAbort ?? -9) > 2;
+      if (go || runGo || powGo || slowO || cornerGo || (diveOK && !noBrk && this.clockT - (this.lastAbort ?? -9) > 2)) {
         const cur = Math.abs(dlat) > 0.5 ? (dlat > 0 ? -1 : 1) : 0; // もう寄っている側（相手の前を横切らない）
-        const inS = cornerGo && !go ? (cur || Math.sign(this.kS[pi]) || 1) : slowO && !go && cur ? cur : slowO && !go ? (Math.abs(sideX(1)) <= lim ? (Math.abs(sideX(-1)) <= lim ? (cornerSg || (dlat > 0 ? -1 : 1)) : 1) : -1) : cornerSg || (dlat > 0 ? -1 : 1);
+        const cS = cornerSg || (dlat > 0 ? -1 : 1);
+        const inS = powGo && !go ? (roomOK(cS) ? cS : -cS) : cornerGo && !go ? (cur || Math.sign(this.kS[pi]) || 1) : slowO && !go && cur ? cur : slowO && !go ? (Math.abs(sideX(1)) <= lim ? (Math.abs(sideX(-1)) <= lim ? (cornerSg || (dlat > 0 ? -1 : 1)) : 1) : -1) : cornerSg || (dlat > 0 ? -1 : 1);
         // 相手のすぐ後ろ（0.3 秒＋4m 以内）で、もう寄っている側の反対へは出ない（相手の後ろを横切ってぶつかった）
-        const okS = (sg) => roomOK(sg) && reach(clamp(sideX(sg), -lim, lim)) && !(cur && sg !== cur && gapB < v * 0.3 + 4);
+        const okS = (sg) => roomOK(sg) && reach(clamp(sideX(sg), -lim, lim), 0, powGo) && !(cur && sg !== cur && gapB < v * 0.3 + 4);
         // アウト側から出るのは、ブレーキの 1 秒より手前（直線のうち）から。中級（先読みの点へ向けて切るハンドル）は半径 40m 以上のコーナーだけ（アウト側の端を回りきれずにコースの外へ出た）
         const outOK = cornerGo || (brakeD > v * 1.0 && (this.level !== 'mid' || (cJ >= 0 && Math.abs(this.kS[cJ]) < 1 / 40)));
-        const sg = okS(inS) ? inS : (go || cornerGo || runGo) && (outOK || runGo) && okS(-inS) ? -inS : 0; // イン側が閉まっていればアウト側から（並んで回り、次のコーナーのイン側になる）
-        if (sg) { A.st = 'pull'; A.side = sg; A.t = 0; A.dive = !go && !slowO && !cornerGo; A.maxLat = 0; A.slow = slowO; A.cg = cornerGo && !go; A.where = go ? (longS ? 'straight' : 'brake') : runGo ? 'exit' : cornerGo ? 'corner' : slowO ? 'slow' : 'brake'; }
+        const sg = okS(inS) ? inS : (go || cornerGo || runGo || powGo) && (outOK || runGo || powGo) && okS(-inS) ? -inS : 0; // イン側が閉まっていればアウト側から（並んで回り、次のコーナーのイン側になる）
+        if (sg) { A.st = 'pull'; A.side = sg; A.t = 0; A.dive = !go && !slowO && !cornerGo; A.maxLat = 0; A.slow = slowO; A.cg = cornerGo && !go; A.pow = powGo; A.where = go ? (longS ? 'straight' : 'brake') : runGo ? 'exit' : powGo ? 'power' : cornerGo ? 'corner' : slowO ? 'slow' : 'brake'; }
       }
     } else if (A.st === 'pull' || A.st === 'along') {
       if (overl) A.st = 'along';
@@ -1066,7 +1103,10 @@ export class RaceAI {
       const hpOut = (!wideC || (this.level === 'mid' && cJ >= 0 && Math.abs(this.kS[cJ]) > 1 / 60)) && !A.slow && A.side !== cornerSg && Number.isFinite(brakeD) && brakeD < v * 1.0 && gapB > -0.3;
       const fall = !cornerPhase && A.t > 1 && cl < -0.5 && gapB > CL;
       const cgEnd = A.cg && (A.t > 6 || Math.abs(this.kS[pi]) > 1 / 25);
-      const why = cross ? 'cross' : lowOv ? 'overlap' : hpOut ? 'hp' : cgEnd && !overl ? 'cg' : overl ? null : !fit ? 'fit' : !roomOK(A.side, 0.6) ? 'room' : tight ? 'tight' : fall ? 'fall' : A.t > 12 ? 'time' : null;
+      // pw：加速の差で直線で並びにいった（A.pow）のに、ブレーキの 0.6 秒手前でまだ前に出きっていない（鼻先が相手の鼻先より 0.2 車長以上前でない）。ブレーキで勝てない相手（straight）とは
+      // 並んだままブレーキの区間へ入らない（中級の先読みの点へ向けて切るハンドルで、イン側の端を越えてコースの外へ出ていた：つくばの1ヘアピンの手前）
+      const pwEnd = A.pow && ty === 'straight' && Number.isFinite(brakeD) && brakeD < v * 0.6 && ds > -CL * 0.2;
+      const why = pwEnd ? 'pw' : cross ? 'cross' : lowOv ? 'overlap' : hpOut ? 'hp' : cgEnd && !overl ? 'cg' : overl ? null : !fit ? 'fit' : !roomOK(A.side, 0.6) ? 'room' : tight ? 'tight' : fall ? 'fall' : A.t > 12 ? 'time' : null;
       if (why) { A.st = 'follow'; A.t = 0; A.side = 0; this.lastAbort = this.clockT; this.abortWhy = why; }
       if (ds < -(CL + 2)) A.st = 'done'; // 抜ききった
     }
@@ -1074,17 +1114,24 @@ export class RaceAI {
       // 並びかけをやめた直後で、まだ相手の斜め後ろ（横にずれたまま）：横の位置を保って（近ければ 0.6m 離れて）下がり、後ろへ回ってからラインへ戻る（すぐ戻ると相手に当たる。速く近づいているときは、その 2 秒分だけ手前から）
       // ただし次のコーナーのアウト側にいるときは保たない（相手は頂点へ離れていく。アウトの位置のままブレーキの区間に入ると、その線で曲がれる速さを越えて
       // コースの外へ出ていた：SUGO の最終コーナー）。下のふつうの後ろにつく走りでラインへ戻る
+      // vRef：前の車の速さと比べる自分の速さ（計画の目標速度。直線の目標速度は届かない上限（ブレーキの点から逆算した値で 250km/h を越える）なので、今の速さ＋12m/s まで。
+      // 計画のままでは、直線でふつうに走っている前の車まで「ずっと遅い（60% 未満）」と見て後ろにつく走りを外し、ふつうの回避の広い車間（1.8m＋0.12 秒）で抑えていた）
+      const vRef = Math.min(this.profile[po.i], Math.max(v, vo) + 12);
       const outSide = cornerSg !== 0 && Math.sign(-dlat) === -cornerSg && Number.isFinite(brakeD) && brakeD < v * 2;
       // 前の車がずっと遅い（自分の計画の 70% 未満）ときは、やめてから 3 秒まで（ずっと保つと、ゆっくり譲っている前の車の斜め後ろで同じ速さのまま止まっていた：鈴鹿の青旗の試験）
-      if (!outSide && (vo > this.profile[po.i] * 0.7 || this.clockT - (this.lastAbort ?? -9) < 3) && ds > 0 && Math.abs(dlat) >= 0.6 && Math.abs(dlat) < G + 1.5 && ds < CL + 2.5 + cl * 2) return { want: clamp(pr0lat + (dlat > 0 ? -1 : 1) * (Math.abs(dlat) < G + 0.5 ? 0.6 : 0), -lim, lim) - path.lineOff[pi], cap: vo - (cornerPhase ? 3 : 1.5), hard: true }; // ブレーキの区間・コーナーの中は強めに下がる（相手は頂点へ寄ってくる）
+      if (!outSide && (vo > vRef * 0.7 || this.clockT - (this.lastAbort ?? -9) < 3) && ds > 0 && Math.abs(dlat) >= 0.6 && Math.abs(dlat) < G + 1.5 && ds < CL + 2.5 + cl * 2) return { want: clamp(pr0lat + (dlat > 0 ? -1 : 1) * (Math.abs(dlat) < G + 0.5 ? 0.6 : 0), -lim, lim) - path.lineOff[pi], cap: vo - (cornerPhase ? 3 : 1.5), hard: true }; // ブレーキの区間・コーナーの中は強めに下がる（相手は頂点へ寄ってくる）
       if (ds <= 0) return { skip: true }; // 横に並んでいる：ふつうの回避に任せる
       // 前の車がずっと遅い（自分の計画の 60% 未満：譲っている・ミスで止まりかけている）ときは、ふつうの回避（遅い車を速さを保って避ける）に任せる。
       // 後ろにつく速さの上限で同じ速さに落とすと近づく速さが無くなり、出る条件（slowO）を満たせずに後ろで待ち続けていた（鈴鹿の青旗の試験：シケインで 25km/h）
-      if (vo < this.profile[po.i] * 0.6) return { skip: true };
+      if (vo < vRef * 0.6) return { skip: true };
       // 斜め後ろ（横に G 以上ずれている）でも、ラインのまま真後ろと同じ車間で走る（ふつうの回避に任せると、ヘアピンで前の車から横へ逃げてアウトへはらみ、
       // 立ち上がりで大きく離されていた。車間を見ないと、ラインが相手の位置へ寄っていく所で速く近づいて当たった）
       // ヘアピン（半径 30m 未満）の手前・中以外では、斜め後ろ（横に G 以上）ならふつうの回避に任せる（遅い車の横へ速さを保って出ていく。第1章のまま）
-      if (Math.abs(dlat) >= G - (this.level !== 'mid' ? 0 : 0.4) && (ds <= CL + 0.5 || !cornerPhase || wideC)) return { skip: true };
+      // やめた直後（3 秒以内）で、まだ前の車の斜め後ろ（鼻先が相手の真ん中より後ろ）にいて、ブレーキの区間が近い（1.5 秒以内）・コーナーの中のときは、ふつうの回避に任せず
+      // 後ろにつく車間で下がる（横の位置は相手の後ろへ回るまで保つ）。ふつうの回避は横に G 離れていれば抑えないので、軽い車が自分の遅いブレーキのまま斜め後ろで
+      // コーナーへ入り、頂点へ寄る相手の後ろの角に当たっていた（つくばの1コーナー。第6段階 第3章）
+      const backOff = this.clockT - (this.lastAbort ?? -9) < 3 && ds > CL * 0.6 && (cornerPhase || (Number.isFinite(brakeD) && brakeD < v * 1.5));
+      if (!backOff && Math.abs(dlat) >= G - (this.level !== 'mid' ? 0 : 0.4) && (ds <= CL + 0.5 || !cornerPhase || wideC)) return { skip: true };
       // 前の車（AI）の計画の速さ（aiProf）：相手が先へ進む点では、相手の計画より速くならないようにブレーキを踏む（planBrake の fol）。
       // 前の車の方がブレーキが早い（腕前が低い）と、ブレーキの区間で近づく速さを消しきれずに追突していた
       // 近い（バンパーの間が 0.6 秒＋3m 以内）ときだけ：離れているのに前の車と同じ所でブレーキを踏むと、速い車でも追いつけなかった
@@ -1093,15 +1140,15 @@ export class RaceAI {
       // B4（立ち上がり重視）：ブレーキの区間（減速している間）だけ +0.12 秒分あけて、少し早めにブレーキを踏む。頂点から先は詰めた車間に戻るので、
       // 前の車の速さに抑えられずに自分の速さで頂点を回って早くアクセルを踏み、立ち上がりで近づいて次の直線の後流（B2）につなぐ
       const braking = cornerPhase && v > this.profile[pi] + 0.5;
-      // 何で勝っているかで変える：パワー（straight）で、この先が 150m 以上の直線なら +0.12 秒（早めにブレーキ・頂点を遅らせて早く踏み、直線で後流から出る）。
-      // ブレーキング（brake）は +0.04 秒だけ（詰めたままブレーキの区間に入り、イン側へ出る）
-      const bk = ty === 'straight' && exitStr > 150 ? 0.12 : ty === 'brake' ? 0.04 : 0.08;
+      // 何で勝っているかで変える（表 ADV の bk）：パワー（straight）は +0.08 秒・この先が 150m 以上の直線なら +0.06 秒（第2章は +0.12：離れすぎて直線で後流に入れなかった）。
+      // ブレーキング（brake）・グリップ（corner）は +0.04 秒だけ（詰めたままブレーキの区間に入り、イン側へ・コーナーの中で並ぶ）
+      const bk = exitStr > 150 ? tk.bkLong : tk.bk;
       const gap = Math.min(ds, u > 0 ? u : ds) - (CL + (braking ? 0.8 + v * bk : inCorner ? 0.8 + v * 0.04 : 0.5 + v * 0.035));
       // 近づく速さの上限：バンパーの間 0.8m を残して前の車の速さまで落とせる速さ（計画の減速度の 0.8 倍。前の車がブレーキを踏んで急に近づいたとき）
       const aB = (this.planned ? this.mrg.brk * this.lim.aBrk(v) : 7) * this.pushK(), bump = Math.min(ds, u > 0 ? u : ds) - CL;
       const rel = Math.max(0.6, aB * 0.85 - Math.max(0, A.aO ?? 0)); // 相手より強く踏める分（相手がブレーキを踏んでいる間は小さい）
       const cap = Math.min(vo + Math.max(-3, gap) * 0.9, vo + Math.sqrt(2 * rel * Math.max(0, bump - 0.8)));
-      return { want: null, cap, hard: cap < v - 2 };
+      return { want: backOff && ds < CL + 1.5 && Math.abs(dlat) >= 0.6 ? clamp(pr0lat, -lim, lim) - path.lineOff[pi] : null, cap, hard: cap < v - 2 || backOff || ((A.aO ?? 0) > 4 && cl > 0 && bump < v * 0.25 + 2) }; // 前の車が強くブレーキを踏んでいて、近く（0.25 秒＋2m 以内）で近づいている：踏み込みの遅れ（0.25 秒）なしで踏む（つくばの2ヘアピンの手前で、後ろからバンパーに当たっていた）
     }
     if (A.st === 'done') return { skip: true };
     // アウト側で並んでいる間（pull・along で、次のコーナーのイン側でない）は、前の車の計画より遅くブレーキを踏まない（planBrake の fol）。アウト側から
@@ -1118,7 +1165,9 @@ export class RaceAI {
       const tR = clamp((Math.min(ds, u > 0 ? u : ds) - CL - 0.8) / Math.max(0.5, cl), 0, 1.2);
       const sg = A.side, room = Math.max(0, sg * (tgt - (po.lat - dlat)));
       const sep = Math.abs(dlat) + Math.min(room, Math.max(0, sg * (this.latV - oLatV)) * tR);
-      if (Math.abs(dlat) < G - 0.2 && sep < G - 0.2) {
+      // 加速の差で直線の上で並びにいくとき（A.pow）は、車幅＋0.2m 離れていれば抑えない（相手のラインが横へ動く所で 0.2〜0.3m 遅れただけで踏み、離されて tight でやめていた：鈴鹿の裏の直線）
+      const gS = A.pow && !inCorner ? W + 0.2 : G - 0.2;
+      if (Math.abs(dlat) < gS && sep < gS) {
         const gap = Math.min(ds, u > 0 ? u : ds) - (CL + 1.0 + 0.4 + v * 0.04);
         cap = Math.min(cap ?? 1e9, vo + Math.max(-3, gap) * 0.9);
       }
