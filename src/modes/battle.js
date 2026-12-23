@@ -19,6 +19,7 @@ import { eqDriveDone, eqFailDialog } from './story.js';
 import { carsOverlap } from '../physics/vehicle.js';
 import { isBoss } from '../data/rivals.js';
 import { logTeamEvent } from './teamui.js';
+import { noteBattle, rivalHint, hintBox } from '../data/hints.js';
 
 // ちぎり判定距離[m]：コースの長さの7%（120〜300m）。短い峠道で200mは遠すぎ、長い外周では近すぎるため（B16）
 export function snapGapOf(path) {
@@ -275,6 +276,7 @@ export class BattleMode {
       this.opts.quest ? el('div', { class: 'hint' }, `依頼「${this.opts.quest.title}」${win ? `達成！ ${this.opts.quest.client.name}「${this.opts.quest.success}」` : `失敗… ${this.opts.quest.client.name}「${this.opts.quest.fail}」（依頼はマップに残ります）`}`) : null,
       el('div', { class: 'hint' }, this.result.how === 'two' ? `${this.result.runs.length >= 3 ? '3本勝負（サドンデスまで）' : '2本勝負'}：${this.result.runs.map((x, i) => `${i + 1}本目 ${x.score > 0 ? '○' : x.score < 0 ? '×' : '△'}${x.why}（${x.gap >= 0 ? '+' : '−'}${Math.abs(x.gap)}m）`).join('　')}${draw ? '　→ 引き分け（賞金・勝敗なし）' : win && this.passed ? '　（抜いて勝った）' : ''}`
         : `タイム ${fmtTime(this.raceT)}　${this.result.how === 'snap' ? '（ちぎり決着）' : this.result.how === 'retire' ? '（リタイア）' : ''}${win && this.passed ? '（抜いて勝った）' : ''}`));
+    this.appendLossHint(box, r, win, draw); // 同じ相手に3連敗したら相手の傾向とヒント（M7）
     const dlg = el('div', { class: 'screen dialog result' }, box);
     g.ui.appendChild(dlg);
     const back = (msg) => {
@@ -299,6 +301,13 @@ export class BattleMode {
       const menu = new Menu(g, [{ label: '街に戻る', action: () => { menu.destroy(); back(draw ? '引き分け。次こそ決着を' : '次は負けない…'); } }]);
       box.appendChild(menu.root);
     }
+  }
+
+  // 同じ相手への連敗を数え、3連敗以上なら結果の画面に相手の傾向・効くパーツ・セッティング・参考タイムとの差を出す（M7。data/hints.js）
+  appendLossHint(box, r, win, draw) {
+    const st = this.game.story;
+    noteBattle(st, r.id, draw ? 'draw' : win ? 'win' : 'lose', { gap: this.result.gap ?? (this.tp.dist - this.tr.dist), layout: this.opts.layout?.key });
+    if (!win && !draw) { const b = hintBox(el, rivalHint(st, r, activeCar(st), { layoutKey: this.opts.layout?.key })); if (b) box.appendChild(b); }
   }
 
   // 2本勝負（#37・#17）：1本目の後は結果を持って2本目へ。2本で決まらなければ3本目（サドンデス）。最後の本の後は this.result をまとめて true

@@ -1,5 +1,6 @@
 // Story：街を流す（エンカウントバトル）
-import { rivalInfo, rematchReward } from '../data/rivalmeta.js';
+import { rivalInfo, rematchReward, rivalStars } from '../data/rivalmeta.js';
+import { rivalHint, hintBox } from '../data/hints.js';
 import { nringAreaItem } from './nringfree.js';
 import { keysOf, openKeyList } from '../ui/guide.js';
 import * as THREE from 'three';
@@ -15,6 +16,7 @@ import { CARS, PLAYER } from '../data/cars.js';
 import { CruiseAI } from '../ai.js';
 import { townGraph, getCoursePath } from '../physics/track.js';
 import { buildSpec } from '../physics/spec.js';
+import { PART_BY_ID, partFits } from '../data/parts.js';
 import { saveGame, autoSave, loadSlot, SAVE_SLOTS, activeCar, fmtMoney, fmtTime, recordHtml, recordText, winsText } from '../save.js';
 import { fuelState } from '../save.js';
 import { tireChangeItems } from './tires.js';
@@ -56,7 +58,20 @@ const TUT = [
   ['パッシングをしてみる', () => `パッシング <b>${keysOf('flash')}</b>：走り屋（マップの青い印）の後ろで押すとバトルを申し込める`],
   ['GS に入ってセーブする', () => `マップの GS の印へ。前で止まって <b>${keysOf('interact')}</b>`],
 ];
-const tutActive = (st) => !!st?.tut && st.tut.step < TUT.length;
+// チュートリアルの続き（M2）：案内付きの最初のバトル → 戦利品のパーツを付ける → ガレージで戦闘力の変化を見る。
+// NEW GAME と、操作の練習の途中のセーブだけ（st.tut.ext）。操作の練習を終えた以前のセーブ（step 5・ext なし）には出さない
+const TUT_EXT = [
+  ['★1 の走り屋にバトルを挑んで勝つ', (t) => `${t.target ? `<b>${t.target}</b>（${t.dist}m 先）` : '★1 の走り屋（マップの赤い印）'}の後ろで パッシング <b>${keysOf('flash')}</b> →「バトル開始」。先にゴールするか、引き離せば勝ち。勝つと相手の車からパーツを1つもらえる${t.lost ? `<br>負けても何度でも挑める（ブレーキは早めに、立ち上がりで全開）` : ''}`],
+  ['戦利品のパーツを付ける', (t) => `マップの <b>SHOP</b>（紫の印）で止まって <b>${keysOf('interact')}</b> →「パーツ交換」で <b>${t.part || '戦利品'}</b> を選ぶ${t.gain != null ? `（戦闘力 ${t.gain >= 0 ? '+' : ''}${t.gain} の見込み）` : ''}`],
+  ['ガレージで戦闘力の変化を見る', (t) => `Esc（ポーズ）→「車・チーム」→「ガレージ」。車の欄の <b>戦闘力</b> が <b>${t.r0 ?? '?'} → ${t.r1 ?? '?'}</b> になっている`],
+];
+const TUT_ALL = [...TUT, ...TUT_EXT];
+const tutLen = (st) => (st?.tut?.ext ? TUT_ALL.length : TUT.length);
+const tutActive = (st) => !!st?.tut && st.tut.step < tutLen(st);
+const tutWins = (st) => (st.wins || 0) + (st.rematchWins || 0);
+const ratingOfCar = (c) => buildSpec(c.carId, c.equipped, c.setup || null).rating;
+// ガレージを開いた（チュートリアルの最後の段階。ポーズの「ガレージ」から呼ぶ）
+const tutSawGarage = (st) => { if (tutActive(st) && st.tut.step === TUT.length + 2) st.tut.garage = true; };
 
 export class TownMode {
   constructor(game, opts = {}) { this.game = game; this.opts = opts; }
@@ -87,6 +102,7 @@ export class TownMode {
     this.hud.setMapCourse(null, area);
     // マップの凡例（B4）
     this.hud.setLegend([[MAP_COLORS.self, '自車'], [MAP_COLORS.fresh, '未対戦'], [MAP_COLORS.defeated, '倒した'], [MAP_COLORS.lost, '負けた'], ['#ffd54a', '手がかり（噂の相手・依頼）', 'ring'], ['#2ee6a8', 'GS', 'sq'], ['#b388ff', 'SHOP', 'sq'], [STAR_COLOR, '依頼', 'sq'], [EQ_COLOR, '本編', 'sq'], ['#ff8c1a', '目標', 'ring']], keysOf('mapZoom', g.settings));
+    if (st.tut && st.tut.step < TUT.length) st.tut.ext = true; // 操作の練習の途中なら続き（M2）も出す
     if (tutActive(st)) { this.tutBox = el('div', { class: 'tut-box' }); this.hud.left.appendChild(this.tutBox); this.tutT = 0; this.tutDrawn = -1; }
     this.labels = el('div', { class: 'labels' });
     g.ui.appendChild(this.labels);
@@ -119,7 +135,8 @@ export class TownMode {
     if (!pool.length) return;
     // 噂の相手（手がかりを持つ。B7）→ 未撃破の順に優先
     const st0 = this.game.story, def = st0.defeated;
-    const key = (r) => (rumorRival(st0, r.id) ? -3 : 0) + (def[r.id] || 0);
+    const tutBattle = tutActive(st0) && st0.tut.step === TUT.length; // チュートリアルのバトル（M2）：★1 の相手を先に出す
+    const key = (r) => (rumorRival(st0, r.id) ? -3 : 0) + (def[r.id] || 0) + (tutBattle && rivalStars(r) <= 1 ? -5 : 0);
     pool.sort((a, b) => key(a) - key(b) + (Math.random() - 0.5) * 0.8);
     if (!def.zero) { const z = pool.findIndex((x) => x.id === 'zero'); if (z > 0) pool.unshift(...pool.splice(z, 1)); } // 手がかりがそろったら、ゼロを真っ先に出す
     const r = pool[0];
@@ -379,6 +396,7 @@ export class TownMode {
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-car' }, `${CARS[r.car].name}　（${CARS[r.car].ref}）`),
       el('div', { class: 'hint' }, rivalInfo(this.game.story, r)), // 強さの★と賞金（B6）
+      hintBox(el, rivalHint(this.game.story, r, activeCar(this.game.story), { layoutKey: layout.key }), true), // 3連敗中の相手の手がかり（M7。参考タイムはこのバトルのコース）
       rumorRival(this.game.story, r.id) ? el('div', { class: 'enc-rumor' }, el('span', { class: 'rumor-badge' }, '噂'), '不知火ゼロの手がかりを知っているらしい。勝てば話を聞ける') : null,
       el('div', { class: 'enc-line' }, `「${r.lines.meet}」`),
       el('div', { class: 'enc-vs' },
@@ -507,10 +525,12 @@ export class TownMode {
   }
 
   // 初回チュートリアル（A1）：走る → 止まる → 曲がる → パッシング → GS でセーブ。各段階を満たすと次へ
+  // 続き（M2）：★1 の相手とバトルして勝つ → 戦利品のパーツを付ける → ガレージで戦闘力の変化を見る
   tutTick(dt, car) {
     const st = this.game.story, T = st.tut, inp = this.game.input;
-    if (!tutActive(st)) { this.tutBox.remove(); this.tutBox = null; return; }
+    if (!tutActive(st)) { this.tutBox?.remove(); this.tutBox = null; return; }
     const v = Math.abs(car.vu) * 3.6;
+    const E = T.step - TUT.length; // 続きの段階（0〜2。操作の練習の間は負）
     if (T.step === 0 && v >= 40) this.tutNext();
     else if (T.step === 1) { if (v > 25) this.tutFast = true; if (this.tutFast && v < 3) this.tutNext(); }
     else if (T.step === 2) {
@@ -518,18 +538,51 @@ export class TownMode {
       this.tutH = car.h;
       if ((this.tutTurn || 0) > 1.2) this.tutNext(); // 70°くらい
     } else if (T.step === 3 && inp.hit('flash')) this.tutNext();
-    if (this.tutDrawn !== T.step) {
-      this.tutDrawn = T.step;
-      const [title, how] = TUT[T.step];
-      this.tutBox.innerHTML = `<div class="tut-h">はじめての操作 ${T.step + 1}/${TUT.length}</div><div class="tut-t">${title}</div><div class="tut-k">${how()}</div><div class="tut-s">Esc：ポーズ →「チュートリアルを飛ばす」</div>`;
+    else if (E === 0) {
+      if (tutWins(st) > (T.w0 ?? tutWins(st))) {
+        // 勝った：増えたパーツ（戦利品）を探す
+        const got = Object.keys(st.owned || {}).find((id) => (st.owned[id] || 0) > (T.own0?.[id] || 0));
+        T.part = got || null;
+        this.tutNext();
+        if (!got || !this.tutEquipable(got)) { this.hud.flash('OK!', 1.2, 'この車に付けられないパーツなので、ガレージの段階へ'); T.r0 = T.r1 = ratingOfCar(activeCar(st)); this.tutNext(); }
+      }
+    } else if (E === 1) {
+      const mine = activeCar(st);
+      if (T.part && Object.values(mine.equipped || {}).includes(T.part)) { T.r1 = ratingOfCar(mine); this.tutNext(); }
+    } else if (E === 2 && T.garage) this.tutNext();
+    if (!this.tutBox) return;
+    // 案内の文（バトルの段階は、いちばん近い ★1 の相手と距離を書く。0.5秒ごと）
+    this.tutT = (this.tutT || 0) - dt;
+    if (this.tutDrawn !== T.step || (E === 0 && this.tutT <= 0)) {
+      this.tutDrawn = T.step; this.tutT = 0.5;
+      const ext = T.step >= TUT.length, e = T.step - TUT.length;
+      const [title, how] = TUT_ALL[T.step];
+      const info = ext ? this.tutInfo(car) : null;
+      const n = ext ? `はじめてのバトル ${e + 1}/${TUT_EXT.length}` : `はじめての操作 ${T.step + 1}/${TUT.length}`;
+      this.tutBox.innerHTML = `<div class="tut-h">${n}</div><div class="tut-t">${title}</div><div class="tut-k">${how(info)}</div><div class="tut-s">Esc：ポーズ →「システム」→「チュートリアルを飛ばす」</div>`;
     }
   }
+  // 続きの段階の案内に使う値
+  tutInfo(car) {
+    const st = this.game.story, T = st.tut, o = { lost: st.losses > (T.l0 ?? st.losses), part: T.part ? PART_BY_ID[T.part]?.name : null, r0: T.r0, r1: T.r1 };
+    if (T.step === TUT.length) {
+      const near = this.session.entries.filter((e) => e.rival && rivalStars(e.rival) <= 1).map((e) => ({ e, d: Math.hypot(e.car.x - car.x, e.car.z - car.z) })).sort((a, b) => a.d - b.d)[0];
+      if (near) { o.target = `${near.e.rival.name}（★1・${CARS[near.e.rival.car].name}）`; o.dist = Math.round(near.d / 10) * 10; }
+    }
+    if (T.step === TUT.length + 1 && T.part) { const mine = activeCar(st), p = PART_BY_ID[T.part]; try { o.gain = buildSpec(mine.carId, { ...mine.equipped, [p.cat]: p.id }, mine.setup || null).rating - ratingOfCar(mine); } catch (e) { /* */ } }
+    return o;
+  }
+  tutEquipable(id) { const p = PART_BY_ID[id], mine = activeCar(this.game.story); return !!p && partFits(p, mine.equipped?.engine || CARS[mine.carId].stock.engine); }
   tutNext() {
-    const st = this.game.story;
-    st.tut.step++;
+    const st = this.game.story, T = st.tut;
+    T.step++;
     this.game.audio.beep(1180, 0.1, 0.12);
-    if (st.tut.step >= TUT.length) { this.hud.flash('操作の練習 完了', 2.5, 'パッシングで走り屋にバトルを申し込もう（ポーズメニューの「操作一覧」でいつでも確認できます）'); this.tutBox?.remove(); this.tutBox = null; }
-    else this.hud.flash('OK!', 0.8, TUT[st.tut.step][0]);
+    // 続きの段階に入るときの記録（勝ち数・負け数・持っているパーツ・今の戦闘力）
+    if (T.step === TUT.length && T.ext) { T.w0 = tutWins(st); T.l0 = st.losses || 0; T.own0 = { ...(st.owned || {}) }; }
+    if (T.step === TUT.length + 1) T.r0 = ratingOfCar(activeCar(st));
+    if (T.step >= tutLen(st)) { this.hud.flash(T.ext ? 'チュートリアル 完了' : '操作の練習 完了', 2.5, T.ext ? '街の走り屋に勝って、パーツで車を強くしていこう（ポーズメニューの「操作一覧」でいつでも確認できます）' : 'パッシングで走り屋にバトルを申し込もう（ポーズメニューの「操作一覧」でいつでも確認できます）'); this.tutBox?.remove(); this.tutBox = null; }
+    else if (T.step === TUT.length) this.hud.flash('操作の練習 完了', 2.2, `次は最初のバトル：${TUT_ALL[T.step][0]}`);
+    else this.hud.flash('OK!', 0.8, TUT_ALL[T.step][0]);
   }
 
   pause(select) {
@@ -628,6 +681,7 @@ export class TownMode {
         label: 'ガレージ', sub: `所有車${st.garage.length}台：全方位から確認・乗り換え・セッティング（車は各ショップの「中古車」タブで購入）`,
         action: () => {
           closeMain();
+          tutSawGarage(st);
           const P = this.session.player.car;
           const pos = { x: P.x, z: P.z, h: P.h, area: this.area };
           g.transition(() => g.setMode(new GarageMode(g, { area: this.area, returnPos: pos, view: g.rig.mode, townMode: TownMode })));
@@ -651,7 +705,7 @@ export class TownMode {
       },
       ] },
       { id: 'sys', label: 'システム', sub: '操作一覧・チュートリアル・タイトルへ（共通設定はいちばん上）', items: [
-      ...(tutActive(st) ? [{ label: 'チュートリアルを飛ばす', sub: '操作の練習（走る・止まる・曲がる・パッシング・セーブ）を終わりにする', action: () => { st.tut.step = TUT.length; this.tutBox?.remove(); resume(); } }] : []),
+      ...(tutActive(st) ? [{ label: 'チュートリアルを飛ばす', sub: st.tut.step < TUT.length ? '操作の練習（走る・止まる・曲がる・パッシング・セーブ）と、最初のバトルの案内を終わりにする' : '最初のバトル・パーツの装着・ガレージの案内を終わりにする', action: () => { st.tut.step = TUT_ALL.length; this.tutBox?.remove(); this.tutBox = null; resume(); } }] : []),
       { label: 'タイトルへ戻る', sub: '未セーブの進行は失われます', action: () => { closeMain(); g.transition(() => g.setMode(new TitleMode(g))); } },
       ] },
     ];
