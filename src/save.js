@@ -3,6 +3,7 @@ import { CARS, PLAYER } from './data/cars.js';
 import { CATEGORIES } from './data/parts.js';
 import { TUNE_K, TUNE_COST, cornerGain } from './data/tune86.js';
 import { teamState } from './data/team.js';
+import { initTitles, migrateTitles } from './data/titles.js';
 
 // セーブの版（version）。2：B15（車の個性とパーツの効き方の調整）。3：第5段階の純正タイヤの見直し。古い版のセーブは repairState で移行する
 export const SAVE_VERSION = 3;
@@ -16,7 +17,7 @@ export function newGameState() {
   const stock = { ...CARS[PLAYER.car].stock };
   const owned = {};
   for (const id of Object.values(stock)) if (id) owned[id] = (owned[id] || 0) + 1;
-  return {
+  return initTitles({ // 称号（第6段階 第3章）：st.stats（生涯の累計）・st.titles（取った称号・選び方）。「駆け出しの走り屋」から
     version: SAVE_VERSION,
     money: 600000,
     wins: 0, losses: 0, rematchWins: 0, dealerRw0: 0, // rematchWins：再戦の勝ち（解放には数えない。第5段階 #1）。dealerRw0：中古車の入荷の数え始め（dealer.js の dealerBattles）
@@ -30,7 +31,7 @@ export function newGameState() {
     playtime: 0,
     tut: { step: 0 }, // 初回チュートリアル（town.js の TUT）。以前のセーブには無い（出さない）
     savedAt: null,
-  };
+  });
 }
 
 // ---------------- セーブ枠 ----------------
@@ -77,6 +78,7 @@ export function repairState(st) {
   if ((st.version || 1) < 2) migrateB15(st);
   if ((st.version || 1) < 3) migrateStockTire(st);
   st.version = Math.max(st.version || 1, SAVE_VERSION);
+  migrateTitles(st); // 称号（第6段階）：以前のセーブは今ある戦績から累計を推定（st.stats があれば何もしない）
   return st;
 }
 

@@ -2,9 +2,10 @@
 import { NringFreeMode, NRING_AREA } from './nringfree.js';
 import { el, Menu, panel } from '../ui/ui.js';
 import { openSettings } from '../ui/settings.js';
+import { titleText } from '../data/titles.js';
 import { hasSave, loadGame, newGameState, fmtMoney, loadRecords, fmtTime, loadPracticeSetup, listSlots, loadSlot, exportSaves, importSaves, loadArcadeRecords, recordArcade, winsText } from '../save.js';
 // セーブ枠の説明（所持金・勝利数・保存日時）
-const slotDesc = (st) => `${st.autoAt ? '［オート］' : `［スロット ${st.slot || 1}］`}［${diffOf(st).name}］${fmtMoney(st.money)}　${winsText(st)}　${st.savedAt ? new Date(st.savedAt).toLocaleString('ja-JP') : ''}`;
+const slotDesc = (st) => `${st.autoAt ? '［オート］' : `［スロット ${st.slot || 1}］`}［${diffOf(st).name}］${fmtMoney(st.money)}　${winsText(st)}　『${titleText(st)}』　${st.savedAt ? new Date(st.savedAt).toLocaleString('ja-JP') : ''}`;
 import { LAYOUTS, AREAS, PRACTICE_GROUPS, groupOfLayout } from '../data/map.js';
 import { DIFFS, DIFF_IDS, diffOf, applyDiff } from '../data/difficulty.js';
 import { saveSettings } from '../input.js';

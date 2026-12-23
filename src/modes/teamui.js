@@ -5,6 +5,7 @@ import { seasonEvent } from './scheduleui.js';
 import { fmtMoney } from '../save.js';
 import { hasLicense } from '../data/licenses.js';
 import { storyPart } from '../data/storyparts.js';
+import { bumpStats, newTitleText, currentTitle, nearestTitles, titleCounts } from '../data/titles.js';
 import {
   teamState, donate, donateRoom, DONATE_CAP, teamEval, recordEvent, refreshOffers, acceptOffer, declineOffer, contractEvents, condStatus, condText,
   SPONSOR_BY_ID, FOCUS_TEXT, MAX_SPONSORS, CONTRACT_EVENTS, FUND_GOAL, CF_ROUNDS, cfRound, startCF, fundPace, battleStats, moneyUses,
@@ -22,10 +23,24 @@ function sync(st) {
 export function logTeamEvent(g, ev) {
   const st = g.story;
   if (!st) return null;
+  // 称号（第6段階 第3章）：生涯の累計はシーズンの支援金の対象かどうかに関係なく、いちばん最初に数える（再戦の勝ち・負けも）
+  const got = bumpStats(st, ev);
+  if (got.length) notifyTitles(g, got.map((d) => d.name));
   const T = sync(st);
   // 第五部のシーズン中：支援金・クラウドファンディングは「公式レース」の週のレースだけ（ほかの走りは人気だけ）
   if (!seasonEvent(st, ev).pay) { T.popularity += (ev.win ? 1 : 0.3); return null; }
   return recordEvent(st, ev, { hasLic: hasLic(st) });
+}
+
+// 新しい称号の知らせ：画面の上に数秒（決着画面の上にも出る）と、チームの知らせ（第四部から街で読む）
+function notifyTitles(g, names) {
+  const st = g.story, T = sync(st), text = newTitleText(names);
+  T.inbox.push({ title: '新しい称号', lines: [text, 'ポーズメニュー「戦績・称号」で選べます'], fund: 0 });
+  if (!g.ui || typeof document === 'undefined') return;
+  const t = el('div', { class: 'title-toast' }, text);
+  g.ui.appendChild(t);
+  setTimeout(() => t.remove(), 6000);
+  g.audio?.beep?.(1568, 0.12, 0.12);
 }
 
 // 街に戻ったときの知らせ（第四部から。支援金・契約・クラウドファンディング・オファー）。出したら true
@@ -101,6 +116,10 @@ export function teamDialog(g, onClose, sel = 0) {
     el('div', { class: 'hint' }, B.sp ? `SP バトル ${B.sp}戦：時間の中央値 ${Math.round(B.med)}秒（45〜90秒 ${pct(B.inBand)}）・前後の入れ替わりがあった ${pct(B.swapped)}（平均 ${B.swapAvg.toFixed(1)}回）` : 'SP バトル：まだ記録がない（首都高・南横浜・ニュル）'),
     el('div', { class: 'hint' }, B.road ? `街・峠のバトル ${B.road}戦：勝ち ${B.wins}・うち抜いて勝った ${B.passWins}（${pct(B.passRate)}）　2本勝負 ${B.two}戦${B.draws ? `・引き分け ${B.draws}` : ''}` : '街・峠のバトル：まだ記録がない'));
   const moneyBox = el('div', { class: 'hint' }, el('b', {}, `所持金 ${fmtMoney(st.money)} の使い道：`), moneyUses(st).join('／'));
+  // 称号（第6段階 第3章）：今の称号と、あと少しで取れる3つ
+  const C = titleCounts(st);
+  const titleBox = el('div', { class: 'team-eval' }, el('div', {}, el('b', {}, `称号『${currentTitle(st).text}』`), `　${C.got} / ${C.all} 取得（ポーズメニュー「戦績・称号」で選べる）`),
+    ...nearestTitles(st, 3).map(({ d, P }) => el('div', { class: 'team-item' }, el('span', {}, d.name), bar(P.frac, 1), el('span', { class: 'hint' }, P.text))));
   const items = [];
   for (const c of T.sponsors) {
     const S = SPONSOR_BY_ID[c.id], evs = contractEvents(st, c), cs = condStatus(st, S.cond, evs);
@@ -134,7 +153,7 @@ export function teamDialog(g, onClose, sel = 0) {
     items.push({ label: `クラウドファンディングを始める：${R.title}`, sub: `目標 ${fmtMoney(R.target)}　期間 ${R.events} 戦。集まった額は期間の終わりに参戦資金へ（目標に届かなくても受け取れる。達成で +10%）`, action: () => { startCF(st); reopen(0); } });
   } else items.push({ label: 'クラウドファンディング：全3回 終了', disabled: true, sub: (T.cfLog || []).map((x) => `${CF_ROUNDS[x.round].title} ${fmtMoney(x.raised)}（${x.backers}人）`).join('　') });
   items.push({ label: '戻る', action: () => { close(); onClose(); } });
-  const box = panel('チーム運営 — TEAM OVERTAKE', fundBox, evalBox, statBox, moneyBox);
+  const box = panel('チーム運営 — TEAM OVERTAKE', fundBox, evalBox, statBox, titleBox, moneyBox);
   const dlg = el('div', { class: 'screen dialog team' }, box);
   const close = () => { menu.destroy(); dlg.remove(); g.input.pressed.clear(); };
   const menu = new Menu(g, items, { className: 'scroll', onBack: () => { close(); onClose(); }, index: Math.min(sel, items.length - 1) });

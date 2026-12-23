@@ -14,6 +14,7 @@ import { CARS, PLAYER } from '../data/cars.js';
 import { PART_BY_ID, CATEGORY_NAME, RANK_STARS } from '../data/parts.js';
 import { buildSpec } from '../physics/spec.js';
 import { activeCar, fuelState, addPart, fmtMoney, recordHtml, recordText } from '../save.js';
+import { titleText } from '../data/titles.js';
 import { TownMode, keyName } from './town.js';
 import { GarageMode } from './garage.js';
 import { freePauseItems } from './story.js';
@@ -417,7 +418,7 @@ export class ShutoFreeMode {
     const name = this.cur ? laneName(this.cur) : '';
     if (story) {
       this.goal = this.bt ? null : goalInfo(st, { area: this.area, quest: this.quest, entries: this.session.entries }); // 今の目標（B4。バトル中は出さない）
-      this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[this.P.carId].name}</span></div><div>${name}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>${recordHtml(st)}</div>${goalHtml(this.goal, this.P.car)}`;
+      this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[this.P.carId].name}</span></div>${st.titles ? `<div class="who-title">『${titleText(st)}』</div>` : ''}<div>${name}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>${recordHtml(st)}</div>${goalHtml(this.goal, this.P.car)}`;
       // バトル中だけ SP ゲージを表示（終わったら消す）
       const tr = this.bt && this.bt.phase === 'race' ? this.gaugeHtml() : '';
       if (this.hud.tr.innerHTML !== tr) this.hud.tr.innerHTML = tr;
@@ -448,7 +449,7 @@ export class ShutoFreeMode {
       const FP = freePauseItems(g, this, { go, TownMode, GarageMode }); // 物語・ガレージ・チーム（街と同じ項目。街でしか開けないものは移動つき）
       groupedPause(g, {
         reopen, select, onResume,
-        info: [`所持金 ${fmtMoney(st.money)}　/　${recordText(st)}　/　現在地：${this.cur ? laneName(this.cur) : '首都高'}　／　セーブは大黒PA の GS`],
+        info: [`所持金 ${fmtMoney(st.money)}　/　${recordText(st)}　称号『${titleText(st)}』　/　現在地：${this.cur ? laneName(this.cur) : '首都高'}　／　セーブは大黒PA の GS`],
         groups: [
           { id: 'run', sub: inRace ? 'リタイア' : 'エリア切り替え（C1・大黒PA・西池袋・南横浜・東池袋・榛名山・ニュル）', items: [
             ...(inRace ? [{ label: 'リタイア', sub: '敗北扱い', action: () => { this.paused = false; this.endBattle('lose'); } }] : []),

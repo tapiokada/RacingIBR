@@ -24,6 +24,7 @@ import { townRoute, questLimit, postedQuests, questListItems } from './quest.js'
 import { pauseMenu } from './common.js';
 import { hasLicense } from '../data/licenses.js';
 import { teamNotices, teamMenuItem } from './teamui.js';
+import { titleMenuItem } from './titleui.js';
 import { scheduleNotices, scheduleMenuItem } from './scheduleui.js';
 import { teamState, acceptOffer, SPONSOR_BY_ID } from '../data/team.js';
 import { pickEntrants, classOfPwr, pwrOf, refLap } from '../data/races.js';
@@ -390,6 +391,7 @@ export function freePauseItems(g, host, { go, TownMode, GarageMode, abroad = fal
   if (scheduleHere) team.push(...sch);
   else if (sch.length) team.push({ ...sch[0], disabled: !!busy, sub: `${sch[0].sub}　／　${busy || '週の行動は街で選びます。選ぶと西池袋へ戻ります'}`, action: west });
   team.push(...teamMenuItem(g, host, () => {}));
+  team.push(...titleMenuItem(g, host)); // 戦績・称号（第6段階）
   return { story, team };
 }
 

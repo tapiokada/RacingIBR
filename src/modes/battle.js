@@ -19,6 +19,7 @@ import { eqDriveDone, eqFailDialog } from './story.js';
 import { carsOverlap } from '../physics/vehicle.js';
 import { isBoss } from '../data/rivals.js';
 import { logTeamEvent } from './teamui.js';
+import { lastNewTitles, newTitleText } from '../data/titles.js';
 
 // ちぎり判定距離[m]：コースの長さの7%（120〜300m）。短い峠道で200mは遠すぎ、長い外周では近すぎるため（B16）
 export function snapGapOf(path) {
@@ -268,13 +269,15 @@ export class BattleMode {
       if (this.opts.quest) { markQuestDone(st, this.opts.quest); unlockMsg ||= `依頼達成：${this.opts.quest.title}`; }
     }
     else { st.losses++; st.lostTo = st.lostTo || {}; st.lostTo[r.id] = (st.lostTo[r.id] || 0) + 1; } // 負けた相手（マップの色分け）
-    logTeamEvent(g, { kind: 'battle', win, how: this.result.how, gap: this.tp.dist - this.tr.dist, skill: r.skill, boss: isBoss(r.id), pen: this.penN || 0, rival: r.name, passed: this.passed || 0, two: this.run ? 1 : 0, ...(draw ? { draw: 1 } : {}) });
+    logTeamEvent(g, { kind: 'battle', win, how: this.result.how, gap: this.tp.dist - this.tr.dist, skill: r.skill, boss: isBoss(r.id), pen: this.penN || 0, rival: r.name, rid: r.id, passed: this.passed || 0, two: this.run ? 1 : 0, ...(draw ? { draw: 1 } : {}) });
+    const newTitles = lastNewTitles(st); // この1戦で取った称号（第6段階）
     const box = panel(draw ? 'BATTLE DRAW' : win ? 'BATTLE WIN' : 'BATTLE LOSE',
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-line' }, draw ? '「……決着は、次に持ち越しだな」' : `「${win ? r.lines.win : r.lines.lose}」`),
       this.opts.quest ? el('div', { class: 'hint' }, `依頼「${this.opts.quest.title}」${win ? `達成！ ${this.opts.quest.client.name}「${this.opts.quest.success}」` : `失敗… ${this.opts.quest.client.name}「${this.opts.quest.fail}」（依頼はマップに残ります）`}`) : null,
       el('div', { class: 'hint' }, this.result.how === 'two' ? `${this.result.runs.length >= 3 ? '3本勝負（サドンデスまで）' : '2本勝負'}：${this.result.runs.map((x, i) => `${i + 1}本目 ${x.score > 0 ? '○' : x.score < 0 ? '×' : '△'}${x.why}（${x.gap >= 0 ? '+' : '−'}${Math.abs(x.gap)}m）`).join('　')}${draw ? '　→ 引き分け（賞金・勝敗なし）' : win && this.passed ? '　（抜いて勝った）' : ''}`
-        : `タイム ${fmtTime(this.raceT)}　${this.result.how === 'snap' ? '（ちぎり決着）' : this.result.how === 'retire' ? '（リタイア）' : ''}${win && this.passed ? '（抜いて勝った）' : ''}`));
+        : `タイム ${fmtTime(this.raceT)}　${this.result.how === 'snap' ? '（ちぎり決着）' : this.result.how === 'retire' ? '（リタイア）' : ''}${win && this.passed ? '（抜いて勝った）' : ''}`),
+      newTitles.length ? el('div', { class: 'reward title-new' }, newTitleText(newTitles)) : null);
     const dlg = el('div', { class: 'screen dialog result' }, box);
     g.ui.appendChild(dlg);
     const back = (msg) => {

@@ -33,6 +33,8 @@ import { SHUTO5 } from '../physics/circuit.js';
 import { QUEST_RIVALS } from '../data/quests.js';
 import { EQ_COLOR, EQ_START_R, currentEQ, eqSpot, eqObj, openEQ, eqMenuItems, storyNotices } from './story.js';
 import { teamMenuItem } from './teamui.js';
+import { titleMenuItem } from './titleui.js';
+import { titleText, checkTitles, newTitleText } from '../data/titles.js';
 import { scheduleMenuItem } from './scheduleui.js';
 import { seasonOn } from '../data/schedule.js';
 import { raceCarOpen, RACE_CAR_NAME } from '../data/racecar.js';
@@ -175,6 +177,8 @@ export class TownMode {
     if (this.paused) return;
     st.playtime += dt;
     { const c = activeCar(st); c.km = (c.km || 0) + (s.player ? s.player.car.speed * dt / 1000 : 0); } // 走行距離計
+    // 称号（第6段階）：所持金・プレイ時間・走行距離・依頼などで取れる称号を 2秒ごとに確かめる（バトル・レースの分は logTeamEvent で）
+    if ((this.titleT = (this.titleT || 0) - dt) <= 0) { this.titleT = 2; const got = checkTitles(st); if (got.length) { this.hud.flash('', 3, newTitleText(got.map((d) => d.name))); g.audio.beep(1568, 0.12, 0.12); } }
     if (inp.hitCode('Escape') && !this.dialog) { this.pause(); return; }
     s.update(dt);
     const P = s.player;
@@ -280,7 +284,7 @@ export class TownMode {
     this.hud.drawTach(P.car);
     if (this.tutBox) this.tutTick(dt, P.car);
     this.goal = goalInfo(st, this.goalCtx());
-    this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[P.carId].name}</span></div><div>エリア <b>${AREAS[this.area].name}</b></div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>${recordHtml(st)}</div>${goalHtml(this.goal, P.car)}`;
+    this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[P.carId].name}</span></div><div class="who-title">『${titleText(st)}』</div><div>エリア <b>${AREAS[this.area].name}</b></div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>${recordHtml(st)}</div>${goalHtml(this.goal, P.car)}`;
     // マップ：自車＝赤、ライバル＝まだ戦っていない青・倒した濃い緑・倒しておらず負けたことがあるオレンジ（hud.js の rivalMapColor）
     const cars = s.entries.map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, self: e.isPlayer, color: e.rival ? rivalMapColor(st, e.rival.id) : MAP_COLORS.fresh, rumor: !!e.rival && rumorRival(st, e.rival.id) })); // rumor：手がかりを持つ相手（B7。マップに黄色の輪）
     const pois = g.world.poiMarkers.map((m) => ({ x: m.x, z: m.z, color: m.poi.type === 'shop' ? '#b388ff' : '#2ee6a8', label: m.poi.type === 'shop' ? 'SHOP' : 'GS' }));
@@ -382,7 +386,7 @@ export class TownMode {
       rumorRival(this.game.story, r.id) ? el('div', { class: 'enc-rumor' }, el('span', { class: 'rumor-badge' }, '噂'), '不知火ゼロの手がかりを知っているらしい。勝てば話を聞ける') : null,
       el('div', { class: 'enc-line' }, `「${r.lines.meet}」`),
       el('div', { class: 'enc-vs' },
-        el('div', {}, el('small', {}, 'YOU'), el('b', {}, String(mySpec.rating))),
+        el('div', {}, el('small', {}, 'YOU'), el('b', {}, String(mySpec.rating)), el('small', { class: 'enc-title' }, `『${titleText(this.game.story)}』`)),
         el('div', { class: 'vs' }, 'VS'),
         el('div', {}, el('small', {}, 'RIVAL'), el('b', {}, String(e.rating)))),
       el('div', { class: 'enc-course' }, layout.course.touge ? `COURSE：${layout.name}　${(coursePath(layout).raceLen / 1000).toFixed(2)}km` : `COURSE：${layout.name}　${layout.course.laps}周`, el('br'), el('small', {}, layout.course.desc)),
@@ -636,6 +640,7 @@ export class TownMode {
       { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整（★5フルカスタマイズパーツ）とパワー/トルク曲線', action: () => { closeMain(); this.openSetting(); } },
       ...scheduleMenuItem(g, this, () => { closeMain(); }),
       ...teamMenuItem(g, this, () => { closeMain(); this.paused = false; }),
+      ...titleMenuItem(g, this, () => { closeMain(); }),
       ] },
       { id: 'story', label: '物語', sub: '本編・回想・依頼', items: [
       ...eqMenuItems(g, this, () => { closeMain(); this.paused = false; }),
@@ -657,7 +662,7 @@ export class TownMode {
     ];
     closeUi = groupedPause(g, {
       title: 'PAUSE', groups, reopen, select, onResume: () => { this.paused = false; },
-      info: [`所持金 ${fmtMoney(st.money)}　/　${recordText(st)}　/　プレイ時間 ${Math.floor(st.playtime / 60)}分`,
+      info: [`所持金 ${fmtMoney(st.money)}　/　${recordText(st)}　称号『${titleText(st)}』　/　プレイ時間 ${Math.floor(st.playtime / 60)}分`,
         `${partLabel(storyPart(st))}${storyPart(st) === 1 ? `　手がかり ${Math.min(clueCount(st), CLUE_NEED)}/${CLUE_NEED}` : ''}`,
         `現在地：${AREAS[this.area].name}エリア　／　セーブは各エリアのGSで行えます`],
     });

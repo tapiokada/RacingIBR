@@ -17,6 +17,7 @@ import { el, Menu, panel } from '../ui/ui.js';
 import { BattleMode, snapGapOf } from './battle.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { fmtMoney, recordHtml, recordText } from '../save.js';
+import { titleText } from '../data/titles.js';
 import { LAYOUTS, AREAS, areaStart } from '../data/map.js';
 import { areaOpen } from '../data/storyparts.js';
 import { getCoursePath } from '../physics/track.js';
@@ -121,7 +122,7 @@ export class YokoFreeMode {
       el('div', { class: 'hint' }, rivalInfo(this.game.story, r)), // 強さの★と賞金（B6）
       el('div', { class: 'enc-line' }, `「${r.lines.meet}」`),
       el('div', { class: 'enc-vs' },
-        el('div', {}, el('small', {}, 'YOU'), el('b', {}, String(this.P.car.spec.rating))),
+        el('div', {}, el('small', {}, 'YOU'), el('b', {}, String(this.P.car.spec.rating)), this.game.story?.titles ? el('small', { class: 'enc-title' }, `『${titleText(this.game.story)}』`) : null),
         el('div', { class: 'vs' }, 'VS'),
         el('div', {}, el('small', {}, 'RIVAL'), el('b', {}, String(e.rating)))),
       el('div', { class: 'enc-course' }, `COURSE：${layout.name}　${layout.course.laps}周`, el('br'), el('small', {}, layout.course.desc)),
@@ -206,7 +207,7 @@ export class YokoFreeMode {
     this.hud.drawTach(this.P.car);
     if (story) {
       this.goal = this.bt ? null : goalInfo(st, { area: 'yokohama', entries: this.session.entries }); // 今の目標（B4。バトル中は出さない）
-      this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[this.P.carId].name}</span></div><div>南横浜　${this.nearPlace()}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>${recordHtml(st)}</div>${goalHtml(this.goal, this.P.car)}`;
+      this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[this.P.carId].name}</span></div>${st.titles ? `<div class="who-title">『${titleText(st)}』</div>` : ''}<div>南横浜　${this.nearPlace()}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>${recordHtml(st)}</div>${goalHtml(this.goal, this.P.car)}`;
       const inRace = this.bt && this.bt.phase === 'race';
       this.hud.tc.innerHTML = inRace ? `<div class="lap">BATTLE</div><div class="time">${fmtTime(this.bt.t)}</div>` : '';
       const tr = inRace ? this.gaugeHtml() : '';
@@ -235,7 +236,7 @@ export class YokoFreeMode {
     const FP = story ? freePauseItems(g, this, { go, TownMode, GarageMode }) : null; // 物語・ガレージ・チーム（街と同じ項目。街でしか開けないものは移動つき）
     groupedPause(g, {
       reopen, select, onResume,
-      info: [story ? `所持金 ${fmtMoney(st.money)}　/　${recordText(st)}　/　現在地：南横浜 ${this.nearPlace()}　／　セーブは大黒PA の GS` : `FREE RUN（南横浜）　${this.nearPlace()}`],
+      info: [story ? `所持金 ${fmtMoney(st.money)}　/　${recordText(st)}　称号『${titleText(st)}』　/　現在地：南横浜 ${this.nearPlace()}　／　セーブは大黒PA の GS` : `FREE RUN（南横浜）　${this.nearPlace()}`],
       groups: [
         { id: 'run', sub: '南横浜の中で移動・エリア切り替え', items: [
           subMenuItem(g, {

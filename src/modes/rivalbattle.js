@@ -16,6 +16,7 @@ import { rivalInfo, rematchReward, recordRivalWin } from '../data/rivalmeta.js';
 import { rivalOpen } from '../data/storyparts.js';
 import { isBoss } from '../data/rivals.js';
 import { logTeamEvent } from './teamui.js';
+import { titleText } from '../data/titles.js';
 import * as THREE from 'three';
 import { el, Menu, panel } from '../ui/ui.js';
 import { RaceAI, laneLat } from '../ai.js';
@@ -238,7 +239,7 @@ export const RIVAL_METHODS = {
       el('div', { class: 'hint' }, rivalInfo(this.game.story, r)), // 強さの★と賞金（B6）
       el('div', { class: 'enc-line' }, `「${r.lines.meet}」`),
       el('div', { class: 'enc-vs' },
-        el('div', {}, el('small', {}, 'YOU'), el('b', {}, String(this.P.car.spec.rating))),
+        el('div', {}, el('small', {}, 'YOU'), el('b', {}, String(this.P.car.spec.rating)), this.game.story?.titles ? el('small', { class: 'enc-title' }, `『${titleText(this.game.story)}』`) : null),
         el('div', { class: 'vs' }, 'VS'),
         el('div', {}, el('small', {}, 'RIVAL'), el('b', {}, String(e.rating)))),
       el('div', { class: 'enc-course' }, `${course}　— ゴールなし`, el('br'), el('small', {}, '負けている方のSPゲージが減る（差が大きいほど速く・壁に当たっても減る）。ゼロになった方の負け')),
@@ -327,7 +328,7 @@ export const RIVAL_METHODS = {
     this.hud.flash(win ? 'YOU WIN!' : 'YOU LOSE…', 2.2, win ? 'ライバルのSPがゼロになった！' : 'SPがゼロになった…');
     this.autoOn(); // 結果のウィンドウの間は自動走行
     if (win) { this.prize = rematchReward(st, r); st.money += this.prize; this.rematch = recordRivalWin(st, r); /* 再戦の勝ちは st.rematchWins（第5段階 #1） */ } else { st.losses++; st.lostTo = st.lostTo || {}; st.lostTo[r.id] = (st.lostTo[r.id] || 0) + 1; }
-    logTeamEvent(g, { kind: 'battle', win, how: 'sp', gap: Math.abs(bt.spP - bt.spR) < 15 ? 0 : 99, spLeft: Math.round(win ? bt.spP : bt.spR), skill: r.skill, boss: isBoss(r.id), pen: bt.penN || 0, rival: r.name, dur: Math.round(bt.t), swaps: bt.swaps || 0 }); // dur・swaps：バトルの時間と前後の入れ替わり（#14）
+    logTeamEvent(g, { kind: 'battle', win, how: 'sp', gap: Math.abs(bt.spP - bt.spR) < 15 ? 0 : 99, spLeft: Math.round(win ? bt.spP : bt.spR), skill: r.skill, boss: isBoss(r.id), pen: bt.penN || 0, rival: r.name, rid: r.id, dur: Math.round(bt.t), swaps: bt.swaps || 0 }); // dur・swaps：バトルの時間と前後の入れ替わり（#14）
     const box = panel(win ? 'BATTLE WIN' : 'BATTLE LOSE',
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-line' }, `「${win ? r.lines.win : r.lines.lose}」`),
