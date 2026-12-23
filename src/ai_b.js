@@ -5,12 +5,13 @@
 //   ＋②後ろにつく損（その横位置で前の車に詰まり、後ろにつく位置を越える距離÷速さ。先読みより先も続くので W_FOL 倍）
 //   ＋③ぶつかる危険（横・前で自分と相手の予測位置が重なる時間。後ろから追いつかれる分は後ろの車の役目なので、自分から寄るときだけ）
 //   ＋④道の端 ＋⑤ためらい（前に選んだ候補から変えるときだけ足す）。
+//   ＋⑥前に出れば得られる時間（先読みの終わりにまだ前の車の後ろなら、この先半周を相手の目標速度で走る時間と自分の時間の差を失う）。
 // 速さは、選んだ候補の上で重なる相手がいるときだけ、その相手の後ろにつく速さ（止まれる速さ）に抑える。
 // 追い抜き・止まった車や遅い車の回避・並走・抜ききってからラインへ戻るのは、特別な状態を持たずにこの選び方から起きる。
-// 諸元の差（パワー・軽さ・グリップ）は、①の時間の損を、勝っている区間（直線・ブレーキ・コーナー）で小さく見積もる係数（ADV_K）で出す。
+// 諸元の差（パワー・軽さ・グリップ）は、⑥の中の目標速度（出力で加速できる速さまで）の差から出る（第1回の「勝っている区間の①を 0.5 倍」は、効き目がはっきりしないので外した）。
 // 走りの基本（ライン・ブレーキの計画・ハンドル・ミス・タイヤ）は今の AI（RaceAI）をそのまま使う：
 // RaceAI.update にはほかの車を渡さず（今の AI の回避・追い抜きは動かない）、選んだ横のずれ（offTarget）と速さの上限だけを外から与える。
-import { RaceAI, ADV_MIN } from './ai.js';
+import { RaceAI } from './ai.js';
 import { offsetCornerV, brakeShare } from './aiplan.js';
 import { carLimits } from './physics/limits.js';
 
@@ -26,7 +27,8 @@ const W_EDGE = 0.3; // 道の端：端から車幅の半分＋1m より外（ラ
 const W_OFF = 0.004; // ラインから外れる 1m あたりの小さな損失[s]（直線で損が同じなら、ラインへ戻る）
 const H_SW = 0.05, H_MV = 0.02, H_REL = 0.15; // ためらい：選ぶ候補を変えるときに足す損失[s]（＋動く横の距離 1m あたり、＋その候補の損の 15%）
 const FOL_G = (v) => 0.6 + 0.08 * v; // 後ろにつくバンパーの間[m]（100km/h で約 2.8m：後流に入る）
-const ADV_K = 0.5; // 諸元で勝っている区間の時間の損の見積もりの係数
+const W_GAIN = +(globalThis.process?.env?.B_WG ?? 3); // ⑥前に出れば得られる時間の重み（1・3 を比べて 3）
+const GAIN_L = 0.5; // ⑥を見積もる長さ（1 周の何倍）
 
 // 車の加速度の見積もり（出力・空気抵抗・質量。タイヤの限界 0.6G まで）[m/s²]
 function accOf(spec, v) {
@@ -44,7 +46,7 @@ export default class RaceAIB extends RaceAI {
     if (this.bOn) this.bInit();
   }
 
-  // 候補ごとの目標速度（ずらした線のコーナーの速さから、計画の減速度で後ろ向きにつなぐ）と、区間の種類（0 直線・1 ブレーキ・2 コーナー）
+  // 候補ごとの目標速度（ずらした線のコーナーの速さから、計画の減速度で後ろ向きにつなぐ）
   bInit() {
     const path = this.path, n = path.n, P = this.P, L = P.L, M = P.M, open = path.open;
     this.bV = OFFS.map((off) => {
@@ -66,8 +68,20 @@ export default class RaceAIB extends RaceAI {
       return v;
     });
     const v0 = this.bV[OFFS.indexOf(0)];
-    this.bZ = new Uint8Array(n);
-    for (let i = 0; i < n; i++) { const j = open ? Math.min(n - 1, i + 1) : (i + 1) % n; this.bZ[i] = v0[j] < v0[i] - 0.02 ? 1 : Math.abs(P.k[i]) > 1 / 250 ? 2 : 0; }
+    // ⑥：この先 GAIN_L 周の点（wIdx）と、目標速度ごとの累積時間（cumT）
+    this.bW = new Int32Array(n); { const Lw = path.length * GAIN_L; let j = 0; for (let i = 0; i < n; i++) { while (true) { let d = path.s[j] - path.s[i]; if (d < 0) d += path.length; if (d >= Lw || (open && j >= n - 1)) break; j = (j + 1) % n; if (j === i) break; } this.bW[i] = j; } }
+    this.bTc = new Map();
+  }
+
+  // 目標速度 p（その車の諸元 spec の出力で加速できる速さまで。目標速度は加速を見ていないので、そのままではパワーの差が出ない）で、点 i から wIdx[i] まで走る時間（倍率 k で割る）
+  bWin(p, spec, k, i) {
+    let C = this.bTc.get(p); const path = this.path, n = path.n, open = path.open;
+    if (!C) {
+      const v = Float32Array.from(p);
+      for (let pass = 0; pass < (open ? 1 : 2); pass++) for (let q = 0; q < n; q++) { const j = open ? q + 1 : (q + 1) % n; if (j >= n) continue; const va = Math.sqrt(v[q] * v[q] + 2 * accOf(spec, v[q]) * (path.lseg[q] || 2)); if (va < v[j]) v[j] = va; }
+      C = new Float64Array(n + 1); for (let q = 0; q < n; q++) C[q + 1] = C[q] + (path.lseg[q] || 2) / Math.max(3, v[q]); this.bTc.set(p, C);
+    }
+    const j = this.bW[i]; return (j >= i ? C[j] - C[i] : C[n] - C[i] + C[j]) / k;
   }
 
   update(dt, others = []) {
@@ -107,8 +121,8 @@ export default class RaceAIB extends RaceAI {
     this.offTarget = X; this.bOff = X;
     const I = car.input;
     if (cap < 1e8 && I && I.reverse == null) {
-      // 今の AI の前の車に合わせる速さ（vCap）と同じ扱い：アクセルは差に比例、上限より速ければブレーキ
-      I.throttle = Math.min(I.throttle, clamp(0.35 + (cap - v) * 0.35, 0, 1));
+      // 今の AI の前の車に合わせる速さ（vCap）と同じ扱い：上限より速ければブレーキ
+      I.throttle = Math.min(I.throttle, clamp((cap - v) / 0.5, 0, 1)); // 上限の 0.5m/s 手前までは踏む（差に比例して絞ると、後ろについている間に離されていた：方針 A の結果）
       if (v > cap) { I.throttle = 0; I.brake = Math.max(I.brake, clamp((v - cap) * 0.45, 0, 1)); }
     }
   }
@@ -133,7 +147,7 @@ export default class RaceAIB extends RaceAI {
     // 相手の予測：その車の目標速度（AI でなければ自分の目標速度）へ、加速は実際の加速度（出力からの見積もりまで）・減速はその車の計画の減速度で。
     // ほぼ止まった・横を向いた車は今の速さのまま。横の位置は、ラインからのずれを保つ所と、1.5 秒でラインへ戻る所の間のどこか
     const f0 = Math.sin(car.h), f1 = Math.cos(car.h), opp = [];
-    let press = false, near = false, pushT = 0, pushF = 0, ahead = null, aheadD = 1e9;
+    let press = false, near = false, pushT = 0, pushF = 0;
     for (const o of others) {
       if (Math.abs((o.y || 0) - (car.y || 0)) > 2) continue;
       const rx = o.x - car.x, rz = o.z - car.z, u = rx * f0 + rz * f1, w = -rx * f1 + rz * f0;
@@ -162,16 +176,14 @@ export default class RaceAIB extends RaceAI {
         acc += vv * DT_P;
         while (dj + (path.lseg[j] || 2) <= acc && !(open && j === n - 1)) { dj += path.lseg[j] || 2; j = nx(j); }
       }
-      opp.push({ o, ds, so, lo, hi, ext, extU, h: po.i, dev });
+      // ⑥前に出れば得られる時間：この先 GAIN_L 周を、相手は相手の目標速度で・自分は自分の目標速度で走ったときの時間の差（相手が遅い分。諸元の差もここに出る）
+      const gain = ds > 0 && pp !== prof && o.spec ? Math.max(0, this.bWin(pp, o.spec, pace, po.i) - this.bWin(prof, car.spec, this.rc ? this.rc.pace * this.rc.form : 1, po.i)) : 0;
+      opp.push({ o, ds, so, lo, hi, ext, extU, h: po.i, dev, gain });
       if (Math.abs(ds) < CL + 5 && Math.abs(po.lat - pr.lat) < W + this.margin + 0.6) near = true;
       // 攻める（push）：自分の線の上の前の車に 1 秒以内まで迫っている
       if (ds > CL * 0.9 && ds - CL < v + 2 && Math.abs(po.lat - pr.lat) < W + this.margin + 0.6 && !stall) { pushT = 1; pushF = clamp((this.advOf(o).pace || 0) / 0.004, 0, 1); }
-      if (ds > 0 && ds < aheadD && !stall) { aheadD = ds; ahead = o; }
     }
     this.bPress = press; this.bPush = pushT; this.bPushF = pushF;
-    // 諸元の差の係数：前の車（60m 以内）に対して勝っている区間の時間の損を小さく見積もる
-    let zK = -1;
-    if (ahead && aheadD < 60 && ahead.spec) { const ad = this.advC?.get(ahead) ?? this.advOf(ahead); if ((ad.sc[ad.type] ?? 0) >= ADV_MIN) zK = { straight: 0, brake: 1, corner: 2 }[ad.type]; }
     const dev0 = pr.lat - path.lineOff[pr.i], rLat = this.bRate(v), mL = this.margin;
     const V0 = this.bV[OFFS.indexOf(0)];
     let best = Infinity, bi = this.bSel, capOf = null;
@@ -184,7 +196,7 @@ export default class RaceAIB extends RaceAI {
       for (let k = 0; k < K; k++) {
         const t = k * DT_P, j = J[k], lim = Math.max(0, path.hw[j] - 1.4);
         const off = dev0 + clamp(oc - dev0, -rLat * t, rLat * t), lat = clamp(path.lineOff[j] + off, -lim, lim), latStay = clamp(path.lineOff[j] + dev0, -lim, lim);
-        if (k > 0) { const dd = d[k] - d[k - 1], oe = clamp(path.lineOff[j] + oc, -lim, lim) - path.lineOff[j]; loss += ((1 - this.P.k[j] * oe) / Math.max(3, Vc[j]) - 1 / Math.max(3, V0[j])) * dd * (this.bZ[j] === zK ? ADV_K : 1); } // ずらした線は曲がりの外側ほど長い
+        if (k > 0) { const dd = d[k] - d[k - 1], oe = clamp(path.lineOff[j] + oc, -lim, lim) - path.lineOff[j]; loss += ((1 - this.P.k[j] * oe) / Math.max(3, Vc[j]) - 1 / Math.max(3, V0[j])) * dd; } // ずらした線は曲がりの外側ほど長い
         edge += Math.max(0, Math.abs(lat) - Math.max(Math.abs(path.lineOff[j]), path.hw[j] - W / 2 - 1.0)) * DT_P; // ライン自身より端へ寄る分だけ
         for (let qi = 0; qi < opp.length; qi++) {
           const q = opp[qi], dsK = q.ds + q.so[k] - d[k];
@@ -201,7 +213,11 @@ export default class RaceAIB extends RaceAI {
           else { const lonF = clamp((Ls + 1 - Math.abs(dsK)) / 2, 0, 1); if (lonF > 0) { risk += latF * lonF * DT_P * (t < 1 ? 1.5 : 1); if (dsK > 0 && q.ds > 0) hits.add(q); } }
         }
       }
-      for (let qi = 0; qi < opp.length; qi++) fol += W_FOL * Math.max(0, pen[qi]) / Math.max(5, v);
+      for (let qi = 0; qi < opp.length; qi++) {
+        const q = opp[qi]; fol += W_FOL * Math.max(0, pen[qi]) / Math.max(5, v);
+        // ⑥：先読みの終わりにまだ相手の後ろ（詰まって後ろについた・前に出きれない）なら、前に出れば得られる時間を失う
+        if (q.gain > 0) { const Ls = CL / 2 + q.extU + 0.8, dsE = q.ds + q.so[K - 1] - d[K - 1]; fol += W_GAIN * q.gain * (pen[qi] > 0 ? 1 : clamp((dsE + Ls) / (2 * Ls), 0, 1)); }
+      }
       const cost = Math.max(0, loss) + fol + W_OFF * Math.abs(oc) + W_RISK * risk + W_EDGE * edge + (c === this.bSel ? 0 : H_SW + H_MV * Math.abs(oc - OFFS[this.bSel]));
       const costH = c === this.bSel ? cost : cost * (1 + H_REL);
       if (DBG) dbg.push(`${OFFS[c]}:${Math.max(0, loss).toFixed(2)}/${fol.toFixed(2)}/${risk.toFixed(2)}`);
