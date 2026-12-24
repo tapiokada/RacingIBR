@@ -3,6 +3,7 @@
 //        QUICK=1（SEED 1〜2 だけ）  KEYS=sugo_gp,fuji_gp SEEDS=1,2,3 PARN=4 VERBOSE=1（各レースの出力もそのまま） ほかの環境変数（CLS・RC など）は race_test へそのまま渡す
 // 1 行目からレースごと：コース SEED 入れ替わり(swaps) 隣どうしの入れ替わり(overtakes) 接触 壁(walls) 壁に当たった車の数。最後にコースごとの平均と全体の平均
 import { spawn } from 'node:child_process';
+import { Attempts } from './attempts.mjs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +16,7 @@ const jobs = [];
 for (const key of KEYS) for (const sd of SEEDS) jobs.push({ key, sd });
 const t0 = Date.now();
 const run = (j) => new Promise((res) => {
-  const ch = spawn(process.execPath, [RT], { env: { ...E, KEY: j.key, SEED: j.sd }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const ch = spawn(process.execPath, [RT], { env: { ...E, ATT: '1', KEY: j.key, SEED: j.sd }, stdio: ['ignore', 'pipe', 'inherit'] });
   let out = ''; ch.stdout.on('data', (d) => (out += d)); ch.on('close', () => { j.out = out; process.stderr.write(`済 ${j.key} ${j.sd}（${((Date.now() - t0) / 1000).toFixed(0)} 秒）\n`); res(); });
 });
 const q = jobs.slice();
@@ -36,3 +37,7 @@ for (const [k, a] of sum) {
   all.sw += a.sw; all.c += a.c; all.wc += a.wc; all.n += a.n;
 }
 console.log(`ALL swaps ${(all.sw / all.n).toFixed(2)} contacts ${(all.c / all.n).toFixed(2)} wallcars ${(all.wc / all.n).toFixed(2)}  （${jobs.length} レース・並列 ${Math.min(N, jobs.length)}・${((Date.now() - t0) / 1000).toFixed(0)} 秒）`);
+// 仕掛けの統計（数え方は attempts.mjs）：スタートから 15 秒までと、そのあとを分ける
+const evs = jobs.flatMap((j) => Attempts.parse(j.out));
+console.log(`仕掛け（スタート〜15 秒） ${Attempts.sum(evs.filter((e) => e.t < 15))}`);
+console.log(`仕掛け（15 秒〜） ${Attempts.sum(evs.filter((e) => e.t >= 15))}`);
