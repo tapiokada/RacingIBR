@@ -19,7 +19,7 @@ import { carLimits } from './physics/limits.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const G = 9.81, VMAX = 95;
 const XP = (k, d = 0) => +(globalThis.process?.env?.[k] ?? d); // 実験用
-const X_SBS = XP('X_SBS'), X_PSH = XP('X_PSH'), X_DRF = XP('X_DRF'), X_FOL = XP('X_FOL', 1), X_GAIN = XP('X_GAIN', 3), X_RISK = XP('X_RISK', 4), X_MRG = XP('X_MRG', 1), X_HOR = XP('X_HOR', 4), X_LAT = XP('X_LAT'), X_INS = XP('X_INS');
+const X_SBS = XP('X_SBS'), X_PSH = XP('X_PSH'), X_DRF = XP('X_DRF'), X_FOL = XP('X_FOL', 1), X_GAIN = XP('X_GAIN', 3), X_RISK = XP('X_RISK', 4), X_MRG = XP('X_MRG', 1), X_HOR = XP('X_HOR', 4), X_LAT = XP('X_LAT', 4), X_INS = XP('X_INS'), X_HEAT = XP('X_HEAT'), X_HT = XP('X_HT', 2), X_HC = XP('X_HC', 0.98), X_HM = XP('X_HM', 1);
 const STOP_D = 60, STOP_V = 25; // 止まった車の近くの扱い：距離[m]・速さ[m/s]
 const OFFS = [-4.5, -3, -1.5, 0, 1.5, 3, 4.5]; // 候補：ラインからの横のずれ[m]（+ が右）。ヘアピンのイン側に止まった車の横を抜けるには ±3m では足りない
 const DT_P = 0.2, HOR = X_HOR; // 予測の刻み・先読み[s]
@@ -144,10 +144,15 @@ export class RacePlanAI extends RaceAI {
     const pN = clamp((this.push || 0) + (this.bPush > (this.push || 0) ? 2 : -1) * dt, 0, 1);
     this.push = pN + dt; this.pushF = this.bPushF || 0;
     if (this.bNear) this.mistake = null; // 競り合っている間はミスを引きずらない
-    const rate0 = this.rc?.rate;
+    // 白熱（bHeat 0〜1）：前の車に X_HT 秒以内まで近づくと 4 秒かけて上がり、離れると 6 秒かけて冷める。ペースを、腕前の余裕（mrg）と調子の分を削って限界の X_HC 倍に近づける
+    this.bHeat = clamp((this.bHeat || 0) + (this.bHot ? dt / 4 : -dt / 6), 0, 1);
+    const pf = this.rc ? this.rc.pace * this.rc.form : 1;
+    this.bHk = 1 + X_HEAT * this.bHeat * Math.max(0, Math.max(1, Math.sqrt(X_HC / this.mrg.lat) / (this.pushV || 1)) / Math.min(1, pf) - 1);
+    const rate0 = this.rc?.rate, form0 = this.rc?.form;
+    if (this.rc) { this.rc.form *= this.bHk; this.rc.rate *= 1 + (X_HM - 1) * this.bHeat; }
     if (this.rc && this.bPress) this.rc.rate *= 2.5;
     super.update(dt, []);
-    if (this.rc) this.rc.rate = rate0;
+    if (this.rc) { this.rc.rate = rate0; this.rc.form = form0; }
     car.aiPace = this.bPace(); // ほかの車の AI が、燃費走行・クールダウン（boost）の分も見る
     this.offTarget = X; this.bOff = X;
     const I = car.input;
@@ -227,7 +232,7 @@ export class RacePlanAI extends RaceAI {
     return true;
   }
 
-  bPace() { return (this.rc ? this.rc.pace * this.rc.form : 1) * this.boost * this.tyreK(); } // 計画の目標速度に対する今の速さ（タイヤの減りと温度・周ごとのばらつき・調子・燃費走行）
+  bPace() { return (this.rc ? this.rc.pace * this.rc.form : 1) * this.boost * this.tyreK() * (this.bHk || 1); } // 計画の目標速度に対する今の速さ（タイヤの減りと温度・周ごとのばらつき・調子・燃費走行）
   bRate(v) { return this.level === 'mid' ? clamp(60 / Math.max(v, 1), 1.2, 2.5) : clamp(90 / Math.max(v, 1), 1.5, 3.5); } // 横へ動く速さの上限[m/s]
 
   // 候補を選ぶ（PLAN_DT ごと）
@@ -240,7 +245,7 @@ export class RacePlanAI extends RaceAI {
     { let j = pr.i, dj = 0, vv = v, acc = 0;
       for (let k = 0; k < K; k++) {
         d[k] = acc; J[k] = j;
-        const p = Math.min(this.vmax, prof[j] * pV * this.boost);
+        const p = Math.min(this.vmax, prof[j] * pV * this.boost * (this.bHk || 1));
         vv = p < vv ? Math.max(p, vv - aB * DT_P) : Math.min(p * (X_DRF ? 1.03 : 1), vv + accOf(car.spec, vv, X_DRF ? (car.draft || 0) : 0) * DT_P);
         acc += vv * DT_P;
         while (dj + (path.lseg[j] || 2) <= acc && !(open && j === n - 1)) { dj += path.lseg[j] || 2; j = nx(j); }
@@ -249,7 +254,7 @@ export class RacePlanAI extends RaceAI {
     // ほぼ止まった・横を向いた車は今の速さのまま。横の位置は、ラインからのずれを保つ所と、1.5 秒でラインへ戻る所の間のどこか
     const f0 = Math.sin(car.h), f1 = Math.cos(car.h), opp = [];
     this.bBack = 1e9; this.bStop = 1e9;
-    let press = false, near = false, pushT = 0, pushF = 0;
+    let press = false, near = false, pushT = 0, pushF = 0, hot = false;
     for (const o of others) {
       if (otherLevel(path, car, pr, o)) continue;
       const rx = o.x - car.x, rz = o.z - car.z, u = rx * f0 + rz * f1, w = -rx * f1 + rz * f0;
@@ -288,10 +293,11 @@ export class RacePlanAI extends RaceAI {
       opp.push({ room: stall ? ROOM : 0, o, ds, so, lo, hi, ext, extU, h: po.i, dev, gain });
       if (Math.abs(ds) < CL + 5 && Math.abs(po.lat - pr.lat) < W + this.margin + 0.6) near = true;
       if (X_PSH && !stall && Math.abs(ds) <= CL * X_PSH && Math.abs(po.lat - pr.lat) < W + 3) { pushT = 1; pushF = Math.max(pushF, clamp((this.advOf(o).pace || 0) / 0.004, 0, 1)); }
+      if (!stall && ds > 0 && ds - CL < v * X_HT) hot = true;
       // 攻める（push）：自分の線の上の前の車に 1 秒以内まで迫っている
       if (ds > CL * 0.9 && ds - CL < v + 2 && Math.abs(po.lat - pr.lat) < W + this.margin + 0.6 && !stall) { pushT = 1; pushF = clamp((this.advOf(o).pace || 0) / 0.004, 0, 1); }
     }
-    this.bPress = press; this.bPush = pushT; this.bPushF = pushF;
+    this.bHot = hot; this.bPress = press; this.bPush = pushT; this.bPushF = pushF;
     const dev0 = pr.lat - path.lineOff[pr.i], rLat = this.bRate(v), mL = this.margin * X_MRG;
     const V0 = this.bV[OFFS.indexOf(0)];
     // k までに右・左へ動ける距離（up・dn）：いまの横の速さから LAT_A で増え、上限は rLat と前へ進む速さの 0.35 倍（すぐ横へ動けると見ると、コーナーの中の止まった車の脇を抜けきれずに当たる）

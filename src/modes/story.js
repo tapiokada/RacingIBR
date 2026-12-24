@@ -243,7 +243,7 @@ export async function launchDrive(g, eq, ret) {
     const { TownMode } = await import('./town.js');
     const mine = activeCar(st);
     const cls = classOfPwr(pwrOf(mine.carId, mine.equipped, mine.setup)).id;
-    const entrants = pickEntrants(cls, defeatedCount(st), 24);
+    const entrants = pickEntrants(cls, defeatedCount(st), 24, { key: L.key, withId: d.with || null });
     if (d.with && !entrants.includes(d.with)) entrants[entrants.length - 1] = d.with; // 話の相手を必ず出走させる
     // 予選は省略：ライバルの参考タイム順に並べ、自分は真ん中のグリッド
     const qualify = Object.fromEntries(entrants.map((id) => [id, refLap(L.key, id) || 99]));

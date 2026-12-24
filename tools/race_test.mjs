@@ -21,7 +21,8 @@ if (+process.env.AIK > 1) Math.hypot = (a, b, c = 0) => Math.sqrt(a * a + b * b 
 if (process.env.SEED) { let seed = +process.env.SEED; Math.random = () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const KEY = process.env.KEY || 'tsukuba_2000', CLS = process.env.CLS || 'C';
 const L = LAYOUTS.find((l) => l.key === KEY), path = getCoursePath(L), ground = new CircuitGround(CIRCUITS[L.course.circuit]);
-const ids = pickEntrants(CLS, 5, 1).concat(pickEntrants(CLS, 5, 2)).filter((v, i, a) => a.indexOf(v) === i).slice(0, 8);
+// 出走 8 人：本編と同じ選び方（タイムをそろえる）。FIELD=old：そろえない
+const ids = pickEntrants(CLS, 5, +(process.env.FSEED || 1), { key: process.env.FIELD === 'old' ? null : KEY, n: 8 });
 // グリッド：本編と同じく予選（基準ラップ＋ばらつきの見積もり）のベストの順。GRID=ref なら基準ラップの速い順
 const qb = new Map(ids.map((id) => [id, process.env.GRID === 'ref' ? (refLap(KEY, id) ?? 999) : Math.min(...simSession(id, refLap(KEY, id) ?? 999, SESSION_LEN.qualify))]));
 ids.sort((a, b) => qb.get(a) - qb.get(b));

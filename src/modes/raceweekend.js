@@ -89,7 +89,7 @@ function openEntry(game, L, cls, pwr, money, { returnPos, townMode, onCancel, en
   const rc = raceCar(st);
   const mine = rc || activeCar(st);
   const seed = (st.raceCount || 0) + 1;
-  const entrants = pickEntrants(cls.id, defeatedCount(st), seed + L.key.length * 31);
+  const entrants = pickEntrants(cls.id, defeatedCount(st), seed + L.key.length * 31, { key: L.key });
   const rows = entryRows(st, L, entrants, mine, pwr, !!rc);
   const E = endurance && ENDURANCE.find((x) => x.min === endurance.min);
   const box = panel(title || `${L.course.name}${E ? `　${E.name}` : ''} — エントリー`,

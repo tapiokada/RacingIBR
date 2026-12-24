@@ -56,22 +56,36 @@ const rivalPwr = () => (_pwr ||= Object.fromEntries(ALL_RIVALS.map((r) => [r.id,
 
 function seeded(n) { let s = (n >>> 0) || 1; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-// 参加者（ライバル7人）：プレイヤーと同じクラスのライバルから選ぶ。
+// 参加者（ライバル n 人）：プレイヤーと同じクラスのライバルから選ぶ。
 // 今の勝利数に近い（街で出会う頃合いの）ライバルほど選ばれやすく、毎回少しずつ顔ぶれが変わる（seed：レース出走回数）。
-// 同じクラスに7人いなければ、パワーウェイトレシオが近いライバルで埋める
-export function pickEntrants(cls, wins, seed) {
+// key（コース）を渡すと、基準ラップが基準の人の ±FIELD_K に入るライバルでそろえる（速さが離れていると、後ろの車が競り合いに加われなかった）。
+// 基準の人：withId（話の相手）、なければ同じクラスから選んだ顔ぶれの真ん中の人。同じクラスで足りなければ、ほかのクラスのタイムが近いライバルで埋める
+export const FIELD_K = 0.03;
+export function pickEntrants(cls, wins, seed, { key = null, n = 7, withId = null } = {}) {
   const pw = rivalPwr();
   const r = seeded(seed * 7919 + cls.charCodeAt(0));
-  const score = (x) => Math.abs((x.minWins || 0) - wins) * 0.25 + r() * 2.2;
   const POOL = ALL_RIVALS.filter((x) => !['c1', 'shinkan', 'yokohama', 'nring'].includes(x.area)); // 首都高・南横浜・ニュルのライバルはサーキットには出ない（参考タイムが無い）
-  const inCls = POOL.filter((x) => classOfPwr(pw[x.id]).id === cls).sort((a, b) => score(a) - score(b));
-  let list = inCls.slice(0, 7);
-  if (list.length < 7) {
+  const sc = new Map(POOL.map((x) => [x, Math.abs((x.minWins || 0) - wins) * 0.25 + r() * 2.2]));
+  const inCls = POOL.filter((x) => classOfPwr(pw[x.id]).id === cls).sort((a, b) => sc.get(a) - sc.get(b));
+  let list = inCls.slice(0, n);
+  if (list.length < n) {
     const c = CLASSES.find((x) => x.id === cls);
     const lo = CLASSES[CLASSES.indexOf(c) - 1]?.max ?? 0;
     const mid = Math.min(c.max, 7) - (Math.min(c.max, 7) - lo) / 2;
     const rest = POOL.filter((x) => !list.includes(x)).sort((a, b) => Math.abs(pw[a.id] - mid) - Math.abs(pw[b.id] - mid));
-    list = [...list, ...rest.slice(0, 7 - list.length)];
+    list = [...list, ...rest.slice(0, n - list.length)];
+  }
+  const T = key && REF_TIMES[key];
+  if (T && list.every((x) => T[x.id])) {
+    const byT = [...list].sort((a, b) => T[a.id] - T[b.id]), m = list.length >> 1, dev = (x, t) => Math.abs(T[x.id] / t - 1);
+    const cnt = (t) => POOL.filter((x) => T[x.id] && dev(x, t) <= FIELD_K).length;
+    const cand = byT.map((x, i) => [T[x.id], Math.abs(i - m)]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+    const base = T[withId] || cand.find((t) => cnt(t) >= n) || cand[0]; // 真ん中の人。±FIELD_K に n 人いなければ、いる人のうち真ん中に近い人
+    const far = (x) => dev(x, base), ok = (x) => T[x.id] && x.id !== withId && far(x) <= FIELD_K;
+    const near = POOL.filter((x) => T[x.id] && x.id !== withId).sort((a, b) => far(a) - far(b));
+    const f = [...inCls.filter(ok), ...near.filter((x) => ok(x) && !inCls.includes(x)), ...near.filter((x) => !ok(x))];
+    list = f.slice(0, withId ? n - 1 : n);
+    if (withId) list.push(RIVAL_BY_ID[withId]);
   }
   return list.map((x) => x.id);
 }

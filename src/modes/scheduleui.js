@@ -615,7 +615,7 @@ async function noaWatchStart(g, host, track) {
   const kit = S.evo.build >= EVO_WEEKS; // SP3T 仕様が完成したら、レース用の4点とレーシングタイヤ（相手もレース仕様）
   const equipped = kit ? { ...N.parts, ...RIVAL_RACE_KIT } : N.parts;
   const cls = R.classOfPwr(R.pwrOf(N.car, equipped, N.setup || null)).id;
-  const entrants = R.pickEntrants(cls, defeatedCount(st), (st.raceCount || 0) + w * 13 + 7).filter((id) => id !== 'noa');
+  const entrants = R.pickEntrants(cls, defeatedCount(st), (st.raceCount || 0) + w * 13 + 7, { key: L.key, n: 8, withId: 'noa' }).filter((id) => id !== 'noa');
   const skill = noaSkill(S);
   const ref = (R.refLap(L.key, 'noa') || coursePathLen(L) / 40) * (kit ? RIVAL_RACE_K : 1) * (1 + (N.skill - skill) * 0.6); // 腕前が上がるほど速い
   const P = host.session.player.car;
