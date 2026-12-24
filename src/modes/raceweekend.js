@@ -23,7 +23,7 @@ import { rivalFuel } from '../physics/vehicle.js';
 import { addCupResult, cupDone, racePoints, medalOf, CUP_BY_ID, boostSkill, boostMargin, boostSpec, boostPlanS, fuelPerLapEst, fuelLoad, fuelLoadName, countArcade } from '../data/arcade.js';
 import { openSetup } from '../ui/setup.js';
 import { VIEW_NAMES } from '../render/cameras.js';
-import { LapTracker, pauseMenu, raceStartS } from './common.js';
+import { LapTracker, Countdown, lastCornerStart, pauseMenu, raceStartS } from './common.js';
 import { RaceLog, sectorGaps, worstSector, positionChartSvg, reviewTabs } from '../ui/racereview.js';
 import { buildSpec } from '../physics/spec.js';
 import { rivalStars, starText } from '../data/rivalmeta.js';
@@ -296,10 +296,11 @@ export class RaceWeekendMode {
   enterTimed() {
     const g = this.game, path = this.path, L = path.length;
     g.audio.playBgm('battle');
+    const Q = this.phase === 'qualify' ? (this.qStart = lastCornerStart(path, this.P.car.spec)) : null; // 予選：最終コーナーから走行中の速さで始める
     const sp = path.posAt(PIT_S, -2.5);
     this.P.car.place(sp.x, sp.z, sp.h, 0);
     // ライバルはコース上に間隔を空けて配置（それぞれコントロールラインを通過した周から計測）
-    const s0 = (k) => PIT_S + (L * (k + 1)) / 8;
+    const s0 = (k) => ((Q ? Q.s : PIT_S) + (L * (k + 1)) / 8) % L; // 0〜L。予選は自分の位置から等間隔
     this.addRivals((k) => path.posAt(s0(k), 0));
     this.trk = new Map();
     for (const e of this.cars) this.trk.set(e, { tr: new LapTracker(path, e === this.P ? PIT_S : s0(this.cars.indexOf(e) - 1) - L), laps: [] });
@@ -310,6 +311,25 @@ export class RaceWeekendMode {
     this.session.resetRule = null;
     this.rulesOn = !this.wk.license && !this.wk.spectate && (this.game.settings.raceRules ?? 'std') !== 'off';
     this.hud.flash(PHASE_NAME[this.phase], 2.2, `${this.wk.layout.name}　${this.remain / 60}分`);
+    if (Q) {
+      for (const e of this.cars) if (e !== this.P && e.ai?.profile) { const pr = path.project(e.car.x, e.car.z), q = path.posAt(pr.s, path.lineOff?.[pr.i] || 0); e.car.place(q.x, q.z, q.h, Math.min(e.ai.profile[pr.i], 30) * 0.9); } // ライバルも走っている状態から
+      this.rollFromCorner();
+    }
+  }
+
+  // 予選：最終コーナーの入口から、曲がれる速さで走り出す（1 周目の計測が、止まった所からの助走にならない）。3 秒のカウントの間は全車を止めておき、GO で動き出す
+  rollFromCorner() {
+    const g = this.game, path = this.path, L = path.length, P = this.P;
+    let s = this.qStart.s;
+    const gap = (e) => { let d = path.project(e.car.x, e.car.z).s - s; if (d < -L / 2) d += L; if (d > L / 2) d -= L; return d; };
+    for (let k = 0; k < 6 && this.cars.some((e) => e !== P && gap(e) > -30 && gap(e) < 45); k++) s -= 25; // ほかの車が近くにいるときは、手前へずらす
+    const i = path.project(path.posAt(s, 0).x, path.posAt(s, 0).z).i, q = path.posAt(s, path.lineOff?.[i] || 0);
+    P.car.place(q.x, q.z, q.h, this.qStart.v);
+    const tr = this.trk.get(P).tr;
+    tr.dist = s - L; tr.prevS = null; tr.hint = -1; tr.started = false; tr.sector = 0; tr.curSectors = []; tr.lap = 0;
+    this.trk.get(P).lapOff = false;
+    this.session.syncModels(); g.rig.reset();
+    this.roll = new Countdown(g, this.hud, () => { this.roll = null; });
   }
 
   updateTimed(dt) {
@@ -340,7 +360,11 @@ export class RaceWeekendMode {
         else if (this.endT != null) tr.started = false; // ライバルもチェッカーで終了
       }
     }
-    // HUD
+    this.timedHud();
+  }
+
+  // 時間制セッションの HUD（時計・順位）
+  timedHud() {
     const tr = this.trk.get(this.P).tr;
     const cur = tr.started ? this.t - tr.lapStart : 0;
     const mm = Math.floor(this.remain / 60), ss = Math.floor(this.remain % 60);
@@ -558,7 +582,10 @@ export class RaceWeekendMode {
       const d = x.o.tr.dist - myD, ahead = d >= 0;
       if (this.endu && Math.abs(d) >= this.path.length) { const n = Math.floor(Math.abs(d) / this.path.length); return `${ahead ? '−' : '+'}${n}Lap`; }
       const t = ahead ? passTime(x.o.hist, myD) : passTime(po.hist, x.o.tr.dist);
-      if (t == null) return `${ahead ? '−' : '+'}${Math.min(this.raceT, Math.abs(d) / Math.max(8, Math.abs(this.P.car.vu), Math.abs(x.e.car?.vu || 0))).toFixed(1)}s`; // 記録がまだない（スタート直後）：距離÷速い方の車の速さの見込み（レースの経過時間は越えない）
+      if (t == null) { // 記録がまだない（スタート直後）：距離÷速い方の車の速さの見込み。レースの経過時間を越えるうちは意味がないので '--'
+        const est = Math.abs(d) / Math.max(8, Math.abs(this.P.car.vu), Math.abs(x.e.car?.vu || 0));
+        return est >= this.raceT ? '--' : `${ahead ? '−' : '+'}${est.toFixed(1)}s`;
+      }
       return `${ahead ? '−' : '+'}${Math.max(0, this.raceT - t).toFixed(1)}s`;
     };
     // 順位の変化（スタートから3秒以降）：光と音で知らせる
@@ -947,6 +974,10 @@ export class RaceWeekendMode {
     const g = this.game;
     if (this.paused) return;
     if (g.input.hitCode('Escape') && this.dqT == null && (this.state === 'run' || this.state === 'checker' || this.state === 'race' || this.state === 'grid')) { this.pause(); return; }
+    if (this.roll) { // 予選の走り出しのカウント：全車・時計を止めておく
+      this.roll.update(dt); this.timedHud(); g.rig.update(dt, this.P.model, this.P.car); this.session.updateAudio(this.P); this.hud.update(dt); this.hud.drawTach(this.P.car);
+      return;
+    }
     this.t += dt;
     if (this.phase !== 'hub' && g.story) g.story.playtime = (g.story.playtime || 0) + dt;
     this.session.update(dt);
@@ -1006,7 +1037,7 @@ export class RaceWeekendMode {
       { label: '再開', action: resume },
       { label: '現在の順位', sub: 'ベストラップの順位とタイム差', action: () => this.showStandings() },
       { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECU', action: () => this.openSetting(resume) },
-      { label: 'ホームストレートに戻る', sub: '残り時間はそのまま', action: () => { resume(); this.toPit(); } },
+      { label: this.phase === 'qualify' ? '最終コーナーからやり直す' : 'ホームストレートに戻る', sub: this.phase === 'qualify' ? 'ラインの手前の最終コーナーから、次のアタックを始める。残り時間はそのまま' : '残り時間はそのまま', action: () => { resume(); this.toPit(); } },
       { label: `${PHASE_NAME[this.phase]}を終了して次へ進む`, sub: this.remain > 0 ? `残り${Math.ceil(this.remain / 60)}分。残り時間にライバルがタイムを上げ、順位が入れ替わることがあります` : '', action: () => { resume(); this.endTimed(true); } },
     ], resume);
   }
@@ -1039,6 +1070,7 @@ export class RaceWeekendMode {
 
   toPit() {
     this.pitStop?.cancel();
+    if (this.phase === 'qualify') { this.rollFromCorner(); return; }
     const sp = this.path.posAt(PIT_S, -2.5);
     this.P.car.place(sp.x, sp.z, sp.h, 0);
     const tr = this.trk.get(this.P).tr;

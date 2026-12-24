@@ -102,6 +102,7 @@ const KNOWN = [/^腕前 \+0\.04・(mid|pro)/, /^同じ腕前・(mid|pro)/, ...(K
 const isKnown = (f) => KNOWN.some((r) => r.test(f));
 function report() {
   const bad = fails.filter((f) => !isKnown(f)), kn = fails.filter(isKnown);
+  if (kn.length > 8) bad.push(`既知の不合格が 8 件を越えた（${kn.length} 件）`); // 増えたら見逃さない
   console.log(`\n合格 ${results.length - fails.length}/${results.length}　不合格 ${bad.length}　既知の不合格 ${kn.length}`);
   for (const f of bad) console.log(`不合格：${f}`);
   for (const f of kn) console.log(`既知：${f}`);
@@ -207,7 +208,7 @@ if (!E.JOB && E.PAR !== '0') {
     if (w === 'e' && !FAST) eSummary(lvl, eP, eH);
   }
   report();
-  process.exit(fails.some((f) => !isKnown(f)) && !E.NOFAIL ? 1 : 0);
+  process.exit((fails.some((f) => !isKnown(f)) || fails.length > 8) && !E.NOFAIL ? 1 : 0);
 }
 console.log(`${KEY} ${CAR} 長さ ${path.length.toFixed(0)}m 直線 s=${sStr.toFixed(0)} ヘアピン s=${sCor.toFixed(0)} R=${(1 / Math.abs(path.curv[iC])).toFixed(0)}m  AI 1/${Math.round(500 / AIN)}s  hazard ${HAZ}`);
 for (const lvl of LVLS) {
@@ -283,4 +284,4 @@ for (const lvl of LVLS) {
   }
 }
 if (!E.PART) report();
-if (!E.NOFAIL && fails.some((f) => E.PART || !isKnown(f))) process.exit(1);
+if (!E.NOFAIL && (fails.some((f) => E.PART || !isKnown(f)) || fails.length > 8)) process.exit(1);

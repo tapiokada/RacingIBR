@@ -10,6 +10,7 @@ module.exports = async (pg, OUT) => {
   await pg.evaluate(() => { const { game } = window.__dbg; const { TownMode, newGameState } = window.__dbgModes; game.story = newGameState(); game.story.money = 2000000; game.setMode(new TownMode(game)); });
   await pg.waitForTimeout(1500);
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
+  await clickLabel('^走る');
   await clickLabel('サーキットレース（8台出走）');
   await pg.screenshot({ path: OUT + '/r_list.png' });
   const circ = { tsukuba_2000: 'つくば', suzuka_gp: '鈴鹿', fuji_gp: '富士', sodegaura_gp: '袖ヶ浦', motegi_gp: '茂木', sugo_gp: '菅生' }[KEY];

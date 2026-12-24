@@ -7,6 +7,29 @@ import { currentEQ } from './story.js';
 import { storyPart, clueCount, CLUE_NEED, rumorRival, rumorRivals, CLUES, prog, PARTS as STORY_PARTS } from '../data/storyparts.js';
 import { QUEST_BY_ID } from '../data/quests.js';
 
+// 予選のアタックを始める所：最終コーナー（シケインを含む）の入口と、そこを曲がれる速さ。
+// スタートラインから手前へたどって最初の、はっきり減速するコーナーの一番遅い点を見つけ、そこから目標の速さが 1.25 倍になる所（120m まで）戻る。
+// そこから走れば、ラインを 2 周目以降とほぼ同じ速さで越える（1 周目からふつうの 1 周になる）
+export function lastCornerStart(path, spec, skill = 0.88) {
+  const v = Array.from(path.speedProfile(spec, skill)), n = path.n, at = (k) => ((k % n) + n) % n;
+  // 目標の速さは曲がれる上限なので、加速が届く速さまで下げる（半分手前から、出力÷車重で加速。駆動の損失と空気抵抗を引く）
+  const P = spec.maxPowerPS * 735.5 * 0.8, kd = 0.5 * 1.2 * (spec.cd || 0.35) * (spec.area || 2);
+  for (let c = 0, i = (n / 2) | 0, u = Math.min(v[i], 25); c < n * 1.5; c++, i = at(i + 1)) {
+    u = Math.min(v[i], Math.sqrt(Math.max(1, u * u + 2 * path.lseg[i] * Math.min(6, P / (spec.mass * Math.max(5, u)) - kd * u * u / spec.mass))));
+    v[i] = u;
+  }
+  let vmax = 0; for (let i = 0; i < n; i++) vmax = Math.max(vmax, Math.min(v[i], 70));
+  let k = path.project(path.posAt(0, 0).x, path.posAt(0, 0).z).i, m = -1;
+  for (let c = 0, back = 0; c < n && back < path.length * 0.6; c++, k--) {
+    const a = v[at(k)]; back += path.lseg[at(k - 1)];
+    if (a < vmax * 0.72 && a <= v[at(k - 1)] && a <= v[at(k + 1)]) { m = at(k); break; }
+  }
+  if (m < 0) m = path.project(path.posAt(-300, 0).x, path.posAt(-300, 0).z).i;
+  let i = m, d = 0;
+  while (d < 120 && v[i] < v[m] * 1.25) { i = at(i - 1); d += path.lseg[i]; }
+  return { i, s: path.s[i], v: Math.min(v[i], v[m] * 1.25), lat: path.lineOff?.[i] || 0 };
+}
+
 export class LapTracker {
   constructor(path, startDist = 0) {
     this.path = path;

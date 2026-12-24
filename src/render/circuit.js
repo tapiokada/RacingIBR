@@ -6,7 +6,10 @@ import { PIT_WALL_NOSE } from '../data/pits.js';
 import * as THREE from 'three';
 import { AREAS } from '../data/map.js';
 import { CIRCUITS, CircuitGround, circuitCorridor, terrainAt as terrainAtC, dishDy, DISH } from '../physics/circuit.js';
-import { canvasTex, asphaltTex, textSprite, rng } from './world.js';
+import { canvasTex, asphaltTex, textSprite as textTex, rng } from './world.js';
+
+// 文字の看板の絵（signBacks が裏側を無地にする目印を付ける）
+const textSprite = (...a) => { const t = textTex(...a); t.userData.sign = true; return t; };
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 // 構築中のサーキット（CircuitWorld の構築時に設定）
@@ -163,6 +166,15 @@ export class CircuitWorld {
     if (C.id === 'motegi') this.buildOvalBridges();
     this.buildTrees();
     this.buildLights();
+    this.signBacks();
+  }
+
+  // 文字の看板は表だけに文字を出し、裏は無地の板にする（両面に同じ絵を貼ると、裏から見た文字が裏返る）
+  signBacks() {
+    const signs = [];
+    this.scene.traverse((o) => { if (o.isMesh && o.geometry.type === 'PlaneGeometry' && o.material.map?.userData.sign) signs.push(o); });
+    const m = new THREE.MeshLambertMaterial({ color: 0x5a5f6a });
+    for (const o of signs) { o.material.side = THREE.FrontSide; const b = new THREE.Mesh(o.geometry, m); b.rotation.y = Math.PI; o.add(b); }
   }
 
   // 夕暮れの空（グラデーションのドーム）と太陽光
@@ -517,7 +529,7 @@ export class CircuitWorld {
     const ad = textSprite('RACING IBR  ★  NIGHT RUN', '#fff', 'rgba(200,20,40,0.95)', 84, '#f88');
     for (const sd of [-1, 1]) {
       const pan = new THREE.Mesh(new THREE.PlaneGeometry(span * 0.8, 2.2), new THREE.MeshBasicMaterial({ map: ad, side: THREE.DoubleSide }));
-      pan.position.set(-mid, 6.2, sd * 1.65); g.add(pan);
+      pan.position.set(-mid, 6.2, sd * 1.65); if (sd < 0) pan.rotation.y = Math.PI; g.add(pan); // 手前・奥の面とも表を外へ（裏だと文字が裏返る）
       const tw = new THREE.Mesh(new THREE.BoxGeometry(3, 7.5, 3.6), m);
       tw.position.set(-mid + sd * (span / 2 - 1.5), 3.75, 0); g.add(tw);
     }
@@ -698,6 +710,7 @@ export class CircuitWorld {
         const q = pt(up, sd * (C.hw[up] + (sd < 0 ? C.runL[up] : C.runR[up]) + 0.75));
         const ad = new THREE.Mesh(new THREE.PlaneGeometry(22, 1.4), new THREE.MeshBasicMaterial({ map: textSprite('RACING IBR', '#fff', 'rgba(20,20,120,0.95)', 96, '#8af'), side: THREE.DoubleSide }));
         ad.position.set(q.x, q.y - 2.1, q.z); ad.rotation.y = Math.atan2(-q.tz, q.tx);
+        const m = pt(up, 0); if ((q.x - m.x) * -q.tz + (q.z - m.z) * q.tx < 0) ad.rotation.y += Math.PI; // 表を橋の外側へ
         S.add(ad);
       }
     }

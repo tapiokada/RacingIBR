@@ -13,6 +13,18 @@ const G_ACC = 9.81;
 const WALL_LOOK = 0.5, WALL_K = 1.5; // 壁へ向かう横の速さの先読み[s]と、越える分に対する目標の戻し量の倍率（RaceAI.update）
 const LPOK = (ai, line) => ai.laneK != null && !line; // 車線の中央をたどる（ultraSteer）
 
+// 立体交差の上下など、別の高さの道にいる車か。高さの差が 2m を越えても、坂の先の同じ道の車なら false（高さの差だけで見ると、坂では 30m 手前まで前の車が見えず、減速せずに追突した）。
+// 同じ道：その車の所の路面の高さに合い、道なりの距離が直線の距離と大きく違わない
+export function otherLevel(path, car, pr, o, hint = -1) {
+  const dy = Math.abs((o.y || 0) - (car.y || 0));
+  if (dy <= 2) return false;
+  if (!path.y) return true;
+  const p = path.project(o.x, o.z, hint);
+  if (Math.abs((o.y || 0) - path.y[p.i]) > 2.5) return true;
+  let ds = Math.abs(p.s - pr.s); if (!path.open) ds = Math.min(ds, path.length - ds);
+  return ds > Math.hypot(o.x - car.x, o.z - car.z) * 1.5 + 30;
+}
+
 export function steerToward(car, tx, tz) {
   const dx = tx - car.x, dz = tz - car.z;
   const f0 = Math.sin(car.h), f1 = Math.cos(car.h);
@@ -397,7 +409,7 @@ export class RaceAI {
       r = { po, ds, u, w, xs, sw, vAlong, odd, stopC, ext, extU }; pc.set(o, r); return r;
     };
     const nrCull = NR_CULL(path);
-    const far = (o) => Math.abs((o.y || 0) - (car.y || 0)) > 2 || (nrCull && (Math.abs(o.x - car.x) > 160 || Math.abs(o.z - car.z) > 160)); // 遠い車は見ない（全体を探す射影が重い：ニュルの混走）。立体交差の上下の道の車も見ない
+    const farC = new Map(), far = (o) => { let r = farC.get(o); if (r == null) farC.set(o, r = (nrCull && (Math.abs(o.x - car.x) > 160 || Math.abs(o.z - car.z) > 160)) || otherLevel(path, car, pr, o)); return r; }; // 遠い車は見ない（全体を探す射影が重い：ニュルの混走）。立体交差の上下の道の車も見ない
     // 横の位置 x に、回避の相手（self）以外の車が並んでいる・すぐ前後にいる（そちらへ寄るとぶつかる）
     const blocked = (x, self) => others.some((o2) => {
       if (o2 === self || far(o2)) return false;

@@ -199,6 +199,13 @@ export class DriveSession {
     this.rumble(dv0);
     this.time += dt;
     this.watchdog(dt);
+    this.syncModels(dt);
+    this.updateFx(dt);
+    this.updateLineAssist();
+  }
+
+  // 車の絵を今の位置に合わせる
+  syncModels(dt = 0) {
     for (const e of this.entries) {
       if (e.sleep) { e.model.visible = false; continue; }
       if (e.flash > 0) e.flash -= dt;
@@ -208,8 +215,6 @@ export class DriveSession {
       const inside = e === this.player && (this.game.rig?.mode === 'cockpit' || this.game.rig?.mode === 'hood');
       e.model.visible = !(e.car.ghostT > 0) || inside || Math.sin(e.car.ghostT * 44) > -0.3;
     }
-    this.updateFx(dt);
-    this.updateLineAssist();
   }
 
   // ゲームパッドの振動（A2b）：壁・車に当たった（速度の変化に応じて強く・長く）／縁石（強め）・芝・グラベル（弱く）。
