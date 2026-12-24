@@ -18,28 +18,30 @@ import { carLimits } from './physics/limits.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const G = 9.81, VMAX = 95;
+const XP = (k, d = 0) => +(globalThis.process?.env?.[k] ?? d); // 実験用
+const X_SBS = XP('X_SBS'), X_PSH = XP('X_PSH'), X_DRF = XP('X_DRF'), X_FOL = XP('X_FOL', 1), X_GAIN = XP('X_GAIN', 3), X_RISK = XP('X_RISK', 4), X_MRG = XP('X_MRG', 1), X_HOR = XP('X_HOR', 4);
 const STOP_D = 60, STOP_V = 25; // 止まった車の近くの扱い：距離[m]・速さ[m/s]
 const OFFS = [-4.5, -3, -1.5, 0, 1.5, 3, 4.5]; // 候補：ラインからの横のずれ[m]（+ が右）。ヘアピンのイン側に止まった車の横を抜けるには ±3m では足りない
-const DT_P = 0.2, HOR = 4.0; // 予測の刻み・先読み[s]
+const DT_P = 0.2, HOR = X_HOR; // 予測の刻み・先読み[s]
 const LAT_A = 2; // 横の速さを変えられる割合[m/s²]
 const HIT_F = 0.25; // 止まった車に対して速さを抑えるのは、横のすき間が margin より 0.15m 以上足りないときだけ（かすめる余地だけで止まると、横を抜けられる車の後ろで止まっていた）
 const ROOM = 2.5; // 止まった車の後ろに足す間[m]（横へ出るハンドルを切れるだけ空ける）
 const JAM_V = 2.5; // 止まった車の後ろで詰まったとみる速さ[m/s]
 const OBS_L = 100; // 相手の走りを見る区間の長さ[m]
 const PLAN_DT = 1 / 30; // 選び直す間隔[s]（その間も速さの上限は毎回の位置で計算する）
-const W_RISK = 4; // ぶつかる危険：重なる時間 1 秒あたりの損失[s]
+const W_RISK = X_RISK; // ぶつかる危険：重なる時間 1 秒あたりの損失[s]
 const W_FOL = 3; // 後ろにつく損（後ろにつく位置を越える距離÷速さ）の重み：先読みより先も後ろにつき続けるので、先読みの中の分より重く見る
 const W_EDGE = 0.3; // 道の端：端から車幅の半分＋1m より外（ラインがそこより外ならラインより外）へ出る 1m・1 秒あたりの損失[s]
 const W_OFF = 0.004; // ラインから外れる 1m あたりの小さな損失[s]（直線で損が同じなら、ラインへ戻る）
 const H_SW = 0.05, H_MV = 0.02, H_REL = 0.15; // ためらい：選ぶ候補を変えるときに足す損失[s]（＋動く横の距離 1m あたり、＋その候補の損の 15%）
-const FOL_G = (v) => 0.6 + 0.08 * v; // 後ろにつくバンパーの間[m]（100km/h で約 2.8m：後流に入る）
-const W_GAIN = 3; // ⑥前に出れば得られる時間の重み（1・3 を比べて 3）
+const FOL_G = (v) => (0.6 + 0.08 * v) * X_FOL; // 後ろにつくバンパーの間[m]（100km/h で約 2.8m：後流に入る）
+const W_GAIN = X_GAIN; // ⑥前に出れば得られる時間の重み（1・3 を比べて 3）
 const GAIN_L = 0.5; // ⑥を見積もる長さ（1 周の何倍）
 
 // 車の加速度の見積もり（出力・空気抵抗・質量。タイヤの限界 0.6G まで）[m/s²]
-function accOf(spec, v) {
+function accOf(spec, v, dr = 0) {
   const P = (spec.maxPowerKW || spec.maxPowerPS / 1.36) * 1000 * 0.8;
-  const a = (P / Math.max(v, 8) - 0.5 * 1.2 * (spec.cd || 0.32) * (spec.area || 2) * v * v) / spec.mass;
+  const a = (P / Math.max(v, 8) - 0.5 * 1.2 * (1 - dr) * (spec.cd || 0.32) * (spec.area || 2) * v * v) / spec.mass;
   return clamp(a, 0, 0.6 * G);
 }
 
@@ -237,7 +239,7 @@ export class RacePlanAI extends RaceAI {
       for (let k = 0; k < K; k++) {
         d[k] = acc; J[k] = j;
         const p = Math.min(this.vmax, prof[j] * pV * this.boost);
-        vv = p < vv ? Math.max(p, vv - aB * DT_P) : Math.min(p, vv + accOf(car.spec, vv) * DT_P);
+        vv = p < vv ? Math.max(p, vv - aB * DT_P) : Math.min(p * (X_DRF ? 1.03 : 1), vv + accOf(car.spec, vv, X_DRF ? (car.draft || 0) : 0) * DT_P);
         acc += vv * DT_P;
         while (dj + (path.lseg[j] || 2) <= acc && !(open && j === n - 1)) { dj += path.lseg[j] || 2; j = nx(j); }
       } }
@@ -269,10 +271,11 @@ export class RacePlanAI extends RaceAI {
       const seen = o.aiProf && o.aiProf.length === n, pp = seen ? o.aiProf : m.pp || prof, pace = (seen && o.aiPace) || 1;
       m.L ??= o.spec ? carLimits(o.spec) : this.lim;
       const aBo = (o.aiMrg?.brk || 0.9) * m.L.aBrk(Math.max(5, vo));
+      const sbs = X_SBS && seen && !stall && Math.abs(ds) < (CL + Lo) / 2 * X_SBS && Math.abs(po.lat - pr.lat) > (W + Wo) / 2 - 0.2; // 並んだ相手は、今の横の位置を保つ（お互いに 1 台分を残す）
       const so = new Float32Array(K), lo = new Float32Array(K), hi = new Float32Array(K);
       let j = po.i, dj = 0, vv = Math.max(0, vo), acc = 0;
       for (let k = 0; k < K; k++) {
-        const t = k * DT_P, base = path.lineOff[j], a1 = base + dev + clamp(m.dv, -4, 4) * Math.min(t, 0.6), a2 = stall ? a1 : base + dev * Math.exp(-t / 1.5);
+        const t = k * DT_P, base = path.lineOff[j], a1 = base + dev + clamp(m.dv, -4, 4) * Math.min(t, 0.6), a2 = stall || sbs ? a1 : base + dev * Math.exp(-t / 1.5);
         so[k] = acc; lo[k] = Math.min(a1, a2); hi[k] = Math.max(a1, a2);
         if (!stall) { const p = pp[j] * pace; vv = p < vv ? Math.max(p, vv - aBo * DT_P) : Math.min(p, vv + clamp(m.a, 0, o.spec ? accOf(o.spec, vv) : 3) * DT_P); }
         acc += vv * DT_P;
@@ -282,11 +285,12 @@ export class RacePlanAI extends RaceAI {
       const gain = ds > 0 && pp !== prof && o.spec ? Math.max(0, this.bWin(pp, o.spec, pace, po.i) - this.bWin(prof, car.spec, this.bPace(), po.i)) : 0;
       opp.push({ room: stall ? ROOM : 0, o, ds, so, lo, hi, ext, extU, h: po.i, dev, gain });
       if (Math.abs(ds) < CL + 5 && Math.abs(po.lat - pr.lat) < W + this.margin + 0.6) near = true;
+      if (X_PSH && !stall && Math.abs(ds) <= CL * X_PSH && Math.abs(po.lat - pr.lat) < W + 3) { pushT = 1; pushF = Math.max(pushF, clamp((this.advOf(o).pace || 0) / 0.004, 0, 1)); }
       // 攻める（push）：自分の線の上の前の車に 1 秒以内まで迫っている
       if (ds > CL * 0.9 && ds - CL < v + 2 && Math.abs(po.lat - pr.lat) < W + this.margin + 0.6 && !stall) { pushT = 1; pushF = clamp((this.advOf(o).pace || 0) / 0.004, 0, 1); }
     }
     this.bPress = press; this.bPush = pushT; this.bPushF = pushF;
-    const dev0 = pr.lat - path.lineOff[pr.i], rLat = this.bRate(v), mL = this.margin;
+    const dev0 = pr.lat - path.lineOff[pr.i], rLat = this.bRate(v), mL = this.margin * X_MRG;
     const V0 = this.bV[OFFS.indexOf(0)];
     // k までに右・左へ動ける距離（up・dn）：いまの横の速さから LAT_A で増え、上限は rLat と前へ進む速さの 0.35 倍（すぐ横へ動けると見ると、コーナーの中の止まった車の脇を抜けきれずに当たる）
     if (this.bDevT != null && this.clockB > this.bDevT) this.bDv += (clamp((dev0 - this.bDev0) / (this.clockB - this.bDevT), -4, 4) - this.bDv) * 0.3; else this.bDv = 0;
