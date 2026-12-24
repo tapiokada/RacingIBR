@@ -373,7 +373,7 @@ export class RaceWeekendMode {
     const times = this.bestTimes();
     const order = this.order(times).slice(0, 8);
     const best = times[order[0]];
-    this.hud.tr.innerHTML = `<div class="lbl">${PHASE_NAME[this.phase]} 順位</div><div class="laps standings">${order.map((id, i) => `<div class="${id === 'player' ? 'best' : ''}">${i + 1}. ${this.nameOf(id)} ${times[id] != null ? (i ? `+${(times[id] - best).toFixed(3)}` : fmtTime(times[id])) : '--'}</div>`).join('')}</div>`;
+    this.hud.tr.innerHTML = `<div class="lbl tag">${PHASE_NAME[this.phase]} 順位</div><div class="laps standings">${order.map((id, i) => `<div class="${id === 'player' ? 'best' : ''}">${i + 1}. ${this.nameOf(id)} ${times[id] != null ? (i ? `+${(times[id] - best).toFixed(3)}` : fmtTime(times[id])) : '--'}</div>`).join('')}</div>`;
     this.hud.tl.innerHTML = `<div class="who">${this.wk.layout.name}</div><div class="hint">${PHASE_NAME[this.phase]}　Esc：順位・セッション終了</div>`;
   }
 

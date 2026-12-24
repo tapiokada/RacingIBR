@@ -239,6 +239,7 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .hud-tr .standings span { color: #fff; font-weight: 800; }
 .hud-tr .standings span.ahead { color: #ffd23f; } /* 前の車との差（−） */
 .hud-tr .standings span.hot { color: #ff8a3d; font-size: 14px; } /* 白熱しているライバル */
+.hud-tr .lbl.tag { display: inline-block; background: rgba(5,10,20,.7); color: #fff; padding: 2px 8px; border-radius: 6px; font-weight: 700; } /* 明るい空・窓の上でも読める見出し */
 .hud-tr .standings span.behind { color: #4fe6ff; } /* 後ろの車との差（＋） */
 .hud-tr .pos small { font-size: 20px; color: var(--dim); }
 
