@@ -59,8 +59,8 @@ function seeded(n) { let s = (n >>> 0) || 1; return () => { s = (s + 0x6d2b79f5)
 // 参加者（ライバル n 人）：プレイヤーと同じクラスのライバルから選ぶ。
 // 今の勝利数に近い（街で出会う頃合いの）ライバルほど選ばれやすく、毎回少しずつ顔ぶれが変わる（seed：レース出走回数）。
 // key（コース）を渡すと、基準ラップが基準の人の ±FIELD_K に入るライバルでそろえる（速さが離れていると、後ろの車が競り合いに加われなかった）。
-// 基準の人：withId（話の相手）、なければ同じクラスから選んだ顔ぶれの真ん中の人。同じクラスで足りなければ、ほかのクラスのタイムが近いライバルで埋める
-export const FIELD_K = 0.03;
+// 同じクラスで足りないとき・ときどきは、ほかのクラスのタイムが近いライバルも入る。withId：必ず出走する話の相手（クラスが違えば、その人だけ速さが離れる）
+export const FIELD_K = 0.03, GUEST = 2;
 export function pickEntrants(cls, wins, seed, { key = null, n = 7, withId = null } = {}) {
   const pw = rivalPwr();
   const r = seeded(seed * 7919 + cls.charCodeAt(0));
@@ -77,14 +77,16 @@ export function pickEntrants(cls, wins, seed, { key = null, n = 7, withId = null
   }
   const T = key && REF_TIMES[key];
   if (T && list.every((x) => T[x.id])) {
-    const byT = [...list].sort((a, b) => T[a.id] - T[b.id]), m = list.length >> 1, dev = (x, t) => Math.abs(T[x.id] / t - 1);
-    const cnt = (t) => POOL.filter((x) => T[x.id] && dev(x, t) <= FIELD_K).length;
-    const cand = byT.map((x, i) => [T[x.id], Math.abs(i - m)]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
-    const base = T[withId] || cand.find((t) => cnt(t) >= n) || cand[0]; // 真ん中の人。±FIELD_K に n 人いなければ、いる人のうち真ん中に近い人
-    const far = (x) => dev(x, base), ok = (x) => T[x.id] && x.id !== withId && far(x) <= FIELD_K;
-    const near = POOL.filter((x) => T[x.id] && x.id !== withId).sort((a, b) => far(a) - far(b));
-    const f = [...inCls.filter(ok), ...near.filter((x) => ok(x) && !inCls.includes(x)), ...near.filter((x) => !ok(x))];
-    list = f.slice(0, withId ? n - 1 : n);
+    const dev = (x, t) => Math.abs(T[x.id] / t - 1), cand = POOL.filter((x) => T[x.id] && x.id !== withId), own = (x) => classOfPwr(pw[x.id]).id === cls;
+    const near = (t) => cand.filter((x) => dev(x, t) <= FIELD_K);
+    // 基準の人：話の相手が同じクラスならその人。ほかは、±FIELD_K に n 人いるクラスの人から毎回くじ引き（いつも真ん中の人にすると、同じ顔ぶれが続いた）
+    const wx = withId && T[withId] ? RIVAL_BY_ID[withId] : null, ms = (wx ? n - 1 : n);
+    const bs = list.filter((x) => own(x) && near(T[x.id]).length >= ms), mid = [...list].sort((a, b) => T[a.id] - T[b.id])[list.length >> 1];
+    const base = T[wx && own(wx) ? withId : (bs[Math.floor(r() * bs.length)] || mid).id];
+    // 選ぶ順：勝利数の近さとばらつき（sc）。ほかのクラスの人は GUEST だけ後ろ（ときどき 1〜2 人混ざる）
+    const ok = near(base).sort((a, b) => sc.get(a) + (own(a) ? 0 : GUEST) - sc.get(b) - (own(b) ? 0 : GUEST));
+    const rest = cand.filter((x) => !ok.includes(x)).sort((a, b) => dev(a, base) - dev(b, base));
+    list = [...ok, ...rest].slice(0, withId ? n - 1 : n);
     if (withId) list.push(RIVAL_BY_ID[withId]);
   }
   return list.map((x) => x.id);

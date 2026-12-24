@@ -1,6 +1,7 @@
 // race_test.mjs（AIだけの8台レース）を、コース×SEED ごとに子プロセスで並列に走らせて集計する（第6段階 第3章）
 // usage: node tools/race_batch.mjs                 （SUGO・鈴鹿・富士・つくば × SEED 1〜5。コア数まで同時に）
 //        QUICK=1（SEED 1〜2 だけ）  KEYS=sugo_gp,fuji_gp SEEDS=1,2,3 PARN=4 VERBOSE=1（各レースの出力もそのまま） ほかの環境変数（CLS・RC など）は race_test へそのまま渡す
+// AI は 1/62.5 秒ごと（AIK=8。ゲームの 60fps と同じくらい。AIK=1 は 1/500 秒ごとで、接触が実際より少なく出る）。顔ぶれは SEED ごとに変わる（FSEED。FSEED=1 で固定）
 // 1 行目からレースごと：コース SEED 入れ替わり(swaps) 隣どうしの入れ替わり(overtakes) 接触 壁(walls) 壁に当たった車の数。最後にコースごとの平均と全体の平均
 import { spawn } from 'node:child_process';
 import { Attempts } from './attempts.mjs';
@@ -16,7 +17,7 @@ const jobs = [];
 for (const key of KEYS) for (const sd of SEEDS) jobs.push({ key, sd });
 const t0 = Date.now();
 const run = (j) => new Promise((res) => {
-  const ch = spawn(process.execPath, [RT], { env: { ...E, ATT: '1', KEY: j.key, SEED: j.sd }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const ch = spawn(process.execPath, [RT], { env: { AIK: '8', FSEED: j.sd, ...E, ATT: '1', KEY: j.key, SEED: j.sd }, stdio: ['ignore', 'pipe', 'inherit'] });
   let out = ''; ch.stdout.on('data', (d) => (out += d)); ch.on('close', () => { j.out = out; process.stderr.write(`済 ${j.key} ${j.sd}（${((Date.now() - t0) / 1000).toFixed(0)} 秒）\n`); res(); });
 });
 const q = jobs.slice();

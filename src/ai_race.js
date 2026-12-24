@@ -149,7 +149,7 @@ export class RacePlanAI extends RaceAI {
     this.push = pN + dt; this.pushF = this.bPushF || 0;
     if (this.bNear) this.mistake = null; // 競り合っている間はミスを引きずらない
     // 白熱（bHeat 0〜1）：上の HEAT_* のとおり。攻める（push）で上げた分は除く
-    this.bHeat = clamp((this.bHeat || 0) + (this.bHot ? dt / HEAT_UP : -dt / HEAT_DN), 0, 1);
+    this.bHeat = this.rc ? clamp((this.bHeat || 0) + (this.bHot ? dt / HEAT_UP : -dt / HEAT_DN), 0, 1) : 0; // 決勝（駆け引き rc のある間）だけ。練習・予選では熱くならない
     const pf = this.rc ? this.rc.pace * this.rc.form : 1;
     this.bHk = 1 + HEAT_K * this.bHeat * Math.max(0, Math.max(1, Math.sqrt(HEAT_C / this.mrg.lat) / (this.pushV || 1)) / Math.min(1, pf) - 1);
     const rate0 = this.rc?.rate, form0 = this.rc?.form;
