@@ -877,7 +877,7 @@ export class RaceAI {
       const offAt = passing ? (j) => passTgt - path.lineOff[j] : atkLat != null ? (j) => clamp(atkLat, -(path.hw[j] - eW), path.hw[j] - eW) - path.lineOff[j] : () => off;
       const D = (v * v) / (2 * Math.max(3, aB)) + 20, lk = this.lateOn ? this.lateK() : 1;
       const e1 = offsetEnvelope(this.P, path, pr.i, offAt, D, lk), e0 = offsetEnvelope(this.P, path, pr.i, () => 0, D);
-      this.offK = clamp(e1 / Math.max(1, e0), 0.5, this.lateOn ? 1.6 : this.offKMax || 1.05);
+      this.offK = clamp(e1 / Math.max(1, e0), 0.5, this.lateOn ? 1.6 : 1.05);
       this.offAt = offAt;
       vt *= this.offK;
     }
