@@ -22,6 +22,8 @@ const HOLD_A = 4; // 横に並んでいる間、下がり始めを待てる見�
 // 白熱：前の車に HEAT_T 秒以内まで近づくと HEAT_UP 秒かけて熱くなり、離れると HEAT_DN 秒かけて冷める。熱いほど、腕前の余裕（mrg.lat）と調子・周のばらつきの分を削って、
 // ペースを限界の HEAT_C 倍へ近づける（HEAT_K：どこまで近づけるか。1 まで上げると壁に当たる車が増えた）。代わりにミスが最大 HEAT_M 倍に増える
 const HEAT_T = 2, HEAT_UP = 4, HEAT_DN = 6, HEAT_C = 0.98, HEAT_K = +(globalThis.process?.env?.HEAT ?? 0.5), HEAT_M = 1.5; // HEAT=0：試験で白熱を切る
+const EDGE_T = 0.8; // 道の外へふくらむのを見込む時間[s]（update の「コーナーの外へふくらんでいる」）
+const OUT_K = 0.98; // ラインの外側の線の目標速度は、ラインの何倍までか（半径が大きい分速いとみると、実際には曲がりきれずに外へ流れ続けた）
 const STOP_D = 60, STOP_V = 25; // 止まった車の近くの扱い：距離[m]・速さ[m/s]
 const OFFS = [-4.5, -3, -1.5, 0, 1.5, 3, 4.5]; // 候補：ラインからの横のずれ[m]（+ が右）。ヘアピンのイン側に止まった車の横を抜けるには ±3m では足りない
 const DT_P = 0.2, HOR = 4; // 予測の刻み・先読み[s]
@@ -50,7 +52,7 @@ function accOf(spec, v, dr = 0) {
 export class RacePlanAI extends RaceAI {
   constructor(car, path, skill = 0.85, opts = {}) {
     super(car, path, skill, opts);
-    this.bOn = !!(this.craft && this.P); // サーキットの中級・上級（計算した目標速度で走る AI）だけ。ほかはRaceAI のまま
+    this.bOn = !!(this.craft && this.P); if (this.bOn) this.offKMax = OUT_K; // サーキットの中級・上級（計算した目標速度で走る AI）だけ。ほかはRaceAI のまま
     this.bSel = OFFS.indexOf(0); this.bT = 0; this.bOff = 0; this.bMem = new WeakMap(); this.bCap = []; this.bWhy = ''; this.bBack = 1e9; this.bJam = null;
     this.dbg = false; // true：候補ごとの損（時間・後ろにつく・危険）を bWhy に出す（tools の TRB=2）
     if (this.bOn) this.bInit();
@@ -61,7 +63,7 @@ export class RacePlanAI extends RaceAI {
     const path = this.path, n = path.n, P = this.P, L = P.L, M = P.M, open = path.open;
     this.bV = OFFS.map((off) => {
       const v = new Float32Array(n);
-      for (let i = 0; i < n; i++) v[i] = offsetCornerV(P, path, i, off);
+      for (let i = 0; i < n; i++) v[i] = Math.min(offsetCornerV(P, path, i, off), OUT_K * offsetCornerV(P, path, i, 0));
       for (let pass = 0; pass < (open ? 1 : 2); pass++) for (let i = n - 1; i >= 0; i--) {
         const j = open ? i + 1 : (i + 1) % n; if (j >= n) continue;
         const ds = path.lseg[i] || 2, vj = v[j], grade = (path.y[j] - path.y[i]) / ds;
@@ -158,6 +160,14 @@ export class RacePlanAI extends RaceAI {
     car.aiPace = this.bPace(); // ほかの車の AI が、燃費走行・クールダウン（boost）の分も見る
     this.offTarget = X; this.bOff = X;
     const I = car.input;
+    // コーナーの外へふくらんでいる：EDGE_T 秒後に道の端（ラインがそこより外ならライン）を越えそうなら、越える分だけアクセルを戻し、大きく越えるなら軽くブレーキ
+    // （ラインの外側を走っていて曲がりきれないと、戻さずに 3 秒かけて壁まで流れていた：鈴鹿の 3,370m・約 155km/h）
+    { const lv = clamp((pr.lat - (this.bLat ?? pr.lat)) / Math.max(1e-4, dt), -8, 8); this.bLat = pr.lat; this.bLv = (this.bLv || 0) + (lv - (this.bLv || 0)) * Math.min(1, dt / 0.15);
+      const kc = this.P.k[pr.i];
+      if (I && I.reverse == null && Math.abs(kc) > 0.002 && v > 14) {
+        const sg = -Math.sign(kc), over = sg * (pr.lat + this.bLv * EDGE_T) - Math.max(path.hw[pr.i] - car.spec.car.width / 2, sg * path.lineOff[pr.i] + 0.3);
+        if (over > 0) { I.throttle *= clamp(1 - over / 0.8, 0, 1); if (over > 1.5) I.brake = Math.max(I.brake, Math.min(0.3, (over - 1.5) * 0.15)); }
+      } }
     if (I && I.reverse != null && this.bBack < 0.6) car.input = { throttle: 0, brake: 1, steer: 0 }; // 下がるのは後ろの車の手前まで
     if (cap < 1e8 && I && I.reverse == null) {
       // RaceAI の前の車に合わせる速さ（vCap）と同じ扱い：上限より速ければブレーキ
