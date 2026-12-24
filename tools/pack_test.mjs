@@ -19,8 +19,11 @@ import { buildSpec, stockEquip } from '../src/physics/spec.js';
 import { Vehicle, collideCars } from '../src/physics/vehicle.js';
 
 const E = process.env, OLD = E.AI === 'old', AI = OLD ? RaceAI : RacePlanAI;
-const STUCK = { grid: 6, pack: 10, pack8: 20, two: 18, solo: 6 }; // 立ち往生（止まる・下がるの合計。30km/h を越えたら数え直す）の上限[s]。下がってから横を抜けるまでの分。1 台ずつ順番に抜けるので、台数・止まった車が多いと延びる
-const MAX_HIT = { pack: 1, grid: 1, pack8: 8, two: 3, solo: 0.05 }; // 1 場面あたりの接触（ごく軽く触れたものも数える。1 秒に 1 回まで。強さは、軽い方の車の速さの変化）の平均の上限
+const STUCK = { grid: 4, pack: 6, pack8: 16, two: 15, solo: 6 }; // 立ち往生（止まる・下がるの合計。30km/h を越えたら数え直す）の上限[s]。下がってから横を抜けるまでの分。1 台ずつ順番に抜けるので、台数・止まった車が多いと延びる
+const MAX_HIT = { pack: 0.65, grid: 0.95, pack8: 2.4, two: 1.65, solo: 0.05 }; // 1 場面あたりの接触（ごく軽く触れたものも数える。1 秒に 1 回まで。強さは、軽い方の車の速さの変化）の平均の上限
+
+// 接触の強さ[km/h]と、壁に触れた回数（1 台 1 秒に 1 回まで）の合計の上限。どの上限も、測った値の約 1.3 倍
+const MAX_TOP = { pack: 22, grid: 18, pack8: 10, two: 24, solo: 5 }, MAX_WALL = { pack: 0, grid: 0, pack8: 0, two: 3, solo: 0 };
 
 if (E.JOB) { console.log('RESULT ' + JSON.stringify(job(E.JOB))); process.exit(0); }
 
@@ -52,7 +55,7 @@ for (const j of jobs) {
   if (r && kind !== 'obs' && kind !== 'see') { const s = (sum[`${kind} ${lv}`] ||= { n: 0, hit: 0, sc: 0, ng: 0, top: 0, wall: 0, st: 0 }); s.n++; s.hit += r.hits; s.sc += r.hits > 0; s.top = Math.max(s.top, r.top); s.ng += !ok; s.wall += r.wall; s.st = Math.max(s.st, r.stuck); }
 }
 for (const [k, s] of Object.entries(sum)) {
-  const ok = s.hit / s.n <= MAX_HIT[k.split(' ')[0]] * (F && s.n < 5 ? 2 : 1); /* FAST は場面が 2〜3 しかなく、1 場面の偏りが大きいので 2 倍まで */ if (!ok && !OLD) ng++;
+  const kd = k.split(' ')[0], ok = s.top * 3.6 <= MAX_TOP[kd] && s.wall <= MAX_WALL[kd] && s.hit / s.n <= MAX_HIT[kd] * (F && s.n < 5 ? 2 : 1); /* FAST は場面が 2〜3 しかなく、1 場面の偏りが大きいので 2 倍まで */ if (!ok && !OLD) ng++;
   console.log(`${ok ? 'OK ' : 'NG '} ${k}：${s.n} 場面  立ち往生 ${s.ng}  接触のあった場面 ${s.sc}  接触 ${s.hit} 回（1 場面 ${(s.hit / s.n).toFixed(2)}・最も強い ${(s.top * 3.6).toFixed(0)}km/h）  壁 ${s.wall}  止まった最長 ${s.st.toFixed(1)}s`);
 }
 if (ng) { console.log(`不合格 ${ng}`); process.exit(1); }
@@ -137,7 +140,7 @@ function job(J) {
       }
       for (const c of dead) { c.input = { throttle: 0, brake: 1, steer: 0 }; hide(c); }
     }
-    for (const c of cars) { c.step(dt); if (resolveWalls(c, path.corridor) > 0.5) { if (t - (wT.get(c) ?? -9) > 1) wall++; wT.set(c, t); } }
+    for (const c of cars) { c.step(dt); if (resolveWalls(c, path.corridor) > 0.5) { if (t - (wT.get(c) ?? -9) > 1 && (kind !== 'solo' || t > 5)) wall++; /* solo：コーナーの途中から始まる場面（袖ヶ浦）は、止まった車の 260m 手前で、どの AI でも外へ出る。始めの 5 秒は数えない */ wT.set(c, t); } }
     for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
       const p = cars[i], q = cars[j];
       if (Math.abs(p.x - q.x) < 8 && Math.abs(p.z - q.z) < 8 ){ const r = collideCars(p, q); top = Math.max(top, r / Math.min(p.spec.mass, q.spec.mass)); const id = i * 99 + j; if (r > 0.05) { if (t - (hT.get(id) ?? -9) > 1) hits++; hT.set(id, t); } }

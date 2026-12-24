@@ -18,6 +18,7 @@ import { carLimits } from './physics/limits.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const G = 9.81, VMAX = 95;
+const STOP_D = 60, STOP_V = 25; // 止まった車の近くの扱い：距離[m]・速さ[m/s]
 const OFFS = [-4.5, -3, -1.5, 0, 1.5, 3, 4.5]; // 候補：ラインからの横のずれ[m]（+ が右）。ヘアピンのイン側に止まった車の横を抜けるには ±3m では足りない
 const DT_P = 0.2, HOR = 4.0; // 予測の刻み・先読み[s]
 const LAT_A = 2; // 横の速さを変えられる割合[m/s²]
@@ -112,7 +113,10 @@ export class RacePlanAI extends RaceAI {
     this.clockB = (this.clockB || 0) + dt;
     if ((this.bT -= dt) <= 0) { this.bT = PLAN_DT; this.bPlan(pr, v, others); }
     if (this.bJam) { car.aiJam = this.bJam.o; if (this.bUnjam(dt, pr, v, others)) return; this.bOff = pr.lat - path.lineOff[pr.i]; this.offTarget = this.bOff; }
-    if (!this.bJam && this.bStop < (globalThis.process?.env.HX ?? 60) && v < (globalThis.process?.env.HV ?? 25)) { super.update(dt, others); this.bOff = pr.lat - path.lineOff[pr.i]; this.bVCap = 1e9; car.aiPace = this.bPace(); return; }
+    // 止まった車が近く（STOP_D 以内）速度が低い（STOP_V 未満）間は、RaceAI の避け方に任せる：隊列では、候補を選び直すより接触が半分になった
+    // （pack_test 88 場面の接触 135 → 63 回）。スタートの加速の間は使わない（動かない車の後ろで待つ時間が 2.4 → 6.7 秒に延びた）
+    if (v > 12) this.bRun = true;
+    if (this.bRun && !this.bJam && this.bStop < STOP_D && v < STOP_V) { super.update(dt, others); this.bOff = pr.lat - path.lineOff[pr.i]; this.bVCap = 1e9; car.aiPace = this.bPace(); return; }
     // 横のずれ：選んだ候補へ、横へ動く速さの上限（中級は小さめ：先読みの点へ向けて切るハンドルで行き過ぎない）で寄せる
     const tgt = OFFS[this.bSel], rL = this.bRate(v) * dt;
     this.bOff += clamp((tgt - this.bOff) * Math.min(1, dt * 4), -rL, rL);
