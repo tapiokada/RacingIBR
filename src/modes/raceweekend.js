@@ -593,12 +593,15 @@ export class RaceWeekendMode {
     if (this.state === 'race' && this.raceT > 3 && this.lastPi != null && pi !== this.lastPi) { this.posFx = { t: 1.2, up: pi < this.lastPi }; this.game.audio.beep(pi < this.lastPi ? 1180 : 330, 0.12, 0.12); }
     this.lastPi = pi;
     if (this.posFx) { this.posFx.t -= dt; if (this.posFx.t <= 0) this.posFx = null; }
+    // すぐ後ろのライバルが白熱した（AI が前の車を追ってペースを上げている。ai_race.js の HEAT_*）：1 レースに 1 度だけ知らせる
+    const bk = rank[pi + 1]?.e;
+    if (!this.hotTold && this.state === 'race' && this.raceT > 20 && bk?.ai?.bHeat > 0.9) { this.hotTold = true; this.hud.flash('白熱！', 2, `${this.nameOf(bk.id)}がペースを上げてきた（順位表の「白熱」）。ミスも増えている`); }
     // 順位表：トップと自分の前後2台だけ（台数が少なければ全部）。間は「…」
     const show = rank.map((x, i) => i === 0 || Math.abs(i - pi) <= 2 || rank.length <= 6);
     const rows = [];
     rank.forEach((x, i) => {
       if (!show[i]) { if (show[i - 1]) rows.push('<div class="skip">…</div>'); return; }
-      rows.push(`<div class="${x.e === this.P ? 'best' : ''}">${i + 1}. ${this.nameOf(x.e.id)}${x.e.pit?.active ? ` <span class="behind">${x.e.pit.label}</span>` : x.e.strat?.save ? ' <span class="behind">燃費走行</span>' : x.e.strat?.label && this.endu ? ` <span class="hint">${x.e.strat.label}</span>` : ''}${x.e === this.P ? '' : ((g) => ` <span class="${g[0] === '+' ? 'behind' : 'ahead'}">${g}</span>`)(gapOf(x))}${x.o.finish != null ? ' 🏁' : ''}</div>`);
+      rows.push(`<div class="${x.e === this.P ? 'best' : ''}">${i + 1}. ${this.nameOf(x.e.id)}${x.e.pit?.active ? ` <span class="behind">${x.e.pit.label}</span>` : x.e.strat?.save ? ' <span class="behind">燃費走行</span>' : x.e.strat?.label && this.endu ? ` <span class="hint">${x.e.strat.label}</span>` : ''}${x.e !== this.P && this.state === 'race' && !x.e.pit?.active && x.e.ai?.bHeat > 0.7 ? ' <span class="hot">白熱</span>' : ''}${x.e === this.P ? '' : ((g) => ` <span class="${g[0] === '+' ? 'behind' : 'ahead'}">${g}</span>`)(gapOf(x))}${x.o.finish != null ? ' 🏁' : ''}</div>`);
     });
     this.hud.tr.innerHTML = `<div class="pos ${pi === 0 ? 'p1' : 'p2'}${this.posFx ? (this.posFx.up ? ' gain' : ' lose') : ''}">P${pi + 1}<small>/${this.cars.length}</small></div><div class="laps standings">${rows.join('')}</div>`;
     if (wk.license) {
