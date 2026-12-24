@@ -32,6 +32,7 @@ module.exports = async (pg, OUT) => {
   await check('town');
   // レース決勝中
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
+  await clickLabel('^走る');
   await clickLabel('サーキットレース（8台出走）');
   await clickLabel('つくば'); await clickLabel('参加する'); await pg.waitForTimeout(2500);
   await clickLabel('プラクティスを省略'); await clickLabel('予選を省略'); await pg.waitForTimeout(500);

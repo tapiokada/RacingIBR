@@ -11,6 +11,7 @@ module.exports = async (pg, OUT) => {
   await pg.evaluate(() => { const { game } = window.__dbg; const { TownMode, newGameState } = window.__dbgModes; const st = game.story = newGameState(); st.money = 3000000; st.owned.tire_race_m = 1; st.owned.tire_race_s = 1; st.garage[0].equipped.tire = 'tire_race_m'; game.setMode(new TownMode(game)); });
   await pg.waitForTimeout(1500);
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
+  await clickLabel('^走る');
   await clickLabel('サーキットレース（8台出走）');
   const circ = { tsukuba_2000: 'つくば', suzuka_gp: '鈴鹿', fuji_gp: '富士', sodegaura_gp: '袖ヶ浦', motegi_gp: '茂木', sugo_gp: '菅生', nring_gp: 'ニュル GP', nring_24h: 'ニュル 24時間' }[KEY];
   await clickLabel('サーキットレース：' + circ);

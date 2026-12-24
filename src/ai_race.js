@@ -112,6 +112,7 @@ export class RacePlanAI extends RaceAI {
     this.clockB = (this.clockB || 0) + dt;
     if ((this.bT -= dt) <= 0) { this.bT = PLAN_DT; this.bPlan(pr, v, others); }
     if (this.bJam) { car.aiJam = this.bJam.o; if (this.bUnjam(dt, pr, v, others)) return; this.bOff = pr.lat - path.lineOff[pr.i]; this.offTarget = this.bOff; }
+    if (!this.bJam && this.bStop < (globalThis.process?.env.HX ?? 60) && v < (globalThis.process?.env.HV ?? 25)) { super.update(dt, others); this.bOff = pr.lat - path.lineOff[pr.i]; this.bVCap = 1e9; car.aiPace = this.bPace(); return; }
     // 横のずれ：選んだ候補へ、横へ動く速さの上限（中級は小さめ：先読みの点へ向けて切るハンドルで行き過ぎない）で寄せる
     const tgt = OFFS[this.bSel], rL = this.bRate(v) * dt;
     this.bOff += clamp((tgt - this.bOff) * Math.min(1, dt * 4), -rL, rL);
@@ -239,7 +240,7 @@ export class RacePlanAI extends RaceAI {
     // 相手の予測：その車の目標速度（AI でなければ自分の目標速度）へ、加速は実際の加速度（出力からの見積もりまで）・減速はその車の計画の減速度で。
     // ほぼ止まった・横を向いた車は今の速さのまま。横の位置は、ラインからのずれを保つ所と、1.5 秒でラインへ戻る所の間のどこか
     const f0 = Math.sin(car.h), f1 = Math.cos(car.h), opp = [];
-    this.bBack = 1e9;
+    this.bBack = 1e9; this.bStop = 1e9;
     let press = false, near = false, pushT = 0, pushF = 0;
     for (const o of others) {
       if (otherLevel(path, car, pr, o)) continue;
@@ -260,6 +261,7 @@ export class RacePlanAI extends RaceAI {
       const ext = Math.abs(Math.sin(dh)) * Lo / 2 + Math.abs(Math.cos(dh)) * Wo / 2, extU = Math.abs(Math.cos(dh)) * Lo / 2 + Math.abs(Math.sin(dh)) * Wo / 2;
       const stall = vo < 3 || Math.cos(dh) < 0.5;
       if (stall && !this.bJam && ds > 0 && ds - CL / 2 - extU < 6 && v < JAM_V && Math.abs(po.lat - pr.lat) < W / 2 + ext + this.margin + 0.3) this.bJam = { o: o.aiJam || o, t: 0, back: true, wait: 0, still: new Map() };
+      if (stall && ds > -CL) this.bStop = Math.min(this.bStop, ds);
       const seen = o.aiProf && o.aiProf.length === n, pp = seen ? o.aiProf : m.pp || prof, pace = (seen && o.aiPace) || 1;
       m.L ??= o.spec ? carLimits(o.spec) : this.lim;
       const aBo = (o.aiMrg?.brk || 0.9) * m.L.aBrk(Math.max(5, vo));

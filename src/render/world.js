@@ -126,11 +126,18 @@ function buildingMaterial() {
   return mat;
 }
 
+// 文字の看板の材質（両面）：裏から見たときは絵を左右に返し、どちらから見ても文字が読める
+export function signMat(map) {
+  const m = new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\n  diffuseColor *= texture2D( map, gl_FrontFacing ? vMapUv : vec2( 1.0 - vMapUv.x, vMapUv.y ) );\n#endif'); };
+  return m;
+}
 export function textSprite(text, color = '#fff', bg = 'rgba(0,0,0,0)', size = 64, glow = '#0ff') {
   const t = canvasTex(1024, 160, (g, w, h) => {
     g.fillStyle = bg; g.fillRect(0, 0, w, h);
     g.font = `bold ${size}px "Hiragino Sans","Noto Sans JP",sans-serif`;
     g.textAlign = 'center'; g.textBaseline = 'middle';
+    const tw = g.measureText(text).width; if (tw > w - 40) g.font = g.font.replace(/[\d.]+px/, `${Math.floor(size * (w - 40) / tw)}px`); // 長い文字は板に収まる大きさに
     g.shadowColor = glow; g.shadowBlur = 24;
     g.fillStyle = color; g.fillText(text, w / 2, h / 2);
   }, false);
@@ -378,7 +385,7 @@ export class World {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7, 0.5), mat);
         post.position.set(sx * (hw + 1.2), 3.5, 0); g.add(post);
       }
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2 + 2, 2.2), new THREE.MeshBasicMaterial({ map: textSprite(`${gt.label}  →`, '#ffffff', '#1f6b3a', 86, '#a6ffbf'), side: THREE.DoubleSide }));
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2 + 2, 2.2), signMat(textSprite(`${gt.label}  →`, '#ffffff', '#1f6b3a', 86, '#a6ffbf')));
       board.position.set(0, 6.4, 0); board.rotation.y = Math.PI; g.add(board);
       // 出口の光の帯
       const glow = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, 3), new THREE.MeshBasicMaterial({ color: 0x7dffb0, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
@@ -449,7 +456,7 @@ export class World {
     }
     const beam = new THREE.Mesh(new THREE.BoxGeometry(path.hw[0] * 2 + 2, 1.4, 0.4), gantryMat);
     beam.position.set(0, 7, 0); lg.add(beam);
-    const banner = new THREE.Mesh(new THREE.PlaneGeometry(path.hw[0] * 2, 1.2), new THREE.MeshBasicMaterial({ map: textSprite('START / FINISH', '#fff', '#101420', 80, '#ff2a6d'), side: THREE.DoubleSide }));
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(path.hw[0] * 2, 1.2), signMat(textSprite('START / FINISH', '#fff', '#101420', 80, '#ff2a6d')));
     banner.position.set(0, 7, -0.25); banner.rotation.y = Math.PI; lg.add(banner);
     g.add(lg);
     this.courseGroup = g;

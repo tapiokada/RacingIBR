@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import AMA from '../data/amagasaki.js';
 import { Corridor } from '../physics/track.js';
-import { canvasTex, asphaltTex, textSprite, rng } from './world.js';
+import { canvasTex, asphaltTex, textSprite, signMat, rng } from './world.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 export const AMA_LM = AMA.landmarks;
@@ -508,7 +508,7 @@ export class AmagasakiWorld {
 
   // 看板（両面）
   sign(text, x, y, z, rot, w = 10, h = 1.6, color = '#fff', bg = 'rgba(10,14,30,0.92)', glow = '#33e1ff') {
-    const mat = new THREE.MeshBasicMaterial({ map: textSprite(text, color, bg, Math.min(92, Math.floor(960 / Math.max(1, text.length))), glow), side: THREE.DoubleSide });
+    const mat = signMat(textSprite(text, color, bg, Math.min(92, Math.floor(960 / Math.max(1, text.length))), glow));
     const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
     s.position.set(x, y, z); s.rotation.y = rot; this.scene.add(s);
     return s;
@@ -572,7 +572,7 @@ export class AmagasakiWorld {
       const post = new THREE.MeshLambertMaterial({ color: 0x8a8e96 });
       for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.3, 6.8, 0.3), post); p.position.set(sd * (c.hw + 1.2), 3.4, 0); g.add(p); }
       const beam = new THREE.Mesh(new THREE.BoxGeometry(c.hw * 2 + 2.6, 0.3, 0.3), post); beam.position.y = 6.6; g.add(beam);
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.8), new THREE.MeshBasicMaterial({ map: textSprite('山手幹線  ← 園田  塚口 →', '#fff', 'rgba(0,70,160,0.97)', 84, '#7fb2ff'), side: THREE.DoubleSide }));
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.8), signMat(textSprite('山手幹線  ← 園田  塚口 →', '#fff', 'rgba(0,70,160,0.97)', 84, '#7fb2ff')));
       board.position.y = 7.4; g.add(board);
       g.position.set(c.x, 0, c.z); g.rotation.y = c.h; S.add(g);
     }
@@ -680,7 +680,7 @@ export class AmagasakiWorld {
     const chk = canvasTex(256, 32, (c) => { for (let a = 0; a < 32; a++) for (let b = 0; b < 4; b++) { c.fillStyle = (a + b) % 2 ? '#111' : '#eee'; c.fillRect(a * 8, b * 8, 8, 8); } }, false);
     const line = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.2), new THREE.MeshBasicMaterial({ map: chk }));
     line.rotation.x = -Math.PI / 2; line.rotation.z = h; line.position.set(x, C.y[0] + 0.06, z); g.add(line);
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(8, w), 1.2), new THREE.MeshBasicMaterial({ map: textSprite('START / FINISH', '#fff', 'rgba(0,0,0,0.9)', 100, '#33e1ff'), side: THREE.DoubleSide }));
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(8, w), 1.2), signMat(textSprite('START / FINISH', '#fff', 'rgba(0,0,0,0.9)', 100, '#33e1ff')));
     board.position.set(x, 5.6, z); board.rotation.y = h + Math.PI; g.add(board);
     const post = new THREE.MeshLambertMaterial({ color: 0x888c94 });
     for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.25, 6, 0.25), post); p.position.set(x + Math.cos(h) * sd * (w / 2 + 0.8), 3, z - Math.sin(h) * sd * (w / 2 + 0.8)); g.add(p); }

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { NODES, AREAS } from '../data/map.js';
 import { ROAD, TERRAIN, HarunaGround } from '../physics/touge.js';
 import { getHarunaCorridor } from '../physics/track.js';
-import { canvasTex, asphaltTex, textSprite, rng } from './world.js';
+import { canvasTex, asphaltTex, textSprite, signMat, rng } from './world.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 const N = ROAD.n;
@@ -347,7 +347,7 @@ export class HarunaWorld {
       const i = Math.round(s / 2);
       const pt = roadPoint(Math.min(N - 1, i), -(ROAD.hw[Math.min(N - 1, i)] + 1.2));
       const tex = textSprite(`${(s / 1000).toFixed(0)}km　標高${Math.round(ROAD.y[i])}m`, '#fff', '#1b5c2f', 70, '#7dffb0');
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.5), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.5), signMat(tex));
       sign.position.set(pt.x, pt.y + 2.2, pt.z); sign.rotation.y = Math.atan2(pt.tx, pt.tz);
       const pole = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.2, 0.08), poleMat);
       pole.position.set(pt.x, pt.y + 1.1, pt.z);
@@ -409,7 +409,7 @@ export class HarunaWorld {
       }
     }
     const tex = textSprite('伊香保温泉　石段街', '#fff', 'rgba(40,20,10,0.9)', 80, '#ffb35a');
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 0.9), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 0.9), signMat(tex));
     sign.position.set(base.x - dirx * 2, base.y + 3.2, base.z - dirz * 2); sign.rotation.y = Math.atan2(dirx, dirz);
     g.add(sign);
     // 温泉街の灯り
@@ -488,7 +488,7 @@ export class HarunaWorld {
       }
       const beam = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 2, 0.9, 0.4), gantryMat);
       beam.position.y = 6; lg.add(beam);
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, 0.8), new THREE.MeshBasicMaterial({ map: textSprite(label, '#fff', 'rgba(0,0,0,0.9)', 110, color), side: THREE.DoubleSide }));
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, 0.8), signMat(textSprite(label, '#fff', 'rgba(0,0,0,0.9)', 110, color)));
       board.position.set(0, 6, -0.22); board.rotation.y = Math.PI; lg.add(board);
       g.add(lg);
     }

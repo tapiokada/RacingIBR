@@ -23,7 +23,7 @@ import { rivalFuel } from '../physics/vehicle.js';
 import { addCupResult, cupDone, racePoints, medalOf, CUP_BY_ID, boostSkill, boostMargin, boostSpec, boostPlanS, fuelPerLapEst, fuelLoad, fuelLoadName, countArcade } from '../data/arcade.js';
 import { openSetup } from '../ui/setup.js';
 import { VIEW_NAMES } from '../render/cameras.js';
-import { LapTracker, Countdown, lastCornerStart, pauseMenu, raceStartS } from './common.js';
+import { LapTracker, Countdown, lastCornerStart, warmCar, pauseMenu, raceStartS } from './common.js';
 import { RaceLog, sectorGaps, worstSector, positionChartSvg, reviewTabs } from '../ui/racereview.js';
 import { buildSpec } from '../physics/spec.js';
 import { rivalStars, starText } from '../data/rivalmeta.js';
@@ -312,6 +312,7 @@ export class RaceWeekendMode {
     this.rulesOn = !this.wk.license && !this.wk.spectate && (this.game.settings.raceRules ?? 'std') !== 'off';
     this.hud.flash(PHASE_NAME[this.phase], 2.2, `${this.wk.layout.name}　${this.remain / 60}分`);
     if (Q) {
+      for (const e of this.cars) warmCar(e.car);
       for (const e of this.cars) if (e !== this.P && e.ai?.profile) { const pr = path.project(e.car.x, e.car.z), q = path.posAt(pr.s, path.lineOff?.[pr.i] || 0); e.car.place(q.x, q.z, q.h, Math.min(e.ai.profile[pr.i], 30) * 0.9); } // ライバルも走っている状態から
       this.rollFromCorner();
     }
@@ -324,7 +325,7 @@ export class RaceWeekendMode {
     const gap = (e) => { let d = path.project(e.car.x, e.car.z).s - s; if (d < -L / 2) d += L; if (d > L / 2) d -= L; return d; };
     for (let k = 0; k < 6 && this.cars.some((e) => e !== P && gap(e) > -30 && gap(e) < 45); k++) s -= 25; // ほかの車が近くにいるときは、手前へずらす
     const i = path.project(path.posAt(s, 0).x, path.posAt(s, 0).z).i, q = path.posAt(s, path.lineOff?.[i] || 0);
-    P.car.place(q.x, q.z, q.h, this.qStart.v);
+    P.car.place(q.x, q.z, q.h, this.qStart.vAt(i)); warmCar(P.car);
     const tr = this.trk.get(P).tr;
     tr.dist = s - L; tr.prevS = null; tr.hint = -1; tr.started = false; tr.sector = 0; tr.curSectors = []; tr.lap = 0;
     this.trk.get(P).lapOff = false;
@@ -337,9 +338,9 @@ export class RaceWeekendMode {
     if (this.state === 'run') this.remain -= dt;
     if (this.state === 'run' && this.remain <= 0) {
       this.remain = 0; this.endT = this.t; this.state = 'checker';
-      if (!this.trk.get(this.P).tr.started) { this.endTimed(false); return; } // アウトラップ中ならそのまま終了
       this.hud.flash('CHECKER', 2.2, '走行中の周を終えるとセッション終了');
     }
+    if (this.state === 'checker' && !this.trk.get(this.P).tr.started) { this.endTimed(false); return; } // アウトラップ中（チェッカーのあとにやり直した場合も）ならそのまま終了
     for (const [e, o] of this.trk) {
       const tr = o.tr;
       const ev = tr.update(e.car, this.t);
@@ -366,9 +367,9 @@ export class RaceWeekendMode {
   // 時間制セッションの HUD（時計・順位）
   timedHud() {
     const tr = this.trk.get(this.P).tr;
-    const cur = tr.started ? this.t - tr.lapStart : 0;
+    const cur = tr.started ? this.t - tr.lapStart : 0, out = this.phase === 'qualify' ? `最終コーナー ${this.qStart.right ? '右 →' : '← 左'}` : 'OUT LAP';
     const mm = Math.floor(this.remain / 60), ss = Math.floor(this.remain % 60);
-    this.hud.tc.innerHTML = `<div class="lap">${PHASE_NAME[this.phase]}　${this.state === 'run' ? `残り <b>${mm}:${String(ss).padStart(2, '0')}</b>` : '<b>CHECKER</b>'}</div><div class="time">${tr.started ? fmtTime(cur) : 'OUT LAP'}</div>`;
+    this.hud.tc.innerHTML = `<div class="lap">${PHASE_NAME[this.phase]}　${this.state === 'run' ? `残り <b>${mm}:${String(ss).padStart(2, '0')}</b>` : '<b>CHECKER</b>'}</div><div class="time">${tr.started ? fmtTime(cur) : out}</div>`;
     const times = this.bestTimes();
     const order = this.order(times).slice(0, 8);
     const best = times[order[0]];
@@ -970,12 +971,17 @@ export class RaceWeekendMode {
   }
 
   // ---------- 共通 ----------
+  drawMap() {
+    this.hud.drawMap(this.cars.map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, self: e === this.P, color: this.wk.license ? fieldColor(e.id) : this.wk.arcade ? MAP_COLORS.fresh : rivalMapColor(this.game.story, e.id) })).reverse());
+  }
+
   update(dt) {
     const g = this.game;
     if (this.paused) return;
     if (g.input.hitCode('Escape') && this.dqT == null && (this.state === 'run' || this.state === 'checker' || this.state === 'race' || this.state === 'grid')) { this.pause(); return; }
     if (this.roll) { // 予選の走り出しのカウント：全車・時計を止めておく
       this.roll.update(dt); this.timedHud(); g.rig.update(dt, this.P.model, this.P.car); this.session.updateAudio(this.P); this.hud.update(dt); this.hud.drawTach(this.P.car);
+      this.drawMap();
       return;
     }
     this.t += dt;
@@ -998,7 +1004,7 @@ export class RaceWeekendMode {
     this.session.updateAudio(this.P);
     this.hud.update(dt);
     this.hud.drawTach(this.P.car);
-    this.hud.drawMap(this.cars.map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, self: e === this.P, color: this.wk.license ? fieldColor(e.id) : this.wk.arcade ? MAP_COLORS.fresh : rivalMapColor(this.game.story, e.id) })).reverse());
+    this.drawMap();
   }
 
   pause() {
@@ -1037,7 +1043,7 @@ export class RaceWeekendMode {
       { label: '再開', action: resume },
       { label: '現在の順位', sub: 'ベストラップの順位とタイム差', action: () => this.showStandings() },
       { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECU', action: () => this.openSetting(resume) },
-      { label: this.phase === 'qualify' ? '最終コーナーからやり直す' : 'ホームストレートに戻る', sub: this.phase === 'qualify' ? 'ラインの手前の最終コーナーから、次のアタックを始める。残り時間はそのまま' : '残り時間はそのまま', action: () => { resume(); this.toPit(); } },
+      ...(this.state === 'checker' && this.phase === 'qualify' ? [] : [{ label: this.phase === 'qualify' ? '最終コーナーからやり直す' : 'ホームストレートに戻る', sub: this.phase === 'qualify' ? 'ラインの手前の最終コーナーから、次のアタックを始める。残り時間はそのまま' : '残り時間はそのまま', action: () => { resume(); this.toPit(); } }]), // チェッカーのあとは新しいアタックを始められない
       { label: `${PHASE_NAME[this.phase]}を終了して次へ進む`, sub: this.remain > 0 ? `残り${Math.ceil(this.remain / 60)}分。残り時間にライバルがタイムを上げ、順位が入れ替わることがあります` : '', action: () => { resume(); this.endTimed(true); } },
     ], resume);
   }

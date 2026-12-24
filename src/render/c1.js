@@ -10,7 +10,7 @@ import { CIRCUITS, SHUTO5, SHINKAN, SHINKAN_LANES, PA_LAYOUT, PA_ROWS, PA_PARKED
 import BLD from '../data/c1_buildings.js';
 import { CARS } from '../data/cars.js';
 import { buildCarModel } from './carModel.js';
-import { canvasTex, asphaltTex, textSprite, rng } from './world.js';
+import { canvasTex, asphaltTex, textSprite, signMat, rng } from './world.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 const DECK = 2.2; // 床版＋桁の厚さ
@@ -395,7 +395,7 @@ export class C1World {
       const half = Math.max(HF(i0) + 0.4, wide ? 6 : 4.4);
       const grp = new THREE.Group(); grp.position.set(p.x, p.y, p.z); grp.rotation.y = rot;
       const tex = textSprite(sgn.board || `${sgn.name}　300m`, '#ffffff', '#0b6a3a', wide ? 60 : 84, '#0b6a3a');
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(wide ? 11.5 : 7.4, 1.9), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(wide ? 11.5 : 7.4, 1.9), signMat(tex));
       board.position.set(0, 6.6, 0.05); board.rotation.y = Math.PI; grp.add(board);
       const beam = new THREE.Mesh(new THREE.BoxGeometry(half * 2, 0.35, 0.35), gantry); beam.position.set(0, 7.7, 0.25); grp.add(beam);
       for (const sd of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, 7.7, 0.3), gantry); post.position.set(sd * half, 3.85, 0.25); grp.add(post); }
@@ -628,7 +628,7 @@ export class C1World {
     const line = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.2), new THREE.MeshBasicMaterial({ map: chk }));
     line.rotation.x = -Math.PI / 2; line.rotation.z = Math.atan2(p.tx, p.tz); line.position.set(p.x, p.y + 0.05, p.z);
     g.add(line);
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.2), new THREE.MeshBasicMaterial({ map: textSprite('START / FINISH', '#fff', 'rgba(0,0,0,0.9)', 100, '#33e1ff'), side: THREE.DoubleSide }));
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.2), signMat(textSprite('START / FINISH', '#fff', 'rgba(0,0,0,0.9)', 100, '#33e1ff')));
     board.position.set(p.x, p.y + 7.2, p.z); board.rotation.y = Math.atan2(p.tx, p.tz) + Math.PI;
     g.add(board);
     this.scene.add(g);

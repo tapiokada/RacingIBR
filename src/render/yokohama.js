@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import YK from '../data/yokohama.js';
 import { SHINKAN } from '../physics/circuit.js';
 import { Corridor } from '../physics/track.js';
-import { canvasTex, asphaltTex, textSprite, rng } from './world.js';
+import { canvasTex, asphaltTex, textSprite, signMat, rng } from './world.js';
 import { Merge } from './amagasaki.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
@@ -932,7 +932,7 @@ export class YokohamaWorld {
 
   // 看板（両面）
   sign(text, x, y, z, rot, w = 10, h = 1.6, color = '#fff', bg = 'rgba(10,14,30,0.92)', glow = '#33e1ff') {
-    const mat = new THREE.MeshBasicMaterial({ map: textSprite(text, color, bg, Math.min(92, Math.floor(960 / Math.max(1, text.length))), glow), side: THREE.DoubleSide });
+    const mat = signMat(textSprite(text, color, bg, Math.min(92, Math.floor(960 / Math.max(1, text.length))), glow));
     const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
     s.position.set(x, y, z); s.rotation.y = rot; this.scene.add(s);
     return s;
@@ -972,7 +972,7 @@ export class YokohamaWorld {
       const g = new THREE.Group(), w = c.hw + 2.2, red = new THREE.MeshLambertMaterial({ color: 0xc8202a, emissive: 0x3a0808 }), roof = new THREE.MeshLambertMaterial({ color: 0x1f7a4a, emissive: 0x06200f }), gold = new THREE.MeshLambertMaterial({ color: 0xe8c050, emissive: 0x5a4010 });
       for (const sd of [-1, -0.36, 0.36, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 7.5, 10), red); p.position.set(sd * w, 3.75, 0); g.add(p); }
       for (const [y, wd] of [[7.6, 2 * w + 2.4], [9.6, w * 0.9]]) { const r = new THREE.Mesh(new THREE.BoxGeometry(wd, 0.5, 2.6), roof); r.position.y = y; g.add(r); const b = new THREE.Mesh(new THREE.BoxGeometry(wd - 1, 1.1, 0.9), red); b.position.y = y - 0.8; g.add(b); }
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.2), new THREE.MeshBasicMaterial({ map: textSprite('港華街', '#ffe08a', 'rgba(120,10,10,0.98)', 92, '#ffd24a'), side: THREE.DoubleSide }));
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.2), signMat(textSprite('港華街', '#ffe08a', 'rgba(120,10,10,0.98)', 92, '#ffd24a')));
       board.position.set(0, 6.6, 0.5); g.add(board);
       const tip = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), gold); tip.position.y = 10.4; g.add(tip);
       g.position.set(c.x, c.y, c.z); g.rotation.y = c.h; S.add(g);
@@ -987,7 +987,7 @@ export class YokohamaWorld {
       const arch = new THREE.Mesh(new THREE.TorusGeometry(w, 0.25, 8, 32, Math.PI), mat); arch.position.y = 3; g.add(arch);
       for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 3, 8), mat); p.position.set(sd * w, 1.5, 0); g.add(p); }
       const bird = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.6, 4), new THREE.MeshLambertMaterial({ color: 0xe8c050, emissive: 0x5a4010 })); bird.rotation.z = Math.PI / 2; bird.position.y = 3 + w + 0.6; g.add(bird);
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(7, 0.9), new THREE.MeshBasicMaterial({ map: textSprite(L.motomachi.name, '#fff', 'rgba(20,30,60,0.95)', 80, '#9fd0ff'), side: THREE.DoubleSide }));
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(7, 0.9), signMat(textSprite(L.motomachi.name, '#fff', 'rgba(20,30,60,0.95)', 80, '#9fd0ff')));
       board.position.y = 3 + w * 0.75; g.add(board);
       g.position.set(c.x, c.y, c.z); g.rotation.y = c.h; S.add(g);
     }
@@ -1306,7 +1306,7 @@ export class YokohamaWorld {
     const chk = canvasTex(256, 32, (c) => { for (let a = 0; a < 32; a++) for (let b = 0; b < 4; b++) { c.fillStyle = (a + b) % 2 ? '#111' : '#eee'; c.fillRect(a * 8, b * 8, 8, 8); } }, false);
     const line = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.2), new THREE.MeshBasicMaterial({ map: chk }));
     line.rotation.x = -Math.PI / 2; line.rotation.z = h; line.position.set(x, y + 0.08, z); g.add(line);
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(8, w), 1.2), new THREE.MeshBasicMaterial({ map: textSprite('START / FINISH', '#fff', 'rgba(0,0,0,0.9)', 100, '#33e1ff'), side: THREE.DoubleSide }));
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(8, w), 1.2), signMat(textSprite('START / FINISH', '#fff', 'rgba(0,0,0,0.9)', 100, '#33e1ff')));
     board.position.set(x, y + 5.6, z); board.rotation.y = h + Math.PI; g.add(board);
     const post = new THREE.MeshLambertMaterial({ color: 0x888c94 });
     for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.25, 6, 0.25), post); p.position.set(x + Math.cos(h) * sd * (w / 2 + 0.8), y + 3, z - Math.sin(h) * sd * (w / 2 + 0.8)); g.add(p); }

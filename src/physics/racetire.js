@@ -90,6 +90,9 @@ export class RaceTires {
   // ピットで履き替えた新品：タイヤウォーマーで温めてある（適温の下限の 10°C 下）
   warm() { this.T.fill(this.c.lo - 10); this.update(); return this; }
 
+  // 走って温まった状態（予選の走り出し）：適温の範囲の下の方
+  hot() { this.T.fill(Math.min(this.c.lo + 5, this.c.hi)); this.update(); return this; }
+
   avgLife() { return (this.life[0] + this.life[1] + this.life[2] + this.life[3]) / 4; }
 }
 

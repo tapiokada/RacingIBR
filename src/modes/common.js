@@ -7,6 +7,12 @@ import { currentEQ } from './story.js';
 import { storyPart, clueCount, CLUE_NEED, rumorRival, rumorRivals, CLUES, prog, PARTS as STORY_PARTS } from '../data/storyparts.js';
 import { QUEST_BY_ID } from '../data/quests.js';
 
+// 走り出しの前に、タイヤ（レーシングタイヤ）とブレーキを、走って温まった状態にする
+export function warmCar(car) {
+  if (car.rt?.hot) car.rt.hot();
+  if (car.spec.brakeHeat) car.brakeT = Math.max(car.brakeT, car.spec.brakeHeat.pad.warm);
+}
+
 // 予選のアタックを始める所：最終コーナー（シケインを含む）の入口と、そこを曲がれる速さ。
 // スタートラインから手前へたどって最初の、はっきり減速するコーナーの一番遅い点を見つけ、そこから目標の速さが 1.25 倍になる所（120m まで）戻る。
 // そこから走れば、ラインを 2 周目以降とほぼ同じ速さで越える（1 周目からふつうの 1 周になる）
@@ -26,8 +32,10 @@ export function lastCornerStart(path, spec, skill = 0.88) {
   }
   if (m < 0) m = path.project(path.posAt(-300, 0).x, path.posAt(-300, 0).z).i;
   let i = m, d = 0;
-  while (d < 120 && v[i] < v[m] * 1.25) { i = at(i - 1); d += path.lseg[i]; }
-  return { i, s: path.s[i], v: Math.min(v[i], v[m] * 1.25), lat: path.lineOff?.[i] || 0 };
+  // 曲がり始めの直前ではなく、35m は手前から
+  while (d < 120 && (v[i] < v[m] * 1.25 || d < 35)) { i = at(i - 1); d += path.lseg[i]; }
+  let turn = 0; for (let j = i, c = 0; c < 200 && j !== at(m + 3); c++, j = at(j + 1)) turn += path.curv[j] * path.lseg[j];
+  return { i, s: path.s[i], v: Math.min(v[i], v[m] * 1.25), lat: path.lineOff?.[i] || 0, right: turn > 0, vAt: (k) => Math.min(v[at(k)], v[m] * 1.25) }; // right：右コーナーか、vAt：点 k での走り出しの速さ
 }
 
 export class LapTracker {

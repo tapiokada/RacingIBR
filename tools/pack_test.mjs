@@ -28,7 +28,7 @@ const jobs = [], lvs = E.LV ? [E.LV] : ['mid', 'pro'], F = !!E.FAST;
 for (const lv of lvs) {
   if (!E.ONLY || E.ONLY === 'pack') for (const k of F ? ['hp-side-8', 'hp-stop-13', 'str-side-8'] : ['hp-side', 'hp-stop', 'str-side'].flatMap((a) => [8, 10, 13, 16].map((g) => `${a}-${g}`))) jobs.push(`pack:${lv}:${k}`);
   const on = (k) => !E.ONLY || E.ONLY === k;
-  if (on('pack8')) for (const k of F ? ['tsukuba_2000'] : ['tsukuba_2000', 'suzuka_gp', 'fuji_gp']) jobs.push(`pack8:${lv}:${k}`);
+  if (on('pack8')) for (const k of F ? ['tsukuba_2000'] : ['tsukuba_2000', 'suzuka_gp', 'fuji_gp', 'sodegaura_gp', 'motegi_gp', 'sugo_gp']) jobs.push(`pack8:${lv}:${k}`);
   if (on('two')) for (const k of F ? ['suzuka_gp'] : ['tsukuba_2000', 'suzuka_gp', 'fuji_gp', 'sugo_gp']) for (const w of F ? ['line', 'cross'] : ['line', 'cross', 'gate']) jobs.push(`two:${lv}:${k}:${w}`);
   if (on('solo')) for (const [k, car] of F ? [['sugo_gp', '86-GR'], ['suzuka_gp', 'GT3-997']] : [['sugo_gp', '86-GR'], ['sugo_gp', 'GT3-997'], ['suzuka_gp', 'GT3-997'], ['motegi_gp', '86-GR'], ['sodegaura_gp', '86-GR']]) for (const w of ['str', 'brk']) for (const y of F ? [0] : [0, 90]) for (const v of F ? [50] : [30, 50]) jobs.push(`solo:${lv}:${k}:${car}-${w}-${y}-${v}`);
   if (!E.ONLY || E.ONLY === 'grid') for (const s of F ? [1, 4] : [0, 1, 2, 3, 4, 5, 6]) for (const sd of F ? [1] : [1, 2]) jobs.push(`grid:${lv}:${s}:${sd}`);
@@ -49,11 +49,11 @@ for (const j of jobs) {
   const ok = r && (kind === 'see' ? r.bad === 0 : kind === 'obs' ? Math.abs(r.ratio - 1) <= (j.endsWith(':100') ? 0.05 : 0.15) : r.stuck <= STUCK[kind]);
   if (!ok && !OLD) ng++;
   console.log(`${ok ? 'OK ' : 'NG '} ${j}  ${r ? r.text : '結果なし'}`);
-  if (r && kind !== 'obs' && kind !== 'see') { const s = (sum[`${kind} ${lv}`] ||= { n: 0, hit: 0, sc: 0, ng: 0, top: 0 }); s.n++; s.hit += r.hits; s.sc += r.hits > 0; s.top = Math.max(s.top, r.top); s.ng += !ok; }
+  if (r && kind !== 'obs' && kind !== 'see') { const s = (sum[`${kind} ${lv}`] ||= { n: 0, hit: 0, sc: 0, ng: 0, top: 0, wall: 0, st: 0 }); s.n++; s.hit += r.hits; s.sc += r.hits > 0; s.top = Math.max(s.top, r.top); s.ng += !ok; s.wall += r.wall; s.st = Math.max(s.st, r.stuck); }
 }
 for (const [k, s] of Object.entries(sum)) {
   const ok = s.hit / s.n <= MAX_HIT[k.split(' ')[0]] * (F && s.n < 5 ? 2 : 1); /* FAST は場面が 2〜3 しかなく、1 場面の偏りが大きいので 2 倍まで */ if (!ok && !OLD) ng++;
-  console.log(`${ok ? 'OK ' : 'NG '} ${k}：${s.n} 場面  立ち往生 ${s.ng}  接触のあった場面 ${s.sc}  接触 ${s.hit} 回（1 場面 ${(s.hit / s.n).toFixed(2)}・最も強い ${(s.top * 3.6).toFixed(0)}km/h）`);
+  console.log(`${ok ? 'OK ' : 'NG '} ${k}：${s.n} 場面  立ち往生 ${s.ng}  接触のあった場面 ${s.sc}  接触 ${s.hit} 回（1 場面 ${(s.hit / s.n).toFixed(2)}・最も強い ${(s.top * 3.6).toFixed(0)}km/h）  壁 ${s.wall}  止まった最長 ${s.st.toFixed(1)}s`);
 }
 if (ng) { console.log(`不合格 ${ng}`); process.exit(1); }
 console.log(OLD ? '比べるだけ（判定なし）' : `すべて合格（${jobs.length}）`);
@@ -95,7 +95,7 @@ function job(J) {
     return { bad: bad + cross, text: `3.5 秒先が見えない地点 ${bad}/${path.n}  立体交差の別の道の車を見た ${cross}/${nc}` };
   }
   const cars = [], ais = [], T = kind === 'grid' ? 45 : kind === 'solo' ? 25 : 60;
-  let hits = 0, hT = -9, wall = 0, top = 0;
+  let hits = 0, wall = 0, top = 0; const hT = new Map(), wT = new Map(); // 組ごと・車ごとに 1 秒に 1 回まで数える
   if (kind !== 'grid') {
     const [w, how, g] = kind === 'pack' ? a.split('-') : ['hp', 'side', 10];
     let iC = 0, best = [0, 0], cur = 0, st = 0;
@@ -137,12 +137,12 @@ function job(J) {
       }
       for (const c of dead) { c.input = { throttle: 0, brake: 1, steer: 0 }; hide(c); }
     }
-    for (const c of cars) { c.step(dt); if (resolveWalls(c, path.corridor) > 0) wall++; }
+    for (const c of cars) { c.step(dt); if (resolveWalls(c, path.corridor) > 0.5) { if (t - (wT.get(c) ?? -9) > 1) wall++; wT.set(c, t); } }
     for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
       const p = cars[i], q = cars[j];
-      if (Math.abs(p.x - q.x) < 8 && Math.abs(p.z - q.z) < 8 ){ const r = collideCars(p, q); top = Math.max(top, r / Math.min(p.spec.mass, q.spec.mass)); if (r > 0.05 && t - hT > 1) { hits++; hT = t; } }
+      if (Math.abs(p.x - q.x) < 8 && Math.abs(p.z - q.z) < 8 ){ const r = collideCars(p, q); top = Math.max(top, r / Math.min(p.spec.mass, q.spec.mass)); const id = i * 99 + j; if (r > 0.05) { if (t - (hT.get(id) ?? -9) > 1) hits++; hT.set(id, t); } }
     }
   }
   const stuck = Math.max(...ais.map((e) => e.mx)), dist = ais.map((e) => Math.round(e.d));
-  return { hits, stuck, dist, top, text: `接触 ${hits}${hits ? `（最も強い ${(top * 3.6).toFixed(0)}km/h）` : ''}  立ち往生の最長 ${stuck.toFixed(1)}s  進んだ距離 ${dist.join('/')}m${wall ? '  壁 ' + wall : ''}` };
+  return { hits, stuck, dist, top, wall, text: `接触 ${hits}${hits ? `（最も強い ${(top * 3.6).toFixed(0)}km/h）` : ''}  立ち往生の最長 ${stuck.toFixed(1)}s  進んだ距離 ${dist.join('/')}m${wall ? '  壁 ' + wall : ''}` };
 }
