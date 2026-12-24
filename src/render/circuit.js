@@ -391,7 +391,7 @@ export class CircuitWorld {
     }
     // ピットビル2階の看板
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(60, 2.4), new THREE.MeshBasicMaterial({ map: textSprite(SIGN_TEXT[C.id][0], '#fff', 'rgba(20,40,80,0.95)', 92, '#4ad'), side: THREE.DoubleSide }));
-    { const i = idxAt(s0 + span * 0.45); const p = pt(i, wallLat(i) + 10.7); sign.position.set(p.x, p.y + 7.6, p.z); sign.rotation.y = Math.atan2(p.tx, p.tz) - Math.PI / 2; g.add(sign); }
+    { const i = idxAt(s0 + span * 0.45); const p = pt(i, wallLat(i) + 10.7); sign.position.set(p.x, p.y + 7.6, p.z); sign.rotation.y = Math.atan2(p.tx, p.tz) + Math.PI / 2; g.add(sign); } // 表をコースの側へ（裏から見ると文字が左右逆になる）
     // コントロールタワー（コントロールライン付近）
     {
       const i = idxAt(6);
@@ -406,7 +406,7 @@ export class CircuitWorld {
       g.add(tower, glass, roof);
       const t = new THREE.Mesh(new THREE.PlaneGeometry(14, 2), new THREE.MeshBasicMaterial({ map: textSprite(SIGN_TEXT[C.id][1], '#fff', 'rgba(170,20,30,0.95)', 90, '#f66'), side: THREE.DoubleSide }));
       const q = pt(i, wallLat(i) + 11 + 2.9);
-      t.position.set(q.x, q.y + 10, q.z); t.rotation.y = rot - Math.PI / 2;
+      t.position.set(q.x, q.y + 10, q.z); t.rotation.y = rot + Math.PI / 2;
       g.add(t);
       // スタートシグナル（コントロールラインの上のガントリー）
       const p0 = pt(0, 0);
@@ -495,7 +495,7 @@ export class CircuitWorld {
     const i = idxAt(10);
     const p = pt(i, -(C.hw[i] + C.runL[i] + 4.2));
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(40, 2), new THREE.MeshBasicMaterial({ map: textSprite('MAIN GRANDSTAND', '#fff', 'rgba(30,30,40,0.95)', 96, '#fc6'), side: THREE.DoubleSide }));
-    sign.position.set(p.x, p.y + 9.6, p.z); sign.rotation.y = Math.atan2(C.tx[i], C.tz[i]) + Math.PI / 2;
+    sign.position.set(p.x, p.y + 9.6, p.z); sign.rotation.y = Math.atan2(C.tx[i], C.tz[i]) - Math.PI / 2;
     g.add(sign);
     S.add(g);
   }

@@ -558,7 +558,7 @@ export class RaceWeekendMode {
       const d = x.o.tr.dist - myD, ahead = d >= 0;
       if (this.endu && Math.abs(d) >= this.path.length) { const n = Math.floor(Math.abs(d) / this.path.length); return `${ahead ? '−' : '+'}${n}Lap`; }
       const t = ahead ? passTime(x.o.hist, myD) : passTime(po.hist, x.o.tr.dist);
-      if (t == null) return `${ahead ? '−' : '+'}${(Math.abs(d) / Math.max(8, Math.abs(this.P.car.vu))).toFixed(1)}s`; // 記録がまだない（スタート直後）：距離÷自分の速さの見込み
+      if (t == null) return `${ahead ? '−' : '+'}${Math.min(this.raceT, Math.abs(d) / Math.max(8, Math.abs(this.P.car.vu), Math.abs(x.e.car?.vu || 0))).toFixed(1)}s`; // 記録がまだない（スタート直後）：距離÷速い方の車の速さの見込み（レースの経過時間は越えない）
       return `${ahead ? '−' : '+'}${Math.max(0, this.raceT - t).toFixed(1)}s`;
     };
     // 順位の変化（スタートから3秒以降）：光と音で知らせる

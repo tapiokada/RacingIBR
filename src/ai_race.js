@@ -12,7 +12,7 @@
 // 走りの基本（ライン・ブレーキの計画・ハンドル・ミス・タイヤ）は RaceAI をそのまま使う：
 // RaceAI.update にはほかの車を渡さず（元の AI の回避・追い抜きは動かない）、選んだ横のずれ（offTarget）と速さの上限だけを外から与える。
 // サーキットの中級・上級だけ。初級・特級・超級・ニュルの混走では RaceAI と同じ（bOn が false）。
-import { RaceAI } from './ai.js';
+import { RaceAI, steerToward } from './ai.js';
 import { offsetCornerV, brakeShare } from './aiplan.js';
 import { carLimits } from './physics/limits.js';
 
@@ -20,6 +20,10 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const G = 9.81, VMAX = 95;
 const OFFS = [-4.5, -3, -1.5, 0, 1.5, 3, 4.5]; // 候補：ラインからの横のずれ[m]（+ が右）。ヘアピンのイン側に止まった車の横を抜けるには ±3m では足りない
 const DT_P = 0.2, HOR = 4.0; // 予測の刻み・先読み[s]
+const LAT_A = 2; // 横の速さを変えられる割合[m/s²]
+const HIT_F = 0.25; // 止まった車に対して速さを抑えるのは、横のすき間が margin より 0.15m 以上足りないときだけ（かすめる余地だけで止まると、横を抜けられる車の後ろで止まっていた）
+const ROOM = 2.5; // 止まった車の後ろに足す間[m]（横へ出るハンドルを切れるだけ空ける）
+const JAM_V = 2.5; // 止まった車の後ろで詰まったとみる速さ[m/s]
 const OBS_L = 100; // 相手の走りを見る区間の長さ[m]
 const PLAN_DT = 1 / 30; // 選び直す間隔[s]（その間も速さの上限は毎回の位置で計算する）
 const W_RISK = 4; // ぶつかる危険：重なる時間 1 秒あたりの損失[s]
@@ -42,7 +46,7 @@ export class RacePlanAI extends RaceAI {
   constructor(car, path, skill = 0.85, opts = {}) {
     super(car, path, skill, opts);
     this.bOn = !!(this.craft && this.P); // サーキットの中級・上級（計算した目標速度で走る AI）だけ。ほかはRaceAI のまま
-    this.bSel = OFFS.indexOf(0); this.bT = 0; this.bOff = 0; this.bMem = new WeakMap(); this.bCap = []; this.bWhy = ''; this.bBack = 1e9;
+    this.bSel = OFFS.indexOf(0); this.bT = 0; this.bOff = 0; this.bMem = new WeakMap(); this.bCap = []; this.bWhy = ''; this.bBack = 1e9; this.bJam = null;
     this.dbg = false; // true：候補ごとの損（時間・後ろにつく・危険）を bWhy に出す（tools の TRB=2）
     if (this.bOn) this.bInit();
   }
@@ -89,11 +93,13 @@ export class RacePlanAI extends RaceAI {
   // 比べた実際の速さの比 R を覚え、自分の計画に掛けたもの（m.pp）を相手の計画とみる。まだ見ていない区間は、これまでの平均 m.r
   bObs(m, vo, i, spec, tt) {
     const path = this.path, prof = this.profile, nb = Math.max(1, Math.round(path.length / OBS_L)), b = Math.min(nb - 1, Math.floor((path.s[i] / path.length) * nb));
-    if (!m.R) { m.R = new Float32Array(nb); m.r = 1; m.nR = 0; m.b = b; m.vi = vo; m.sv = m.si = 0; m.pp = prof; }
+    if (!m.R) { m.R = new Float32Array(nb); m.r = 1; m.b = b; m.vi = vo; m.sv = m.si = 0; m.pp = prof; }
     m.vi = Math.min(prof[i], m.vi + (spec ? accOf(spec, m.vi) : 3) * tt); m.sv += vo * tt; m.si += m.vi * tt;
     if (b === m.b) return;
+    if (m.b < 0) { m.b = b; m.vi = vo; m.sv = m.si = 0; m.part = true; return; }
+    if (m.part) { m.part = false; m.b = b; m.vi = vo; m.sv = m.si = 0; return; } // 途中から見た区間は数えない
     const x = clamp(m.sv / Math.max(0.1, m.si), 0.5, 1.1);
-    m.R[m.b] = x; m.nR = Math.min(nb, m.nR + 1); m.r += (x - m.r) / m.nR;
+    m.R[m.b] = x; { let q = 0, w = 0; for (const y of m.R) if (y) { q += y; w++; } m.r = q / w; } // まだ見ていない区間は、見た区間（同じ区間は最新の 1 回）の平均とみる。「同じ速さ」を足して控えめにすると、遅い車に気付くのが遅れて接触が増えた（上級の 10% 遅いプレイヤー役 4 走行で 0 → 4 回）
     m.b = b; m.vi = vo; m.sv = m.si = 0;
     this.bTc.delete(m.pp);
     m.pp = Float32Array.from(prof, (p, q) => p * (m.R[Math.min(nb - 1, Math.floor((path.s[q] / path.length) * nb))] || m.r));
@@ -105,6 +111,7 @@ export class RacePlanAI extends RaceAI {
     const pr = path.project(car.x, car.z, this.hint);
     this.clockB = (this.clockB || 0) + dt;
     if ((this.bT -= dt) <= 0) { this.bT = PLAN_DT; this.bPlan(pr, v, others); }
+    if (this.bJam) { if (this.bUnjam(dt, pr, v, others)) return; this.bOff = pr.lat - path.lineOff[pr.i]; this.offTarget = this.bOff; }
     // 横のずれ：選んだ候補へ、横へ動く速さの上限（中級は小さめ：先読みの点へ向けて切るハンドルで行き過ぎない）で寄せる
     const tgt = OFFS[this.bSel], rL = this.bRate(v) * dt;
     this.bOff += clamp((tgt - this.bOff) * Math.min(1, dt * 4), -rL, rL);
@@ -115,7 +122,7 @@ export class RacePlanAI extends RaceAI {
       const o = c.o, po = path.project(o.x, o.z, c.h);
       let ds = po.s - pr.s; if (!path.open) { if (ds < -path.length / 2) ds += path.length; if (ds > path.length / 2) ds -= path.length; }
       const vo = Math.max(0, o.vu * Math.cos(o.h - Math.atan2(path.tx[po.i], path.tz[po.i])));
-      const g = ds - CL / 2 - c.extU - FOL_G(v);
+      const g = ds - CL / 2 - c.extU - FOL_G(v) - c.room;
       cap = Math.min(cap, vo + Math.max(-3, g) * 0.9 + (g > 0 ? 1e9 : 0), Math.sqrt(vo * vo + 2 * 0.6 * aB * Math.max(0, g)));
     }
     this.bVCap = cap;
@@ -143,7 +150,53 @@ export class RacePlanAI extends RaceAI {
     }
   }
 
-  bPace() { return (this.rc ? this.rc.pace * this.rc.form : 1) * this.boost; } // 計画の目標速度に対する今の速さ（周ごとのばらつき・調子・燃費走行）
+  // 止まった車の後ろで詰まった（bJam）：①バンパーの間が 5m になるまで下がる（後ろの車の手前まで）→ ②空いた側の横の位置 X を通って、歩く速さで横を抜ける。
+  // 抜けた・相手が動いた・20 秒たったら終わり（false）
+  bUnjam(dt, pr, v, others) {
+    const J = this.bJam, car = this.car, path = this.path, W = car.spec.car.width, CL = car.spec.car.length, o = J.o;
+    const po = path.project(o.x, o.z, -1), dsOf = (p) => { let d = p.s - pr.s; if (!path.open) { if (d < -path.length / 2) d += path.length; if (d > path.length / 2) d -= path.length; } return d; };
+    const dh = o.h - Math.atan2(path.tx[po.i], path.tz[po.i]), Lo = o.spec?.car?.length || CL, Wo = o.spec?.car?.width || W;
+    const ext = Math.abs(Math.sin(dh)) * Lo / 2 + Math.abs(Math.cos(dh)) * Wo / 2, extU = Math.abs(Math.cos(dh)) * Lo / 2 + Math.abs(Math.sin(dh)) * Wo / 2, ds = dsOf(po), gap = ds - CL / 2 - extU;
+    J.t += dt; this.stuck = 0; this.stuckLong = 0; this.mistake = null;
+    if (ds < -(CL / 2 + extU) || ds > 25 || Math.abs(o.vu) > 4 || J.t > 20 || Math.abs(pr.lat) > path.hw[pr.i] + 1) { this.bJam = null; if (car.gear < 1) car.gear = 1; return false; }
+    // 近くの動ける車：前後 d・横 l・速さ
+    const near = others.filter((c) => c !== o && Math.abs(c.x - car.x) < 14 && Math.abs(c.z - car.z) < 14).map((c) => { const q = path.project(c.x, c.z, -1); return { d: dsOf(q), l: q.lat, vu: c.vu }; });
+    const lim = path.hw[po.i] - W / 2, XS = [-1, 1].map((s) => po.lat + s * (W / 2 + ext + 0.8)), miss = XS.map((x) => Math.max(0, Math.abs(x) - lim));
+    if (!J.side) { const c = XS.map((x, k) => miss[k] * 10 + Math.abs(x - pr.lat)); J.side = c[0] <= c[1] ? -1 : 1; }
+    const X = clamp(XS[J.side < 0 ? 0 : 1], -lim, lim), myH = car.h - Math.atan2(path.tx[pr.i], path.tz[pr.i]);
+    // すれ違えるか：相手の側の前の角で見る（鼻先が外を向いていれば、進むほど離れる）
+    const clear = ((pr.lat - po.lat) - Math.sin(myH) * CL / 2) * J.side - Math.abs(Math.cos(myH)) * W / 2 > ext + 0.15;
+    const st = (() => { const p = path.posAt(pr.s + (gap > 0 && !clear ? clamp(gap, 3, 7) : 7), clear ? X : clamp(X + (X - pr.lat), -lim - 0.3, lim + 0.3)); return steerToward(car, p.x, p.z); })();
+    let rear = 1e9; for (const q of near) if (q.d < 0 && Math.abs(q.l - pr.lat) < W + 0.6) rear = Math.min(rear, -q.d - CL);
+    // 順番：止まった車に近い車から抜ける。前に詰まっている車がいる間は、その車が下がれるだけ（5m）空けて待つ（まっすぐ下がる。同時に動くと、よけ合って絡んだ）
+    if (!clear || gap > 1) {
+      const lead = near.filter((q) => q.d > 0.5 && q.d < ds + 2 && q.vu < 2.5);
+      if (lead.length) {
+        const g = Math.min(...lead.filter((q) => Math.abs(q.l - pr.lat) < W + 0.8).map((q) => q.d - CL), 1e9);
+        const bk = g < 5 && rear > 1; J.t -= dt * 0.5; // 待つ間は、あきらめるまでの時間を半分の速さで数える
+        if (bk && car.gear !== -1 && car.speed < 1) car.gear = -1;
+        car.input = { throttle: 0, brake: bk ? 0 : 0.8, reverse: bk && car.gear === -1 && v < 2.5 ? 0.7 : 0, steer: 0 };
+        J.back = false; J.wait = 0; car.aiPace = this.bPace();
+        return true;
+      }
+    }
+    if (J.back) J.bt = (J.bt || 0) + dt;
+    if (J.back && (clear && !J.n || gap > (J.n ? J.g0 + 4 : 5) || rear < 0.6 || J.bt > 4)) { J.back = false; J.wait = 0; J.bt = 0; }
+    if (J.back) { car.input = { throttle: 0, brake: 0, reverse: v < 2.5 ? 0.7 : 0, steer: -st }; if (car.gear !== -1 && car.speed < 1) car.gear = -1; }
+    else {
+      if (car.gear < 1 && car.speed < 1.5) car.gear = 1;
+      const block = near.some((q) => q.d > 0 && q.d < CL + 1.5 && Math.abs(q.l - pr.lat) < W + 0.2) || near.some((q) => Math.abs(q.d) <= CL && (q.l - pr.lat) * (X - pr.lat) > 0 && Math.abs(q.l - pr.lat) < W + 0.7 && Math.abs(X - pr.lat) > 0.4);
+      const front = !clear && gap < 0.7; // もう前に進めない：もう一度下がる
+      if (v < 0.3 && car.gear >= 1) J.wait += dt; else if (v > 0.8) J.wait = 0;
+      if (J.wait > (block ? 1.5 : 0.8) && rear > 1) { J.back = true; J.n = (J.n || 0) + 1; J.g0 = Math.max(1, gap); } // 前へ進めない（ほかの車にふさがれたときも）：もう一度、4m 下がる。列の最後の車から順に空く
+      const vt = block || front ? 0 : clear ? 7 : 3, go = car.gear >= 1;
+      car.input = go ? { throttle: clamp((vt - v) * 0.4, 0, 0.6), brake: v > vt + 0.5 || !vt ? 0.6 : 0, steer: st } : { throttle: 0, brake: 1, steer: st };
+    }
+    car.aiPace = this.bPace();
+    return true;
+  }
+
+  bPace() { return (this.rc ? this.rc.pace * this.rc.form : 1) * this.boost * this.tyreK(); } // 計画の目標速度に対する今の速さ（タイヤの減りと温度・周ごとのばらつき・調子・燃費走行）
   bRate(v) { return this.level === 'mid' ? clamp(60 / Math.max(v, 1), 1.2, 2.5) : clamp(90 / Math.max(v, 1), 1.5, 3.5); } // 横へ動く速さの上限[m/s]
 
   // 候補を選ぶ（PLAN_DT ごと）
@@ -178,12 +231,13 @@ export class RacePlanAI extends RaceAI {
       if (Math.abs(u) < 12 && Math.abs(ds) > 15) { if (Math.abs(w) < 8) ds = u; else continue; } // ヘアピンの反対側の車
       const dh = o.h - Math.atan2(path.tx[po.i], path.tz[po.i]), vo = o.vu * Math.cos(dh), dev = po.lat - path.lineOff[po.i];
       if (m.t != null && this.clockB > m.t) { const tt = this.clockB - m.t, f = Math.min(1, tt / 0.3); m.a += ((vo - m.v) / tt - m.a) * f; m.dv += ((dev - m.dev) / tt - m.dv) * f; } else { m.a = 0; m.dv = 0; }
-      if (!o.aiProf && Math.abs(po.lat) < path.hw[po.i] + 2) this.bObs(m, Math.max(0, vo), po.i, o.spec, m.t != null ? this.clockB - m.t : 0);
+      if (!o.aiProf && Math.abs(po.lat) < path.hw[po.i] + 2) { const tt = m.t != null ? this.clockB - m.t : 0; if (tt > 0.3 && m.R) { m.b = -1; } this.bObs(m, Math.max(0, vo), po.i, o.spec, tt > 0.3 ? 0 : tt); } // しばらく見ていなかった（遠かった）相手は、その区間を捨てて測り直す
       m.t = this.clockB; m.v = vo; m.dev = dev;
       if (ds < -(CL + 25) || ds > v * HOR + 60) continue;
       const Lo = o.spec?.car?.length || CL, Wo = o.spec?.car?.width || W;
       const ext = Math.abs(Math.sin(dh)) * Lo / 2 + Math.abs(Math.cos(dh)) * Wo / 2, extU = Math.abs(Math.cos(dh)) * Lo / 2 + Math.abs(Math.sin(dh)) * Wo / 2;
       const stall = vo < 3 || Math.cos(dh) < 0.5;
+      if (stall && !this.bJam && ds > 0 && ds - CL / 2 - extU < 6 && v < JAM_V && Math.abs(po.lat - pr.lat) < W / 2 + ext + this.margin + 0.3) this.bJam = { o, t: 0, back: true, side: 0, wait: 0 };
       const seen = o.aiProf && o.aiProf.length === n, pp = seen ? o.aiProf : m.pp || prof, pace = (seen && o.aiPace) || 1;
       m.L ??= o.spec ? carLimits(o.spec) : this.lim;
       const aBo = (o.aiMrg?.brk || 0.9) * m.L.aBrk(Math.max(5, vo));
@@ -198,7 +252,7 @@ export class RacePlanAI extends RaceAI {
       }
       // ⑥前に出れば得られる時間：この先 GAIN_L 周を、相手は相手の目標速度で・自分は自分の目標速度で走ったときの時間の差（相手が遅い分。諸元の差もここに出る）
       const gain = ds > 0 && pp !== prof && o.spec ? Math.max(0, this.bWin(pp, o.spec, pace, po.i) - this.bWin(prof, car.spec, this.bPace(), po.i)) : 0;
-      opp.push({ o, ds, so, lo, hi, ext, extU, h: po.i, dev, gain });
+      opp.push({ room: stall ? ROOM : 0, o, ds, so, lo, hi, ext, extU, h: po.i, dev, gain });
       if (Math.abs(ds) < CL + 5 && Math.abs(po.lat - pr.lat) < W + this.margin + 0.6) near = true;
       // 攻める（push）：自分の線の上の前の車に 1 秒以内まで迫っている
       if (ds > CL * 0.9 && ds - CL < v + 2 && Math.abs(po.lat - pr.lat) < W + this.margin + 0.6 && !stall) { pushT = 1; pushF = clamp((this.advOf(o).pace || 0) / 0.004, 0, 1); }
@@ -206,16 +260,23 @@ export class RacePlanAI extends RaceAI {
     this.bPress = press; this.bPush = pushT; this.bPushF = pushF;
     const dev0 = pr.lat - path.lineOff[pr.i], rLat = this.bRate(v), mL = this.margin;
     const V0 = this.bV[OFFS.indexOf(0)];
+    // k までに右・左へ動ける距離（up・dn）：いまの横の速さから LAT_A で増え、上限は rLat と前へ進む速さの 0.35 倍（すぐ横へ動けると見ると、コーナーの中の止まった車の脇を抜けきれずに当たる）
+    if (this.bDevT != null && this.clockB > this.bDevT) this.bDv += (clamp((dev0 - this.bDev0) / (this.clockB - this.bDevT), -4, 4) - this.bDv) * 0.3; else this.bDv = 0;
+    this.bDev0 = dev0; this.bDevT = this.clockB;
+    const up = new Float32Array(K), dn = new Float32Array(K);
+    // 止まった車が先にいるときだけ：走っている車どうしでは、動ける見込みを小さく見ると隣の車へ寄る候補を軽く見て、接触が増えた（8 レースで 1〜2 回 → 5 回）
+    if (!opp.some((q) => q.room && q.ds > 0)) for (let k = 1; k < K; k++) up[k] = dn[k] = rLat * k * DT_P;
+    else for (let k = 1; k < K; k++) { const lm = Math.min(rLat * DT_P, 0.35 * (d[k] - d[k - 1])), a = LAT_A * k * DT_P; up[k] = up[k - 1] + clamp((this.bDv + a) * DT_P, 0, lm); dn[k] = dn[k - 1] + clamp((-this.bDv + a) * DT_P, 0, lm); }
     let best = Infinity, bi = this.bSel, capOf = null;
     const dbg = [];
-    const Lg = (q) => CL / 2 + q.extU + FOL_G(v); // 後ろにつくときの中心どうしの距離
+    const Lg = (q) => CL / 2 + q.extU + FOL_G(v) + q.room; // 後ろにつくときの中心どうしの距離
     for (let c = 0; c < OFFS.length; c++) {
       const oc = OFFS[c], Vc = this.bV[c];
       let loss = 0, risk = 0, edge = 0, fol = 0, win = 0;
       const hits = new Set(), st = new Uint8Array(opp.length), pen = new Float32Array(opp.length); // st：1 後ろについている・2 横・前で重なっている
       for (let k = 0; k < K; k++) {
         const t = k * DT_P, j = J[k], lim = Math.max(0, path.hw[j] - 1.4);
-        const off = dev0 + clamp(oc - dev0, -rLat * t, rLat * t), lat = clamp(path.lineOff[j] + off, -lim, lim), latStay = clamp(path.lineOff[j] + dev0, -lim, lim);
+        const off = dev0 + clamp(oc - dev0, -dn[k], up[k]), lat = clamp(path.lineOff[j] + off, -lim, lim), latStay = clamp(path.lineOff[j] + dev0, -lim, lim);
         if (k > 0) { const dd = d[k] - d[k - 1], oe = clamp(path.lineOff[j] + oc, -lim, lim) - path.lineOff[j]; loss += ((1 - this.P.k[j] * oe) / Math.max(3, Vc[j]) - 1 / Math.max(3, V0[j])) * dd; } // ずらした線は曲がりの外側ほど長い
         edge += Math.max(0, Math.abs(lat) - Math.max(Math.abs(path.lineOff[j]), path.hw[j] - W / 2 - 1.0)) * DT_P; // ライン自身より端へ寄る分だけ
         for (let qi = 0; qi < opp.length; qi++) {
@@ -229,8 +290,8 @@ export class RacePlanAI extends RaceAI {
           // 横・前で重なる（並んでいる車へ寄る・抜いた直後に前へ入る）のが、ぶつかる危険
           const Lf = Lg(q), Ls = dsK > 0 ? Lf : CL / 2 + q.extU + 0.8;
           if (st[qi] === 0) st[qi] = dsK > Lf ? 1 : 2;
-          if (st[qi] === 1) { const p = d[k] - (q.ds + q.so[k] - Lg(q)); if (p > 0) { pen[qi] = Math.max(pen[qi], latF * p); hits.add(q); } } // 実際に詰まる（後ろにつく位置を越える）ときだけ
-          else { const lonF = clamp((Ls + 1 - Math.abs(dsK)) / 2, 0, 1); if (lonF > 0) { risk += latF * lonF * DT_P * (t < 1 ? 1.5 : 1); if (dsK > 0 && q.ds > 0) hits.add(q); } }
+          if (st[qi] === 1) { const p = d[k] - (q.ds + q.so[k] - Lg(q)); if (p > 0) { pen[qi] = Math.max(pen[qi], latF * p); if (latF > (q.room ? HIT_F : 0)) hits.add(q); } } // 実際に詰まる（後ろにつく位置を越える）ときだけ
+          else { const lonF = clamp((Ls + 1 - Math.abs(dsK)) / 2, 0, 1); if (lonF > 0) { risk += latF * lonF * DT_P * (t < 1 ? 1.5 : 1); if (dsK > 0 && q.ds > 0 && latF > (q.room ? HIT_F : 0)) hits.add(q); } }
         }
       }
       for (let qi = 0; qi < opp.length; qi++) {
@@ -244,7 +305,7 @@ export class RacePlanAI extends RaceAI {
       if (costH < best) { best = costH; bi = c; capOf = hits; }
     }
     this.bSel = bi; this.bNear = near || (capOf && capOf.size > 0);
-    this.bCap = capOf ? [...capOf].map((q) => ({ o: q.o, h: q.h, extU: q.extU })) : [];
+    this.bCap = capOf ? [...capOf].map((q) => ({ o: q.o, h: q.h, extU: q.extU, room: q.room })) : [];
     this.bWhy = `b${OFFS[bi]}${this.bCap.length ? 'c' : ''}`;
     if (this.dbg) this.bWhy += ' ' + dbg.join(' ');
     this.abortWhy = this.bWhy; // 試験の記録（TRB・WALLLOG）に出す

@@ -343,6 +343,14 @@ export class RaceAI {
     car.aiProf = this.profile; // ほかの AI がこの車の遅さ（odd）をこの車自身の目標速度で見る
   }
 
+  // タイヤの減り・温度で目標速度に掛ける倍率（RacePlanAI も使う）。計算した目標速度で走るお手本（wearSlow=false）も、冷えたタイヤの分は落とす（減りの分は落とさない）。sw：ストリートタイヤの摩耗（耐久・ARCADE。温度は 1）
+  tyreK() {
+    const car = this.car;
+    if (!(car.rt || car.sw) || !(this.wearSlow !== false || this.planned)) return 1;
+    const rt = car.rt || car.sw, gw = this.wearSlow === false ? 1 : Math.min(1, 0.01 + Math.min(...rt.life.map((l) => rt.wearGrip(l)))), gt = Math.min(1, Math.min(...rt.T.map((T) => rt.tempGrip(T))) / COLD_REF);
+    return Math.sqrt(gw) * Math.pow(gt, COLD_EXP);
+  }
+
   update(dt, others = []) {
     const car = this.car, path = this.path;
     if (this.rc && this.rc.react > 0) { this.rc.react -= dt; car.input = { throttle: 0, brake: 1, steer: 0 }; return; } // スタートの反応
@@ -862,10 +870,7 @@ export class RaceAI {
       vt *= this.offK;
     }
     car.aiOffK = this.offK; // 後ろの AI が、この車のラインから外れた分の遅さを見る（slowO：守りでイン側へ寄った車を「ミスで遅い」と見ない）
-    if ((car.rt || car.sw) && (this.wearSlow !== false || this.planned)) { // 計算した目標速度で走るお手本（wearSlow=false）も、冷えたタイヤの分は落とす（減りの分は落とさない）。sw：ストリートタイヤの摩耗（耐久・ARCADE。温度は 1）
-      const rt = car.rt || car.sw, gw = this.wearSlow === false ? 1 : Math.min(1, 0.01 + Math.min(...rt.life.map((l) => rt.wearGrip(l)))), gt = Math.min(1, Math.min(...rt.T.map((T) => rt.tempGrip(T))) / COLD_REF);
-      vt *= Math.sqrt(gw) * Math.pow(gt, COLD_EXP);
-    }
+    vt *= this.tyreK();
     vt = Math.min(vt * this.boost, this.vmax);
     if (this.rc) {
       const R = this.rc;
