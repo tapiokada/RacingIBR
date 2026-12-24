@@ -160,13 +160,14 @@ export class RacePlanAI extends RaceAI {
     car.aiPace = this.bPace(); // ほかの車の AI が、燃費走行・クールダウン（boost）の分も見る
     this.offTarget = X; this.bOff = X;
     const I = car.input;
-    // コーナーの外へふくらんでいる：EDGE_T 秒後に道の端（ラインがそこより外ならライン）を越えそうなら、越える分だけアクセルを戻し、大きく越えるなら軽くブレーキ
-    // （ラインの外側を走っていて曲がりきれないと、戻さずに 3 秒かけて壁まで流れていた：鈴鹿の 3,370m・約 155km/h）
+    // コーナーの外へふくらんでいる：EDGE_T 秒後に道の端（ラインがそこより外ならライン）を越えそうで、選んだ横の位置より外へ流れているなら、越える分だけアクセルを戻す
+    // （ラインの外側を走っていて曲がりきれないと、戻さずに 3 秒かけて壁まで流れていた：鈴鹿の 3,370m・約 155km/h）。大きく越えるなら軽くブレーキ：
+    // 30m/s を超えていて、横滑りしていないときだけ（80km/h のコーナーの途中で踏むと、後ろが流れて外へ飛び出した）
     { const lv = clamp((pr.lat - (this.bLat ?? pr.lat)) / Math.max(1e-4, dt), -8, 8); this.bLat = pr.lat; this.bLv = (this.bLv || 0) + (lv - (this.bLv || 0)) * Math.min(1, dt / 0.15);
       const kc = this.P.k[pr.i];
       if (I && I.reverse == null && Math.abs(kc) > 0.002 && v > 14) {
         const sg = -Math.sign(kc), over = sg * (pr.lat + this.bLv * (EDGE_T[this.level] || 0.8)) - Math.max(path.hw[pr.i] - car.spec.car.width / 2, sg * path.lineOff[pr.i] + 0.3);
-        if (over > 0) { I.throttle *= clamp(1 - over / 0.8, 0, 1); if (over > 1.5) I.brake = Math.max(I.brake, Math.min(0.3, (over - 1.5) * 0.15)); }
+        if (over > 0 && sg * (pr.lat - path.lineOff[pr.i] - X) > 0.5) { I.throttle *= clamp(1 - over / 0.8, 0, 1); if (over > 1.5 && v > 30 && Math.abs(car.vv) < 0.05 * v) I.brake = Math.max(I.brake, Math.min(0.3, (over - 1.5) * 0.15)); }
       } }
     if (I && I.reverse != null && this.bBack < 0.6) car.input = { throttle: 0, brake: 1, steer: 0 }; // 下がるのは後ろの車の手前まで
     if (cap < 1e8 && I && I.reverse == null) {

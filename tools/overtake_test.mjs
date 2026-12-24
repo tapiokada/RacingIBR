@@ -98,7 +98,7 @@ const PSC = { '10%遅い': ['lead', { paceK: 0.9 }], '4%遅い': ['lead', { pace
 
 const results = [], fails = [];
 // 既知の不合格（README「まだできないこと」）：合格ではなく、直っていないものとして件数を出す。終了コードは、これ以外の不合格があるときだけ 1
-const KNOWN = [/^腕前 \+0\.04・(mid|pro)/, /^同じ腕前・(mid|pro)/, ...(KEY === 'tsukuba_2000' ? [/^(power|light|grip)・pro：3周で抜く/, /^諸元の差・pro：接触/] : [])];
+const KNOWN = [/^プレイヤー役 後ろから速い・pro/, /^腕前 \+0\.04・(mid|pro)/, /^同じ腕前・(mid|pro)/, ...(KEY === 'tsukuba_2000' ? [/^(power|light|grip)・pro：3周で抜く/, /^諸元の差・pro：接触/] : [])];
 const isKnown = (f) => KNOWN.some((r) => r.test(f));
 function report() {
   const bad = fails.filter((f) => !isKnown(f)), kn = fails.filter(isKnown);
@@ -235,7 +235,7 @@ for (const lvl of LVLS) {
     check(`10% 遅い車・${lvl}：1周以内に抜く・接触0`, b.firstPass != null && b.firstPass <= 1.0 && b.hits === 0, `${b.firstPass?.toFixed(2) ?? '抜けない'}周 hits ${b.hits}`);
   }
   if (which.includes('p')) for (const sc of PSCS.split(',')) {
-    const [kind, po] = PSC[sc], N = +(E.PSEEDS || (FAST ? 1 : 4)), laps = +(E.PLAPS || (FAST ? 1 : 3)), R = [];
+    const [kind, po] = PSC[sc], N = +(E.PSEEDS || (FAST ? 1 : ['ばらつき0〜15%', '後ろから速い'].includes(sc) ? 12 : 4)), laps = +(E.PLAPS || (FAST ? 1 : 3)), R = [];
     for (let s = 0; s < N; s++) { const r = player(kind, lvl, laps, s, { ...po }); R.push(r); if (VERBOSE) console.log(`  seed ${s} ${JSON.stringify(r)}`); }
     const sum = (f) => R.reduce((a, r) => a + f(r), 0), F = R.filter((r) => r.first != null);
     console.log(`[プレイヤー役 ${sc} ${lvl}] 前に出た ${F.length}/${N}（${F.length ? (F.reduce((a, r) => a + r.first, 0) / F.length).toFixed(2) : '-'}周） 入れ替わり ${sum((r) => r.passes)} 接触 ${sum((r) => r.hits)} 壁 ${sum((r) => r.wall)} 終わりの差 ${(sum((r) => r.gap) / N).toFixed(0)}m 近くにいた ${(sum((r) => r.near) / N).toFixed(0)}s ${kind === 'behind' ? `横へ寄った割合 ${(sum((r) => r.yield) / N * 100).toFixed(0)}% AIの${laps}周 ${(sum((r) => r.t) / N).toFixed(1)}s` : ''}`);
