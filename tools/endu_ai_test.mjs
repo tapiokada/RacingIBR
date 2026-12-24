@@ -12,7 +12,9 @@ import { buildSpec } from '../src/physics/spec.js';
 import { Vehicle, collideCars } from '../src/physics/vehicle.js';
 import { updateDraft } from '../src/physics/draft.js';
 import { StreetWear } from '../src/physics/racetire.js';
-import { RaceAI } from '../src/ai.js';
+import { RaceAI as RaceAI0 } from '../src/ai.js';
+import { RacePlanAI } from '../src/ai_race.js';
+const RaceAI = process.env.AI === 'old' ? RaceAI0 : RacePlanAI; // 本編のレースと同じ AI（AI=old：元の AI）
 import { CARS } from '../src/data/cars.js';
 import { RIVAL_BY_ID } from '../src/data/rivals.js';
 import { pickEntrants, refLap } from '../src/data/races.js';
