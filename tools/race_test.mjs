@@ -35,7 +35,7 @@ const cars = ids.map((id, k) => {
   const car = new Vehicle(buildSpec(r.car, r.parts, r.setup || null), { auto: true, ground });
   const s = -10 - k * 8, p = path.posAt(s, (k % 2 ? 1 : -1) * lat);
   car.place(p.x, p.z, p.h, 0);
-  return { id, car, ai: new RaceAI(car, path, r.skill, { margin: r.margin, racecraft: process.env.RC !== '0' }), tr: new LapTracker(path, s), fin: null, hits: 0 };
+  return { id, car, ai: new RaceAI(car, path, r.skill, { margin: r.margin, calm: process.env.CALM === 'off' ? 0.5 : r.calm, racecraft: process.env.RC !== '0' }), tr: new LapTracker(path, s), fin: null, hits: 0 };
 });
 cars.forEach((c) => c.tr.start(0));
 const DUMP = process.env.DUMP ? [] : null; // DUMP=ファイル：全車の 0.1 秒ごとの動き（走った距離・点・横位置・ラインの横位置・速さ・計画の速さ・候補・速さの上限・アクセル・ブレーキ・ミス中・完走）
@@ -45,6 +45,7 @@ const AIK = +(process.env.AIK || 1); let stepN = 0; // AIK=8：AI を 1/62.5 秒
 const TEND = +(process.env.TEND || 1200); // TEND=秒：その時刻で打ち切る（CTRACE で途中の所だけ見るとき）
 while (t < TEND && cars.some((c) => c.fin == null)) {
   if (stepN++ % AIK === 0) for (const c of cars) c.ai.update(dt * AIK, GHOST ? [] : cars.filter((x) => x !== c).map((x) => x.car));
+  for (const c of cars) if (c.fin == null) { c.run = (c.run || 0) + 1; c.heatN = (c.heatN || 0) + (c.ai.bHeat > 0.7 ? 1 : 0); const m = !!c.ai.mistake; if (m && !c.m0) c.miss = (c.miss || 0) + 1; c.m0 = m; }
   if (!GHOST) updateDraft(cars.map((c) => c.car), dt); // スリップストリーム
   for (let k = 0; k < 1; k++) {
     for (const c of cars) {
@@ -80,7 +81,7 @@ if (DUMP) (await import('node:fs')).writeFileSync(process.env.DUMP, JSON.stringi
 console.log(`STAT same=${same ? 1 : 0} swaps=${inv} overtakes=${overtakes} walls=${cars.reduce((a, c) => a + c.hits, 0)}`);
 console.log(`${KEY} class ${CLS}  ${laps}laps  contacts(>0.3m/s) ${contacts}`);
 order.forEach((c, i) => console.log(`${i + 1}. grid${ids.indexOf(c.id) + 1} ${RIVAL_BY_ID[c.id].name.padEnd(6)} ${RIVAL_BY_ID[c.id].car.padEnd(9)} ${c.fin ? c.fin.toFixed(2) + 's' : 'DNF'}  laps ${c.tr.laps.map((x) => x.toFixed(1)).join(' ')}  ref ${refLap(KEY, c.id)}  wall ${c.hits}`));
-console.log('FIN ' + JSON.stringify(cars.map((c, i) => ({ id: c.id, g: i, fin: c.fin && +c.fin.toFixed(2), laps: c.tr.laps.map((x) => +x.toFixed(2)), ref: refLap(KEY, c.id), form: c.ai.rc?.form, sk: RIVAL_BY_ID[c.id].skill }))));
+console.log('FIN ' + JSON.stringify(cars.map((c, i) => ({ id: c.id, g: i, fin: c.fin && +c.fin.toFixed(2), laps: c.tr.laps.map((x) => +x.toFixed(2)), ref: refLap(KEY, c.id), form: c.ai.rc?.form, calm: RIVAL_BY_ID[c.id].calm, heat: +((c.heatN || 0) / c.run).toFixed(3), miss: c.miss || 0, sk: RIVAL_BY_ID[c.id].skill }))));
 // 見積もり（セッション15分）
 const sim = simSession(ids[0], refLap(KEY, ids[0]) || 90, 900);
 console.log('simSession 15min', ids[0], sim.map((x) => x.toFixed(2)).join(' '));

@@ -15,7 +15,7 @@ import { el, Menu, panel } from '../ui/ui.js';
 import { RaceAI } from '../ai.js';
 import { RacePlanAI } from '../ai_race.js';
 import { CARS, PLAYER } from '../data/cars.js';
-import { RIVAL_BY_ID } from '../data/rivals.js';
+import { RIVAL_BY_ID, calmLabel } from '../data/rivals.js';
 import { activeCar, fuelState, fmtMoney, fmtTime, recordCircuitLap, recordCircuitAvg, saveGame, recordArcade } from '../save.js';
 import { Night } from '../render/night.js';
 import { StreetWear } from '../physics/racetire.js';
@@ -43,6 +43,8 @@ import { raceCar, raceLivery, RACE_CAR_NAME, RIVAL_RACE_KIT, RIVAL_RACE_K } from
 import { recordRaceFinish, grantInfo, recordResult, testRec, bestOld, MEDAL_NAME, HIDDEN_TITLE, teamRatings } from '../data/licenses.js';
 import { prepLicenseCar, teammateAIOpts, teammateMistakeRate } from '../license/engine.js';
 import { FIELD_BY_ID, fieldColor, RacePenalty, RACE_RULES, offTrack, suspendRace, restoreRace, clearSuspend, licenseTest } from '../license/race.js';
+// 安定性（白熱しやすさ。rivals.js の calm）の札：標準の人には付けない
+const calmTag = (c = 0.5) => (calmLabel(c) ? el('span', { class: `calm ${c <= 0.3 ? 'hot' : 'cool'}` }, calmLabel(c)) : '');
 
 const PHASE_NAME = { practice: 'プラクティス', qualify: '予選', race: '決勝' };
 const PIT_S = -110; // 時間制セッションでコースに出る位置（ホームストレート後方）
@@ -133,7 +135,7 @@ export function entryRows(st, L, entrants, mine, pwr, raceKit) {
     const r = RIVAL_BY_ID[id], p = pwrOf(r.car, r.parts, r.setup || null);
     const rating = buildSpec(r.car, raceKit ? { ...r.parts, ...RIVAL_RACE_KIT } : r.parts, r.setup || null).rating;
     const t = ref(id);
-    return el('tr', {}, el('td', {}, r.name), el('td', {}, r.team), el('td', {}, CARS[r.car].name), el('td', {}, `${p.toFixed(2)}kg/PS`), el('td', {}, classOfPwr(p).id),
+    return el('tr', {}, el('td', {}, r.name, calmTag(r.calm)), el('td', {}, r.team), el('td', {}, CARS[r.car].name), el('td', {}, `${p.toFixed(2)}kg/PS`), el('td', {}, classOfPwr(p).id),
       el('td', {}, String(rating)), el('td', { class: 'stars' }, starText(rivalStars(r))), el('td', {}, t != null ? fmtTime(t) : '--'));
   })];
 }
@@ -203,7 +205,7 @@ export class RaceWeekendMode {
       e.id = id;
       const p = placeFn(k);
       e.car.place(p.x, p.z, p.h, 0);
-      e.ai = new RacePlanAI(e.car, this.path, boostSkill(r.skill, bst), { margin: boostMargin(r.margin, bst), planS: boostPlanS(bst), rid: r.id, hazard: true, racecraft: this.phase === 'race' }); // 決勝：ペースのばらつき・ミス・スタートの反応（A4）
+      e.ai = new RacePlanAI(e.car, this.path, boostSkill(r.skill, bst), { margin: boostMargin(r.margin, bst), planS: boostPlanS(bst), rid: r.id, calm: r.calm, hazard: true, racecraft: this.phase === 'race' }); // 決勝：ペースのばらつき・ミス・スタートの反応（A4）
       this.cars.push(e);
     });
   }
@@ -271,7 +273,7 @@ export class RaceWeekendMode {
     const best = times ? Math.min(...order.map((id) => times[id] ?? 1e9)) : null;
     return el('div', {}, el('div', { class: 'lbl' }, title),
       el('table', { class: 'rec-table' }, el('tr', {}, el('th', {}, '#'), el('th', {}, 'ドライバー'), el('th', {}, '車'), el('th', {}, 'ベスト'), el('th', {}, '差')),
-        ...order.map((id, i) => el('tr', { class: id === 'player' ? 'best' : '' }, el('td', {}, String(i + 1)), el('td', {}, this.nameOf(id)), el('td', {}, this.carOf(id)),
+        ...order.map((id, i) => el('tr', { class: id === 'player' ? 'best' : '' }, el('td', {}, String(i + 1)), el('td', {}, this.nameOf(id), times ? '' : calmTag(RIVAL_BY_ID[id]?.calm)), el('td', {}, this.carOf(id)),
           el('td', { class: 'hl' }, times ? fmtTime(times[id]) : ''), el('td', {}, times && times[id] != null && i > 0 ? `+${(times[id] - best).toFixed(3)}` : '')))));
   }
 

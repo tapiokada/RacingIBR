@@ -238,6 +238,8 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .hud-tr .standings div { font-size: 17px; font-weight: 700; white-space: nowrap; line-height: 1.45; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 .hud-tr .standings span { color: #fff; font-weight: 800; }
 .hud-tr .standings span.ahead { color: #ffd23f; } /* 前の車との差（−） */
+.rec-table .calm { margin-left: 8px; font-size: 12px; padding: 1px 6px; border-radius: 8px; white-space: nowrap; }
+.rec-table .calm.hot { color: #ff8a3d; border: 1px solid #ff8a3d; } .rec-table .calm.cool { color: #6fd3ff; border: 1px solid #6fd3ff; } /* 白熱しやすさ（安定性） */
 .hud-tr .standings span.hot { color: #ff8a3d; font-size: 14px; } /* 白熱しているライバル */
 .hud-tr .lbl.tag { display: inline-block; background: rgba(5,10,20,.7); color: #fff; padding: 2px 8px; border-radius: 6px; font-weight: 700; } /* 明るい空・窓の上でも読める見出し */
 .hud-tr .standings span.behind { color: #4fe6ff; } /* 後ろの車との差（＋） */

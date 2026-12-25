@@ -310,6 +310,12 @@ for (const r of ALL_RIVALS) {
 // 走りの性格（他車との間隔）：aggressive＝ギリギリまで寄せる、cautious＝大きめに避ける、それ以外はフェア
 const STYLE = { nr_timo: 'aggressive', nr_hanna: 'cautious', sk_douji: 'aggressive', yk_gonzo: 'aggressive', yk_akira: 'aggressive', yk_hikari: 'cautious', sk_saki: 'cautious', c1o_gen: 'aggressive', c1o_taiga: 'aggressive', c1i_bunta: 'aggressive', c1i_mitsuki: 'cautious', c1o_shion: 'cautious', gou: 'aggressive', kenji: 'aggressive', ryuu: 'aggressive', zero: 'aggressive', yuuri: 'cautious', kanade: 'cautious', sakura: 'cautious', mio: 'cautious', kaede: 'cautious' };
 for (const r of ALL_RIVALS) { r.style = STYLE[r.id] || 'fair'; r.margin = { aggressive: 0.35, cautious: 1.4, fair: 0.8 }[r.style]; }
+// 安定性 calm（0〜1）：白熱（サーキットの決勝。ai_race.js の HEAT_*）のしやすさ。低い＝すぐ白熱してミスも増える、高い＝なかなか熱くならず崩れない。0.5 が標準
+// サーキットに出る人は台詞と物語（カナタは「熱くなりやすい」、ノアは安定して速い）から 1 人ずつ。ほかは走りの性格から
+const CALM = { minato: 0.15, souma: 0.35, jin: 0.6, reina: 0.7, gou: 0.1, kyou: 0.65, akira: 0.3, misaki: 0.4, masamune: 0.85, hibiki: 0.6, zero: 0.45, riku: 0.25, daichi: 0.45, tetsu: 0.55, rui: 0.75, kenji: 0.15,
+  noa: 0.95, sena: 0.8, gai: 0.75, tetsu_h: 0.4, akane: 0.2, ryuu: 0.3, daichi_h: 0.2, shin: 0.85, kanata: 0.1, yuuri: 0.7, kanade: 0.5, sakura: 0.35, kaede: 0.8, mio: 0.95 };
+for (const r of ALL_RIVALS) r.calm = CALM[r.id] ?? { aggressive: 0.2, cautious: 0.8, fair: 0.5 }[r.style];
+export const calmLabel = (c) => (c <= 0.3 ? '熱くなりやすい' : c >= 0.7 ? '冷静' : '');
 // 賞金は実勢の中古車価格に合わせて2倍に
 for (const r of ALL_RIVALS) r.reward *= 2;
 

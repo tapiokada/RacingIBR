@@ -21,7 +21,10 @@ const G = 9.81, VMAX = 95;
 const HOLD_A = 4; // 横に並んでいる間、下がり始めを待てる見込み：いざとなれば下がれる加速度[m/s²]
 // 白熱：前の車に HEAT_T 秒以内まで近づくと HEAT_UP 秒かけて熱くなり、離れると HEAT_DN 秒かけて冷める。熱いほど、腕前の余裕（mrg.lat）と調子・周のばらつきの分を削って、
 // ペースを限界の HEAT_C 倍へ近づける（HEAT_K：どこまで近づけるか。1 まで上げると壁に当たる車が増えた）。代わりにミスが最大 HEAT_M 倍に増える
-const HEAT_T = 2, HEAT_UP = 4, HEAT_DN = 6, HEAT_C = 0.98, HEAT_K = +(globalThis.process?.env?.HEAT ?? 0.5), HEAT_M = 1.5; // HEAT=0：試験で白熱を切る
+// 熱くなりやすさは安定性 calm（rivals.js。0 熱くなりやすい〜0.5 標準〜1 冷静）で変える：[calm 0, 0.5, 1] の値を直線でつなぐ
+const HEAT_T = [2.8, 2, 1], HEAT_UP = [2, 4, 9], HEAT_DN = [9, 6, 4], HEAT_M = [2.2, 1.5, 1.1], HEAT_C = 0.98, HEAT_K = +(globalThis.process?.env?.HEAT ?? 0.5);
+const byCalm = (a, c) => (c < 0.5 ? a[0] + (a[1] - a[0]) * c * 2 : a[1] + (a[2] - a[1]) * (c * 2 - 1));
+ // HEAT=0：試験で白熱を切る
 const EDGE_T = { mid: 1.3, pro: 0.8 }; // 道の外へふくらむのを見込む時間[s]（update の「コーナーの外へふくらんでいる」）。上級は RaceAI にも戻す処理があるので短い
 const STOP_D = 60, STOP_V = 25; // 止まった車の近くの扱い：距離[m]・速さ[m/s]
 const OFFS = [-4.5, -3, -1.5, 0, 1.5, 3, 4.5]; // 候補：ラインからの横のずれ[m]（+ が右）。ヘアピンのイン側に止まった車の横を抜けるには ±3m では足りない
@@ -53,6 +56,7 @@ export class RacePlanAI extends RaceAI {
     super(car, path, skill, opts);
     this.bOn = !!(this.craft && this.P); // サーキットの中級・上級（計算した目標速度で走る AI）だけ。ほかはRaceAI のまま
     this.bSel = OFFS.indexOf(0); this.bT = 0; this.bOff = 0; this.bMem = new WeakMap(); this.bCap = []; this.bWhy = ''; this.bBack = 1e9; this.bJam = null;
+    { const c = clamp(opts.calm ?? 0.5, 0, 1); this.hT = byCalm(HEAT_T, c); this.hUp = byCalm(HEAT_UP, c); this.hDn = byCalm(HEAT_DN, c); this.hM = byCalm(HEAT_M, c); }
     this.dbg = false; // true：候補ごとの損（時間・後ろにつく・危険）を bWhy に出す（tools の TRB=2）
     if (this.bOn) this.bInit();
   }
@@ -149,11 +153,11 @@ export class RacePlanAI extends RaceAI {
     this.push = pN + dt; this.pushF = this.bPushF || 0;
     if (this.bNear) this.mistake = null; // 競り合っている間はミスを引きずらない
     // 白熱（bHeat 0〜1）：上の HEAT_* のとおり。攻める（push）で上げた分は除く
-    this.bHeat = this.rc ? clamp((this.bHeat || 0) + (this.bHot ? dt / HEAT_UP : -dt / HEAT_DN), 0, 1) : 0; // 決勝（駆け引き rc のある間）だけ。練習・予選では熱くならない
+    this.bHeat = this.rc ? clamp((this.bHeat || 0) + (this.bHot ? dt / this.hUp : -dt / this.hDn), 0, 1) : 0; // 決勝（駆け引き rc のある間）だけ。練習・予選では熱くならない
     const pf = this.rc ? this.rc.pace * this.rc.form : 1;
     this.bHk = 1 + HEAT_K * this.bHeat * Math.max(0, Math.max(1, Math.sqrt(HEAT_C / this.mrg.lat) / (this.pushV || 1)) / Math.min(1, pf) - 1);
     const rate0 = this.rc?.rate, form0 = this.rc?.form;
-    if (this.rc) { this.rc.form *= this.bHk; this.rc.rate *= 1 + (HEAT_M - 1) * this.bHeat; }
+    if (this.rc) { this.rc.form *= this.bHk; this.rc.rate *= 1 + (this.hM - 1) * this.bHeat; }
     if (this.rc && this.bPress) this.rc.rate *= 2.5;
     super.update(dt, []);
     if (this.rc) { this.rc.rate = rate0; this.rc.form = form0; }
@@ -304,7 +308,7 @@ export class RacePlanAI extends RaceAI {
       const gain = ds > 0 && pp !== prof && o.spec ? Math.max(0, this.bWin(pp, o.spec, pace, po.i) - this.bWin(prof, car.spec, this.bPace(), po.i)) : 0;
       opp.push({ room: stall ? ROOM : 0, o, ds, so, lo, hi, ext, extU, h: po.i, dev, gain });
       if (Math.abs(ds) < CL + 5 && Math.abs(po.lat - pr.lat) < W + this.margin + 0.6) near = true;
-      if (!stall && ds > 0 && ds - CL < v * HEAT_T) hot = true;
+      if (!stall && ds > 0 && ds - CL < v * this.hT) hot = true;
       // 攻める（push）：自分の線の上の前の車に 1 秒以内まで迫っている
       if (ds > CL * 0.9 && ds - CL < v + 2 && Math.abs(po.lat - pr.lat) < W + this.margin + 0.6 && !stall) { pushT = 1; pushF = clamp((this.advOf(o).pace || 0) / 0.004, 0, 1); }
     }
