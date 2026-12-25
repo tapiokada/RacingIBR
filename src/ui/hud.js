@@ -18,8 +18,8 @@ export function setLegendMode(v) { legendMode = ['always', 'off'].includes(v) ? 
 export const LEGEND_SECONDS = 20;
 export function nextMapZoomLevel() { return setMapZoomLevel(Math.min(mapZoomLv, mapLevels - 1) + 1 >= mapLevels ? 0 : Math.min(mapZoomLv, mapLevels - 1) + 1); }
 
-// マップの印の色：自車＝赤（大きめ・白い縁取り）。ライバル＝まだ戦っていない青・倒した濃い緑・倒しておらず負けたことがあるオレンジ
-export const MAP_COLORS = { self: '#ff2a2a', fresh: '#3d8bff', defeated: '#11843a', lost: '#ff9a1f' };
+// マップの印の色：自車＝赤（大きめ・白い縁取り）。ライバル＝まだ戦っていない明るい青（倒した緑より大きく、手前に描く）・倒した濃い緑・倒しておらず負けたことがあるオレンジ
+export const MAP_COLORS = { self: '#ff2a2a', fresh: '#1fb6ff', defeated: '#11843a', lost: '#ff9a1f' };
 export function rivalMapColor(st, id) {
   if (st?.defeated?.[id]) return MAP_COLORS.defeated;
   if (st?.lostTo?.[id]) return MAP_COLORS.lost;
@@ -318,14 +318,15 @@ export class Hud {
       if (p.ring) { c.strokeStyle = '#ffd54a'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 10, 0, Math.PI * 2); c.stroke(); } // 手がかりの依頼（B7。噂の相手と同じ黄色の輪）
       c.fillStyle = '#fff'; c.font = 'bold 10px sans-serif'; c.textAlign = 'center'; c.fillText(p.label, x, y - (p.ring ? 13 : 9));
     }
-    // 自車（self）は最後に、大きく白い縁取りで
-    for (const car of [...cars.filter((k) => !k.self), ...cars.filter((k) => k.self)]) {
+    // 重なったときは、倒した相手がいちばん奥・未対戦が手前。自車（self）は最後に、大きく白い縁取りで
+    const ord = (k) => (k.self ? 3 : k.color === MAP_COLORS.fresh ? 2 : k.color === MAP_COLORS.defeated ? 0 : 1);
+    for (const car of [...cars].sort((a, b) => ord(a) - ord(b))) {
       const [x, y] = P(car.x, car.z);
       if (car.rumor) { c.strokeStyle = '#ffd54a'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 9, 0, Math.PI * 2); c.stroke(); } // 噂（手がかりを持つ相手。B7）
       c.save(); c.translate(x, y); c.rotate(-car.h + Math.PI + rot);
-      const k = car.self ? 1.6 : 1;
+      const fresh = !car.self && car.color === MAP_COLORS.fresh, k = car.self ? 1.6 : fresh ? 1.35 : 1;
       c.fillStyle = car.self ? MAP_COLORS.self : car.color; c.beginPath(); c.moveTo(0, -7 * k); c.lineTo(5 * k, 5 * k); c.lineTo(0, 2.5 * k); c.lineTo(-5 * k, 5 * k); c.closePath(); c.fill();
-      if (car.self) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }
+      if (car.self) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); } else if (fresh) { c.strokeStyle = '#e8f8ff'; c.lineWidth = 1; c.stroke(); }
       c.restore();
     }
     if (heading) {
