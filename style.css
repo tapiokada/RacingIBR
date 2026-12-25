@@ -152,7 +152,7 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .result .menu { margin-top: 12px; }
 
 /* ショップ */
-.shop .panel { width: min(1100px, 96vw); }
+.shop .panel { width: min(1260px, 96vw); }
 .shop-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 18px; font-weight: 700; color: var(--yellow); }
 .tabs { display: flex; gap: 6px; margin: 10px 0; }
 .tab { all: unset; cursor: pointer; padding: 6px 18px; border: 1px solid var(--line); border-radius: 6px 6px 0 0; }
@@ -168,6 +168,9 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .part-row .pname small { color: var(--dim); font-size: 11px; }
 .part-row .cnt { color: var(--dim); font-size: 12px; text-align: right; }
 .shop .part-row:has(.buy) { grid-template-columns: 140px 1fr 80px 150px; }
+.shop .buy-body .part-row:has(.cat) { grid-template-columns: 96px 1fr 52px 130px; }
+.shop .buy-body .part-row .pname { font-weight: 700; } .shop .buy-body .part-row .pname small { font-weight: 400; }
+.shop .buy-body .part-row:not(:has(.cat)) { grid-template-columns: 1fr 52px 130px; }
 .arrow, .buy, .mini-btn { all: unset; cursor: pointer; text-align: center; border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
 .buy { color: var(--yellow); font-weight: 700; }
 .arrow:hover, .buy:hover, .mini-btn:hover { border-color: var(--pink); }
@@ -206,6 +209,16 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .pgraph { border-radius: 6px; display: block; }
 .shop-side { display: flex; flex-direction: column; gap: 6px; }
 .shop-body { grid-template-columns: 1fr 340px; }
+.shop-body.buy-body { grid-template-columns: 168px 1fr 340px; }
+.shop .stat { padding: 3px 0; }
+.shop .side-pick { height: 2.9em; line-height: 1.4; overflow: hidden; } /* 名前の長さで枠の高さが変わらないように */
+.cat-nav { display: flex; flex-direction: column; gap: 2px; }
+.cat-btn { all: unset; cursor: pointer; display: flex; justify-content: space-between; align-items: center; padding: 5px 10px; font-size: 13px; border-left: 3px solid transparent; background: rgba(255,255,255,.03); }
+.cat-btn small { color: var(--yellow); font-size: 11px; }
+.cat-btn:hover { background: rgba(255,255,255,.09); }
+.cat-btn.on { border-left-color: var(--cyan); background: rgba(51,225,255,.16); font-weight: 700; }
+.shop .buy-body .part-row { padding: 9px 10px; }
+.shop .buy-body .part-row .pname small { display: block; margin-top: 2px; }
 
 /* ---------- ガレージ ---------- */
 .screen.garage { pointer-events: none; display: block; background: none; }
@@ -580,8 +593,6 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 /* ショップ（B3）：効かないパーツ・選んだパーツの仕様 */
 .part-row.noeffect .pname { text-decoration: line-through; text-decoration-color: #ff8a9a80; }
 .side-pick { color: var(--yellow); }
-.side-note { margin-top: 4px; }
-.side-note.nofit { color: #ff8a9a; }
 .best-budget { color: #41ff8a; }
 /* 車種選択（B14）：比較・色・自己ベスト */
 .cs-pin { margin-left: 5px; font-size: 10px; font-weight: 800; color: #111; background: #9ad0ff; border-radius: 3px; padding: 0 4px; vertical-align: 2px; }

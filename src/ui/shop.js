@@ -107,6 +107,8 @@ export function openShop(game, state, area, onClose, opts = {}) {
   let affordOnly = false; // 中古車：買える車だけ（B18。A キー／パッド Y）
   let carSort = 'none'; // 中古車の並べ替え（B18。S キー）：none 入荷順 / rating 戦闘力 / value 戦闘力あたりの価格
   let index = 0;
+  let buyCat = null; // パーツ購入で見ている種類（CATEGORIES の id。'all'：すべて）
+  let shown = null; // 前に組み立てた一覧（同じ一覧を組み直したときは、スクロールの位置を戻す）
   let rows = [];
   let confirmId = null; // 高額パーツの購入確認中の id
   const car = activeCar(state);
@@ -130,7 +132,17 @@ export function openShop(game, state, area, onClose, opts = {}) {
     return box;
   };
 
+  // パーツ購入：★5フルカスタマイズパーツは榛名山のショップだけで扱う。種類ごとに 1 画面（以前は 46 種を縦に並べ、長いスクロールが要った）
+  const buyable = PARTS.filter((x) => x.price && (!x.custom || area === 'haruna'));
+  const buyCats = [...CATEGORIES.filter((c) => buyable.some((p) => p.cat === c.id)).map((c) => c.id), 'all'];
+  buyCat = buyCats[0];
+  const setCat = (id, last = false) => { buyCat = id; confirmId = null; index = last ? buyable.filter((p) => p.cat === id).length - 1 : 0; game.audio.beep(660, 0.04, 0.08); build(); };
+  const stepCat = (d, last) => setCat(buyCats[(buyCats.indexOf(buyCat) + d + buyCats.length) % buyCats.length], last);
+
   const build = () => {
+    const view = `${tab}:${tab === 'buy' ? buyCat : tab === 'car' ? `${carSort}${affordOnly}` : ''}`;
+    const keep = view === shown ? ['.part-list', '.panel'].map((q) => wrap.querySelector(q)?.scrollTop || 0) : [0, 0];
+    shown = view;
     wrap.innerHTML = '';
     rows = []; sideKey = null;
     const spec = buildSpec(car.carId, car.equipped, car.setup || null);
@@ -177,8 +189,7 @@ export function openShop(game, state, area, onClose, opts = {}) {
         list.appendChild(row);
       }
     } else if (tab === 'buy') {
-      // ★5フルカスタマイズパーツは榛名山のショップだけで扱う
-      for (const p of PARTS.filter((x) => x.price && (!x.custom || area === 'haruna'))) {
+      for (const p of buyable.filter((x) => buyCat === 'all' || x.cat === buyCat)) {
         const d = partDelta(car, p);
         const can = state.money >= p.price;
         const buy = () => {
@@ -190,8 +201,8 @@ export function openShop(game, state, area, onClose, opts = {}) {
         };
         const ask = confirmId === p.id;
         const row = el('div', { class: 'part-row' + (can && d.fits && !d.noEffect ? '' : ' dim') + (d.noEffect ? ' noeffect' : '') },
-          el('span', { class: 'cat' }, CATEGORY_NAME[p.cat]),
-          el('span', { class: 'pname' }, p.name, el('small', {}, `　${RANK_STARS(p.rank)}　${p.desc}`), el('small', { class: 'delta' + (d.fits ? '' : ' nofit') }, `　${deltaText(d)}`)),
+          buyCat === 'all' ? el('span', { class: 'cat' }, CATEGORY_NAME[p.cat]) : null,
+          el('span', { class: 'pname' }, p.name, el('small', {}, `${RANK_STARS(p.rank)}　${p.desc}`), el('small', { class: 'delta' + (d.fits ? '' : ' nofit') }, deltaText(d))),
           el('span', { class: 'cnt' }, `所持 ${state.owned[p.id] || 0}`),
           el('button', { class: 'buy' + (ask ? ' ask' : ''), onclick: buy }, ask ? (d.noEffect || !d.fits ? `今の車には効きません。買う？（もう一度）` : `${fmtMoney(p.price)} 買う？（もう一度）`) : fmtMoney(p.price)));
         rows.push({ row, act: buy, part: p, d });
@@ -283,13 +294,21 @@ export function openShop(game, state, area, onClose, opts = {}) {
     close.onclick = () => done();
     index = Math.min(index, rows.length - 1);
     wrap.appendChild(panel(opts.title || `TUNE SHOP — ${CARS[car.carId].name}`,
-      el('div', { class: 'shop-head' }, el('span', {}, free ? '全パーツから自由に装着（無料）' : `所持金 ${fmtMoney(state.money)}`), el('span', { class: 'hint' }, game.input.hintFor(free ? '↑↓:選択　←→:パーツ変更　Esc/決定:セッティングへ' : 'Tab:タブ切替　↑↓:選択　←→:パーツ変更　Enter:購入/売却　Esc:出る',
-        free ? '十字↑↓:選択　十字←→:パーツ変更　B:セッティングへ' : 'LB/RB:タブ切替　十字↑↓:選択　十字←→:パーツ変更　A:購入/売却　B:出る'))),
+      el('div', { class: 'shop-head' }, el('span', {}, free ? '全パーツから自由に装着（無料）' : `所持金 ${fmtMoney(state.money)}`), el('span', { class: 'hint' }, game.input.hintFor(free ? '↑↓:選択　←→:パーツ変更　Esc/決定:セッティングへ' : 'Tab:タブ切替　↑↓:選択　←→:種類・パーツの切替　Enter:購入/売却　Esc:出る',
+        free ? '十字↑↓:選択　十字←→:パーツ変更　B:セッティングへ' : 'LB/RB:タブ切替　十字↑↓:選択　十字←→:種類・パーツの切替　A:購入/売却　B:出る'))),
       tabs,
-      el('div', { class: 'shop-body' }, list, (side = tab === 'car' ? el('div', { class: 'shop-side' }, previewBox()) : el('div', { class: 'shop-side' }))),
+      el('div', { class: 'shop-body' + (tab === 'buy' ? ' buy-body' : '') }, tab === 'buy' ? catNav() : null, list, (side = tab === 'car' ? el('div', { class: 'shop-side' }, previewBox()) : el('div', { class: 'shop-side' }))),
       close));
+    // 値段・売却のボタンや行を押したら、その行を選んだ状態にする（組み直した後もカーソルがそこに残る）
+    rows.forEach((r, i) => r.row.addEventListener('click', () => { index = i; }, true));
     hl();
+    if (wrap.isConnected) ['.part-list', '.panel'].forEach((q, i) => { const e = wrap.querySelector(q); if (e) e.scrollTop = keep[i]; });
   };
+  // パーツ購入の左の欄：種類の一覧（いま付けているパーツの ★ も出す）
+  const catNav = () => el('div', { class: 'cat-nav' }, ...buyCats.map((id) => {
+    const cur = id !== 'all' && PART_BY_ID[car.equipped[id]];
+    return el('button', { class: 'cat-btn' + (id === buyCat ? ' on' : ''), onclick: () => setCat(id) }, el('span', {}, id === 'all' ? 'すべて' : CATEGORY_NAME[id].replace(/（.*/, '')), cur && !cur.free ? el('small', {}, `★${cur.rank}`) : null);
+  }));
   // 右の欄（数値・出力グラフ）：パーツ購入では選んだパーツを今の車に付けた仕様を重ねる（B3：変わった値を色付き、点線は今の車）。
   // パーツ交換・売却では今の仕様（点線は純正）
   let side = null, sideKey = null;
@@ -306,7 +325,6 @@ export function openShop(game, state, area, onClose, opts = {}) {
       side.appendChild(statsBox(pick.d.b, cur));
       side.appendChild(el('div', { class: 'key-sep' }, 'パワー・トルク曲線（実線：付けたあと／点線：今の車）'));
       side.appendChild(powerGraph(pick.d.b, cur, { w: 330, h: 170, baseLabel: '今の車' }));
-      if (pick.d.note) side.appendChild(el('div', { class: 'hint side-note' + (pick.d.noEffect ? ' nofit' : '') }, pick.d.note));
     } else {
       const stock = buildSpec(car.carId, CARS[car.carId].stock);
       side.appendChild(el('div', { class: 'key-sep' }, tab === 'buy' ? '今の車（パーツを選ぶと、付けたあとの仕様を表示）' : '今の車（色付き：純正と違う値）'));
@@ -338,8 +356,12 @@ export function openShop(game, state, area, onClose, opts = {}) {
     if (!wrap.isConnected) return;
     // タブ：Tab（Shift+Tab で前）／パッドの RB・LB
     if ((e.code === 'Tab' || e.code === 'PadRB' || e.code === 'PadLB') && !free) { const order = ['equip', 'buy', 'sell', 'car'], d = e.code === 'PadLB' || (e.code === 'Tab' && e.shiftKey) ? -1 : 1; tab = order[(order.indexOf(tab) + d + 4) % 4]; index = 0; build(); }
+    // 種類の最後のパーツで ↓・最初のパーツで ↑：隣の種類へ続く
+    else if (tab === 'buy' && buyCat !== 'all' && e.code === 'ArrowDown' && index === rows.length - 1) stepCat(1);
+    else if (tab === 'buy' && buyCat !== 'all' && e.code === 'ArrowUp' && index === 0) stepCat(-1, buyCats[(buyCats.indexOf(buyCat) - 1 + buyCats.length) % buyCats.length] !== 'all');
     else if (e.code === 'ArrowDown' && rows.length) { if (confirmId) { confirmId = null; build(); } index = (index + 1) % rows.length; hl(); rows[index].row.scrollIntoView({ block: 'nearest' }); }
     else if (e.code === 'ArrowUp' && rows.length) { if (confirmId) { confirmId = null; build(); } index = (index - 1 + rows.length) % rows.length; hl(); rows[index].row.scrollIntoView({ block: 'nearest' }); }
+    else if (tab === 'buy' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) stepCat(e.code === 'ArrowLeft' ? -1 : 1);
     else if (e.code === 'ArrowLeft') rows[index]?.left?.();
     else if (e.code === 'ArrowRight') rows[index]?.right?.();
     else if (e.code === 'Enter') rows[index]?.act?.();
