@@ -279,7 +279,7 @@ export class RaceAI {
     this.level = opts.level || aiLevel;
     if (this.level === 'ultra') this.level = 'special';
     if (ULTRA_LEVELS.includes(this.level) && !ultraCapable(path) && !(opts.ultraAny && proCapable(path))) this.level = 'pro'; // 特級・超級はまずニュル24h だけ。ほかのコースでは上級（ultraAny：ライセンス試験のお手本はつくばでも超級）
-    const canPlan = opts.plan !== false && (globalThis.__aiPlan ?? true) && !!path.circuit && !path.C?.highway; // 計算した目標速度で走る（下）
+    const canPlan = opts.plan !== false && (globalThis.__aiPlan ?? true) && (!!opts.hwPlan || (!!path.circuit && !path.C?.highway)); // hwPlan：首都高の SP バトルの相手（rivalbattle.js の spBattleAI）だけ。計算した目標速度で走る（下）
     if (this.level === 'pro') { if (proCapable(path)) path = proPath(path, canPlan); else this.level = 'mid'; }
     this.ultra = ULTRA_LEVELS.includes(this.level);
     if (this.ultra) path = ultraPath(path, canPlan);
@@ -503,6 +503,7 @@ export class RaceAI {
           let c = Math.abs(x - lo0) * 0.3 + y * 0.2 + (ref != null ? Math.abs(x - ref) * 0.5 : 0);
           if (ref != null && st.some(([, , m]) => (x - m) * (ref - m) < 0)) c += 8; // 一度選んだ側から、相手の反対側へは移らない（相手の前を横切る）。その側がふさがれたときだけ
           if (this.P) c += Math.max(0, 1 - offsetCornerV(this.P, path, passIo, x - lo0) / Math.max(1, v0c)) * 20;
+          if (this.laneK != null) c += Math.max(0, 0.9 - Math.min(...st.map(([a, b]) => Math.max(a - x, x - b) + this.margin))) * 6; // 首都高を流しているとき：margin は狭いすき間も通れるように小さいので、広い側があればそちらを選ぶ
           if (tNeed > passTTC) c += 10 + (tNeed - passTTC) * 10; // 間に合わない（減速が要る）
           if (c < bc) { bc = c; passTgt = x; }
         }

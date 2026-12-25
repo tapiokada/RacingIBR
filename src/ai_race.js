@@ -57,6 +57,7 @@ export class RacePlanAI extends RaceAI {
     this.bOn = !!(this.craft && this.P); // サーキットの中級・上級（計算した目標速度で走る AI）だけ。ほかはRaceAI のまま
     this.bSel = OFFS.indexOf(0); this.bT = 0; this.bOff = 0; this.bMem = new WeakMap(); this.bCap = []; this.bWhy = ''; this.bBack = 1e9; this.bJam = null;
     { const c = clamp(opts.calm ?? 0.5, 0, 1); this.hT = byCalm(HEAT_T, c); this.hUp = byCalm(HEAT_UP, c); this.hDn = byCalm(HEAT_DN, c); this.hM = byCalm(HEAT_M, c); }
+    this.bEdge = opts.edge ?? 1.4; // 選ぶ横の位置（車の中心）を道の端から空ける幅[m]（首都高は狭いので 1.15）
     this.dbg = false; // true：候補ごとの損（時間・後ろにつく・危険）を bWhy に出す（tools の TRB=2）
     if (this.bOn) this.bInit();
   }
@@ -330,7 +331,7 @@ export class RacePlanAI extends RaceAI {
       let loss = 0, risk = 0, edge = 0, fol = 0, win = 0;
       const hits = new Map(), st = new Uint8Array(opp.length), pen = new Float32Array(opp.length); // st：1 後ろについている・2 横・前で重なっている
       for (let k = 0; k < K; k++) {
-        const t = k * DT_P, j = J[k], lim = Math.max(0, path.hw[j] - 1.4);
+        const t = k * DT_P, j = J[k], lim = Math.max(0, path.hw[j] - this.bEdge);
         const off = dev0 + clamp(oc - dev0, -dn[k], up[k]), lat = clamp(path.lineOff[j] + off, -lim, lim), latStay = clamp(path.lineOff[j] + dev0, -lim, lim);
         if (k > 0) { const dd = d[k] - d[k - 1], oe = clamp(path.lineOff[j] + oc, -lim, lim) - path.lineOff[j]; loss += ((1 - this.P.k[j] * oe) / Math.max(3, Vc[j]) - 1 / Math.max(3, V0[j])) * dd; } // ずらした線は曲がりの外側ほど長い
         edge += Math.max(0, Math.abs(lat) - Math.max(Math.abs(path.lineOff[j]), path.hw[j] - W / 2 - 1.0)) * DT_P; // ライン自身より端へ寄る分だけ
