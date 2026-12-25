@@ -45,7 +45,7 @@ export function airportDist(ringS) {
 import { TitleMode } from './title.js';
 import { nringAreaItem } from './nringfree.js';
 import { YokoFreeMode, YOKO_STORY_SPOT } from './yokofree.js';
-import { RIVAL_METHODS, AUTO_V, MAX_HWY_RIVALS, SP_GAP, SP_WALL, spDrain, spWall, rivalTag } from './rivalbattle.js';
+import { RIVAL_METHODS, AUTO_V, MAX_HWY_RIVALS, SP_GAP, SP_WALL, spDrain, spWall, rivalTag, spBattleAI } from './rivalbattle.js';
 
 export const LINK_SPEED = 40 / 3.6; // 切り替え後の速度
 // C1 のスタート地点（外回り・内回りのスタートラインの 8m 手前）
@@ -188,13 +188,15 @@ export class ShutoFreeMode {
   // 5号の連絡路・本線を走る AI（DO/DI の終わりで D へ乗り継ぐ：followLanes）
   laneAI(e, key, skill, opts) {
     e.laneKey = key;
-    e.ai = new RaceAI(e.car, new LanePath(SHUTO5[key], this.session.corridor), skill, opts);
+    const path = new LanePath(SHUTO5[key], this.session.corridor);
+    e.ai = (opts.battle && spBattleAI(e.car, path, e.rival, opts)) || new RaceAI(e.car, path, skill, opts); // battle：バトルの相手（C1 から 5号へ分かれた後も最新の AI）
+    e.car.sportShift = !!e.ai.planned;
     return e.ai;
   }
   followLanes(e) {
     if (!e.ai || !(e.laneKey === 'DO' || e.laneKey === 'DI')) return;
     const s = e.ai.path.project(e.car.x, e.car.z, -1).s;
-    if (s > SHUTO5[e.laneKey].length - 15) { const old = e.ai; this.laneAI(e, 'D', old.skill, { margin: old.margin, vmax: old.vmax, mistakes: false }); }
+    if (s > SHUTO5[e.laneKey].length - 15) { const old = e.ai; this.laneAI(e, 'D', old.skill, { margin: old.margin, vmax: old.vmax, mistakes: false, battle: !!old.spPlan }); }
   }
   // 5号下り方向の通し距離（D の s。DO/DI は D の始点の手前なので負）
   routeS(car) {
@@ -264,7 +266,7 @@ export class ShutoFreeMode {
       if (R.plan === 'react' && pOn) R.plan = Math.random() < 0.8 ? 'branch' : 'stay';
       if (R.plan === 'react' && rd < 30) R.plan = Math.random() < 0.3 ? 'branch' : 'stay';
       if (R.plan === 'react' && pd > L - 300 && pd < L - 40) R.plan = 'stay'; // プレイヤーは C1 をそのまま進んだ
-      if (R.plan === 'branch' && rd < 25) { this.laneAI(R, fork.lane, R.rival.skill, { margin: R.rival.margin, mistakes: false }); R.branch = true; }
+      if (R.plan === 'branch' && rd < 25) { this.laneAI(R, fork.lane, R.rival.skill, { margin: R.rival.margin, mistakes: false, battle: true }); R.branch = true; }
       if (R.plan != null && rd > 600 && rd < L - 600) R.plan = null; // 分岐点を十分に過ぎたら次の周に備える
     }
     const passed = (d) => d > L - 300 && d < L - 40;
@@ -285,8 +287,8 @@ export class ShutoFreeMode {
     const lp = lanePose(C, sOn);
     const e = this.session.addCar({ carId: r.car, equipped: r.parts, setup: r.setup || null, color: r.color, name: r.name });
     e.car.place(lp.x, lp.z, lp.h, AUTO_V, lp.y);
-    this.laneAI(e, lane, r.skill, { margin: r.margin, mistakes: false });
-    e.rival = r; e.cruise = AUTO_V; e.cool = 0; e.branch = true;
+    e.rival = r; this.laneAI(e, lane, r.skill, { margin: r.margin, mistakes: false, battle: true });
+    e.cruise = AUTO_V; e.cool = 0; e.branch = true;
     this.labels.appendChild(rivalTag(e));
     this.bt = { e, phase: 'race', t: b.t, spP: b.spP, spR: b.spR, gap: b.gap, wallP: 0, wallR: 0 };
     this.P.impact = 0; e.impact = 0;

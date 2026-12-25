@@ -73,7 +73,7 @@ export function spStep(bt, dt, impP = 0, impR = 0) {
 export const SP_PLAN = { pace: 0.94, margin: 0.35, edge: 1.15 };
 export function spBattleAI(car, track, r, opts = {}) {
   if ((opts.level ?? getAiLevel()) === 'easy') return null;
-  const ai = new RacePlanAI(car, track, r.skill, { level: 'mid', hwPlan: true, margin: SP_PLAN.margin, edge: SP_PLAN.edge, paceK: SP_PLAN.pace, calm: r.calm, ...(opts.rand ? { rand: opts.rand } : {}) });
+  const ai = new RacePlanAI(car, track, r.skill, { level: 'mid', hwPlan: true, ...(track.C?.highway ? { margin: SP_PLAN.margin, edge: SP_PLAN.edge, paceK: SP_PLAN.pace } : { margin: r.margin }), mistakes: opts.mistakes, calm: r.calm, heat: opts.heat ?? true, ...(opts.rand ? { rand: opts.rand } : {}) });
   ai.spPlan = true;
   return ai;
 }
@@ -82,22 +82,27 @@ export function spBattleAI(car, track, r, opts = {}) {
 // バトルの間（off）は走りの性格どおりの余裕に戻す。試験：tools/hwy_cruise_test.mjs
 export const CRUISE_AI = { scan: true, margin: 0.25 };
 export function setCruise(ai, on, r) { ai.scanOn = on; ai.margin = on ? CRUISE_AI.margin : r.margin; if (!on) ai.passX = null; }
-// バトルの間に使う AI を選ぶ：抜かれてから attackT 秒は、流しているときの AI（RaceAI）に任せる。抜かれた直後の抜き返しは、RaceAI＋spCraft の粘りの方が決まる
-// （直線で最高速まで踏む相手に 152 戦で 33 回、RacePlanAI のままだと新環状で半分に減った）。それ以外は RacePlanAI（遅い相手を抜く割合が約 2 倍・接触が約 1/6）
-// cur：今の AI、plan：spBattleAI、base：RaceAI。替わるときは、今の横の位置から続ける
-export function pickBattleAI(cur, plan, base, C, path, car) {
-  const ai = plan && !(C.attackT > 0) ? plan : base;
-  if (ai !== cur) {
-    const q = path.project(car.x, car.z, -1);
-    ai.offTarget = q.lat - path.lineOff[q.i]; if (ai.bOff != null) ai.bOff = ai.offTarget;
-    ai.hint = -1; ai.vmax = cur.vmax; ai.laneK = null; car.sportShift = !!ai.planned;
-  }
+// コースを 1 本・何周か走るバトル（battle.js：街・峠・南横浜・尼崎・本編）の相手。初級は今までの RaceAI。heat：白熱（既定は使う）
+export function raceBattleAI(car, path, r, opts = {}) {
+  const level = opts.level ?? getAiLevel();
+  if (path.C?.highway) { const ai = spBattleAI(car, path, r, opts); if (ai) return ai; }
+  if (level === 'easy' || path.C?.highway) return new RaceAI(car, path, r.skill, { margin: r.margin, rid: r.id, level });
+  return new RacePlanAI(car, path, r.skill, { level: RACE_LV[level] || level, hwPlan: true, margin: r.margin, ...(path.open ? TOUGE_PLAN : {}), calm: r.calm, heat: opts.heat ?? true, ...(opts.rand ? { rand: opts.rand } : {}) });
+}
+// 峠（道幅 8m）：大きく横へ外れるのは、t 秒先までカーブが緩い（曲率 k 以下）所だけ。12% 遅い相手を 18 戦で抜いた数 6 → 10、壁 5.8 → 1.2 回（前の AI → これ）
+export const TOUGE_PLAN = { wide: { t: 1, k: 0.006 } };
+const RACE_LV = { ultra: 'pro', special: 'pro', super: 'pro' }; // RacePlanAI は中級・上級だけ
+// 流しているときの AI とバトルの AI を取り替える：今の横の位置から続ける
+export function swapAI(ai, cur, path, car) {
+  const q = path.project(car.x, car.z, -1);
+  ai.offTarget = q.lat - path.lineOff[q.i]; if (ai.bOff != null) ai.bOff = ai.offTarget;
+  ai.hint = -1; ai.vmax = cur.vmax; ai.laneK = null; car.sportShift = !!ai.planned;
   return ai;
 }
-// 今の AI に抜き返し・塞ぐ動き（spCraft の戻り値 c）を渡す。RacePlanAI には、抜かれてから attackT 秒だけ
+// 今の AI に抜き返し・塞ぐ動き（spCraft の戻り値 c）を渡す。RacePlanAI には、抜かれてから攻めている間だけ（RacePlanAI の選び方の中で使う：bHunt・bDive）。塞ぐ動きは使わない
 export function applyCraft(ai, car, C, c) {
-  const on = !ai.spPlan || C.attackT > 0 ;
-  ai.boost = on ? c.boost : 1; ai.holdLat = on ? c.holdLat : null; ai.spAttack = on && !!c.spAttack; car.draftMin = (on && c.tow) || 0;
+  if (ai.spPlan) { const on = C.attackT > 0; ai.boost = on ? c.boost : 1; ai.bHunt = on && !!c.spAttack; ai.bDive = on ? c.holdLat : null; car.draftMin = (on && c.tow) || 0; return; }
+  ai.boost = c.boost; ai.holdLat = c.holdLat; ai.spAttack = !!c.spAttack; car.draftMin = c.tow || 0;
 }
 
 // 抜かれたライバルの抜き返し・ラインを塞ぐ動き（第5段階 #36。SP バトルの相手だけ。RaceAI の boost・holdLat・spAttack を使う）
@@ -112,7 +117,8 @@ export function applyCraft(ai, car, C, c) {
 //     path・i（自分のコースと点の番号。この先のコーナーを見る。省略可） }
 //   tools/sp_battle_test.mjs --pass で抜き返しの割合（目安 20〜35%。全体で 15% 未満・40% 超、0% のコースがあれば失敗）を測る。
 //   抜き返しはほとんど抜かれた直後の最初のコーナーで決まる（ライバルがそのコーナーのイン側の車線にいるか）。同じ車・同じ腕前の AI 同士では、バトルの途中ではまず抜き返せない
-export const SP_CRAFT = { attackT: 16, tow: 0.3, attack: 1.02, chase: 1.01, dive: 1.06, diveT: 5, lane: 1.75, close: 25, side: 12, defend: 15, hold: 3, minV: 60 / 3.6, cornerAhead: 110, cornerK: 0.006, draft: 35 };
+// plan：最新の AI（RacePlanAI）のときの違い。並んだまま粘るのが上手く、同じ値だと新環状で抜き返しが 4 割増えたので、攻める時間と後流を短く・弱くして、今までと同じくらいにする
+export const SP_CRAFT = { plan: { attackT: 7, tow: 0.15 }, attackT: 16, tow: 0.3, attack: 1.02, chase: 1.01, dive: 1.06, diveT: 5, lane: 1.75, close: 25, side: 12, defend: 15, hold: 3, minV: 60 / 3.6, cornerAhead: 110, cornerK: 0.006, draft: 35 };
 // この先 dist m 以内の最初のコーナー（|曲率| > k）のイン側（+1 = 右、-1 = 左、0 = 無し）
 // d0：これより手前（m）のコーナーは数えない（いまコーナーの中にいるかは spCornerAhead(path, i, 15)）
 export function spCornerAhead(path, i, dist = SP_CRAFT.cornerAhead, k = SP_CRAFT.cornerK, d0 = 0) {
@@ -128,7 +134,8 @@ export function spCornerAhead(path, i, dist = SP_CRAFT.cornerAhead, k = SP_CRAFT
 }
 export function spCraft(c, dt, ctx) {
   c.attackT = Math.max(0, (c.attackT || 0) - dt); c.holdT = Math.max(0, (c.holdT || 0) - dt);
-  if (ctx.swap === -1) c.attackT = SP_CRAFT.attackT;
+  const A = ctx.plan ? SP_CRAFT.plan : SP_CRAFT;
+  if (ctx.swap === -1) c.attackT = A.attackT;
   const W = ctx.W || 1.8, lim = Math.max(0, ctx.hw - W / 2 - 0.3), cl = (x) => Math.max(-lim, Math.min(lim, x));
   if (ctx.v < SP_CRAFT.minV) { c.hold = null; return { boost: 1, holdLat: null }; }
   if (ctx.gap > 0) { // 相手が前：抜き返し
@@ -161,7 +168,7 @@ export function spCraft(c, dt, ctx) {
     } else { c.mode = null; c.dive = null; }
     // 食らいつく（tow）：抜かれてから attackT 秒の間、相手の draft m 以内なら、後流の空気抵抗の減り（draft.js の draftMin）を tow より弱くしない。
     // 真後ろから横へ出ても少しの間は後流の勢いが残る、の誇張（後流の最大 0.42 の約7割）。同じ車・同じ腕前では、抜いた側が立ち上がりで離すと二度と追いつけなかった
-    return { boost, holdLat, spAttack, tow: spAttack && c.attackT > 0 ? SP_CRAFT.tow : 0 };
+    return { boost, holdLat, spAttack, tow: spAttack && c.attackT > 0 ? A.tow : 0 };
   }
   if (-ctx.gap < SP_CRAFT.defend) { // 自分が前：ラインを塞ぐ
     if (c.holdT <= 0 || c.mode !== 'def') { c.hold = ctx.latOpp * 0.6 + ctx.latMe * 0.4; c.holdT = SP_CRAFT.hold; c.mode = 'def'; }
@@ -303,7 +310,7 @@ export const RIVAL_METHODS = {
     const g = this.game, bt = this.bt, E = bt.e;
     bt.phase = 'count';
     if (this.laneCruise) setCruise(E.ai, false, E.rival);
-    if (this.laneCruise && E.track) { const ai = spBattleAI(E.car, E.track, E.rival); if (ai) { E.cruiseAI = E.ai; E.battleAI = ai; E.ai = pickBattleAI(E.ai, ai, E.ai, {}, E.track, E.car); } }
+    if (E.track) { const ai = spBattleAI(E.car, E.track, E.rival); if (ai) { E.cruiseAI = E.ai; E.battleAI = ai; E.ai = swapAI(ai, E.ai, E.track, E.car); } } // バトルの間は RacePlanAI（初級は今までのまま）
     g.audio.playBgm('battle');
     bt.countdown = new Countdown(g, this.hud, () => {
       const T = bt.e.track;
@@ -341,8 +348,7 @@ export const RIVAL_METHODS = {
       const T = R.track, C = (bt.craft ||= {}), pP = T.project(P.car.x, P.car.z, C.hP ?? -1), pR = T.project(R.car.x, R.car.z, C.hR ?? -1);
       C.hP = pP.i; C.hR = pR.i; // 前回の点から探す（毎フレームの全体の探索を避ける）
       // project の lat と RaceAI の横の位置（holdLat）は同じ向き（+ が右）
-      const c = spCraft(C, dt, { gap: bt.gap, latMe: pR.lat, latOpp: pP.lat, hw: T.hw[pR.i], v: R.car.speed, swap: r.swap > 0 ? -1 : 0, W: R.car.spec.car.width, path: T, i: pR.i });
-      if (R.battleAI && (R.ai === R.battleAI || R.ai === R.cruiseAI)) R.ai = pickBattleAI(R.ai, R.battleAI, R.cruiseAI, C, T, R.car);
+      const c = spCraft(C, dt, { gap: bt.gap, latMe: pR.lat, latOpp: pP.lat, hw: T.hw[pR.i], v: R.car.speed, swap: r.swap > 0 ? -1 : 0, W: R.car.spec.car.width, path: T, i: pR.i, plan: !!R.ai.spPlan });
       applyCraft(R.ai, R.car, C, c);
     }
     if (r.end) return this.endBattle(r.end);
@@ -355,7 +361,7 @@ export const RIVAL_METHODS = {
     this.session.resetRule = null;
     g.audio.playBgm('town');
     e.cool = 60;
-    if (e.battleAI) { if (e.ai === e.battleAI) { e.ai = e.cruiseAI; e.ai.hint = -1; } e.car.sportShift = false; e.battleAI = e.cruiseAI = null; }
+    if (e.battleAI) { if (e.ai === e.battleAI) { e.ai = e.cruiseAI; e.ai.hint = -1; } e.car.sportShift = !!e.ai.planned; e.battleAI = e.cruiseAI = null; }
     if (this.laneCruise && e.ai) setCruise(e.ai, true, r); // 流しているときの AI へ戻す（分岐で AI を作り直していればそのまま）
     e.ai.vmax = res === 'win' ? 60 / 3.6 : e.cruise; // 負けたライバルはペースを落として離れていく
     e.ai.boost = 1; e.ai.holdLat = null; e.ai.spAttack = false; e.car.draftMin = 0; // 抜き返し・塞ぐ動き（#36）はバトルの間だけ

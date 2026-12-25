@@ -15,10 +15,12 @@ import { buildSpec } from '../src/physics/spec.js';
 import { Vehicle, collideCars } from '../src/physics/vehicle.js';
 import { updateDraft } from '../src/physics/draft.js';
 import { RaceAI } from '../src/ai.js';
+import { HUNT } from '../src/ai_race.js';
 import { lanePose, LanePath, SHINKAN, shinkanNet, CircuitGround, circuitCorridor } from '../src/physics/circuit.js';
 import { C1_OUTER_RIVALS, C1_INNER_RIVALS, SHINKAN_RIVALS } from '../src/data/rivals.js';
-import { spBattleAI, applyCraft, pickBattleAI, spStep, spCraft, SP_GAP, SP_WALL, SP_CRAFT } from '../src/modes/rivalbattle.js';
+import { spBattleAI, applyCraft, spStep, spCraft, SP_GAP, SP_WALL, SP_CRAFT } from '../src/modes/rivalbattle.js';
 
+if (process.env.HUNT) { const h = JSON.parse(process.env.HUNT); Object.assign(HUNT, h); Object.assign(SP_CRAFT.plan, h.sp || {}); } // 試験用：HUNT='{"margin":0.3,"sp":{"attackT":5}}'
 const A = process.argv, OLD = A.includes('--old'), QUICK = A.includes('--quick'), PASS = A.includes('--pass'), CRAFT = !OLD && !A.includes('--nocraft'), OLDAI = OLD || A.includes('--oldai'), PP = +(process.env.PP || 1), FAST = A.includes('--fast'); // --oldai：ライバルを前の AI（RaceAI）に。PP：プレイヤー役の速さの倍率。--fast：プレイヤー役が直線で最高速まで踏む（RaceAI は約 236km/h で止まる）
 const TRK = process.env.TRK?.split(',').map(Number); // TRK=0,1：コースを絞る（4 つに分けて同時に走らせる）
 if (OLD) { SP_GAP.base = 0.8; SP_GAP.perM = 0.07; SP_WALL.k = 1; }
@@ -40,11 +42,11 @@ function battle(T, r, dSkill, s0, side = 1) {
   const latR = (PASS ? 1.9 : 1.6) * side, latP = -latR; // side 1：ライバルは左の車線・プレイヤーは右の車線（横の位置は + が右）。-1：反対
   R.place(pr.x + Math.cos(pr.h) * -latR, pr.z - Math.sin(pr.h) * -latR, pr.h, 80 / 3.6, pr.y);
   P.place(pp.x + Math.cos(pp.h) * -latP, pp.z - Math.sin(pp.h) * -latP, pp.h, 80 / 3.6, pp.y);
-  const aO = new RaceAI(R, path, r.skill, { margin: r.margin, level: 'mid' }), aN = OLDAI ? null : spBattleAI(R, path, r, { level: 'mid' });
+  const aO = new RaceAI(R, path, r.skill, { margin: r.margin, level: 'mid' }), aN = OLDAI ? null : spBattleAI(R, path, r, { level: 'mid', heat: process.env.HEAT !== '0' });
   let aR = aN || aO; R.sportShift = !!aR.planned;
   const aP = new RaceAI(P, path, Math.min(0.99, r.skill + dSkill), { margin: 0.8, level: 'mid', craft: false, ...(FAST ? { hwPlan: true, paceK: PP * 0.94 } : { paceK: PP }) });
   const bt = { gap: -8, spP: 100, spR: 100, t: 0 }, C = {};
-  if (PASS) { bt.lead = 1; bt.swaps = 1; C.attackT = SP_CRAFT.attackT; } // 抜いた直後（ゲームと同じく、入れ替わった所から attackT 秒）
+  if (PASS) { bt.lead = 1; bt.swaps = 1; C.attackT = (aR.spPlan ? SP_CRAFT.plan : SP_CRAFT).attackT; } // 抜いた直後（ゲームと同じく、入れ替わった所から attackT 秒）
   let sP = path.project(P.x, P.z, -1).s, sR = path.project(R.x, R.z, -1).s, hP = -1, hR = -1;
   bt.gap = wrap(path, sP - sR);
   // 抜いた直後：2台とも今の横の位置を走っている（ラインへ戻る途中から始めない。プレイヤーの代わりが始まった瞬間にラインへ横切ってきて、
@@ -67,7 +69,7 @@ function battle(T, r, dSkill, s0, side = 1) {
     bt.gap += wrap(path, qP.s - sP) - wrap(path, qR.s - sR); sP = qP.s; sR = qR.s;
     const st = spStep(bt, FR, impP, impR);
     if (st.swap && bt.swaps === 2) bt.t2 = bt.t; // 抜き返した時刻
-    if (CRAFT) { const c = spCraft(C, FR, { gap: bt.gap, latMe: qR.lat, latOpp: qP.lat, hw: path.hw[qR.i], v: R.speed, swap: st.swap > 0 ? -1 : 0, W: R.spec.car.width, path, i: qR.i }); if (aN) aR = pickBattleAI(aR, aN, aO, C, path, R); applyCraft(aR, R, C, c); }
+    if (CRAFT) { const c = spCraft(C, FR, { gap: bt.gap, latMe: qR.lat, latOpp: qP.lat, hw: path.hw[qR.i], v: R.speed, swap: st.swap > 0 ? -1 : 0, W: R.spec.car.width, path, i: qR.i, plan: !!aR.spPlan }); applyCraft(aR, R, C, c); }
     if (st.end) return { cn: bt.cn || 0, res: st.end, t: bt.t, swaps: bt.swaps || 0, t2: bt.t2 };
     if (path.open && (qP.s > path.length - 300 || qR.s > path.length - 300)) return { res: 'draw', t: bt.t, swaps: bt.swaps || 0 };
   }

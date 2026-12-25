@@ -4,7 +4,7 @@ import { rematchReward, recordRivalWin, judgeRun, twoRunOutcome, runLeader, foll
 import { DriveSession } from '../session.js';
 import { Hud, rivalMapColor } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
-import { RaceAI } from '../ai.js';
+import { raceBattleAI } from './rivalbattle.js';
 import { rivalFuel } from '../physics/vehicle.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { PART_BY_ID, CATEGORY_NAME, RANK_STARS } from '../data/parts.js';
@@ -71,7 +71,7 @@ export class BattleMode {
     const pp = path.posAt(s0 - 9 - gapP, inLine ? 0 : lat), rp = path.posAt(s0 - 9 - gapR, inLine ? 0 : -lat);
     P.car.place(pp.x, pp.z, pp.h, 0);
     R.car.place(rp.x, rp.z, rp.h, 0);
-    R.ai = new RaceAI(R.car, path, rival.skill, { margin: rival.margin, rid: rival.id });
+    R.ai = raceBattleAI(R.car, path, rival, { heat: !SD }); // 本編の台本のあるバトル（先導・最終周）は、相手の速さを rubber で決めるので白熱しない
     this.P = P; this.R = R;
     this.tp = new LapTracker(path, -9 - gapP);
     this.tr = new LapTracker(path, -9 - gapR);

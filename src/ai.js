@@ -279,7 +279,7 @@ export class RaceAI {
     this.level = opts.level || aiLevel;
     if (this.level === 'ultra') this.level = 'special';
     if (ULTRA_LEVELS.includes(this.level) && !ultraCapable(path) && !(opts.ultraAny && proCapable(path))) this.level = 'pro'; // 特級・超級はまずニュル24h だけ。ほかのコースでは上級（ultraAny：ライセンス試験のお手本はつくばでも超級）
-    const canPlan = opts.plan !== false && (globalThis.__aiPlan ?? true) && (!!opts.hwPlan || (!!path.circuit && !path.C?.highway)); // hwPlan：首都高の SP バトルの相手（rivalbattle.js の spBattleAI）だけ。計算した目標速度で走る（下）
+    const canPlan = opts.plan !== false && (globalThis.__aiPlan ?? true) && (!!opts.hwPlan || (!!path.circuit && !path.C?.highway)); // hwPlan：バトルの相手（rivalbattle.js の spBattleAI・raceBattleAI）。首都高・街・峠・ニュルでも、計算した目標速度で走る（下）
     if (this.level === 'pro') { if (proCapable(path)) path = proPath(path, canPlan); else this.level = 'mid'; }
     this.ultra = ULTRA_LEVELS.includes(this.level);
     if (this.ultra) path = ultraPath(path, canPlan);
@@ -294,6 +294,7 @@ export class RaceAI {
     // サーキットの中級・上級：車の限界（横G・減速G を物理で測ったもの）からコーナーの速さとブレーキポイントを計算し、少し余裕を持たせた目標速度（aiplan.js）。
     // ペダルはブレーキポイントで要る減速度から踏む量を決め、ハンドルはラインの曲がりから前もって切る（ultraSteer）
     // 初級は限界から大きく余裕（1 周で中級より 1 割ほど遅い）、特級・超級は限界のすぐ手前まで（planMargins）
+    if (canPlan && !path.y) path.y = new Float32Array(path.n); // 街のコースには高低のデータが無い（平ら）。計画は勾配を見る
     this.planned = canPlan; this.fullBrake = opts.fullBrake !== false;
     if (this.planned) { const P = planProfile(path, car.spec, skill, this.level, opts.planS ? { sMax: opts.planS } : {}); this.profile = P.v; this.lim = P.L; this.mrg = P.M; this.kS = P.k; this.P = P; car.sportShift = true; }
     // 第6段階 A1：止まった・ずっと遅い車を、自分の進む線の上で 3 秒以上前に見つけて避ける（scanOn）。サーキットの計算した目標速度で走る AI は、
@@ -301,7 +302,7 @@ export class RaceAI {
     this.scanOn = this.hazardOn || (opts.scan ?? (this.planned && !NR_CULL(path)));
     // 第6段階 B1〜B6：追い抜きの駆け引き（スリップストリームから横へ出る・ブレーキ勝負・立ち上がり重視・並んで回る・守り）。サーキットの中級・上級（計算した目標速度）だけ。
     // 特級・超級（ニュル24h の追い抜きの計画）と初級は今までどおり
-    this.craft = opts.craft ?? (this.planned && !this.ultra && this.level !== 'easy' && !NR_CULL(path));
+    this.craft = opts.craft ?? (this.planned && !this.ultra && this.level !== 'easy' && (!!opts.hwPlan || !NR_CULL(path)));
     this.atk = null; this.defT = 0; this.defCorner = -1; this.lateOn = false; this.latV = 0; this.prevLat = null;
     // 超級：ライバルごとに学習した目標速度（opts.rid：ライバルの id。学習していない車はそのまま。計算した目標速度で走るときは使わない）
     if (this.level === 'super' && !this.planned && opts.rid && opts.learn !== false) { const f = learnedFactors(path.C.id, opts.rid); if (f) { this.profile = applyFactors(this.profile, path, f); this.learned = true; } }
@@ -918,7 +919,7 @@ export class RaceAI {
           let press = false;
           for (const o of others) { const rx = o.x - car.x, rz = o.z - car.z, u = rx * f0 + rz * f1, w = -rx * f1 + rz * f0; if (u < 0 && -u < v * 1.0 + 5 && Math.abs(w) < 4) { press = true; break; } }
           if (this.rand() < this.rc.rate * (press ? 2.5 : 1)) this.mistake = this.rand() < 0.25 ? { type: 'wide', apex: corner, t: 0, hold: 1.2 + 1.5 * this.rand(), w: 0 } : { type: 'run', apex: corner, t: 0, hold: 0.8 + 1.2 * this.rand(), w: 0, k: 0.7 + 0.1 * this.rand() }; // 4回に1回は大きくはらむ（コース外へ出て減速）
-        } else if (!conflict && this.rand() < this.mistakeRate) this.mistake = this.mistakeLoss ? { type: 'wide', apex: corner, t: 0, hold: 3 + 3 * this.rand(), w: 0 } : { type: this.rand() < 0.55 ? 'late' : 'throttle', apex: corner, t: 0 };
+        } else if (!conflict && this.rand() < this.mistakeRate * (this.mistakeK || 1)) this.mistake = this.mistakeLoss ? { type: 'wide', apex: corner, t: 0, hold: 3 + 3 * this.rand(), w: 0 } : { type: this.rand() < 0.55 ? 'late' : 'throttle', apex: corner, t: 0 };
       }
       const m = this.mistake;
       if (m) {
