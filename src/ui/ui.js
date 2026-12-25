@@ -46,20 +46,24 @@ export class Menu {
   }
 
   render() {
-    this.root.innerHTML = '';
-    this.items.forEach((it, i) => {
+    // 項目だけを作り直す（呼び出し側が root に足した見出しなどは残す）。項目のボタンは this.btns に持つ：
+    // root の子の番号で数えると、先頭に見出しがある画面（ポーズの「車・チーム」など）で、光る項目が実際の選択より 1 つ上にずれていた
+    for (const b of this.btns || []) b.remove();
+    this.btns = this.items.map((it, i) => {
       const b = el('button', {
         class: 'menu-item' + (i === this.index ? ' sel' : '') + (it.disabled ? ' disabled' : ''),
+        onmousedown: (e) => e.preventDefault(), // クリックした項目にブラウザーのフォーカスを残さない（あとの Enter で、選択中の項目とは別に押されてしまう）
         onclick: () => { if (!it.disabled) { this.index = i; this.activate(); } },
         onmouseenter: () => { if (!it.disabled && hoverOK) { this.index = i; this.highlight(); } },
       }, el('span', { class: 'label' }, it.label), it.sub ? el('span', { class: 'sub' }, it.sub) : null);
       this.root.appendChild(b);
+      return b;
     });
   }
 
   highlight() {
-    [...this.root.children].forEach((c, i) => c.classList.toggle('sel', i === this.index));
-    this.root.children[this.index]?.scrollIntoView?.({ block: 'nearest' }); // スクロールする一覧でも選択中の項目が見えるように
+    this.btns.forEach((c, i) => c.classList.toggle('sel', i === this.index));
+    this.btns[this.index]?.scrollIntoView?.({ block: 'nearest' }); // スクロールする一覧でも選択中の項目が見えるように
   }
 
   move(d) {
