@@ -2,7 +2,8 @@ import { LAYOUTS } from '../src/data/map.js';
 import { CoursePath, resolveWalls } from '../src/physics/track.js';
 import { buildSpec, stockEquip } from '../src/physics/spec.js';
 import { Vehicle } from '../src/physics/vehicle.js';
-import { RaceAI, setAiLevel } from '../src/ai.js';
+import { setAiLevel } from '../src/ai.js';
+import { raceBattleAI } from '../src/modes/rivalbattle.js';
 if (process.env.LEVEL) setAiLevel(process.env.LEVEL); // AI レベル（easy|mid|pro）
 const dt=1/500;
 // 乱数（ミス・ペースのばらつき）は種で固定する（SEED=2 などで変える）。以前は毎回変わり、壁の接触の回数が同じ版でも 0〜600 と大きくぶれていた
@@ -19,10 +20,10 @@ for (const L of LAYOUTS.filter((l) => !l.course.touge && !l.course.circuit && (!
     const car = new Vehicle(buildSpec(id, stockEquip(id)), {auto:true});
     const p = path.posAt(0,0); car.place(p.x,p.z,p.h,0);
     seedRandom(+(process.env.SEED || 1));
-    const ai = new RaceAI(car, path, 0.9, { mistakes: !!process.env.MISTAKES }); // ミス（わざと突っ込む・開けすぎる）は入れない：ラインと目標速度だけで壁に当たらないかを見る。MISTAKES=1 で入れる（基準は当てない）
-    let t=0, dist=0, hits=0, last=0, lap=null, prevS=0;
+    const ai = raceBattleAI(car, path, { id: '-', skill: 0.9, margin: 0.8, calm: 1 }, { heat: false }); if (!process.env.MISTAKES) ai.mistakeRate = 0; /* 街のバトルの相手と同じ AI */ // ミス（わざと突っ込む・開けすぎる）は入れない：ラインと目標速度だけで壁に当たらないかを見る。MISTAKES=1 で入れる（基準は当てない）
+    let aiT=1/60, t=0, dist=0, hits=0, last=0, lap=null, prevS=0;
     while(t<400){
-      ai.update(dt); car.step(dt); hits += resolveWalls(car, path.corridor)>0?1:0; t+=dt;
+      if ((aiT += dt) >= 1 / 60) { ai.update(aiT, []); aiT = 0; } car.step(dt); hits += resolveWalls(car, path.corridor)>0?1:0; t+=dt;
       const pr = path.project(car.x,car.z,ai.hint); 
       let ds = pr.s-prevS; if (ds<-path.length/2) ds+=path.length; if(ds>path.length/2) ds-=path.length; dist+=ds; prevS=pr.s;
       if (dist>=path.length){lap=t;break;}

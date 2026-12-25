@@ -103,7 +103,8 @@ function smoothOffsets(path, off, passes = 3) {
 const proPaths = new WeakMap(), proPathsRaw = new WeakMap(); // Raw：ならさない線（計算した目標速度を使わない AI：ライセンス試験の他車など、試験を作ったときの線）
 // 上級のラインを使える経路か：サーキット（コースの外がランオフ）だけ。首都高・街・峠（両側が壁・ガードレールで道幅が狭い）は中級と同じ走り
 // 北コース（ガードレールに囲まれた狭い区間 zone=1 を含むコース）は首都高・峠と同じ扱い：道幅いっぱいのラインは壁に当たる
-export function proCapable(path) { return !!(path.circuit && path.C && !path.C.highway && !(path.C.zone && path.C.zone.some((z) => z === 1)) && path.buildRacingLine && path.lineOff); }
+// 街道コース（南横浜・尼崎：path.smooth）は、走行ライン自体が最小曲率のなめらかな線なので使わない（proPath だと 4〜8% 遅かった）
+export function proCapable(path) { return !!(path.circuit && path.C && !path.smooth && !path.C.highway && !(path.C.zone && path.C.zone.some((z) => z === 1)) && path.buildRacingLine && path.lineOff); }
 // 特級・超級を使えるコース（まずはニュル24時間耐久コースだけ）
 // ニュル（長いコース・混走の台数が多い）：遠い車を見ない・射影は前回の点から探す（全体を探す射影が重い）
 const NR_CULL = (path) => !!(path.C && /^nring/.test(path.C.id));
@@ -847,7 +848,7 @@ export class RaceAI {
     const tx = path.lx[ti] + rx * extra, tz = path.lz[ti] + rz * extra;
     // laneK：車線の中央の線（LP）をたどる。先読みの点へ向けて切るだけだと、C1 の S 字で 2m 前後ずれて壁に当たった
     const LP = this.laneK != null && !line ? lanePath(path, this.laneK) : null;
-    let steer = LP ? this.ultraSteer(pr, clamp(path.lineOff[pr.i] + this.offTarget, -(hwNow - W / 2 - 0.3), hwNow - W / 2 - 0.3) - LP.lineOff[pr.i], dt, LP) : !passing && (this.ultra || (this.planned && this.level === 'pro')) ? (line ? this.ultraSteer(pr, extra - (line.lineOff[pr.i] - path.lineOff[pr.i]), dt, line) : this.ultraSteer(pr, extra, dt)) : steerToward(car, tx, tz);
+    let steer = LP ? this.ultraSteer(pr, clamp(path.lineOff[pr.i] + this.offTarget, -(hwNow - W / 2 - 0.3), hwNow - W / 2 - 0.3) - LP.lineOff[pr.i], dt, LP) : !passing && (this.ultra || path.smooth || (this.planned && this.level === 'pro')) ? (line ? this.ultraSteer(pr, extra - (line.lineOff[pr.i] - path.lineOff[pr.i]), dt, line) : this.ultraSteer(pr, extra, dt)) : steerToward(car, tx, tz);
     // 小さなコーナーでイン側の縁に寄りすぎたら切り増しを抑える（先読み点への直線がインを削るため）
     {
       const k = path.curv[pr.i];

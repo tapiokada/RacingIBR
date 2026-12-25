@@ -10,8 +10,16 @@ import { REF_TIMES } from '../src/data/reftimes.js';
 import { buildSpec } from '../src/physics/spec.js';
 import { Vehicle } from '../src/physics/vehicle.js';
 import { RaceAI } from '../src/ai.js';
+import { raceBattleAI } from '../src/modes/rivalbattle.js';
 import { ALL_RIVALS } from '../src/data/rivals.js';
 const dt = 1 / 500;
+// 街・街道コース（なめらかな走行ライン）はバトルの中級と同じ AI で測る（ミス・白熱なし。AI は 1/60 秒ごと）
+const refAI = (car, path, r) => {
+  if (!path.smooth) return new RaceAI(car, path, r.skill, { mistakes: false });
+  const ai = raceBattleAI(car, path, r, { level: 'mid', heat: false }), up = ai.update.bind(ai); let a = 1;
+  ai.mistakeRate = 0; ai.calm = 1; ai.update = (d) => { a += d; if (a >= 1 / 60) { up(Math.min(a, 1 / 50), []); a = 0; } };
+  return ai;
+};
 const ground = new HarunaGround();
 // ONLY=circuit（またはコースのキーをカンマ区切り）：サーキット（全ライバル・フライングラップ1周）だけ計算し直して、他は既存の値を残す
 const ONLY = process.env.ONLY || '';
@@ -42,7 +50,7 @@ for (const L of LAYOUTS) {
   for (const r of pick(ALL_RIVALS.filter((x) => x.area === area))) {
     const car = new Vehicle(buildSpec(r.car, r.parts, r.setup || null), { auto: true, ground: area === 'haruna' ? ground : null });
     const p = path.posAt(s0 - 9, 0); car.place(p.x, p.z, p.h, 0);
-    const ai = new RaceAI(car, path, r.skill, { mistakes: false }); // 参考タイムはミスなし
+    const ai = refAI(car, path, r); // 参考タイムはミスなし
     let t = 0, dist = -9, hint = -1, prevS = null, done = null;
     while (t < 900) {
       ai.update(dt); car.step(dt); resolveWalls(car, path.corridor); t += dt;
@@ -64,7 +72,7 @@ function circuitRef(L) {
   for (const r of pick(ALL_RIVALS)) {
     const car = new Vehicle(buildSpec(r.car, r.parts, r.setup || null), { auto: true, ground: g });
     const p = path.posAt(-150, 0); car.place(p.x, p.z, p.h, 0);
-    const ai = new RaceAI(car, path, r.skill, { mistakes: false });
+    const ai = refAI(car, path, r);
     let t = 0, dist = -150, hint = -1, prevS = null, t1 = null;
     while (t < Math.max(600, path.length / 12)) { // ニュル（約25km）は1周10分前後
       ai.update(dt); car.step(dt); resolveWalls(car, path.corridor); t += dt;

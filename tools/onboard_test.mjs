@@ -86,7 +86,7 @@ t('参考タイムとの差：自己ベストがあれば差を出す', () => {
   assert.equal(refGap(st, 'minato', 'nope'), null);
   st.bestTimes = { speedway_f: { time: 120 } };
   const g = refGap(st, 'minato', 'speedway_f');
-  assert.ok(g.ref > 100 && Math.abs(g.diff - (120 - g.ref)) < 1e-9);
+  assert.ok(g.ref > 60 && Math.abs(g.diff - (120 - g.ref)) < 1e-9);
 });
 
 // ---- M3：ARCADE の強さの説明・おすすめのグリッド ----

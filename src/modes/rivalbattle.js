@@ -86,9 +86,11 @@ export function setCruise(ai, on, r) { ai.scanOn = on; ai.margin = on ? CRUISE_A
 export function raceBattleAI(car, path, r, opts = {}) {
   const level = opts.level ?? getAiLevel();
   if (path.C?.highway) { const ai = spBattleAI(car, path, r, opts); if (ai) return ai; }
-  if (level === 'easy' || path.C?.highway) return new RaceAI(car, path, r.skill, { margin: r.margin, rid: r.id, level });
+  if (level === 'easy' || path.C?.highway) return new RaceAI(car, path, r.skill, { margin: r.margin, rid: r.id, level, ...(path.smooth ? { paceK: EASY_K } : {}) });
   return new RacePlanAI(car, path, r.skill, { level: RACE_LV[level] || level, hwPlan: true, margin: r.margin, ...(path.open ? TOUGE_PLAN : {}), calm: r.calm, heat: opts.heat ?? true, ...(opts.rand ? { rand: opts.rand } : {}) });
 }
+// 街・街道コースの初級：なめらかな走行ラインで初級の速さが中級に近づきすぎるので抑える（1 周の差：前 26% → そのまま 15% → これで 20%）
+const EASY_K = 0.9;
 // 峠（道幅 8m）：大きく横へ外れるのは、t 秒先までカーブが緩い（曲率 k 以下）所だけ。12% 遅い相手を 18 戦で抜いた数 6 → 10、壁 5.8 → 1.2 回（前の AI → これ）
 export const TOUGE_PLAN = { wide: { t: 1, k: 0.006 } };
 const RACE_LV = { ultra: 'pro', special: 'pro', super: 'pro' }; // RacePlanAI は中級・上級だけ

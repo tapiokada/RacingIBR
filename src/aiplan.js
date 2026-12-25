@@ -4,6 +4,7 @@
 //  2) ブレーキポイント：コーナーの速さから後ろ向きに、そこで出せる減速度で減速した速さ（最適なブレーキの始まり）。
 //     曲がりながらのブレーキは、横に使う分だけ減速度が減る（摩擦円）。下り坂では重力の分だけ減る
 //  3) 余裕：横は lat 倍・ブレーキは brk 倍の限界で計画する（腕前が高いほど限界に近い）
+import { tightK } from './physics/racingline.js';
 import { carLimits } from './physics/limits.js';
 import { dishDy } from './physics/circuit.js';
 
@@ -34,7 +35,7 @@ function smoothCurv(path, R = 5) {
     let sum = path.curv[i] * (path.lseg[i] || 2), w = path.lseg[i] || 2;
     for (let k = i + 1, d = 0; d < R; k++) { const j = open ? Math.min(n - 1, k) : k % n; const l = path.lseg[j] || 2; sum += path.curv[j] * l; w += l; d += l; if (open && j === n - 1) break; }
     for (let k = i - 1, d = 0; d < R; k--) { const j = open ? Math.max(0, k) : ((k % n) + n) % n; const l = path.lseg[j] || 2; sum += path.curv[j] * l; w += l; d += l; if (open && j === 0) break; }
-    out[i] = sum / w;
+    out[i] = tightK(path, sum / w);
   }
   return out;
 }

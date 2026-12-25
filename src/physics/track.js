@@ -1,4 +1,5 @@
 // 走行可能領域（道路カプセルの和集合）とコース中心線
+import { lazySmoothLine, tightK } from './racingline.js';
 import { NODES, AREAS, roadWidthBetween, roadPolyline, LAYOUTS, areaOfLayout } from '../data/map.js';
 
 import { TougePath, harunaCorridor } from './touge.js';
@@ -321,7 +322,7 @@ export class CoursePath {
     }
     this.corridor = new Corridor(segs, 20);
     this.sectors = [0, this.length / 3, (this.length * 2) / 3];
-    this.buildRacingLine();
+    lazySmoothLine(this);
   }
 
   // 右方向の法線（進行方向に対して右）。f=(tx,tz) → right=(-tz, tx)
@@ -470,7 +471,7 @@ export class CoursePath {
     const mu = spec.mu * (0.74 + 0.2 * skill);
     const q = (0.5 * 1.2 * spec.area * (spec.clF + spec.clR)) / spec.mass;
     for (let i = 0; i < n; i++) {
-      const k = Math.abs(this.curv[i]);
+      const k = tightK(this, Math.abs(this.curv[i]));
       const denom = k - mu * q;
       v[i] = denom <= 1e-5 ? 90 : Math.min(90, Math.sqrt((mu * 9.81) / denom));
     }

@@ -9,6 +9,7 @@
 //   nring_ns ：ニュルブルクリンク 北コース（Nordschleife、T13 から1周）／nring_24h：24時間耐久コース（GP コース＋北コース）／nring_24ha：同・アリーナ経由／nring_gp：GP コース単体
 //   （OpenStreetMap ＋ AWS Terrain Tiles。tools/nring_data.py → src/data/nring.js。区間1＝北コース：狭い芝とガードレール）
 // 走行方向は時計回り。s=0 がコントロールライン。
+import { lazySmoothLine } from './racingline.js';
 import TSUKUBA from '../data/tsukuba.js';
 import SUZUKA from '../data/suzuka.js';
 import FUJI from '../data/fuji.js';
@@ -440,7 +441,7 @@ export class CircuitPath {
     this.sectors = [0, ...this.sectorBounds];
     // カルッセル：イン側の車輪をバンクの底に落とす線（車の中心がイン側の端から 1.6m）
     if (C.dish) { this.forceOff = new Float32Array(N).fill(NaN); for (let i = 0; i < N; i++) if (C.dish[i] > 0.5) this.forceOff[i] = C.dishSide * (C.hw[i] - 1.6); }
-    this.buildRacingLine();
+    if (C.street) lazySmoothLine(this); else this.buildRacingLine(); // 街道コース（南横浜・尼崎）は街と同じなめらかな線
   }
 
   // サーキットはコース外が芝・グラベルで、はみ出すと立て直せないため、ブレーキングに余裕を持たせる

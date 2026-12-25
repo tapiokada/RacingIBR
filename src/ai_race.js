@@ -55,13 +55,16 @@ function accOf(spec, v, dr = 0) {
 // 仕掛ける側（bDive：コースの中心からの横の位置）を走る候補を選びやすくする
 export const HUNT = { margin: 0.2, edge: 1.0, fol: 0.6, dive: 0.15 };
 
+// 街・街道コース（path.smooth）：走行ラインが道幅いっぱいに振れるので、大きく外れたままカーブへ入ると端まで押し出される。峠と同じく、先が緩い所だけ大きく外れる
+// （12m 後ろから追う 33 戦で、壁 2.1 → 0.3 回）
+const WIDE_ST = { t: 1, k: 0.006 };
 export class RacePlanAI extends RaceAI {
   constructor(car, path, skill = 0.85, opts = {}) {
     super(car, path, skill, opts);
     this.bOn = !!(this.craft && this.P); // サーキットの中級・上級（計算した目標速度で走る AI）だけ。ほかはRaceAI のまま
     this.bSel = OFFS.indexOf(0); this.bT = 0; this.bOff = 0; this.bMem = new WeakMap(); this.bCap = []; this.bWhy = ''; this.bBack = 1e9; this.bJam = null;
     { const c = clamp(opts.calm ?? 0.5, 0, 1); this.hT = byCalm(HEAT_T, c); this.hUp = byCalm(HEAT_UP, c); this.hDn = byCalm(HEAT_DN, c); this.hM = byCalm(HEAT_M, c); }
-    this.bWide = opts.wide || null;
+    this.bWide = opts.wide || (path.smooth ? WIDE_ST : null);
     this.bFire = !!opts.heat; // バトルの相手：駆け引き rc（決勝）が無くても白熱する
     this.bEdge = opts.edge ?? 1.4; // 選ぶ横の位置（車の中心）を道の端から空ける幅[m]（首都高は狭いので 1.15）
     this.dbg = false; // true：候補ごとの損（時間・後ろにつく・危険）を bWhy に出す（tools の TRB=2）
