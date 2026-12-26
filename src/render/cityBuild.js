@@ -36,7 +36,7 @@ function classify(B, st, A, r, front) {
 // 実在データの建物：屋根（平ら／瓦）・実測の高さ・広さ・堅ろうかどうかから種類を決める（用途は推定）
 function classifyReal(B, st, A, r, box) {
   const { t, h, R } = B; if (B.kind) return B.kind; if (t === 2) return 'canopy'; const thin = box.L / Math.max(1, box.W), home = st === 'residential' || st === 'hill' || st === 'shopping';
-  if (R.flat || t === 1) { if (h > 60) return r < 0.6 ? 'mansion' : 'curtain'; if (A > 1400 && h < 16) return st === 'factory' || st === 'port' ? 'ware' : 'plainOffice'; if (h > 8.5 && box.W < 19 && (home || r < 0.5)) return 'mansion'; if (A < 90) return h < 7 ? 'house' : 'tile'; return h > 8 ? (r < 0.65 ? 'office' : 'mansion') : A < 220 ? 'house' : 'plainOffice'; }
+  if (R.flat || t === 1) { if (h > 60) return r < 0.6 ? 'mansion' : 'curtain'; if (A > 1400 && h < 16 && (st === 'factory' || st === 'port')) return 'factory'; if (A > 2500 && h < 45) return 'mall'; if (h > 8.5 && box.W < 19 && (home || r < 0.5)) return 'mansion'; if (A < 90) return h < 7 ? 'house' : 'tile'; return h > 8 ? (r < 0.65 ? 'office' : 'mansion') : A < 220 ? 'house' : 'plainOffice'; }
   if (A < 14) return 'shed'; if (A > 420) return home && box.W < 13 ? 'apart' : 'factory'; if (A > 150) return st === 'factory' && r < 0.6 ? 'factory' : thin > 1.9 && h > 6.4 ? 'apart' : 'house'; return 'house';
 }
 // 棟の向き（実測）に合わせて、外接の長方形の長い向きを取り直す
@@ -65,9 +65,9 @@ export function buildCity(kit, list) {
     let by = 0, bx2 = 0; if (box && (kind === 'mansion' || kind === 'apart')) { by = box.ux; bx2 = -box.uz; if (by < 0) { by = -by; bx2 = -bx2; } } // 南＝+z
     const layerOf = (e) => { if (h < 5.5 && !e.road && (kind === 'office' || kind === 'plainOffice' || kind === 'curtain')) return 'side'; switch (kind) {
       case 'house': return r < 0.5 ? 'houseA' : 'houseB'; case 'apart': case 'mansion': { const d = e.nx * bx2 + e.nz * by; return e.l < 3.4 && m < 8 ? 'side' : d > 0.7 ? 'balcony' : d < -0.7 ? (r2 < 0.75 ? 'corridor' : 'balcony') : 'side'; }
-      case 'office': case 'plainOffice': return r2 < 0.8 || e.road ? 'office' : 'side'; case 'curtain': return 'curtain'; case 'tile': case 'shophouse': return e.road || e.l < 3 ? 'tile' : r2 < 0.5 ? 'side' : 'tile'; case 'stone': return 'stone'; case 'ware': return 'metal'; case 'shed': return 'metal'; case 'factory': return 'factory'; case 'brick': return 'brick'; default: return 'plain'; } };
+      case 'office': case 'plainOffice': return r2 < 0.8 || e.road ? 'office' : 'side'; case 'curtain': return 'curtain'; case 'tile': case 'shophouse': return e.road || e.l < 3 ? 'tile' : r2 < 0.5 ? 'side' : 'tile'; case 'stone': return 'stone'; case 'ware': return 'metal'; case 'mall': return 'plain'; case 'shed': return 'metal'; case 'factory': return 'factory'; case 'brick': return 'brick'; default: return 'plain'; } };
     for (const e of E) {
-      const { a, b, l, nx, nz } = e, ln = l < 1.5 ? 'plain' : layerOf(e), c = CELL[ln], bays = Math.max(1, Math.round(l / c[0])), fl = Math.max(1, Math.round(h / c[1])), u0 = Math.floor(hash(a[0], a[1]) * 60) * 4 + (ln === 'side' ? 1 : 0); g.e0 = LAYER[ln]; g.e2 = Math.min(255, ln === 'corridor' ? 235 : ln === 'side' && kind !== 'house' ? lit * 0.6 : lit); e.ln = ln;
+      const { a, b, l, nx, nz } = e, ln = l < 1.5 ? 'plain' : layerOf(e), c = CELL[ln], bays = Math.max(1, Math.round(l / c[0])), fl = Math.max(1, RL ? Math.ceil(h / c[1] - 0.32) : Math.round(h / c[1])), u0 = Math.floor(hash(a[0], a[1]) * 60) * 4 + (ln === 'side' ? 1 : 0); g.e0 = LAYER[ln]; g.e2 = Math.min(255, ln === 'corridor' ? 235 : ln === 'side' && kind !== 'house' ? lit * 0.6 : lit); e.ln = ln;
       g.quad(a[0], base - (kind === 'house' ? 0.5 : 0.8), a[1], b[0], base - (kind === 'house' ? 0.5 : 0.8), b[1], b[0], base + h, b[1], a[0], base + h, a[1], nx, 0, nz, u0, 0, u0 + bays, fl, 0, h);
     }
     if (front && !RL) { const W = kind === 'ware' || kind === 'factory' || kind === 'shed'; for (const e of E) if (W ? e.road : e.ln === 'side') wallFit(kit, B, e, kind, base, h, tint, r); }

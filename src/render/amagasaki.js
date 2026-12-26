@@ -292,7 +292,7 @@ export class AmagasakiWorld {
     const bin = atob((REAL.buildings || AMA.buildings).data), n = bin.length >> 2, b = new Uint8Array(n * 4); for (let k = 0; k < b.length; k++) b[k] = bin.charCodeAt(k); const I = new Int32Array(b.buffer), K = this.kit, list = [];
     for (let k = 0, id = 0; k < n; id++) {
       const t = I[k], h = I[k + 1] / 10, m = I[k + 2]; k += 3; const pts = []; let cx = 0, cz = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let j = 0; j < m; j++, k += 2) { const x = I[k] / 10, z = I[k + 1] / 10; pts.push([x, z]); cx += x / m; cz += z / m; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
-      const B = { t, h, base: 0, pts, cx, cz, x0, x1, z0, z1, style: districtOf('amagasaki', cx, cz).style, R: this.real.building(id), noOcc: true }; if (t !== 1 && !B.R.flat && this.shimosakabe(cx, cz) < 13) { B.mall = true; if (h > 4.5 && (x1 - x0) * (z1 - z0) < 400) B.kind = 'shophouse'; } K.rasterPoly(pts, 1); list.push(B);
+      const B = { t, h, base: 0, pts, cx, cz, x0, x1, z0, z1, style: districtOf('amagasaki', cx, cz).style, R: this.real.building(id), noOcc: true }; if ((x1 - x0) * (z1 - z0) < 700 && Math.abs(cx - 203) < 40 && pts.some((p) => this.shimosakabe(p[0], p[1]) < 7)) { B.mall = true; if (h > 4.5 && (x1 - x0) * (z1 - z0) < 400) B.kind = 'shophouse'; } K.rasterPoly(pts, 1); list.push(B);
     }
     this.buildingCount = buildCity(K, list); this.realInfo = buildAmaReal(K, this.real, list);
   }
@@ -333,25 +333,12 @@ export class AmagasakiWorld {
   }
   // タコの滑り台（赤い頭・足のスロープ・目）
   buildOctopus() {
-    const P = AMA_PLACES.shioePark;
-    const c = this.nearCourse(P.x - 30, P.z - 40), { x, z } = this.kit.clear.fit(53.7, 83.7, 0, -4.5, 4.5, -4.5, 4.5); // 航空写真で赤い遊具の見える所
-    const g = new THREE.Group();
-    const red = new THREE.MeshLambertMaterial({ color: 0xe2483a, emissive: 0x3a0c08 });
-    const head = new THREE.Mesh(new THREE.SphereGeometry(3.2, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), red); head.position.y = 3.6; head.scale.set(1, 1.25, 1); g.add(head);
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.6, 3.6, 18, 1, true), red); body.position.y = 1.8; g.add(body);
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2;
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.35, 6.5), red);
-      leg.position.set(Math.sin(a) * 5, 1.2, Math.cos(a) * 5); leg.rotation.set(0.32, a, 0); g.add(leg);
-    }
-    const eyeW = new THREE.MeshBasicMaterial({ color: 0xffffff }), eyeB = new THREE.MeshBasicMaterial({ color: 0x111111 });
-    const toCourse = Math.atan2(c.x - x, c.z - z);
-    for (const sd of [-1, 1]) {
-      const e = new THREE.Mesh(new THREE.CircleGeometry(0.7, 16), eyeW), b = new THREE.Mesh(new THREE.CircleGeometry(0.32, 12), eyeB);
-      const ex = Math.sin(toCourse) * 3.05 + Math.cos(toCourse) * sd * 1.1, ez = Math.cos(toCourse) * 3.05 - Math.sin(toCourse) * sd * 1.1;
-      e.position.set(ex, 4.6, ez); e.rotation.y = toCourse; b.position.set(ex * 1.02, 4.6, ez * 1.02); b.rotation.y = toCourse; g.add(e, b);
-    }
-        g.scale.setScalar(0.55); g.position.set(x, -0.1, z); this.scene.add(g);
+    // 航空写真で赤い（色のあせた）遊具の見える所：大きさは約 8m、足は北と南東へ長く伸びる
+    const { x, z } = this.kit.clear.fit(54, 84.5, 0, -4.2, 4.2, -4.2, 4.2), C = this.kit.C, g = C.at('two', x, z), RED = 0xc4545a, y = -0.12, eye = Math.atan2(75 - x, 90 - z); // 目はコースの方へ
+    g.rgb(RED); g.blob(x, y + 2.5, z, 1.75, 1.75, 1.75, 0.82, 1.12, 14, 8, 0, 0); g.cyl(x, y, z, 2.1, 1.5, 2, 14);
+    for (const [a, len, w] of [[3.35, 4.6, 0.95], [1.05, 4.9, 1], [0.25, 3.6, 0.85], [5.2, 3.4, 0.85], [2.2, 3.5, 0.85], [4.3, 3.2, 0.8]]) for (let k = 0; k < 7; k++) { // 足：すべり台のみぞ付き。先へ行くほど低く、少し曲がる
+      const f0 = k / 7, f1 = (k + 1) / 7, q = (f, o) => { const A = a + 0.55 * f * f, r = 1.3 + (len - 1.3) * f; return [x + Math.sin(A) * r + Math.cos(A) * o, y + 0.12 + 2.1 * (1 - f) ** 1.6, z + Math.cos(A) * r - Math.sin(A) * o]; }, A = q(f0, 0), B = q(f1, 0); void B; for (const [o0, o1, h] of [[-w, -w * 0.7, 0.3], [-w * 0.7, w * 0.7, 0], [w * 0.7, w, 0.3]]) { const a0 = q(f0, o0), a1 = q(f0, o1), b0 = q(f1, o0), b1 = q(f1, o1); g.rgb(RED, h ? 1 : 0.8); g.quad(a0[0], a0[1] + h, a0[2], a1[0], a1[1] + h, a1[2], b1[0], b1[1] + h, b1[2], b0[0], b0[1] + h, b0[2], 0, 1, 0); for (const [s0, s1] of [[a0, b0], [a1, b1]]) g.quad(s0[0], y, s0[2], s1[0], y, s1[2], s1[0], s1[1] + h, s1[2], s0[0], s0[1] + h, s0[2], Math.cos(a), 0.2, -Math.sin(a)); } void A; }
+    const X = Math.sin(eye), Z = Math.cos(eye); for (const s of [-1, 1]) for (const [r, c, d] of [[0.4, 0xe8e6e0, 1.5], [0.2, 0x181818, 1.72]]) { g.rgb(c); g.blob(x + X * d + Z * s * 0.62, y + 3, z + Z * d - X * s * 0.62, r, r, r * 0.9, 1, 1, 8, 5, 0, 0); }
     this.octopus = { x, z };
   }
 
