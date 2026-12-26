@@ -11,6 +11,9 @@ export function lin(hex) {
 }
 export const hash = (a, b = 0) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
 
+// 塊の形の sin・cos の表（分け方ごとに 1 回だけ計算）
+const BT = {};
+const blobT = (seg, rows) => { const k = seg * 64 + rows; if (BT[k]) return BT[k]; const T = new Float64Array((rows + 1) * (seg + 1) * 4); let o = 0; for (let j = 0; j <= rows; j++) { const p = (j / rows) * Math.PI, cy = -Math.cos(p), sy = Math.sin(p); for (let i = 0; i <= seg; i++) { const a = ((i + j * 0.5) / seg) * Math.PI * 2; T[o++] = Math.cos(a) * sy; T[o++] = cy; T[o++] = Math.sin(a) * sy; T[o++] = (i + j * 0.5) / seg; } } return (BT[k] = T); };
 // でこぼこ用の乱数の表（頂点ごとに計算しない）
 const RT = new Float32Array(1024); for (let k = 0; k < 1024; k++) RT[k] = hash(k * 1.37, k * 0.11);
 const grow = (A, n) => { const B = new A.constructor(n); B.set(A); return B; };
@@ -85,10 +88,10 @@ export class Geo {
   }
   // 低ポリの丸い塊（木の葉・玉ぼんやり）。tex：絵の細かさ（大きさに合わせて繰り返す）。lo/hi：下と上の明るさ
   blob(x, y, z, rx, ry, rz, lo = 1, hi = 1, seg = 6, rows = 3, jag = 0, tex = 0) {
-    const r = this.r, g = this.g, b = this.b, rb = jag ? (Math.abs(x * 71.3 + z * 193.7) * 7) | 0 : 0, tu = tex ? Math.max(2, Math.round(rx * tex * 3.6)) : 1, tv = Math.max(0.8, ry * tex * 2); this.need((rows + 1) * (seg + 1), rows * seg * 6); const k = this.n;
+    const r = this.r, g = this.g, b = this.b, rb = jag ? (Math.abs(x * 71.3 + z * 193.7) * 7) | 0 : 0, tu = tex ? Math.max(2, Math.round(rx * tex * 3.6)) : 1, tv = Math.max(0.8, ry * tex * 2); this.need((rows + 1) * (seg + 1), rows * seg * 6); const k = this.n, BL = blobT(seg, rows); let o = 0;
     for (let j = 0; j <= rows; j++) {
-      const p = (j / rows) * Math.PI, cy = -Math.cos(p), sy = Math.sin(p), f = lo + (hi - lo) * (j / rows); this.r = Math.min(255, r * f); this.g = Math.min(255, g * f); this.b = Math.min(255, b * f);
-      for (let i = 0; i <= seg; i++) { const a = ((i + j * 0.5) / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); let q = 1; if (jag) { const t = RT[(rb + (i % seg) * 37 + j * 131) & 1023]; q = 1 - jag + 2 * jag * t; const e = f * (0.72 + 0.56 * t); this.r = Math.min(255, r * e); this.g = Math.min(255, g * e); this.b = Math.min(255, b * e); } this.v(x + c * sy * rx * q, y + cy * ry * q, z + s * sy * rz * q, c * sy, cy, s * sy, ((i + j * 0.5) / seg) * tu, (j / rows) * tv); }
+      const f = lo + (hi - lo) * (j / rows); this.r = Math.min(255, r * f); this.g = Math.min(255, g * f); this.b = Math.min(255, b * f);
+      for (let i = 0; i <= seg; i++) { const X = BL[o], cy = BL[o + 1], Z = BL[o + 2], ua = BL[o + 3]; o += 4; let q = 1; if (jag) { const t = RT[(rb + (i % seg) * 37 + j * 131) & 1023]; q = 1 - jag + 2 * jag * t; const e = f * (0.72 + 0.56 * t); this.r = Math.min(255, r * e); this.g = Math.min(255, g * e); this.b = Math.min(255, b * e); } this.v(x + X * rx * q, y + cy * ry * q, z + Z * rz * q, X, cy, Z, ua * tu, (j / rows) * tv); }
     }
     for (let j = 0; j < rows; j++) for (let i = 0; i < seg; i++) { const a = k + j * (seg + 1) + i, c = a + seg + 1; if (j > 0) this.i3(a, c, a + 1); if (j < rows - 1) this.i3(a + 1, c, c + 1); }
     this.r = r; this.g = g; this.b = b;

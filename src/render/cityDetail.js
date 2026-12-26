@@ -548,11 +548,11 @@ export class CityKit {
     const K = { residential: ['conc', 'grav', 'grass', 'conc', 'asph'], hill: ['grass', 'grav', 'grass', 'conc'], shopping: ['pave', 'asph', 'pave', 'conc'], china: ['pave', 'asph', 'pave'], station: ['pave', 'asph', 'conc'], office: ['pave', 'pave', 'grass'], historic: ['pave', 'pave', 'asph'], waterfront: ['pave', 'grass', 'pave'], factory: ['conc', 'asph', 'grav'], port: ['asph', 'conc', 'asph'] };
     for (const L of N.links) {
       if (L.inner || L.anyUp) continue; const S = K[L.style] || K.residential;
-      for (const sd of [-1, 1]) { let pv = null; const n = Math.max(1, Math.round(L.len / 4));
+      for (const sd of [-1, 1]) { let pv = null; const n = Math.max(1, Math.round(L.len / 5));
         for (let i = 0; i <= n; i++) {
           const p = N.at(L, (L.len * i) / n), wk = p.bits & (sd < 0 ? 1 : 2) ? Math.max(1.2, Math.min(5, p.wk)) : 0, o = p.hw + EDGE + wk + 0.15, X = p.nx * sd, Z = p.nz * sd; let D = 0; while (D < 18) { const x = p.x + X * (o + D + 1.5), z = p.z + Z * (o + D + 1.5), v = this.look(x, z); if (v & 77 || (D > 1 && v & 18) || (this.wet && this.wet(x, z)) || this.onAny(x, z, D ? 1 : 0.2, null)) break; D += 2; }
           const k = Math.floor((L.phase + L.dir * L.len * i / n) / 26), cur = { p, o, X, Z, D: D ? D + 0.6 : 0, k: S[Math.floor(hash(L.id * 1.3 + sd, k) * S.length)], s: L.phase + L.dir * (L.len * i) / n };
-          const m = 3, row = (q) => q.R || (q.R = [0, 1, 2, 3].map((f) => { const e = q.o + (q.D * f) / m, x = q.p.x + q.X * e, z = q.p.z + q.Z * e; return [x, this.gnd(x, z) + 0.012, z]; }));
+          const m = 2, row = (q) => q.R || (q.R = [0, 1, 2].map((f) => { const e = q.o + (q.D * f) / m, x = q.p.x + q.X * e, z = q.p.z + q.Z * e; return [x, this.gnd(x, z) + 0.012, z]; }));
           if (pv && Math.max(pv.D, cur.D) > 0.5) { const [kind, col, U] = T[pv.k], A = row(pv), B = row(cur); for (let j = 0; j < m; j++) { const a = A[j], b = B[j], c = B[j + 1], e = A[j + 1], g = C.at(kind, a[0], a[2]); g.rgb(col, 0.94 + 0.1 * hash(k, j)); g.need(4, 6); const q0 = g.n, up = (b[0] - a[0]) * (e[2] - a[2]) - (b[2] - a[2]) * (e[0] - a[0]); for (const v of [a, b, c, e]) g.v(v[0], v[1], v[2], 0, 1, 0, v[0] * U, v[2] * U); if (up < 0) { g.i3(q0, q0 + 1, q0 + 2); g.i3(q0, q0 + 2, q0 + 3); } else { g.i3(q0, q0 + 2, q0 + 1); g.i3(q0, q0 + 3, q0 + 2); } } }
           pv = cur;
         } }

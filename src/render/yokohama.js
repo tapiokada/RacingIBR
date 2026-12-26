@@ -179,6 +179,7 @@ function baseH(x, z) {
   const fx = Math.max(0, Math.min(T.nx - 1.001, (x - T.x0) / T.cell)), fz = Math.max(0, Math.min(T.nz - 1.001, (z - T.z0) / T.cell));
   const i = Math.floor(fx), j = Math.floor(fz), n = T.nx;
   crw(fx - i, WU); crw(fz - j, WV);
+  if (i > 0 && j > 0 && i < n - 2 && j < T.nz - 2) { let q = (j - 1) * n + i - 1; const a = WU[0], b = WU[1], c = WU[2], d = WU[3]; let h = 0; for (let k = 0; k < 4; k++, q += n) { h += WV[k] * (0 + a * G[q] + b * G[q + 1] + c * G[q + 2] + d * G[q + 3]); } return h; } // 端でない所（ほとんど）
   let h = 0;
   for (let b = 0; b < 4; b++) {
     const jj = Math.max(0, Math.min(T.nz - 1, j - 1 + b)) * n;
