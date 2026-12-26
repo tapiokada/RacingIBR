@@ -205,11 +205,15 @@ def measure(e):
         M.append((q, nx, nz, m))
     return M, o or (zn and {'hw': zn['hw'].get(str(e['k']), 3), 'walk': zn.get('walk', {}).get(str(e['k']), 0)})
 med = lambda a: sorted(a)[len(a) // 2]
+HWA = {}
+for i, x, z, h in C.get('hwAt', []): HWA.setdefault(i, []).append((x, z, h))
 CLS = {3: 7.5, 2: 5, 1: 2.6, 0: 2.6}
 def build(e):
     M, o = measure(e); e['raw'] = [q for q, *_ in M]; ok = [m for *_, m in M if m]; e['frac'] = len(ok) / len(M); W = [(m[0] + m[1]) / 2 for m in ok]; e['nomeas'] = False
     if o and isinstance(o['hw'], str): o = {**o, 'hw': round(med(e['sep']) / 2 + float(o['hw']), 1) if e.get('sep') else float(o['hw']) + 4.5}  # "4.5"：上下線の間隔の半分 ＋ 4.5m
     if o: e['hw'] = o['hw']; w0 = o.get('walk', 0); e['pts'] = [[q[0], q[1], o['hw'], w0, 3 if w0 else 0, .3] for q, *_ in M]; e['frac'] = 1; e['ph'] = True; return
+    if HWA.get(e['id'][:8]) and (e['frac'] < .5 or med(W) < 2) and not e.get('hwd'):  # 測れない道の半幅を設定から（hwAt: [番号, x, z, 半幅]）
+        L = LineString(e['p']); e['hwd'] = next((h for x, z, h in HWA[e['id'][:8]] if L.distance(Point(x, z)) < 4), None); e['frac'] = min(e['frac'], .4) if e['hwd'] else e['frac']
     if e.get('hwd') and e['frac'] < .5: e['hw'] = e['hwd']; e['pts'] = [[q[0], q[1], e['hwd'], 0, 0, .3] for q, *_ in M]; return  # 道路縁の無い所（ふ頭の構内）：設定の半幅
     mw = med(W) if W else CLS[e['k']] + (med(e['sep']) / 2 if e.get('sep') else 0); e['hw'] = mw; e['nomeas'] = not W; bits = [0, 0]; ws = []; o = []
     for j in (2, 3):
