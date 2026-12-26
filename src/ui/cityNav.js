@@ -216,7 +216,7 @@ export class CityNav {
   get active() { return !!this.target; }
   // 戻り値：行き先として受け付けたか（道順は次の update で今の車の位置から引く）
   setTarget(t) { if (!t || !Number.isFinite(t.x) || !Number.isFinite(t.z)) return false; this.target = { ...t, label: t.label || '目的地' }; this.route = null; this.failT = 0; return true; }
-  clear() { this.target = null; this.route = null; this.next = null; this.remain = 0; }
+  clear() { this.here = false; this.target = null; this.route = null; this.next = null; this.remain = 0; }
   plan(car) {
     const R = cityGraph(this.area).route({ x: car.x, z: car.z, h: car.h, y: car.y }, this.target);
     if (R) for (const t of R.turns) t.name = nameAfter(this.area, R, t.s);
@@ -241,9 +241,12 @@ export class CityNav {
     this.at = bs; this.max = Math.max(this.max, bs); this.off = bd;
     this.remain = Math.max(0, this.route.len - bs);
     // 着いた：道順の終わり（行き先に一番近い道の上）
-    if (this.remain < ARRIVE_R && bd < 25) { this.last = this.target; this.clear(); return 'arrive'; }
+    if (this.target.hold) { // 依頼の目的地：着いても案内を消さない（依頼が終わったら clear される）。近くでは直線の距離、枠の中では here
+      if (this.remain < 60) this.remain = Math.max(0, direct);
+      this.here = direct < this.target.hold;
+    } else if (this.remain < ARRIVE_R && bd < 25) { this.last = this.target; this.clear(); return 'arrive'; }
     // 外れた（1秒）・道順を逆に 30m 戻った → 引き直す
-    this.offT = bd > OFF_R || this.max - bs > 30 ? this.offT + dt : 0;
+    this.offT = !(this.target.hold && direct < 40) && (bd > OFF_R || this.max - bs > 30) ? this.offT + dt : 0;
     if (this.offT > 1) { this.plan(car); ev = 'reroute'; if (!this.route) return ev; }
     const n = this.route.turns.find((t) => t.s > this.at + 4);
     this.next = n ? { dist: n.s - this.at, ang: n.ang, kind: n.kind, name: n.name } : { dist: this.remain, ang: 0, kind: '目的地', name: this.target.label, goal: true };
