@@ -156,7 +156,7 @@ function flattenLowBridges() {
   for (let g = true; g;) { g = false; for (const A of runs) for (const B of runs) if (A.m < B.m && A.ends.some((a) => B.ends.some((b) => cl(a, b)))) { A.m = B.m; g = true; } }
   for (const A of runs) if (A.m < LOW_BRIDGE) { A.R.fill = A.R.lv >= 1; for (const q of A.Q) { q[4] -= q[6]; q[6] = 0; } }
 }
-if (!YK.smoothed) { YK.smoothed = true; flattenLowBridges(); for (const R of YK.roads) smoothLine(R.p, SMOOTH_S, MAX_SHIFT, (q) => q[6] > 0.05); easeJoints(YK.roads, YK.junctions, (q) => q[6] > 0.05); for (const P of YK.medians) smoothLine(P); for (const P of YK.rails) smoothLine(P); smoothBridges(); }
+if (!YK.smoothed) { YK.smoothed = true; flattenLowBridges(); if (YK.smooth !== 2) { for (const R of YK.roads) smoothLine(R.p, SMOOTH_S, MAX_SHIFT, (q) => q[6] > 0.05); easeJoints(YK.roads, YK.junctions, (q) => q[6] > 0.05); } for (const P of YK.medians) smoothLine(P); for (const P of YK.rails) smoothLine(P); smoothBridges(); }
 const T = YK.terrain;
 const G = new Float32Array(T.nx * T.nz), WET = new Uint8Array(T.nx * T.nz);
 {
