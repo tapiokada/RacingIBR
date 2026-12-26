@@ -27,9 +27,9 @@ import { COURSE_COL, ROUTE_COL } from '../ui/cityMap.js';
 
 // 主な出発地点（その地点に一番近い道路の上。向きは道路に沿って flip で反転）。名前は、着いた所の表示（地区名・通り名）で始める（試験：tools/city_nav_test.mjs）
 export const AMA_SPOTS = [
-  { label: 'JR尼崎駅 北口', sub: '駅前のロータリー', x: 196, z: 803 },
+  { label: 'JR尼崎駅 北口', sub: '駅前のロータリー', x: 226, z: 838 },
   { label: '潮江（病院前の通り）', sub: '潮江の大通り', x: 420, z: 620 },
-  { label: '山手幹線', sub: '東西の幹線道路', x: 900, z: -330 },
+  { label: '山手幹線', sub: '東西の幹線道路', x: 880, z: -364 },
   { label: '上坂部（近松公園）', sub: '近松公園の前', x: 156, z: -806 },
   { label: '塚口（跨線橋）', sub: 'JR福知山線をまたぐ跨線橋のふもと', x: -605, z: -918 },
 ];

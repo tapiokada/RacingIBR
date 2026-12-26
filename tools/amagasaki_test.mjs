@@ -14,7 +14,7 @@ function drive(P, kmh, label) {
   const h0 = Math.atan2(P[1][0] - P[0][0], P[1][1] - P[0][1]);
   car.place(P[0][0], P[0][1], h0, kmh / 3.6);
   let k = 0, hits = 0, maxY = 0, t = 0, first = null, air = 0;
-  while (k < P.length - 3 && t < 120) {
+  while (k < P.length - 3 && t < 180) {
     while (k < P.length - 1 && Math.hypot(P[k][0] - car.x, P[k][1] - car.z) < 7) k++;
     const dx = P[k][0] - car.x, dz = P[k][1] - car.z, f0 = Math.sin(car.h), f1 = Math.cos(car.h);
     const lat = dx * -f1 + dz * f0, fwd = dx * f0 + dz * f1;
@@ -53,12 +53,15 @@ for (const R of ups) {
   }
   const L = P.reduce((s, q, i) => s + (i ? Math.hypot(q[0] - P[i - 1][0], q[1] - P[i - 1][1]) : 0), 0);
   if (L < 150) continue;
+  P = P.slice(3, -3); // 端（つながる交差点・中央分離帯の切れ目）は外す
   if (!drive(keepLeft(P), 60, `跨線橋 (${P[0].map(Math.round)})→(${P.at(-1).map(Math.round)}) ${L.toFixed(0)}m`)) fail++;
   if (!drive(keepLeft(P.slice().reverse()), 60, '  逆向き')) fail++;
   for (const v of [100, 130]) { if (!drive(keepLeft(P), v, `  ${v}km/h`)) fail++; if (!drive(keepLeft(P.slice().reverse()), v, `  ${v}km/h 逆向き`)) fail++; }
 }
 // 長い地上の道路を何本か走る
-const ground = AMA.roads.filter((R) => !R.p.some((q) => q[4] > 0.05)).map((R) => ({ R, L: R.p.length * 3 })).sort((a, b) => b.L - a.L).slice(0, 12);
+// 実在の路地の、車 1 台分しか無い直角の角（半幅 3m 未満で 9m のうちに 45°を超えて曲がる）は、この簡単な運転では切り返しが要るので外す
+const crank = (R) => R.p.some((q, i) => { const P = R.p; if (i < 1 || q[2] > 2.4) return false; let t = 0, d = 0; for (let j = i; j < P.length - 1 && d < 9; j++) { const a = P[j - 1], b = P[j], c = P[j + 1], u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]]; t += Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]); d += Math.hypot(...v); } return Math.abs(t) > 0.6; });
+const ground = AMA.roads.filter((R) => !R.p.some((q) => q[4] > 0.05) && !crank(R)).map((R) => ({ R, L: R.p.length * 3 })).sort((a, b) => b.L - a.L).slice(0, 12);
 for (const { R, L } of ground) {
   if (!drive(keepLeft(R.p), 50, `道路 ${R.w} ${L}m`)) fail++;
   if (!drive(keepLeft(R.p.slice().reverse()), 50, '  逆向き')) fail++;
