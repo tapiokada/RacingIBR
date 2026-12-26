@@ -33,6 +33,7 @@ for r in D['roads']:
     for a, b in zip(p, p[1:]):
         if a[:2] != b[:2]: S.append(LineString([a[:2], b[:2]]).buffer(max(a[2], b[2]) + .6 + GAP, quad_segs=4))
 for j in D['junctions'] + D.get('pads', []): S.append(Point(j[:2]).buffer(j[2] + GAP, quad_segs=6))
+if '--strip' in sys.argv: S += [LineString([a[:2], b[:2]]).buffer(max(a[2], b[2]) + GAP, quad_segs=4) for l in json.load(open(sys.argv[sys.argv.index('--strip') + 1])) for a, b in zip(l, l[1:])]  # 道のほかに避ける帯 [[[x, z, 半幅]…]…]（南横浜の高速の出入口。tools/real/yoko_ramps.mjs）
 T = STRtree(S); out = []; cut = []; nb = 0; gone = []; tail = []; frm = []; over = []
 for h, p in B:
     if not p: out.append((h, p)); continue
