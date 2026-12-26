@@ -67,11 +67,20 @@ def okO(o, cov):
     if o['src'] == 'Ope':
         if q.area < 12: return False
         if o['cls'] in ('roof', 'carport', 'bridge') : return p > .4
-        return True if (h >= HI and p > .2) or p > .55 else drop('OSM：写真に無い', o)
+        return True if base(o) or o.get('row') else drop('OSM：写真に無い', o)
     return q.area > 35 and p > .85 and h > 2.5 and cov < .12 and o['q'].area / q.convex_hull.area > .85
 T = STRtree([b['q'] for b in F]); add = []
+base = lambda o: (o['h'] >= HI and o['p'] > .2) or o['p'] > .55
+# 長屋・連なった新しい家：写真の見分けが弱くても、同じ大きさの屋根が両隣に続いていれば残す
+for _ in range(3):
+    for i, o in enumerate(osm):
+        if base(o) or o['q'].area > 250: continue
+        n = sum(1 for j in To.query(o['q'].buffer(1.8)) if j != i and (base(osm[j]) or osm[j].get('row')) and .6 < osm[j]['q'].area / o['q'].area < 1.6 and osm[j]['q'].distance(o['q']) < 1.8)
+        if n >= 2 or (n == 1 and o['p'] > .1): o['row'] = 1
 for o in sorted(ov, key=lambda o: (o['src'] != 'Ope', -o['q'].area)):
     q = o['q']; S = [F[i]['q'] for i in T.query(q)] + [a['q'] for a in add if a['q'].intersects(q)]; cov = sum(q.intersection(s).area for s in S) / q.area
+    top = near(FIX.get('top', []), q)
+    if top: add.append(dict(o, t='普通建物', q=q, c=1, top=1)); continue
     if cov > .45 and q.area * (1 - cov) < 150: continue
     if not okO(o, cov): continue
     if cov > .01: q = clean(q.difference(unary_union([s.buffer(.05) for s in S])).buffer(-.6, join_style=2).buffer(.6, join_style=2))
@@ -79,14 +88,14 @@ for o in sorted(ov, key=lambda o: (o['src'] != 'Ope', -o['q'].area)):
     w = o['cls'] in ('roof', 'carport'); add.append(dict(o, t='普通無壁舎' if w else '普通建物', q=q, c=1)); log['足した ' + o['src']] += 1
 B = F + add + [dict(t=['普通建物', '堅ろう建物', '普通無壁舎'][a[1]], q=Polygon(list(zip(a[0][::2], a[0][1::2]))), c=0, p=1., h=float(np.median(D.px(Polygon(list(zip(a[0][::2], a[0][1::2]))))[:, 2])), src='目') for a in FIX.get('add', [])]
 # --- 4) 残った重なりを切る（小さい重なりだけ。大きい方を残す）
-B.sort(key=lambda b: -b['q'].area); T = STRtree([b['q'] for b in B]); Q = [b['q'] for b in B]
+B.sort(key=lambda b: (not b.get('top'), -b['q'].area)); T = STRtree([b['q'] for b in B]); Q = [b['q'] for b in B]
 for i in range(len(B)):
     if Q[i] is None: continue
     for j in T.query(B[i]['q']):
         if j <= i or Q[j] is None: continue
         a = Q[i].intersection(Q[j]).area
         if a < .05: continue
-        r = clean(Q[j].difference(Q[i])) if a < .5 * Q[j].area else None; Q[j] = r if r is not None and r.area > 8 else None; log['重なりを切った' if Q[j] is not None else '重なりで除いた'] += 1
+        r = clean(Q[j].difference(Q[i])) if a < (.92 if B[i].get('top') else .5) * Q[j].area else None; Q[j] = r if r is not None and r.area > 8 else None; log['重なりを切った' if Q[j] is not None else '重なりで除いた'] += 1
 B = [dict(b, q=q) for b, q in zip(B, Q) if q is not None]
 # --- 5) 用途：OSM の種別（重なりが半分以上）
 USE = dict(house=1, detached=1, residential=1, terrace=1, semidetached_house=1, bungalow=1, apartments=2, dormitory=2, retail=3, supermarket=3, kiosk=3, commercial=4, office=4, hotel=4, bank=4, industrial=5, factory=5, manufacture=5, warehouse=6, storage_tank=5, school=7, kindergarten=7, university=7, college=7, sports_hall=7, library=13, public=13, civic=13, government=13, hospital=8, clinic=8, temple=9, shrine=9, church=9, chapel=9, religious=9, train_station=10, transportation=10, parking=11, garage=11, garages=11, carport=11, greenhouse=14, stadium=13, museum=13, fire_station=13)
@@ -133,7 +142,8 @@ def split(q):
     out += [x for x in polys(rest) if x.area > 25]; return None if any(np.median(D.px(x)[:, 2]) < HI for x in out if len(D.px(x))) else out
 P = []
 for gi, b in enumerate(B):
-    s = split(b['q']) if b['q'].area > 300 and '無壁' not in b['t'] and b['h'] >= HI else None
+    p9 = D.px(b['q']); b['new'] = bool(b['fl'] * 3 > 1.8 * b['h'] + 6 and len(p9) and np.percentile(p9[:, 2], 99) < b['fl'] * 2.2)  # DSM の後に高く建て替わった
+    s = None if b['new'] else split(b['q']) if b['q'].area > 300 and '無壁' not in b['t'] and b['h'] >= HI else None
     b['g'] = gi
     if s and len(s) > 1: log['高さで分けた'] += 1; P += [dict(b, q=x, part=1) for x in s]
     else: P.append(b)
@@ -156,8 +166,8 @@ def roof(q, t):
     return best[1:]
 for b in B:
     kd, an, ev, tp = roof(b['q'], b['t']); f = near(FIX['h'], b['q']); est = False
-    if f: ev = tp = f[2]; kd = 0
-    elif ('無壁' not in b['t']) and (ev < HI or b['fl'] * 3 > 1.8 * tp + 6):  # DSM の後に建った物：階数か、種類からの推定
+    if f: ev = tp = f[2]; kd = 0; est = True
+    elif ('無壁' not in b['t']) and (ev < HI or b['new']):  # DSM の後に建った物：階数か、種類からの推定
         n = b['fl'] or (2 if b['q'].area < 200 else 3 if b['use'] in (2, 4) else 2 if b['use'] in (3, 5, 6) else 2); ev = tp = b['hh'] or n * (3.0 if b['q'].area < 400 else 4.2) + .8; kd = 0; est = True
         if b['q'].area < 160 and b['use'] in (0, 1): kd = 2; an = axis(b['q']); ev = n * 2.9; tp = ev + 1.6
     elif '無壁' in b['t']: ev = max(2.3, ev); tp = max(ev, tp); kd = 0
