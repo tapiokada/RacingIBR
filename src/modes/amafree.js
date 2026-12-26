@@ -5,7 +5,8 @@ import { VIEW_NAMES } from '../render/cameras.js';
 import { groupedPause } from './common.js';
 import { openSetup } from '../ui/setup.js';
 import { savePracticeSetup } from '../save.js';
-import { amaNearestRoad, AMA_PLACES } from '../render/amagasaki.js';
+import { amaSpawn, AMA_PLACES } from '../render/amagasaki.js';
+import { cityRecover } from '../physics/cityspot.js';
 import { TitleMode } from './title.js';
 import { keysOf } from '../ui/guide.js';
 import { CityGuide, cityCourses } from '../ui/cityGuide.js';
@@ -14,10 +15,10 @@ import { COURSE_COL, ROUTE_COL } from '../ui/cityMap.js';
 // 主な出発地点（その地点に一番近い道路の上。向きは道路に沿って flip で反転）。名前は、着いた所の表示（地区名・通り名）で始める（試験：tools/city_nav_test.mjs）
 export const AMA_SPOTS = [
   { label: 'JR尼崎駅 北口', sub: '駅前の通り', x: 237, z: 840 },
-  { label: '潮江（病院前の通り）', sub: '潮江の大通り', x: 382, z: 669 },
+  { label: '潮江（病院前の通り）', sub: '潮江の大通り', x: 420, z: 620 },
   { label: '山手幹線', sub: '東西の幹線道路', x: 900, z: -330 },
   { label: '上坂部（近松公園）', sub: '近松公園の前', x: 156, z: -806 },
-  { label: '塚口（跨線橋）', sub: 'JR福知山線をまたぐ跨線橋のふもと', x: -560, z: -918 },
+  { label: '塚口（跨線橋）', sub: 'JR福知山線をまたぐ跨線橋のふもと', x: -605, z: -918 },
 ];
 
 // 行き先ナビの「名所」（名前の無い所・通りと同じ名前のものは除く）
@@ -35,8 +36,8 @@ export class AmaFreeMode {
     this.session = new DriveSession(g, { corridor: g.world.corridor });
     this.P = this.session.addCar({ carId: o.carId, equipped: o.equipped, setup: o.setup || null, color: o.color, isPlayer: true });
     const sp = AMA_SPOTS[o.spot || 0];
-    const p = amaNearestRoad(sp.x, sp.z);
-    this.P.car.place(p.x, p.z, p.h + (sp.flip ? Math.PI : 0), 0);
+    const p = amaSpawn(sp.x, sp.z, sp.flip);
+    this.P.car.place(p.x, p.z, p.h, 0, p.y);
     g.mirrorModel = this.P.model;
     if (g.rig.mode === 'gallery') g.rig.mode = 'chase';
     g.rig.reset();
@@ -55,6 +56,7 @@ export class AmaFreeMode {
     if (this.paused) return;
     if (g.input.hitCode('Escape')) { this.pause(); return; }
     this.session.update(dt);
+    cityRecover(this, this.session, g.world.corridor, dt); // 道の外へ出たら戻す
     if (g.input.hit('view')) this.hud.setView(VIEW_NAMES[g.rig.cycle(['chase', 'near', 'cockpit', 'hood'])]);
     if (g.input.hit('mirror')) g.mirrorOn = !g.mirrorOn;
     this.hud.mirrorFrame.style.display = g.mirrorOn ? 'block' : 'none';

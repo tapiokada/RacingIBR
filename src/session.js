@@ -3,6 +3,7 @@ import { updateDraft } from './physics/draft.js';
 // 走行セッション：車両・物理・カメラ・音の管理
 import { Vehicle, collideCars, carsOverlap } from './physics/vehicle.js';
 import { resolveWalls } from './physics/track.js';
+import { citySpot } from './physics/cityspot.js';
 import { buildSpec } from './physics/spec.js';
 import { buildCarModel, syncCarModel, addHeadlights } from './render/carModel.js';
 import { CARS } from './data/cars.js';
@@ -135,6 +136,9 @@ export class DriveSession {
       const pr = this.path.project(car.x, car.z, -1);
       const p = this.path.posAt(pr.s + back, 0);
       x = p.x; z = p.z; h = p.h; y = p.y ?? null; // 路面の高さ（尼崎の跨線橋など）
+    } else if (this.corridor.city) { // 街：左車線の中央・今の向きに近い車線・分離帯や壁から離れた所（交差する道・反対向きを選ばない）
+      const p = citySpot(this.corridor, { x: car.x, z: car.z, h: car.h, y: car.y });
+      x = p.x; z = p.z; h = p.h; y = p.y;
     } else {
       // 一番近い道路の区間へ。立体交差のある街（leveled）では、車の高さに近い路面を優先し（高さの差を距離に加える）、
       // その路面の高さで置く（橋・連絡路の上でリセットしても、下の地面に落とさない）。交差点の丸い路面（長さ0）は向きに使わない
