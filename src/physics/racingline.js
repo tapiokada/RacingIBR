@@ -124,6 +124,7 @@ export function smoothLineOffsets(path, { margin = 2.6, len = 0, iters = 60, rou
       if (Math.abs(l) <= path.hw[i] && c < bc) { bc = c; best = l; bk = k; }
     }
     if (best == null) best = prev ?? 0; else k0 = bk;
+    if (path.hw[i] < 3.5) { const m = Math.max(0, path.hw[i] - 1.21); best = Math.max(-m, Math.min(m, best)); } // 狭い通り：線を引き直した分のわずかなはみ出しを戻す
     off[i] = prev = best;
   }
   return off;
