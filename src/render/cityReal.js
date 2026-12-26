@@ -9,14 +9,14 @@ const EDGE = 0.6; // 縁石までのすき間（cityDetail.js と同じ）
 const b64 = (s) => { if (!s) return new Uint8Array(0); const b = atob(s), o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; };
 const CLS = ['asphalt', 'soil', 'grass', 'trees', 'gravel', 'water', 'roof', 'field', 'court', 'track']; // シェーダーの色の並び
 // 夜の地面の色：アスファルト・土・芝・木の下・砂利・水・屋根の下・グラウンド・コート・陸上のトラック
-const COL = [0x6e6d69, 0xb8a582, 0x7c8450, 0x4f5c38, 0x9c968a, 0x16262a, 0x6e6d69, 0xb09a78, 0x5a8068, 0x9a4a42];
+const COL = [0x6e6d69, 0xb8a582, 0x857f4e, 0x4f5c38, 0x9c968a, 0x16262a, 0x6e6d69, 0xb09a78, 0x5a8068, 0x9a4a42];
 const SHAPE = ['flat', 'gable', 'hip', 'shed', 'inset'];
 
 export const inPoly = (p, x, z) => { let c = false; for (let i = 0, n = p.length, j = n - 2; i < n; j = i, i += 2) { const az = p[i + 1], bz = p[j + 1]; if (az > z !== bz > z && x < p[i] + ((z - az) / (bz - az)) * (p[j] - p[i])) c = !c; } return c; };
 const bbox = (p) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); c = Math.max(c, p[i]); b = Math.min(b, p[i + 1]); d = Math.max(d, p[i + 1]); } return [a, b, c, d]; };
 
 // 屋根の色：昼の写真の色を、夜の街になじむ明るさ・鮮やかさにする
-export const roofHex = (r, g, b) => { const m = (r + g + b) / 3, t = 30 + Math.min(190, m) * 0.8, f = (v) => Math.max(34, Math.min(215, Math.round(t + (v - m) * 0.9))); return (f(r) << 16) | (f(g) << 8) | f(b); };
+export const roofHex = (r, g, b) => { const m = (r + g + b) / 3, t = 30 + Math.min(225, m) * 0.8, f = (v) => Math.max(34, Math.min(225, Math.round(t + (v - m) * 0.9))); return (f(r) << 16) | (f(g) << 8) | f(b); };
 
 export class RealCity {
   constructor(K, D) {
