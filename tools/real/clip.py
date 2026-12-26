@@ -1,0 +1,54 @@
+# 道に重なる建物を「重なる所だけ」切り取る（建物は消さない）。道の形・幅か建物を変えたあとに毎回。何度動かしても同じ結果になる
+# usage: python3 tools/real/clip.py src/data/<街>.js [--add 足す建物.pkl …（[(面積, 種別, Polygon)…]）] [--list 切った一覧.json]
+# 道：roads（橋・トンネルを含めて真上から見た形）＋交差点・隅切りの円。車道の端（半幅＋0.6m）から GAP だけ離す。1 棟が 2 つ以上に分かれたら、それぞれを建物として残す（4㎡未満の切れ端は捨てる）
+import json, sys, base64, struct, pickle
+from shapely.geometry import LineString, Point, Polygon
+from shapely.strtree import STRtree
+from shapely.ops import unary_union
+from shapely import set_precision
+f = sys.argv[1]; add = []; lst = None; yk = 'yokohama' in f; GAP = .1; H0 = 4 if yk else 3
+for i, a in enumerate(sys.argv):
+    if a == '--add': add.append(sys.argv[i + 1])
+    if a == '--list': lst = sys.argv[i + 1]
+s = open(f).read(); k = s.index('export default') + 15; head = s[:k]; D = json.loads(s[k:].rstrip().rstrip(';'))
+raw = base64.b64decode(D['buildings']['data']); A = struct.unpack('<%di' % (len(raw) // 4), raw); B = []; i = 0
+while i < len(A):
+    n = A[i + H0 - 1]; B.append((list(A[i:i + H0 - 1]), [(A[i + H0 + 2 * j] / 10, A[i + H0 + 1 + 2 * j] / 10) for j in range(n)])); i += H0 + 2 * n
+TY = {'普通建物': 0, '堅ろう建物': 1, '普通無壁舎': 2, '堅ろう無壁舎': 2}
+if add:
+    T0 = STRtree([Polygon(p).buffer(0) for _, p in B]); P0 = [Polygon(p).buffer(0) for _, p in B]; n = 0
+    for a in add:
+        for ar, t, p in pickle.load(open(a, 'rb')):
+            p = p.buffer(0)
+            if p.area < 8 or sum(p.intersection(P0[j]).area for j in T0.query(p)) > .3 * p.area: continue
+            c = p.representative_point(); near = sorted((P0[j].distance(c), B[j][0][1 if not yk else 1]) for j in T0.query(c.buffer(40)))[:5]
+            B.append(([TY.get(t, 0) if isinstance(t, str) else t, sorted(h for _, h in near)[len(near) // 2] if near else 70], list(p.exterior.coords)[:-1])); n += 1
+    print('足した建物', n)
+S = []
+for r in D['roads']:
+    p = r['p']
+    for a, b in zip(p, p[1:]):
+        if a[:2] != b[:2]: S.append(LineString([a[:2], b[:2]]).buffer(max(a[2], b[2]) + .6 + GAP, quad_segs=4))
+for j in D['junctions'] + D.get('pads', []): S.append(Point(j[:2]).buffer(j[2] + GAP, quad_segs=6))
+T = STRtree(S); out = []; cut = []; nb = 0; gone = 0
+for h, p in B:
+    q = Polygon(p)
+    if not q.is_valid: q = q.buffer(0)
+    hit = [S[j] for j in T.query(q, predicate='intersects')]
+    if not hit: out.append((h, p)); continue
+    u = unary_union(hit); r = q.difference(u); lost = q.area - r.area
+    if lost < .05: out.append((h, p)); continue
+    parts = [g for g in (r.geoms if hasattr(r, 'geoms') else [r]) if g.geom_type == 'Polygon' and g.buffer(-.25).area > (1 if q.area < 12 else 3)]
+    nb += 1; c = q.representative_point(); cut.append([round(c.x), round(c.y), round(q.area), round(q.area - sum(g.area for g in parts), 1)])
+    if not parts: gone += 1; continue
+    for g in parts: out.append((h, [(x, z) for x, z in g.simplify(.12).exterior.coords[:-1]]))
+o = []
+for h, p in out:
+    if len(p) < 3: continue
+    o += [*h, len(p)] + [round(v * 10) for q in p for v in q]
+D['buildings'] = {**D['buildings'], 'count': len(out), 'data': base64.b64encode(struct.pack('<%di' % len(o), *o)).decode()}
+open(f, 'w').write(head + json.dumps(D, ensure_ascii=False, separators=(',', ':')) + ';\n')
+cut.sort(key=lambda c: -c[3])
+if lst: json.dump(cut, open(lst, 'w'))
+big = [c for c in cut if c[3] >= 5]; print('建物', len(B), '→', len(out), '切った', nb, '合計㎡', round(sum(c[3] for c in cut)), '5㎡以上', len(big), 'なくなった', gone)
+print('大きく切った順 [x,z,もとの面積,切った面積]', cut[:40])
