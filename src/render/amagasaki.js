@@ -215,7 +215,7 @@ export class AmagasakiWorld {
     S.add(new THREE.HemisphereLight(0xb2b4be, 0x5a5248, 2.1));
     const moon = new THREE.DirectionalLight(0xc4ccdf, 0.42); moon.position.set(-300, 500, -200); S.add(moon);
     // 実在のデータ（data/amagasaki_real.js）どおりに、地面・建物・木・駐車場を描く（render/cityReal.js・amaReal.js）
-    const R = (this.real = new RealCity(K, REAL)); paintParks(R); R.groundMaterial();
+    const R = (this.real = new RealCity(K, REAL)); paintParks(R); R.shade(); R.groundMaterial();
     this.buildGround();
     K.surfaces(); K.junctions();
     this.buildRoads();
@@ -225,7 +225,7 @@ export class AmagasakiWorld {
     this.buildRails();
     K.tick('landmarks');
     this.buildLandmarks();
-    K.lights(); R.trees(() => -0.1); K.utility(); R.street(() => -0.12, vending); R.parking(() => -0.12);
+    K.lights(); R.trees(() => -0.1); K.utility(); R.street(() => -0.12, vending); R.parking(() => -0.12); R.lines(-0.1);
     K.tick('expressway'); this.buildExpressway();
     K.finish(); this.stars = K.dome; this.lightCount = K.lampN; this.buildMs = K.time;
   }
