@@ -4,6 +4,7 @@
 // 山下ふ頭の架空の超高層ビル群「ラグーンタワー」
 import REAL from '../data/yokohama_real.js';
 import { RealCity } from './cityReal.js';
+import COAST from '../data/yokohama_coast.js';
 import * as THREE from 'three';
 import YK from '../data/yokohama.js';
 import { SHINKAN } from '../physics/circuit.js';
@@ -501,7 +502,7 @@ export class YokohamaWorld {
     K.onLot = (p, rot, n, q) => this.lotSign(p, rot, n, q);
     S.add(new THREE.HemisphereLight(0xb2b4be, 0x5a5248, 2.1));
     const moon = new THREE.DirectionalLight(0xc4ccdf, 0.42); moon.position.set(-300, 500, -200); S.add(moon);
-    const R = (this.real = new RealCity(K, REAL)); R.groundMaterial(); // 実在のデータ（data/yokohama_real.js）
+    const R = (this.real = new RealCity(K, REAL)); R.water(COAST); R.groundMaterial(); // 実在のデータ（data/yokohama_real.js）
     this.buildTerrain();
     K.surfaces(); K.junctions();
     K.markRails(YK.rails);
@@ -535,9 +536,9 @@ export class YokohamaWorld {
     const PG = 10, pset = new Set();
     for (const R of YK.roads) if (R.pm) for (const q of R.p) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) pset.add((Math.floor(q[0] / PG) + a) * 7919 + Math.floor(q[1] / PG) + b);
     const nearProm = (x, z) => pset.has(Math.floor(x / PG) * 7919 + Math.floor(z / PG));
-    const nx = T.nx, nz = T.nz, Y = new Float32Array(nx * nz);
+    const nx = T.nx, nz = T.nz, Y = new Float32Array(nx * nz), shore = new Uint8Array(nx * nz), W2 = (k) => WET[k] && !shore[k];
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-      const k = j * nx + i, h = G[k], x = T.x0 + i * T.cell, z = T.z0 + j * T.cell; if (WET[k]) { Y[k] = -5; continue; }
+      const k = j * nx + i, h = G[k], x = T.x0 + i * T.cell, z = T.z0 + j * T.cell; if (WET[k]) { Y[k] = -5; if (this.real.sea) for (const d of [1, -1, nx, -nx, nx + 1, nx - 1, 1 - nx, -nx - 1, 2, -2, 2 * nx, -2 * nx]) if (k + d >= 0 && k + d < G.length && !WET[k + d]) { Y[k] = Math.max(Y[k], G[k + d] - 0.12); } if (Y[k] > -5) shore[k] = 1; continue; } // 岸のとなりは陸の高さのまま延ばし、正確な岸の線（2m 格子）で切る
       const hy = yokoH(x, z); // 道路の近くは横断の傾きを抑えた高さ（yokoH）
       Y[k] = nearProm(x, z) ? hy - 0.9 : hy - (Math.abs(hy - h) > 0.05 ? 0.3 : 0.12); // 切土・盛土の所は格子の面が路面の上に出ないよう少し下げる。汽車道の下は地面を下げる
     }
@@ -547,7 +548,7 @@ export class YokohamaWorld {
       const w = Math.min(B, nx - 1 - bi), h = Math.min(B, nz - 1 - bj), st = COL[this.kit.style(T.x0 + (bi + w / 2) * T.cell, T.z0 + (bj + h / 2) * T.cell)] || COL.residential, map = new Int32Array((w + 1) * (h + 1)).fill(-1), g = C.at('terr', T.x0 + bi * 1e4, bj * 1e4);
       const V = (i, j) => { const q = j * (w + 1) + i; if (map[q] >= 0) return map[q]; const I2 = bi + i, J = bj + j, k = J * nx + I2, x = T.x0 + I2 * T.cell, z = T.z0 + J * T.cell, c = COL[this.kit.style(x, z)] || st; g.need(1, 6); const t = Math.max(0, Math.min(1, (G[k] - 9) / 14)), f = 0.9 + 0.2 * hash(I2, J), nr = this.kit.look(x, z) & 2 ? 0.8 : 1;
         const X = (Y[k - (I2 > 0 ? 1 : 0)] - Y[k + (I2 < nx - 1 ? 1 : 0)]) / 20, Z = (Y[k - (J > 0 ? nx : 0)] - Y[k + (J < nz - 1 ? nx : 0)]) / 20, l = Math.hypot(X, 1, Z); g.r = g.g = g.b = 230 * f; void c; void t; void nr; return (map[q] = g.v(x, Y[k], z, WET[k] ? 0 : X / l, 1 / l, WET[k] ? 0 : Z / l, x / 13, z / 13)); };
-      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = (bj + j) * nx + bi + i; if (WET[k] && WET[k + 1] && WET[k + nx] && WET[k + nx + 1]) continue; const a = V(i, j), b = V(i + 1, j), d = V(i, j + 1), e = V(i + 1, j + 1); g.need(0, 6); g.i3(a, d, b); g.i3(b, d, e); }
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = (bj + j) * nx + bi + i; if (W2(k) && W2(k + 1) && W2(k + nx) && W2(k + nx + 1)) continue; const a = V(i, j), b = V(i + 1, j), d = V(i, j + 1), e = V(i + 1, j + 1); g.need(0, 6); g.i3(a, d, b); g.i3(b, d, e); }
     }
   }
 
@@ -985,6 +986,7 @@ export class YokohamaWorld {
   }
   // 岸壁の灯り（海沿いの公園・新港・ふ頭）と、対岸から見える高い建物・観覧車の映り込み
   buildWaterfront() {
+    this.real.quay(COAST, yokoH, -2);
     const K = this.kit; let n = 0;
     for (const P of YK.coast) { let acc = 0; for (let k = 0; k < P.length - 1; k++) { const [ax, az] = P[k], [bx, bz] = P[k + 1], l = Math.hypot(bx - ax, bz - az); if (l < 0.5) continue; for (let d = 26 - (acc % 26); d < l; d += 26) { let x = ax + ((bx - ax) * d) / l, z = az + ((bz - az) * d) / l, nx = -(bz - az) / l, nz = (bx - ax) / l; if (wetAt(x + nx * 14, z + nz * 14)) { nx = -nx; nz = -nz; } if (wetAt(x + nx * 9, z + nz * 9)) continue; x += nx * 3; z += nz * 3; if (wetAt(x, z) || K.look(x, z) & 3 || !K.free(x, z, 2, 2) || this.corridor.query(x, z).d > 12) continue; const port = K.style(x, z) === 'port'; if (port && n % 2) { n++; continue; } K.lamp(port ? 'sodium' : 'quay', x, z, nx, nz, yokoH(x, z)); n++; } acc += l; } }
     const W = WHEEL; for (const [dx, c, k] of [[-30, 0x7fe0ff, 2.4], [0, 0xff8ad0, 2.6], [30, 0xffe08a, 2.4]]) K.water.push([W.x + dx * 0.7, 60, W.z + dx * 0.7, c, k]); { const T = YOKO_PLACES.tower; K.water.push([T.x, 90, T.z, 0xff6a3a, 2.4]); }
