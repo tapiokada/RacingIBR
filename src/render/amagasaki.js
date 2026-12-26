@@ -6,7 +6,7 @@ import AMA from '../data/amagasaki.js';
 import { Corridor } from '../physics/track.js';
 import { canvasTex, textSprite, signMat, rng } from './world.js';
 import { CityKit } from './cityDetail.js';
-import { buildCity, pickShop, stall } from './cityBuild.js';
+import { buildCity, vending } from './cityBuild.js';
 import { buildRails } from './cityRail.js';
 import { Geo, hash } from './cityGeo.js';
 import { districtOf } from '../data/cityDistricts.js';
@@ -225,7 +225,7 @@ export class AmagasakiWorld {
     this.buildRails();
     K.tick('landmarks');
     this.buildLandmarks();
-    K.lights(); R.trees(() => -0.1); K.utility(); R.parking(() => -0.12);
+    K.lights(); R.trees(() => -0.1); K.utility(); R.street(() => -0.12, vending); R.parking(() => -0.12);
     K.tick('expressway'); this.buildExpressway();
     K.finish(); this.stars = K.dome; this.lightCount = K.lampN; this.buildMs = K.time;
   }

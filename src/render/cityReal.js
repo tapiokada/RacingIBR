@@ -29,7 +29,7 @@ export class RealCity {
   // 敷地 k の中か（公園・駐車場・校庭など）
   inArea(x, z, ks) { for (const a of this.areas) if ((!ks || ks.includes(a.k)) && x >= a.bb[0] && x <= a.bb[2] && z >= a.bb[1] && z <= a.bb[3] && inPoly(a.p, x, z)) return a; return null; }
   // 多角形の中を地面の種類 k で塗る（写真で確かめた形。2m 格子なので境目はシェーダーでならす）
-  paint(p, k) { const G = this.D.ground, [a, b, c, d] = bbox(p), n = CLS.indexOf(k); for (let j = Math.max(0, Math.floor((b - G.z0) / G.cell)); j <= Math.min(G.h - 1, (d - G.z0) / G.cell); j++) for (let i = Math.max(0, Math.floor((a - G.x0) / G.cell)); i <= Math.min(G.w - 1, (c - G.x0) / G.cell); i++) if (inPoly(p, G.x0 + (i + 0.5) * G.cell, G.z0 + (j + 0.5) * G.cell)) this.cls[j * G.w + i] = n; }
+  paint(p, k, from) { const f = from ? CLS.indexOf(from) : -1; const G = this.D.ground, [a, b, c, d] = bbox(p), n = CLS.indexOf(k); for (let j = Math.max(0, Math.floor((b - G.z0) / G.cell)); j <= Math.min(G.h - 1, (d - G.z0) / G.cell); j++) for (let i = Math.max(0, Math.floor((a - G.x0) / G.cell)); i <= Math.min(G.w - 1, (c - G.x0) / G.cell); i++) if (inPoly(p, G.x0 + (i + 0.5) * G.cell, G.z0 + (j + 0.5) * G.cell) && (f < 0 || this.cls[j * G.w + i] === f)) this.cls[j * G.w + i] = n; }
   // 地面の材質（K.mat.ground）に、種類の格子を読ませる。格子の角ばりは、まわり 4 マスの重みで曲線にならす
   groundMaterial() {
     const G = this.D.ground, t = new THREE.DataTexture(this.cls, G.w, G.h, THREE.RedFormat); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; const m = this.K.mat.ground; m.classMap = t; // 材質にも持たせる（disposeWorld が捨てる）
@@ -72,6 +72,17 @@ export class RealCity {
     const G = this.D.ground, near = (i, j) => { for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) if (this.cls[(j + b) * G.w + i + a] !== 3) return false; return true; };
     for (let j = 2; j < G.h - 2; j += 3) for (let i = 2; i < G.w - 2; i += 3) { const x = G.x0 + (i + 0.5 + hash(i, j) - 0.5) * G.cell, z = G.z0 + (j + 0.5 + hash(j, i) - 0.5) * G.cell; if (!near(i, j) || !K.free(x, z, 1.5, 75) || K.onAny(x, z, 1.5, null)) continue; K.tree(x, z, 5.5 + 3.5 * hash(x, z), yOf(x, z), this.cherry?.some((p) => inPoly(p, x, z)) ? 'sakura' : 'grove'); K.mark(x, z, 8); n++; }
     this.stats.trees = n;
+  }
+  // 地図の点（signal 信号・cross 横断歩道・bus バス停・vend 自販機・post ポスト）
+  pts(k) { const M = this.pc || (this.pc = {}); if (M[k]) return M[k]; const b = b64(this.O.points[k]), I = new Int16Array(b.buffer, 0, b.length >> 1), out = []; for (let i = 0; i + 1 < I.length; i += 2) out.push([this.O.origin[0] + I[i] / 10, this.O.origin[1] + I[i + 1] / 10]); return (M[k] = out); }
+  hasPt(k, x, z, d) { return this.pts(k).some((p) => Math.abs(p[0] - x) < d && Math.abs(p[1] - z) < d && Math.hypot(p[0] - x, p[1] - z) < d); }
+  // バス停・自販機・郵便ポスト：地図の位置に。車の走れる所にかかる時は、道の外へ少しだけずらす（2.5m を超えるなら置かない）
+  street(yOf, vending) {
+    const K = this.K, c = K.corridor, N = (this.stats.points = {}); for (const k of ['bus', 'vend', 'post']) { N[k] = 0; for (const [x0, z0] of this.pts(k)) {
+      let best = null; for (let r = 0; r <= 2.5 && !best; r += 0.5) for (let a = 0; a < 12; a++) { const x = x0 + Math.cos(a * 0.524) * r, z = z0 + Math.sin(a * 0.524) * r; c.levelY = yOf(x, z); if (K.look(x, z) & 5 || c.query(x, z).d < 0.7 || K.inFill(x, z)) continue; best = [x, z]; break; } if (!best) continue;
+      const [x, z] = best, y = yOf(x, z), g = K.C.at('two', x, z); let nx = 0, nz = 1, bd = 1e9; for (let a = 0; a < 16; a++) { const X = Math.sin(a * 0.3927), Z = Math.cos(a * 0.3927); const d = c.query(x + X * 2, z + Z * 2).d; if (d < bd) { bd = d; nx = X; nz = Z; } } N[k]++; (K.putLog || (K.putLog = [])).push(['point', x, z]); const rot = Math.atan2(nx, nz);
+      if (k === 'vend') vending(K, x, z, y, nx, nz, hash(x, z)); else if (k === 'post') { g.rgb(0xb8261c); g.box(x, y, z, 0.45, 1.25, 0.4, rot); g.rgb(0x2a2422); g.box(x + nx * 0.21, y + 0.95, z + nz * 0.21, 0.3, 0.05, 0.02, rot); }
+      else { g.rgb(0x7a8084); g.cyl(x, y, z, 0.05, 0.05, 2.5, 6); g.cyl(x, y, z, 0.28, 0.24, 0.12, 8, true); g.rgb(0xd8d6cc); g.box(x, y + 1.0, z, 0.42, 0.75, 0.05, rot + Math.PI / 2); g.rgb(0x2f6f9c); g.box(x, y + 2.1, z, 0.5, 0.5, 0.06, rot + Math.PI / 2); } } }
   }
   objects(k) { const b = b64(this.O[k]); return new Int16Array(b.buffer, 0, b.length >> 1); }
   // 駐車場：白線だけ。車は写真に写っている所（data/real_objects.js）だけ

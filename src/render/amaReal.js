@@ -24,6 +24,7 @@ const CHERRY = [[190, -881, 236, -881, 240, -850, 226, -832, 200, -845], [68, 47
 export function paintParks(R) {
   R.soilPath = dense(COURSE); R.cherry = CHERRY; R.paint([199, -826, 206, -814, 204, -790, 195, -780, 182, -788, 168, -803, 178, -805, 187, -802, 192, -813], 'water'); // 近松公園の池
   R.paint([...circ(-725, 1026, 48).slice(0), -773, 1026], 'track'); R.paint([-773, 1026, -677, 1026, -677, 1200, -773, 1200], 'track'); R.paint([-757, 1015, -695, 1015, -695, 1200, -757, 1200], 'grass'); // 記念公園の陸上競技場
+  for (const a of R.areas) if (a.k === 'park' && inPoly(a.p, 54, 90)) R.paint(a.p, 'soil', 'asphalt'); // 潮江公園：写真では舗装がなく、土の広場
   R.paint(FIELD, 'grass'); R.paint(INFIELD, 'field'); R.paint(circ(19.5, 72.5, 11.5, 16), 'gravel'); R.paint([-27.5, 192, -3, 192, -3, 240, -27.5, 240], 'soil'); }
 
 export function buildAmaReal(K, R, list) {

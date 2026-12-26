@@ -14,7 +14,7 @@ import { Merge } from './amagasaki.js';
 import { easeGrades } from './cityGrade.js';
 import { easeJoints } from './cityJoints.js';
 import { CityKit } from './cityDetail.js';
-import { buildCity, obb } from './cityBuild.js';
+import { buildCity, vending, obb } from './cityBuild.js';
 import { shipModel, clockFace, ropeStation, gondolaMesh } from './yokoMarks.js';
 import { buildRails } from './cityRail.js';
 import { Geo, hash } from './cityGeo.js';
@@ -509,7 +509,7 @@ export class YokohamaWorld {
     K.paint(); K.signals();
     this.buildBuildings();
     this.buildStreets();
-    K.lights((x, z) => underLagoon(x, z)); R.trees((x, z) => yokoH(x, z)); K.utility(); R.parking((x, z) => yokoH(x, z) + 0.02);
+    K.lights((x, z) => underLagoon(x, z)); R.trees((x, z) => yokoH(x, z)); K.utility(); R.street((x, z) => yokoH(x, z) + 0.02, vending); R.parking((x, z) => yokoH(x, z) + 0.02);
     K.tick('landmarks');
     this.buildExpressway();
     this.buildPiers();

@@ -369,12 +369,15 @@ export class CityKit {
     }
     big.sort((a, b) => b.w + b.cross - a.w - a.cross); const done = [];
     for (const J of big) {
-      const near = done.some((K) => Math.hypot(K.cx - J.cx, K.cz - J.cz) < 45), zebra = J.w >= 7 && J.cross >= 6.6 && !near && !J.legs.every((l) => l.L.up[l.i0]), signal = zebra && J.w >= 9 && J.cross >= 6.8;
+      const near = done.some((K) => Math.hypot(K.cx - J.cx, K.cz - J.cz) < (this.real ? 26 : 45)); let zebra = J.w >= 7 && J.cross >= 6.6 && !near && !J.legs.every((l) => l.L.up[l.i0]), signal = zebra && J.w >= 9 && J.cross >= 6.8;
+      const RD = this.real; if (RD) { // 実在のデータがある街：信号と横断歩道は、地図にある所だけ
+        const up = J.legs.every((l) => l.L.up[l.i0]); signal = !up && !near && J.w >= 4.8 && RD.hasPt('signal', J.cx, J.cz, 14 + J.w); for (const l of J.legs) { const p = l.at(l.d0 + 2.6); l.cross = RD.hasPt('cross', p.x, p.z, 5 + l.w); } zebra = !up && (signal || J.legs.some((l) => l.cross)); }
       if (zebra) done.push(J); this.jc.push([J.cx, J.cz, zebra, signal]);
       for (const l of J.legs) {
         const { L, e } = l, main = Math.abs(l.ux * J.axis.ux + l.uz * J.axis.uz) > 0.8 && l.w > J.axis.w * 0.6;
         const room = L.len - (e ? L.trim[0] : L.trim[1]);
-        if (zebra && l.w >= 2.3 && room > l.d0 + 11) { l.zebra = true; l.dz = l.d0 + 2.6; l.stop = l.d0 + 5.4; L.trim[e] = l.stop; l.signal = signal; }
+        if (RD && zebra && !l.cross) { if (signal && l.w >= 2.3 && room > l.d0 + 6) { l.stop = l.d0 + 1.6; L.trim[e] = l.stop; l.signal = true; } else L.trim[e] = l.d0; }
+        else if (zebra && l.w >= 2.3 && room > l.d0 + 11) { l.zebra = true; l.dz = l.d0 + 2.6; l.stop = l.d0 + 5.4; L.trim[e] = l.stop; l.signal = signal; }
         else if (!main && l.w >= 2.1 && room > l.d0 + 6) { l.tom = true; l.stop = l.d0 + 0.9; L.trim[e] = l.stop; }
         else L.trim[e] = zebra ? l.d0 : 0;
       }

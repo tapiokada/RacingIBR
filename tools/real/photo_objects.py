@@ -1,9 +1,12 @@
 # 航空写真（2px/m・国土地理院）から、実際に写っている車とコンテナの位置だけを読み取って src/data/real_objects.js を作る（写真そのものは入れない）
 #   車：駐車場（data/*_real.js の areas）の中で、舗装と色の違う、車の大きさ（長さ 3.4〜6m・幅 1.4〜2.6m）のかたまり。1 つの駐車場に多くて 14 台、写っている数の 6 割まで
 #   コンテナ：本牧ふ頭のヤードで、色の付いた 12.2×2.6m のます目
-#   使い方：python3 tools/real/photo_objects.py <尼崎の写真> <横浜の写真>
+#   点：信号・横断歩道・バス停・自販機・郵便ポストの位置（© OpenStreetMap contributors。Overture Maps の infrastructure）
+#   使い方：python3 tools/real/photo_objects.py <尼崎の写真> <横浜の写真> <尼崎の infra.parquet> <横浜の infra.parquet>
 import sys, json, math, base64, os
 import numpy as np
+import pyarrow.parquet as pq
+from shapely import wkb
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 Image.MAX_IMAGE_PIXELS = None
@@ -14,6 +17,7 @@ def data(name):
 # 写真で白線の枠の見える、地図データにない駐車場（卸売市場の東側の 3 面）
 LOTS = {'amagasaki': [[-417.3, 188.7, -403.3, 205.3, -435.3, 240.7, -450.7, 228.7], [-460, 232.7, -440, 252.7, -456, 271.3, -478, 253], [-397.3, 170, -374.7, 174, -397.3, 196.7, -406.7, 188.7]], 'yokohama': []}
 b64 = lambda a: base64.b64encode(np.asarray(a, '<i2').tobytes()).decode()
+PT = {'traffic_signals': 'signal', 'crossing': 'cross', 'bus_stop': 'bus', 'vending_machine': 'vend', 'post_box': 'post'}; GEO = {'amagasaki': (sys.argv[3], 34.74, 135.43), 'yokohama': (sys.argv[4], 35.672, 139.755)}
 out = {}
 for name, (photo, X0, Z0, (OX, OZ)) in CITY.items():
     im = np.asarray(Image.open(photo).convert('RGB')).astype(np.int16); D = data(name); cars = []; seen = set()
@@ -36,6 +40,13 @@ for name, (photo, X0, Z0, (OX, OZ)) in CITY.items():
             if k in seen: continue
             seen.add(k); cars += [round((x - OX) * 10), round((z - OZ) * 10), round(r * 1000)]
     o = out[name] = {'origin': [OX, OZ], 'lots': LOTS[name], 'cars': b64(cars)}; print(name, 'cars', len(cars) // 3)
+    o['points'] = {v: [] for v in PT.values()}; f, la, lo = GEO[name]; kx = math.cos(math.radians(la)) * 111320; H, W = im.shape[:2]
+    for r in pq.read_table(f, columns=['class', 'geometry']).to_pylist():
+        g = wkb.loads(r['geometry']) if r['class'] in PT else None
+        if g is None or g.geom_type != 'Point': continue
+        x, z = (g.x - lo) * kx, -(g.y - la) * 110574
+        if X0 < x < X0 + W / 2 and Z0 < z < Z0 + H / 2: o['points'][PT[r['class']]] += [round((x - OX) * 10), round((z - OZ) * 10)]
+    print({k: len(v) // 2 for k, v in o['points'].items()}); o['points'] = {k: b64(v) for k, v in o['points'].items()}
     if name == 'yokohama': # 本牧ふ頭のコンテナ：並びの向きは岸壁と同じ。ます目が 7 割以上うまる所
         cont = []; T = 40; pal = np.array([[178, 112, 96], [112, 122, 146], [104, 142, 126], [186, 128, 92], [212, 208, 204], [146, 140, 138]]) # 写真の中での色（赤茶・青・緑・橙・白・灰）
         roof = np.zeros((D['ground']['h'], D['ground']['w']), np.uint8).ravel(); raw = base64.b64decode(D['ground']['data']); i = 0
