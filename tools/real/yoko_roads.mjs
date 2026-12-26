@@ -5,6 +5,7 @@
 //        node tools/real/yoko_roads.mjs post <元の yokohama.js> <raw.json> <fit.js> <出力>  … 続けて tools/yokohama/course_heights.mjs
 // pre：前の街に無い高架（首都高のそばの国道357号など）を外し、橋の持ち上げ（地面からの高さ）を前の道から写す。汽車道は前の形のまま足す
 // post：地面の格子から高さを出し、水の上の区間を橋（wb）として切り分ける
+import { easeJoints } from '../../src/render/cityJoints.js';
 import fs from 'fs'; import path from 'path'; import { pathToFileURL } from 'url';
 const H = Math.hypot, [mode, bf, ...F] = process.argv.slice(2), D = JSON.parse(JSON.stringify((await import(pathToFileURL(path.resolve(bf)))).default)), r2 = (v) => Math.round(v * 100) / 100;
 const cell = (x, z) => Math.floor(x / 16) * 7919 + Math.floor(z / 16), G = new Map();
@@ -41,6 +42,7 @@ if (mode === 'pre') {
   N.roads = roads; const E = new Map(), k4 = (x, z) => Math.floor(x / 6) * 7919 + Math.floor(z / 6); for (const R of roads) for (const q of R.p) { const k = k4(q[0], q[1]); (E.get(k) || E.set(k, []).get(k)).push(q); }
   const yAt = (x, z) => { let b = null, bd = 9; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const q of E.get(k4(x + u * 6, z + v * 6)) || []) { const d = H(q[0] - x, q[1] - z); if (d < bd) { bd = d; b = q; } } return b ? b[4] : r2(gy(x, z)); };
   N.junctions = N.junctions.map(([x, z, r]) => [x, z, r, yAt(x, z)]); { const en = D.roads.filter((R) => R.pm).flatMap((R) => [R.p[0], R.p.at(-1)]); for (const j of D.junctions) if (en.some((q) => H(q[0] - j[0], q[1] - j[1]) < 1.5) && !N.junctions.some((k) => H(k[0] - j[0], k[1] - j[1]) < 3)) N.junctions.push(j); }
+  for (let i = 0; i < 2; i++) console.log('継ぎ目をならした', easeJoints(roads, N.junctions, (q) => q[6] > 0.05)); // 折れ・こぶ（動かすのは 1.5m まで）
   // 交差点・隅切りの円は建物に入らない大きさに（コースの近くの円はそのまま。道の帯は変えない）
   { const u = Buffer.from(D.buildings.data, 'base64'), I = new Int32Array(u.buffer.slice(u.byteOffset, u.byteOffset + u.length)), g = new Map(), ov = JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).overhead || [];
     for (let i = 0; i < I.length; ) { const n = I[i + 3], P = []; for (let k = 0; k < n; k++) P.push([I[i + 4 + 2 * k] / 10, I[i + 5 + 2 * k] / 10]); i += 4 + 2 * n; if (n < 3 || ov.some((o) => inP(P, o[0], o[1]))) continue; const x = P.map((q) => q[0]), z = P.map((q) => q[1]); for (let a = Math.floor((Math.min(...x) - 20) / 40); a <= Math.floor((Math.max(...x) + 20) / 40); a++) for (let b = Math.floor((Math.min(...z) - 20) / 40); b <= Math.floor((Math.max(...z) + 20) / 40); b++) { const k = a * 7919 + b; (g.get(k) || g.set(k, []).get(k)).push(P); } }
