@@ -12,6 +12,7 @@ def put(i, r):
     if i == len(B): B.append([[0] * m, []]); [A[k].append([0] * (3 if k == 'roofs' else 1)) for k in A]; P.append(dict(P[0], ring=[], src='目'))
     b = B[i]; p = P[i]
     if 'p' in r: b[1] = [round(v * 10) for v in r['p']]; q = Polygon(np.array(r['p']).reshape(-1, 2)); assert q.is_valid, i; p.update(q=q, ring=list(zip(b[1][::2], b[1][1::2]))); yk and b[0].__setitem__(2, round(terrain(G, p) * 10))
+    if r.get('empty'): c = p['q'].centroid; b[1] = []; p.update(q=box(c.x, c.y, c.x + .1, c.y + .1), ring=[]); return  # 置くのをやめた物：番号は残し、点数 0 の印にする（切り取りの後で除かれる）
     if 't' in r: b[0][0] = p['type'] = r['t']; p['t'] = ['普通建物', '堅ろう建物', '普通無壁舎'][r['t']]
     if 'h' in r: b[0][1] = round(r['h'] * 10); p['H'] = r['h']
     for k, s in dict(rgb='roofs').items():
