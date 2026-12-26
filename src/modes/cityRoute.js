@@ -33,7 +33,7 @@ export function cityGraph(area) {
 }
 const nearestNode = (g, x, z) => { let c = [], r = 15; while (!c.length && r < 400) { c = g.near(x, z, r); r *= 2; } let b = c[0]; for (const k of c) if (Math.hypot(g.P[k].x - x, g.P[k].z - z) < Math.hypot(g.P[b].x - x, g.P[b].z - z)) b = k; return b; };
 
-// a → b の最短の道のり。戻り値 { pts: [{x,z,hw,y}], dist } か null（つながっていない）
+// a → b の最短の道のり（車 1 台分ほどの細い道は 1.7 倍に数えて、広い道を選ぶ）。戻り値 { pts: [{x,z,hw,y}], dist } か null（つながっていない）
 export function cityRoute(area, a, b) {
   const g = cityGraph(area), s = nearestNode(g, a.x, a.z), t = nearestNode(g, b.x, b.z);
   const D = new Float64Array(g.P.length).fill(Infinity), prev = new Int32Array(g.P.length).fill(-1), H = [[0, s]];
@@ -44,11 +44,11 @@ export function cityRoute(area, a, b) {
     const [d, u] = pop();
     if (u === t) break;
     if (d > D[u]) continue;
-    for (const [v, w] of g.E[u]) if (d + w < D[v]) { D[v] = d + w; prev[v] = u; push([D[v], v]); }
+    for (const [v, w0] of g.E[u]) { const m = Math.min(g.P[u].hw, g.P[v].hw), w = m < 2.6 ? w0 * 1.7 : w0; if (d + w < D[v]) { D[v] = d + w; prev[v] = u; push([D[v], v]); } }
   }
   if (!Number.isFinite(D[t])) return null;
   const pts = []; for (let k = t; k >= 0; k = prev[k]) pts.unshift(g.P[k]);
-  return { pts, dist: D[t] };
+  return { pts, dist: pts.reduce((l, q, i) => l + (i ? Math.hypot(q.x - pts[i - 1].x, q.z - pts[i - 1].z) : 0), 0) };
 }
 
 // 座標 → 止まれる場所：いちばん近い地上の道の、左側の車線の端（縁から約 1.5m。分離帯に近すぎれば縁へ寄せる）。h：道の向き（flip で反対）
