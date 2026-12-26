@@ -32,7 +32,7 @@ for r, g in IN:
 for x, z, n in FIX.get('rooftop', []):  # 屋上が駐車場の建物（写真で確認）
     for i in TB.query(Point(x, z)):
         if B[i]['q'].contains(Point(x, z)): addA('rooftop_parking', B[i]['q'], b=int(i))
-streams = []; nowl = 0; R = load_fgd(C)[1]; WL = [LineString(l) for (c, t), L in R.items() if c == 'WL' for l in L]; TW = STRtree(WL) if WL else None
+streams = []; nowl = road_ = 0; LG = cv2.cvtColor(cv2.GaussianBlur(ph.im, (0, 0), .8), cv2.COLOR_BGR2LAB)[..., 0]; R = load_fgd(C)[1]; WL = [LineString(l) for (c, t), L in R.items() if c == 'WL' for l in L]; TW = STRtree(WL) if WL else None
 for r, g in WA:
     if g.area > 10: addA('pool' if r['class'] == 'swimming_pool' else 'water', g)
     elif 'Line' in g.geom_type and r['class'] in ('stream', 'river', 'canal', 'drain', 'ditch'):
@@ -42,9 +42,29 @@ for r, g in WA:
             l = l.intersection(BX); 
             for s in ([l] if l.geom_type == 'LineString' else getattr(l, 'geoms', [])):
                 if s.geom_type != 'LineString' or s.length < 8 or any(a['k'] == 'water' and a['q'].contains(s.interpolate(.5, True)) for a in areas): continue
-                w = [min([WL[i].distance(p) for i in TW.query(p.buffer(25))] or [99]) for p in (s.interpolate(f, True) for f in (.1, .3, .5, .7, .9))] if TW else []; w = [v for v in w if v < 20]
+                w = []
+                for f in (.1, .3, .5, .7, .9):  # 左右の水涯線までの距離の和が幅
+                    p, p2 = s.interpolate(f, True), s.interpolate(min(1, f + .02), True); d = math.hypot(p2.x - p.x, p2.y - p.y) or 1; nx_, ny_ = -(p2.y - p.y) / d, (p2.x - p.x) / d; sd = []
+                    for g_ in (1, -1): y_ = LineString([p, (p.x + g_ * nx_ * 14, p.y + g_ * ny_ * 14)]); sd.append(min([y_.intersection(WL[i]).distance(p) for i in (TW.query(y_) if TW else []) if y_.intersects(WL[i])] or [99]))
+                    if sum(sd) < 28: w.append(sum(sd) / 2)
                 if len(w) < 3 or np.median(w) > 14: nowl += s.length; continue  # 水涯線（基盤地図情報）の裏づけが無い水路は、暗渠かもしれないので置かない
-                streams.append(dict(w=round(max(.8, 2 * float(np.median(w))), 1), p=[round(v, 1) for c in s.simplify(.4).coords for v in c]))
+                cap = max(.8, 2 * float(np.median(w))); run = []; ws = []; lost = 0
+                if any(a['k'] == 'water' and a['q'].distance(s.interpolate(.5, True)) < 8 for a in areas) and cap > 3: continue  # 池の縁の輪の読み違い
+                def flush():
+                    if len(run) > 1: streams.append(dict(w=round(min(cap, max(.8, float(np.median(ws)))), 1), p=[round(v, 1) for c in LineString(run).simplify(.4).coords for v in c]))
+                n_ = max(1, round(s.length / 10))
+                for t0 in range(n_):  # 10m ごとに、写真で暗い帯に見える所だけ残す（水涯線が古く、今は道になっている所を除く）
+                    P0, P1 = s.interpolate(t0 / n_, True), s.interpolate((t0 + 1) / n_, True); d = math.hypot(P1.x - P0.x, P1.y - P0.y) or 1; nx_, ny_ = -(P1.y - P0.y) / d, (P1.x - P0.x) / d; pf = []
+                    for o in np.arange(-6, 6.1, .5): v = [LG[min(max(int((c_.y + o * ny_ - ph.z0) * 2), 0), LG.shape[0] - 1), min(max(int((c_.x + o * nx_ - ph.x0) * 2), 0), LG.shape[1] - 1)] for c_ in (s.interpolate((t0 + e) / n_, True) for e in np.arange(.05, 1, .1))]; pf.append(float(np.median(v)))
+                    pf = np.array(pf); k_ = 10 + int(pf[10:15].argmin())
+                    if pf[k_] < 74:
+                        a_ = b_ = k_
+                        while a_ > 0 and pf[a_ - 1] < 78: a_ -= 1
+                        while b_ < 24 and pf[b_ + 1] < 78: b_ += 1
+                        if not run: run.append((P0.x, P0.y))
+                        run.append((P1.x, P1.y)); ws.append((b_ - a_ + 1) * .5)
+                    else: flush(); run, ws = [], []; road_ += d
+                flush()
 # --- 2) 地面：写真の色（0.5m）を 2m の升に。影は近くの明るい所の種類で埋める
 CL = ['asphalt', 'soil', 'grass', 'trees', 'gravel', 'water', 'roof', 'field', 'court']; cell = 2; bx = [min(b[0] for b in C['boxes']), min(b[1] for b in C['boxes']), max(b[2] for b in C['boxes']), max(b[3] for b in C['boxes'])]
 gx, gz = math.floor(bx[0]), math.floor(bx[1]); gw, gh = int((bx[2] - gx) / cell) + 1, int((bx[3] - gz) / cell) + 1
@@ -130,7 +150,7 @@ else: O = [0, 0]
 save('trees', dict(count=len(T), ox=O[0], oz=O[1], pos=b64('<u2' if yk else '<i2', (T[:, :2] - O).ravel()), r=b64('u1', T[:, 2]), h=b64('<u2', T[:, 3]), kind=b64('u1', T[:, 4]), kinds=['green', 'cherry', 'dark', 'bare'])); np.save(f'{REAL}/{name}_trees.npy', T)
 print('木', len(T), np.bincount(T[:, 4]) if len(T) else '')
 save('areas', [dict({k: v for k, v in x.items() if k != 'q'}, p=[round(v, 1) for c_ in x['q'].exterior.coords[:-1] for v in c_], **({'holes': [[round(v, 1) for c_ in h.coords[:-1] for v in c_] for h in x['q'].interiors if Polygon(h).area > 20]} if any(Polygon(h).area > 20 for h in x['q'].interiors) else {})) for x in areas]); save('streams', streams)
-print('面', collections.Counter(x['k'] for x in areas), '水路', len(streams), '裏づけなしで除いた', round(nowl), 'm', round(sum(LineString(list(zip(s['p'][::2], s['p'][1::2]))).length for s in streams)), 'm')
+print('面', collections.Counter(x['k'] for x in areas), '水路', len(streams), '裏づけなしで除いた', round(nowl), 'm 写真で水に見えず除いた', round(road_), 'm', round(sum(LineString(list(zip(s['p'][::2], s['p'][1::2]))).length for s in streams)), 'm')
 # --- 4) 店：位置と業種だけ（名前は持たない）
 RULE = [('conv', 'convenience'), ('super', 'grocery|supermarket|warehouse_club|asian_grocery'), ('drug', 'pharmacy|drugstore|cosmetics'), ('ramen', 'ramen|noodle|udon|soba'), ('sushi', 'sushi'), ('yakiniku', 'barbecue|steak|korean'), ('izakaya', 'sake_bar|izakaya|gastropub|japanese_pub'), ('karaoke', 'karaoke'), ('bar', r'\bbar\b|_bar$|pub$|lounge|night|cocktail|dance_club|jazz'), ('chinese', 'chinese|dim_sum|taiwan'), ('curry', 'curry|indian|thai|asian|vietnam'), ('pizza', 'italian|pizza|french|spanish|european'), ('fastfood', 'fast_food|burger|chicken|sandwich|food_court'), ('cafe', 'cafe|coffee|tea_room|bubble_tea|juice'), ('sweets', 'dessert|candy|ice_cream|donut|chocolat|patisserie|cake'), ('bakery', 'bakery'), ('food', 'butcher|delicatessen|produce|seafood_market|liquor|food_and_beverage|fish'), ('restaurant', 'restaurant|eatery|diner|food'), ('hair', 'hair_salon|barber|hairdress'), ('beauty', 'beauty|nail|spa$|skin|massage|hair_removal|personal_or'), ('dental', 'dent'), ('hospital', '^hospital$'), ('clinic', 'doctor|clinic|medic|health|ortho|derma|pediat|nose|acupunct|chiropr|naturo|care_facility|eye_care'), ('vet', 'veterin'), ('pet', 'pet_|animal'), ('optic', 'eyewear|optic'), ('clothes', 'cloth|fashion|shoe|boutique|jewel|bridal|luggage'), ('book', 'book|stationery|music_and_dvd'), ('phone', 'mobile_phone'), ('electronics', 'electronics|computer|camera|appliance'), ('home', 'home_improve|hardware|furniture|home_goods|building_supply'), ('bike', 'bike|bicycle'), ('moto', 'motorcycle'), ('gas', 'gas_station|fueling'), ('car', 'auto|car_|tire'), ('toy', 'toy|hobby|craft'), ('recycle', 'second_hand|thrift'), ('flower', 'florist|flower'), ('discount', 'discount|department|shopping_mall'), ('arcade', 'arcade|casino|amuse|pachinko'), ('gym', 'gym|fitness|yoga|dance_studio|martial|swim|climbing|sport'), ('juku', 'tutor|language_school|music_school|specialty_school|education|vocational|place_of_learning'), ('hotel', 'hotel|hostel|lodging|inn$'), ('bank', '^bank|credit_union'), ('post', 'post_office'), ('laundry', 'laundr|dry_clean'), ('estate', 'real_estate|property'), ('koban', 'police'), ('temple', 'buddhist'), ('shrine', '^shrine|shinto'), ('church', 'christian'), ('nursery', 'preschool|child_care|day_care'), ('elder', 'senior|retirement|assisted|nursing'), ('office', 'office|insur|attorney|account|legal|professional|b2b|financial|travel|agency|consult|architect|it_service|software|advert'), ('factory', 'manufactur|industrial|metal|supplier|printing|freight|storage|contractor|construction|electric|plumb|home_service'), ('shop', 'store|shop|shopping|market')]
 RULE = [(k, re.compile(p)) for k, p in RULE]; SKIP = re.compile('^(atm|parking|park|bridge|historic|river|street_art|monument|package_locker|photo_booth|geographic|public_plaza|playground|sculpt|rental_kiosk|train_station|bus_station|condominium|lottery_vendor|event|party|.*_school|college)'); TK = re.compile('language_school|music_school|specialty_school|tutor')
