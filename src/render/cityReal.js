@@ -1,0 +1,107 @@
+// 実在のデータ（航空写真・基盤地図情報・OpenStreetMap・航空レーザ測量から作った src/data/*_real.js）で街を描くための部品。
+//   地面の種類（2m 格子）・敷地（公園・駐車場・校庭・畑…）・木の位置・店の位置と業種・屋根の色と形
+// 決まり：根拠（データか写真）のない物は置かない。壁と窓だけは推定
+import * as THREE from 'three';
+import { hash } from './cityGeo.js';
+
+const EDGE = 0.6; // 縁石までのすき間（cityDetail.js と同じ）
+const b64 = (s) => { if (!s) return new Uint8Array(0); const b = atob(s), o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; };
+const CLS = ['asphalt', 'soil', 'grass', 'trees', 'gravel', 'water', 'roof', 'field', 'court', 'track']; // シェーダーの色の並び
+// 夜の地面の色：アスファルト・土・芝・木の下・砂利・水・屋根の下・グラウンド・コート・陸上のトラック
+const COL = [0x6e6d69, 0xb8a582, 0x7c8450, 0x4f5c38, 0x9c968a, 0x16262a, 0x6e6d69, 0xb09a78, 0x5a8068, 0x9a4a42];
+const SHAPE = ['flat', 'gable', 'hip', 'shed', 'inset'];
+
+export const inPoly = (p, x, z) => { let c = false; for (let i = 0, n = p.length, j = n - 2; i < n; j = i, i += 2) { const az = p[i + 1], bz = p[j + 1]; if (az > z !== bz > z && x < p[i] + ((z - az) / (bz - az)) * (p[j] - p[i])) c = !c; } return c; };
+const bbox = (p) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); c = Math.max(c, p[i]); b = Math.min(b, p[i + 1]); d = Math.max(d, p[i + 1]); } return [a, b, c, d]; };
+
+// 屋根の色：昼の写真の色を、夜の街になじむ明るさ・鮮やかさにする
+export const roofHex = (r, g, b) => { const m = (r + g + b) / 3, t = 30 + Math.min(190, m) * 0.8, f = (v) => Math.max(34, Math.min(215, Math.round(t + (v - m) * 0.9))); return (f(r) << 16) | (f(g) << 8) | f(b); };
+
+export class RealCity {
+  constructor(K, D) {
+    this.K = K; this.D = D; K.real = this; const G = D.ground;
+    const raw = b64(G.data), cls = (this.cls = new Uint8Array(G.w * G.h)), map = G.classes.map((c) => Math.max(0, CLS.indexOf(c))); for (let i = 0, o = 0; i + 1 < raw.length; i += 2) { cls.fill(map[raw[i]] || 0, o, o + raw[i + 1]); o += raw[i + 1]; }
+    this.roofs = b64(D.roofs); this.flat = b64(D.flat); this.lot = b64(D.lot); this.shape = b64(D.shape); this.poiOf = new Map(); for (const p of D.poi || []) if (p.b >= 0) (this.poiOf.get(p.b) || this.poiOf.set(p.b, []).get(p.b)).push(p);
+    for (const a of D.areas) a.bb = bbox(a.p); this.areas = D.areas; this.stats = {};
+  }
+  kindAt(x, z) { const G = this.D.ground, i = Math.floor((x - G.x0) / G.cell), j = Math.floor((z - G.z0) / G.cell); return i < 0 || j < 0 || i >= G.w || j >= G.h ? 0 : this.cls[j * G.w + i]; }
+  // 敷地 k の中か（公園・駐車場・校庭など）
+  inArea(x, z, ks) { for (const a of this.areas) if ((!ks || ks.includes(a.k)) && x >= a.bb[0] && x <= a.bb[2] && z >= a.bb[1] && z <= a.bb[3] && inPoly(a.p, x, z)) return a; return null; }
+  // 多角形の中を地面の種類 k で塗る（写真で確かめた形。2m 格子なので境目はシェーダーでならす）
+  paint(p, k) { const G = this.D.ground, [a, b, c, d] = bbox(p), n = CLS.indexOf(k); for (let j = Math.max(0, Math.floor((b - G.z0) / G.cell)); j <= Math.min(G.h - 1, (d - G.z0) / G.cell); j++) for (let i = Math.max(0, Math.floor((a - G.x0) / G.cell)); i <= Math.min(G.w - 1, (c - G.x0) / G.cell); i++) if (inPoly(p, G.x0 + (i + 0.5) * G.cell, G.z0 + (j + 0.5) * G.cell)) this.cls[j * G.w + i] = n; }
+  // 地面の材質（K.mat.ground）に、種類の格子を読ませる。格子の角ばりは、まわり 4 マスの重みで曲線にならす
+  groundMaterial() {
+    const G = this.D.ground, t = new THREE.DataTexture(this.cls, G.w, G.h, THREE.RedFormat); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; const m = this.K.mat.ground; m.classMap = t; // 材質にも持たせる（disposeWorld が捨てる）
+    const col = COL.map((h) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`; });
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uCls = { value: t };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGw;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGw = position.xz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        uniform highp sampler2D uCls; varying vec2 vGw;
+        float gC(vec2 i){ return floor(texture2D(uCls, (i + 0.5) / vec2(${G.w}.0, ${G.h}.0)).r * 255.0 + 0.5); }
+        vec3 gK(float c){ ${col.map((c, i) => `if (c < ${i}.5) return ${c};`).join(' ')} return ${col[0]}; }`)
+        .replace('#include <map_fragment>', `
+        vec3 tA = texture2D(map, vGw * 0.077).rgb, tB = texture2D(map, vGw.yx * 0.0131 + 0.37).rgb, tC = texture2D(map, vGw * 0.43 + 0.11).rgb;
+        vec2 gp = (vGw - vec2(${G.x0.toFixed(1)}, ${G.z0.toFixed(1)})) / ${G.cell.toFixed(1)} - 0.5 + (tA.rg - 0.5) * 0.5; vec2 gi = floor(gp), gf = gp - gi;
+        float c0 = gC(gi), c1 = gC(gi + vec2(1.0, 0.0)), c2 = gC(gi + vec2(0.0, 1.0)), c3 = gC(gi + vec2(1.0, 1.0));
+        float w0 = (1.0 - gf.x) * (1.0 - gf.y), w1 = gf.x * (1.0 - gf.y), w2 = (1.0 - gf.x) * gf.y, w3 = gf.x * gf.y;
+        if (c0 == 6.0) w0 *= 0.2; if (c1 == 6.0) w1 *= 0.2; if (c2 == 6.0) w2 *= 0.2; if (c3 == 6.0) w3 *= 0.2; // 建物の下は隣の種類をのばす
+        float s0 = w0 + (c1 == c0 ? w1 : 0.0) + (c2 == c0 ? w2 : 0.0) + (c3 == c0 ? w3 : 0.0), s1 = w1 + (c0 == c1 ? w0 : 0.0) + (c2 == c1 ? w2 : 0.0) + (c3 == c1 ? w3 : 0.0), s2 = w2 + (c0 == c2 ? w0 : 0.0) + (c1 == c2 ? w1 : 0.0) + (c3 == c2 ? w3 : 0.0), s3 = w3 + (c0 == c3 ? w0 : 0.0) + (c1 == c3 ? w1 : 0.0) + (c2 == c3 ? w2 : 0.0);
+        float gc = c0, gs = s0; if (s1 > gs) { gs = s1; gc = c1; } if (s2 > gs) { gs = s2; gc = c2; } if (s3 > gs) { gs = s3; gc = c3; }
+        float green = (gc > 1.5 && gc < 3.5) ? 1.0 : 0.0, soil = (gc == 1.0 || gc == 7.0 || gc == 4.0) ? 1.0 : 0.0;
+        diffuseColor.rgb = gK(gc) * (0.62 + 0.76 * tB.g) * mix(0.78 + 0.44 * tA.g, 0.5 + 1.0 * tC.g, max(green, soil * 0.6));`);
+    };
+    m.customProgramCacheKey = () => 'realGround' + this.K.area; m.needsUpdate = true;
+  }
+  // 公園の中を通るコース（this.soilPath：点の列）。その上の道は、舗装せずに土と芝のまま、轍だけを付ける
+  onSoil(L) { const S = this.soilPath; if (!S) return false; const near = (x, z) => S.some((q) => Math.hypot(q[0] - x, q[1] - z) < 4.5); let n = 0; for (let i = 0; i < L.n; i++) if (near(L.P[i][0], L.P[i][1])) n++; return n > L.n * 0.7; }
+  soilRoad(L) {
+    const C = this.K.C, P = L.P, y = 0.03, at = (i, o) => [P[i][0] + L.nx[i] * o, P[i][1] + L.nz[i] * o];
+    const band = (i, kind, a0, a1, h0, h1, k) => { const g = C.at(kind, P[i][0], P[i][1]), A = at(i, a0(i)), B = at(i, a1(i)), D = at(i + 1, a1(i + 1)), E = at(i + 1, a0(i + 1)); g.rgb(0xffffff, k); g.quad(A[0], h0, A[1], B[0], h1, B[1], D[0], h1, D[1], E[0], h0, E[1], 0, 1, 0); };
+    for (let i = 0; i < L.n - 1; i++) { const w = (j) => P[j][2] + EDGE; band(i, 'terr', (j) => -w(j) - 1.2, (j) => -w(j), -0.13, y, 1); band(i, 'terr', (j) => w(j), (j) => w(j) + 1.2, y, -0.13, 1); // 縁はなだらかに地面へ
+      const E = [-1, -0.62, -0.2, 0.2, 0.62, 1], K = [1, 0.74, 0.96, 0.74, 1]; for (let e = 0; e < 5; e++) band(i, 'terr', (j) => (e ? 1.6 * E[e] : -w(j)), (j) => (e < 4 ? 1.6 * E[e + 1] : w(j)), y, y, K[e]); }
+  }
+  // 建物の番号 i の見た目。shape は 1 棟 3 バイト：[形 0 平ら 1 切妻 2 寄棟 3 片流れ 4 外形どおり, 棟の向き（0〜255＝0〜180°）, 軒から棟までの高さ dm]
+  building(i) { const [r, g, b] = [this.roofs[i * 3], this.roofs[i * 3 + 1], this.roofs[i * 3 + 2]], s = this.shape.length ? this.shape[i * 3] : null; return { roof: roofHex(r, g, b), lum: (r + g + b) / 3, flat: s != null ? s === 0 : !!this.flat[i], shape: s != null ? SHAPE[s] : null, ridge: s != null ? (this.shape[i * 3 + 1] / 256) * Math.PI : null, rise: s != null ? this.shape[i * 3 + 2] / 10 : 0, lot: this.lot[i] || 0, poi: this.poiOf.get(i) || null }; }
+  // 実在の木（道にかかる枝は K.tree が小さくする）。4 つ目：0 広葉 1 針葉、または 10 以上なら実測の高さ dm
+  trees(yOf) {
+    const K = this.K; K.tick('trees'); const b = b64(this.D.trees), I = new Int16Array(b.buffer, 0, b.length >> 1); let n = 0;
+    for (let k = 0; k + 3 < I.length; k += 4) { const x = I[k] / 10, z = I[k + 1] / 10, r = I[k + 2] / 10, q = I[k + 3], h = q >= 10 ? Math.min(16, q / 10) : Math.min(11, 2.6 + r * 1.9); if (K.look(x, z) & 67 || K.onAny(x, z, 0.8, null)) continue; if (h < 2) K.bush(x, z, yOf(x, z)); else K.tree(x, z, h, yOf(x, z), this.cherry?.some((p) => inPoly(p, x, z)) ? 'sakura' : 'leaf'); K.mark(x, z, 8); n++; }
+    // 林：写真と測量で「木が茂っている」と分かる所（地面の種類 trees）は、木のデータのすき間も林でうめる
+    const G = this.D.ground, near = (i, j) => { for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) if (this.cls[(j + b) * G.w + i + a] !== 3) return false; return true; };
+    for (let j = 2; j < G.h - 2; j += 3) for (let i = 2; i < G.w - 2; i += 3) { const x = G.x0 + (i + 0.5 + hash(i, j) - 0.5) * G.cell, z = G.z0 + (j + 0.5 + hash(j, i) - 0.5) * G.cell; if (!near(i, j) || !K.free(x, z, 1.5, 75) || K.onAny(x, z, 1.5, null)) continue; K.tree(x, z, 5.5 + 3.5 * hash(x, z), yOf(x, z), this.cherry?.some((p) => inPoly(p, x, z)) ? 'sakura' : 'grove'); K.mark(x, z, 8); n++; }
+    this.stats.trees = n;
+  }
+  // 駐車場：白線だけ。車は写真で車が見える所（areas の c＝[x,z,向き,…]）だけ
+  parking(yOf) {
+    const K = this.K; K.tick('parking'); let n = 0, cars = 0; K.realParking = true;
+    for (const a of this.areas) if (a.k === 'parking') { n += this.stalls(a, yOf, (x, z) => K.look(x, z) & 3 || K.onAny(x, z, 0.4, null)); for (let i = 0; a.c && i + 2 < a.c.length; i += 3) { const x = a.c[i], z = a.c[i + 1]; if (K.look(x, z) & 1) continue; K.car(x, z, a.c[i + 2], yOf(x, z), hash(x, z)); cars++; } }
+    this.stats.stalls = n; this.stats.cars = cars;
+  }
+  // 敷地 a の中に、外形の長い辺に沿った枠（2.5×5m）を並べる。bad：線を引けない所
+  stalls(a, yOf, bad) {
+    const p = a.p, C = this.K.C; let bl = 0, ux = 1, uz = 0; for (let i = 0, n = p.length; i < n; i += 2) { const j = (i + 2) % n, dx = p[j] - p[i], dz = p[j + 1] - p[i + 1], l = Math.hypot(dx, dz); if (l > bl) { bl = l; ux = dx / l; uz = dz / l; } } if (bl < 6) return 0;
+    let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (let i = 0; i < p.length; i += 2) { const s = p[i] * ux + p[i + 1] * uz, t = -p[i] * uz + p[i + 1] * ux; a0 = Math.min(a0, s); a1 = Math.max(a1, s); b0 = Math.min(b0, t); b1 = Math.max(b1, t); }
+    const at = (s, t) => [s * ux - t * uz, s * uz + t * ux], W = b1 - b0, rows = []; if (W < 5.2) return 0; if (W < 9.5) rows.push(b0 + 0.4); else if (W < 15) rows.push(b0 + 0.4, ...(W > 14.4 ? [b1 - 5.4] : [])); else { rows.push(b0 + 0.4); let t = b0 + 11; while (t + 10 + 5.6 < b1) { rows.push(t, t + 5); t += 15.6; } rows.push(b1 - 5.4); }
+    const seg = (s0, t0, s1, t1) => { const w = 0.06, A = at(s0, t0), B = at(s1, t1), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = (-(B[1] - A[1]) / l) * w, nz = ((B[0] - A[0]) / l) * w, y = (q) => yOf(q[0], q[1]) + 0.03, g = C.at('paint', A[0], A[1]); g.rgb(0xc8c6bc); g.quad(A[0] - nx, y(A), A[1] - nz, B[0] - nx, y(B), B[1] - nz, B[0] + nx, y(B), B[1] + nz, A[0] + nx, y(A), A[1] + nz, 0, 1, 0); };
+    let n = 0; for (const t of rows) { let run = null; for (let s = a0 + 0.5; s <= a1 - 0.4; s += 2.5) { const ok = [0.3, 2.5, 4.7].every((d) => { const q = at(s, t + d); return inPoly(p, q[0], q[1]) && !bad(q[0], q[1]); }); if (ok) { seg(s, t, s, t + 5); if (run != null) n++; run = s; } else run = null; } } return n;
+  }
+  // 壁のない屋根（無壁舎）：屋根板と柱
+  canopy(B, P, base, h, col) {
+    const C = this.K.C, g = C.at('two', B.cx, B.cz), t = C.at('tree', B.cx, B.cz); let T = []; try { T = THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), []); } catch { T = []; }
+    g.rgb(col); for (const [d, y] of [[0.32, 1], [0, -1]]) for (const [a, b, c] of T) g.tri(P[a][0], base + h + d, P[a][1], P[b][0], base + h + d, P[b][1], P[c][0], base + h + d, P[c][1], 0, y, 0);
+    g.rgb(col, 0.8); let acc = 0; for (let i = 0, n = P.length; i < n; i++) { const a = P[i], b = P[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.05) continue; g.quad(a[0], base + h, a[1], b[0], base + h, b[1], b[0], base + h + 0.32, b[1], a[0], base + h + 0.32, a[1], (b[1] - a[1]) / l, 0, -(b[0] - a[0]) / l);
+      const m = Math.max(1, Math.round(l / 6)); for (let k = 0; k < m; k++) { acc += l / m; if (l < 2 && acc < 3) continue; acc = 0; const f = (k + 0.04) / m, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, x = a[0] + (b[0] - a[0]) * f + nx * 0.3, z = a[1] + (b[1] - a[1]) * f + nz * 0.3; if (this.K.onAny(x, z, 0.5, null)) continue; t.rgb(0x8c9294); t.box(x, base - 0.1, z, 0.18, h + 0.1, 0.18); } }
+  }
+}
+
+// 業種（Overture・OpenStreetMap の種類）→ 店の絵の種類と、名前の見出し。該当がなければ看板を出さない
+const TRADE = [
+  [/convenience/, /^conv$/], [/pharmacy|drug/, /^drug$/], [/bank|credit_union/, /^bank$/], [/beauty|barber|hair/, /^barber$/], [/bakery/, /^bakery$/], [/flower/, /^flower$/], [/laundry/, /^laundry$/], [/arcade/, /^game$/], [/public_bath|sento/, /^sento$/],
+  [/^bar$|pub|izakaya/, /^izakaya$/], [/coffee|cafe|casual_eatery/, /^cafe$/], [/restaurant|food_service|fast_food|diner/, /^(rest|rest2|okonomi|izakaya)$/], [/fashion|apparel|clothing/, /^boutique$/], [/shoe/, /^shoes$/],
+  [/dental/, /^office$/, /歯科/], [/real_estate/, /^office$/, /不動産/], [/tutoring|specialty_school/, /^office$/, /塾|そろばん/], [/bicycle|sporting_goods/, /^goods$/, /自転車/], [/electronics/, /^goods$/, /電器/], [/book|toy|stationery/, /^goods$/, /文具|書店/], [/hardware|home_and_garden/, /^goods$/, /金物|荒物/], [/food_and_beverage|grocery|supermarket|butcher|greengrocer/, /^(goods|sweets)$/, /酒|青果|鮮魚|精肉|米穀|和菓子|豆腐|漬物|乾物|コロッケ/],
+];
+export function shopsFor(kit, c) {
+  const M = kit.tradeMap || (kit.tradeMap = new Map()); if (M.has(c)) return M.get(c); const S = kit.shops.shops, out = []; for (const [re, ty, nm] of TRADE) if (re.test(c || '')) { S.forEach((s, i) => { if (s[1] && ty.test(s[0]) && (!nm || nm.test(s[1]))) out.push(i); }); break; }
+  M.set(c, out); return out;
+}

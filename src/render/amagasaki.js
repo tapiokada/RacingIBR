@@ -9,10 +9,12 @@ import { CityKit } from './cityDetail.js';
 import { buildCity, pickShop, stall } from './cityBuild.js';
 import { buildRails } from './cityRail.js';
 import { Geo, hash } from './cityGeo.js';
-import { buildStation, markStation, stationFilter } from './amaStation.js';
 import { districtOf } from '../data/cityDistricts.js';
 import { citySpot } from '../physics/cityspot.js';
 import { roomEnv } from './roomEnv.js';
+import REAL from '../data/amagasaki_real.js';
+import { RealCity } from './cityReal.js';
+import { buildAmaReal, paintParks } from './amaReal.js';
 
 export const AMA_LM = AMA.landmarks;
 // 施設（位置は国土地理院の建物データ・地図の画像から。名称は架空）
@@ -212,17 +214,18 @@ export class AmagasakiWorld {
     const S = this.scene, K = this.kit = new CityKit({ scene: S, area: 'amagasaki', roads: AMA.roads, box: AMA.box, gnd: () => 0, lifted: elevated, corridor: this.corridor, medians: medians(), discs: junctionDiscs().map(([x, z, r]) => [x, z, r, 0]), glowDir: [0.8, 0, 0.6] });
     S.add(new THREE.HemisphereLight(0xb2b4be, 0x5a5248, 2.1));
     const moon = new THREE.DirectionalLight(0xc4ccdf, 0.42); moon.position.set(-300, 500, -200); S.add(moon);
+    // 実在のデータ（data/amagasaki_real.js）どおりに、地面・建物・木・駐車場を描く（render/cityReal.js・amaReal.js）
+    const R = (this.real = new RealCity(K, REAL)); paintParks(R); R.groundMaterial();
     this.buildGround();
     K.surfaces(); K.junctions();
     this.buildRoads();
     K.paint(); K.signals();
     K.markRails(AMA.rails);
-    this.buildParks();
     this.buildBuildings();
     this.buildRails();
     K.tick('landmarks');
     this.buildLandmarks();
-    K.lights(); K.streetTrees(); K.utility(); K.covers(); K.barriers();
+    K.lights(); R.trees(() => -0.1); K.utility(); R.parking(() => -0.12);
     K.tick('expressway'); this.buildExpressway();
     K.finish(); this.stars = K.dome; this.lightCount = K.lampN; this.buildMs = K.time;
   }
@@ -233,7 +236,7 @@ export class AmagasakiWorld {
   // ---- 地面（25m 格子・地区ごとの色。路面より 12cm 低い平らな面）----
   buildGround() {
     this.kit.tick('terrain'); const COL = { station: 0xcac6be, residential: 0xc0b8a6, shopping: 0xc4bcb0, factory: 0xb8b2a6 }, [X0, Z0, X1, Z1] = AMA.box, D = 25, B = 16, C = this.kit.C, y = -0.12;
-    const col = (g, x, z) => { g.rgb(COL[this.kit.style(x, z)] || COL.residential, 0.9 + 0.2 * hash(x, z)); };
+    const col = (g) => g.rgb(0xffffff); void COL; void hash; // 色は地面の種類の格子から（cityReal.js）
     for (let x0 = X0 - 100; x0 < X1 + 100; x0 += D * B) for (let z0 = Z0 - 100; z0 < Z1 + 100; z0 += D * B) { const g = C.at('terr', x0 + 1, z0 + 1), k = g.n; g.need((B + 1) ** 2, B * B * 6); for (let j = 0; j <= B; j++) for (let i = 0; i <= B; i++) { const x = x0 + i * D, z = z0 + j * D; col(g, x, z); g.v(x, y, z, 0, 1, 0, x / 13, z / 13); } for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { const a = k + j * (B + 1) + i; g.i3(a, a + B + 1, a + 1); g.i3(a + 1, a + B + 1, a + B + 2); } }
     const far = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0 + 5000, Z1 - Z0 + 5000), new THREE.MeshLambertMaterial({ color: 0x1c1a18 })); far.rotation.x = -Math.PI / 2; far.position.set((X0 + X1) / 2, -0.6, (Z0 + Z1) / 2); this.scene.add(far);
   }
@@ -259,27 +262,6 @@ export class AmagasakiWorld {
     medians().forEach((P, m) => { const Y = (i) => MY[m][i]; median.ribbon(P, 0.35, (i) => Y(i) + 0.2); median.wall(P, () => 0.35, Y, (i) => Y(i) + 0.2); median.wall(P, () => -0.35, Y, (i) => Y(i) + 0.2); });
     this.scene.add(bridge.mesh(new THREE.MeshLambertMaterial({ color: 0x8c8b87 })), rail.mesh(new THREE.MeshLambertMaterial({ color: 0xa8a9a8 })), median.mesh(new THREE.MeshLambertMaterial({ color: 0x9a9a96 })));
   }
-
-  // ---- 公園（芝生・植え込みの木）：潮江公園・近松公園・上坂部西公園 ----
-  buildParks() {
-    this.kit.tick('parks'); const K = this.kit;
-    const parks = [[AMA_PLACES.shioePark.x + 25, AMA_PLACES.shioePark.z - 20, 62], [AMA_PLACES.chikamatsu.x, AMA_PLACES.chikamatsu.z, 58], [AMA_LM.kamisakabe_w_park[0], AMA_LM.kamisakabe_w_park[1] + 10, 45],
-      [AMA_PLACES.ryokuyu.x, AMA_PLACES.ryokuyu.z, 52], [AMA_PLACES.inori.x, AMA_PLACES.inori.z, 34]];
-    for (const [x, z, r] of parks) { const g = K.C.at('terr', x, z), k = g.n; g.need(33, 96); g.rgb(0x6f8c4c); g.v(x, -0.05, z, 0, 1, 0, x / 9, z / 9); for (let i = 0; i < 32; i++) { const a = (i / 32) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; g.v(px, -0.05, pz, 0, 1, 0, px / 9, pz / 9); } for (let i = 0; i < 32; i++) g.i3(k, k + 1 + ((i + 1) % 32), k + 1 + i); }
-    // 公園の中には駐車場や物置を置かない
-    for (const [x, z, r] of parks) for (let a = -r; a <= r; a += 2) for (let b = -r; b <= r; b += 2) if (a * a + b * b < r * r && !(K.look(x + a, z + b) & 18)) K.mark(x + a, z + b, 8);
-    const trees = [];
-    const r = rng(31);
-    for (const [x, z, R] of parks) for (let k = 0; k < 40; k++) {
-      const a = r() * Math.PI * 2, d = R * (0.55 + r() * 0.42), tx = x + Math.cos(a) * d, tz = z + Math.sin(a) * d;
-      if (this.corridor.query(tx, tz).d < 2.5) continue;
-      trees.push([tx, tz, 5 + r() * 5]);
-    }
-    this.addTrees(trees);
-    this.parks = parks;
-  }
-
-  addTrees(list) { for (const [x, z, h] of list) if (!(this.kit.look(x, z) & 65)) this.kit.tree(x, z, h, -0.1); }
 
   // ---- 鉄道と踏切（render/cityRail.js）。北東の新幹線は高架。追悼の場の近くは踏切の設備を描かない ----
   buildRails() { const I = AMA_PLACES.inori; this.crossings = buildRails(this.kit, AMA.rails, { up: (R) => R[0][0] > 930 && R[0][1] < 0, top: 11.5, quiet: (x, z) => Math.hypot(x - I.x, z - I.z) < 110 }); }
@@ -307,29 +289,15 @@ export class AmagasakiWorld {
 
   // ---- 建物（外形を押し出し。窓の明かり）。300m四方ごとにまとめる ----
   buildBuildings() {
-    const bin = typeof atob === 'function' ? atob(AMA.buildings.data) : Buffer.from(AMA.buildings.data, 'base64').toString('binary');
-    const n = bin.length / 4, I = new Int32Array(n);
-    for (let k = 0; k < n; k++) I[k] = bin.charCodeAt(4 * k) | (bin.charCodeAt(4 * k + 1) << 8) | (bin.charCodeAt(4 * k + 2) << 16) | (bin.charCodeAt(4 * k + 3) << 24);
-    this.bldList = [];
-    let k = 0;
-    while (k < n) {
-      const t = I[k], h0 = I[k + 1] / 10, m = I[k + 2]; k += 3;
-      const pts = []; for (let j = 0; j < m; j++) { pts.push([I[k] / 10, I[k + 1] / 10]); k += 2; }
-      let cx = 0, cz = 0; for (const p of pts) { cx += p[0]; cz += p[1]; } cx /= m; cz /= m;
-      let h = h0;
-      // ランドマークの建物は高さ・見た目を調整
-      const near = (P, r) => Math.hypot(cx - P.x, cz - P.z) < r;
-      if (near(AMA_PLACES.hospital, 18)) h = 34;
-      if (near(AMA_PLACES.piccolo, 18)) h = 16;
-      if (near(AMA_PLACES.stella, 30)) h = 18;
-      // バッティングセンター（専用のモデル）と重なる建物は置かない
-      { const P = AMA_PLACES.shalom; if (pts.some(([x, z]) => Math.abs(x - P.x) < 17 && Math.abs(z - P.z) < 15)) continue; }
-      this.bldList.push({ t, cx, cz, h, base: 0, pts, style: districtOf('amagasaki', cx, cz).style });
+    const bin = atob((REAL.buildings || AMA.buildings).data), n = bin.length >> 2, b = new Uint8Array(n * 4); for (let k = 0; k < b.length; k++) b[k] = bin.charCodeAt(k); const I = new Int32Array(b.buffer), K = this.kit, list = [];
+    for (let k = 0, id = 0; k < n; id++) {
+      const t = I[k], h = I[k + 1] / 10, m = I[k + 2]; k += 3; const pts = []; let cx = 0, cz = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let j = 0; j < m; j++, k += 2) { const x = I[k] / 10, z = I[k + 1] / 10; pts.push([x, z]); cx += x / m; cz += z / m; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      const B = { t, h, base: 0, pts, cx, cz, x0, x1, z0, z1, style: districtOf('amagasaki', cx, cz).style, R: this.real.building(id), noOcc: true }; if (t !== 1 && !B.R.flat && this.shimosakabe(cx, cz) < 13) { B.mall = true; if (h > 4.5 && (x1 - x0) * (z1 - z0) < 400) B.kind = 'shophouse'; } K.rasterPoly(pts, 1); list.push(B);
     }
-    this.platforms = []; const list = this.bldList = this.bldList.filter((B) => stationFilter(B, this.platforms)), K = this.kit; for (const B of list) { K.rasterPoly(B.pts, 1); B.noOcc = true; }
-    K.noAds = (x, z) => Math.hypot(x - AMA_PLACES.hospital.x, z - AMA_PLACES.hospital.z) < 75; markStation(K); { const P = AMA_PLACES.inori, L = AMA_PLACES.shalom;  }
-    this.buildingCount = buildCity(this.kit, list); this.bldList = null;
+    this.buildingCount = buildCity(K, list); this.realInfo = buildAmaReal(K, this.real, list);
   }
+  // 下坂部商店街の通りからの距離
+  shimosakabe(x, z) { let b = 1e9; const S = AMA_PLACES.shimosakabe.street; for (let k = 0; k < 1; k++) { const [ax, az] = S[k], [bx, bz] = S[k + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); b = Math.min(b, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return b; }
 
   // 看板（両面）
   sign(text, x, y, z, rot, w = 10, h = 1.6, color = '#fff', bg = 'rgba(10,14,30,0.92)', glow = '#33e1ff') {
@@ -344,46 +312,7 @@ export class AmagasakiWorld {
   // ---- ランドマーク ----
   buildLandmarks() {
     const S = this.scene, L = AMA_PLACES;
-    const facing = (P) => { const c = this.nearCourse(P.x, P.z); return Math.atan2(c.x - P.x, c.z - P.z); };
-    // JR尼崎駅：橋上駅舎・ホーム・北口のロータリー（render/amaStation.js）
-    this.stationFront(); buildStation(this.kit, S, this.platforms);
-    // 潮江公園：タコの滑り台（低速S字の内側から見える位置）
-    this.buildOctopus();
-    this.sign('潮江公園', L.shioePark.x - 20, 3.2, L.shioePark.z + 40, facing(L.shioePark), 7, 1.2, '#dfffe0', 'rgba(10,40,20,0.92)', '#3ddc6a');
-    // 尼崎セントラル病院：赤十字の灯り
-    {
-      const rot = facing(L.hospital);
-      this.sign('尼崎セントラル病院', L.hospital.x, 30, L.hospital.z, rot, 22, 3, '#fff', 'rgba(150,10,20,0.95)', '#ff6b7a');
-      const cross = new THREE.Group();
-      const red = new THREE.MeshBasicMaterial({ color: 0xff2030 });
-      cross.add(new THREE.Mesh(new THREE.BoxGeometry(4, 1.2, 0.3), red), new THREE.Mesh(new THREE.BoxGeometry(1.2, 4, 0.3), red));
-      cross.position.set(L.hospital.x, 36, L.hospital.z); cross.rotation.y = rot; S.add(cross);
-    }
-    // 近松公園
-    this.sign('近松公園', L.chikamatsu.x - 30, 3, L.chikamatsu.z + 20, facing(L.chikamatsu), 7, 1.2, '#dfffe0', 'rgba(10,40,20,0.92)', '#3ddc6a');
-    // ピッコラ劇場
-    this.sign('ピッコラ劇場  PICCOLA THEATER', L.piccolo.x, 18, L.piccolo.z, facing(L.piccolo), 26, 3, '#fff', 'rgba(70,20,90,0.95)', '#e08cff');
-    // JR塚口駅（高架の駅）
-    this.sign('JR 塚口駅', L.tsukaguchi.x + 15, 14, L.tsukaguchi.z, facing(L.tsukaguchi), 14, 2.4, '#fff', 'rgba(0,70,160,0.95)', '#7fb2ff');
-    // 飲食店・ショッピングモール（架空名）
-    this.sign('カレーハウス ココ十番', L.coco.x, 7, L.coco.z, facing(L.coco), 12, 2, '#3a1f00', 'rgba(255,200,40,0.96)', '#ffd24a');
-    this.sign('くるくる寿司', L.kura.x, 10, L.kura.z, facing(L.kura), 12, 2.2, '#fff', 'rgba(200,30,30,0.95)', '#ff6b6b');
-    this.sign('ステラモール尼崎', L.stella.x, 21, L.stella.z, facing(L.stella), 24, 3.4, '#fff', 'rgba(130,20,120,0.95)', '#ff8cf0');
-    // バッティングセンター：手前に入口の建物、奥に鉄骨の柱とネットの打席（夜間照明）
-    {
-      const P = { ...L.shalom }, rot = facing(P), K = this.kit; Object.assign(P, K.clear.fit(P.x, P.z, rot, -15.5, 15.5, -19, 9)); // 道から離れた一番近い所へ
-      const X = Math.sin(rot), Z = Math.cos(rot), at = (a, d) => [P.x + Z * a + X * d, P.z - X * a + Z * d], g = K.C.at('big', P.x, P.z), e = K.C.at('glow', P.x, P.z), N = K.C.at('net', P.x, P.z), T = K.C.at('two', P.x, P.z), box = (G, a, y, d, w, h, t, b) => { const p = at(a, d); G.box(p[0], y, p[1], w, h, t, rot, b); };
-      g.rgb(0xcfc8ba); box(g, 0, -0.1, 3.4, 26, 4.6, 7); g.rgb(0x2c4a6a); box(g, 0, 4.5, 3.4, 26.4, 0.7, 7.4); g.rgb(0x6a6e70); box(g, 0, 5.2, 3.4, 25.6, 0.15, 6.8); g.rgb(0x3a3e42); box(g, 0, -0.1, 6.93, 26, 0.7, 0.08);
-      for (const [a, w] of [[-9, 6], [7.5, 9]]) { e.rgb(0xffe8c0, 0.8); box(e, a, 0.95, 6.92, w, 2.3, 0.06); g.rgb(0x4a5056); for (let q = -w / 2; q <= w / 2 + 0.01; q += w / 4) box(g, a + q, 0.9, 6.96, 0.12, 2.4, 0.1); box(g, a, 2.45, 6.96, w, 0.08, 0.1); } // 窓
-      e.rgb(0xfff4dc, 0.95); box(e, -1.4, 0, 6.92, 4.2, 2.9, 0.06); g.rgb(0x4a5056); for (const q of [-3.5, -1.4, 0.7]) box(g, q, 0, 6.97, 0.14, 2.95, 0.12); g.rgb(0xb8402c); box(g, -1.4, 3.05, 7.7, 5.4, 0.28, 1.7, true); // 入口とひさし
-      for (let k = 0; k < 3; k++) { g.rgb([0xb01c1c, 0xe0e4e8, 0x1c4a98][k]); box(g, 3.2 + k * 1.15 - 1.4, 0, 7.4, 1.05, 1.85, 0.7); e.rgb(0xf4faff, 0.8); box(e, 1.8 + k * 1.15, 0.85, 7.77, 0.85, 0.85, 0.04); }
-      const D0 = -0.1, D1 = -18, W2 = 14.6, H = 12.5; g.rgb(0x4e8068); box(g, 0, -0.1, (D0 + D1) / 2, 2 * W2, 0.13, D0 - D1); // 人工芝
-      const pole = (a, d) => { g.rgb(0x6a7a72); const p = at(a, d); g.cyl(p[0], 0, p[1], 0.17, 0.12, H, 6); }; for (let a = -W2; a <= W2 + 0.1; a += W2 / 2) { pole(a, D1); pole(a, D0); } for (const d of [D1 * 0.33, D1 * 0.66]) { pole(-W2, d); pole(W2, d); }
-      const net = (a0, d0, a1, d1, y0, y1, nx, nz) => { const p = at(a0, d0), q = at(a1, d1), l = Math.hypot(q[0] - p[0], q[1] - p[1]); N.rgb(0x5a9a74); N.quad(p[0], y0, p[1], q[0], y0, q[1], q[0], y1, q[1], p[0], y1, p[1], nx, 0.2, nz, 0, 0, l * 0.55, (y1 - y0) * 0.55); T.rgb(0x7a8a82); for (const y of [y0, (y0 + y1) / 2, y1]) T.quad(p[0], y, p[1], q[0], y, q[1], q[0], y + 0.12, q[1], p[0], y + 0.12, p[1], nx, 0.2, nz); };
-      net(-W2, D1, W2, D1, 0.2, H, X, Z); net(-W2, D0, -W2, D1, 0.2, H, Z, -X); net(W2, D0, W2, D1, 0.2, H, -Z, X); net(-W2, D0, W2, D0, 5.3, H, X, Z); { const A = at(-W2, D0), B = at(W2, D0), C2 = at(W2, D1), D = at(-W2, D1); N.rgb(0x5a9a74); N.quad(A[0], H, A[1], B[0], H, B[1], C2[0], H, C2[1], D[0], H, D[1], 0, 1, 0, 0, 0, 16, 10); }
-      for (const a of [-W2, 0, W2]) { const p = at(a, D0); e.rgb(0xf8fcff); e.box(p[0], H + 0.2, p[1], 2.2, 0.55, 0.25, rot); K.haloAt(p[0], H + 0.4, p[1], 0xeaf4ff, 0.5); } K.pool(...at(0, -9), Z, -X, 34, 24, 0xe4f4ea, 0.4, 0); K.pool(...at(0, 9.5), Z, -X, 28, 8, 0xffe8c8, 0.4, 0);
-      this.sign('バッティングセンター シャロン', ...((p) => [p[0], 6.6, p[1]])(at(0, 6.9)), rot, 15, 2, '#fff', 'rgba(24,44,70,0.97)', '#ffd24a');
-    }
+    this.buildOctopus(); // 潮江公園のタコの滑り台
     // 山手幹線の案内標識（門型）
     {
       const c = this.nearCourse(L.yamate.x, L.yamate.z);
@@ -402,48 +331,10 @@ export class AmagasakiWorld {
     let b = null, bd = 1e9; for (const L of this.kit.net.links) for (let i = 0; i < L.n; i++) { const q = L.P[i], d = (q[0] - x) ** 2 + (q[1] - z) ** 2; if (d < bd && !L.up[i]) { bd = d; b = [L, L.s[i]]; } }
     const p = this.kit.net.at(b[0], b[1]); return { ...p, L: b[0], s: b[1], tx: p.nz, tz: -p.nx, d: Math.sqrt(bd) };
   }
-  // 駅前：バス停（上屋・ベンチ・時刻表の灯り）と背の高い照明
-  stationFront() {
-    const K = this.kit, S = AMA_PLACES.station; let n = 0; this.busStops = [];
-    for (const L of K.net.links) {
-      if (L.inner || L.anyUp || Math.hypot(L.mx - S.x, L.mz - S.z) > 190 || L.len < 22) continue;
-      for (const sd of [-1, 1]) {
-        if (n >= 7) return; const s = L.len / 2, p = K.net.at(L, s), o = p.hw + EDGE + 1.5, x = p.x + p.nx * sd * o, z = p.z + p.nz * sd * o, X = -p.nx * sd, Z = -p.nz * sd, tx = p.nz, tz = -p.nx, rot = Math.atan2(X, Z); if (!(p.bits & (sd < 0 ? 1 : 2)) || p.wk < 2.4) continue; this.corridor.levelY = 0; if (this.corridor.query(x, z).d < 0.9 || [-4, 0, 4].some((a) => K.look(x + tx * a, z + tz * a) & 9)) continue;
-        const g = K.C.at('tree', x, z), e = K.C.at('glow', x, z), at = (a, d) => [x + tx * a + X * d, z + tz * a + Z * d]; g.rgb(0x5a6066); for (const a of [-3.6, 0, 3.6]) { const q = at(a, -0.5); g.box(q[0], 0.1, q[1], 0.12, 2.5, 0.12, rot); } g.rgb(0x3e5a78); g.box(x, 2.6, z, 8.2, 0.14, 2.0, rot, true); e.rgb(0xf4f8ff); for (const a of [-2, 2]) { const q = at(a, 0); e.box(q[0], 2.52, q[1], 1.6, 0.07, 0.14, rot); } g.rgb(0x8a5a34); { const q = at(-1.6, -0.35); g.box(q[0], 0.5, q[1], 2.6, 0.1, 0.42, rot); } { const q = at(4.6, 0.4); g.rgb(0xd8dcde); g.cyl(q[0], 0.1, q[1], 0.05, 0.05, 2.4, 5); e.rgb(0x2a6ad8); e.cyl(q[0], 2.35, q[1], 0.32, 0.32, 0.5, 10, true); e.rgb(0xf4f6f0, 0.8); e.box(q[0], 1.1, q[1], 0.5, 0.9, 0.06, rot); } K.pool(x + X * 1.5, z + Z * 1.5, tx, tz, 13, 9, 0xeaf2ff, 0.42); for (const a of [-4, -2, 0, 2, 4]) K.mark(...at(a, 0), 8); this.busStops.push([x, z]); n++;
-      }
-    }
-  }
-  mallNear(x, z) { let b = 1e9; for (const P of [AMA_PLACES.aming, AMA_PLACES.shimosakabe]) for (let k = 0; k < P.street.length - 1; k++) { const [ax, az] = P.street[k], [bx, bz] = P.street[k + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); b = Math.min(b, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return b; }
-  // 商店街：通りにかかるアーケード（かまぼこ形の屋根・梁・蛍光灯の列・吊り看板）と、両端の名前の入ったゲート
-  buildStreetMall(P) {
-    const K = this.kit, C = K.C, near = (x, z) => { let b = 1e9; for (let k = 0; k < P.street.length - 1; k++) { const [ax, az] = P.street[k], [bx, bz] = P.street[k + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); b = Math.min(b, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return b; };
-    let m = 0; const bn = new Geo();
-    for (const L of K.net.links) {
-      if (L.inner || L.anyUp || L.len < 12 || L.hw > 5 || near(L.mx, L.mz) > 11 || near(L.P[0][0], L.P[0][1]) > 14 || near(L.P[L.n - 1][0], L.P[L.n - 1][1]) > 14) continue; const n = Math.max(1, Math.round((L.len - 3) / 6)), d = (L.len - 3) / n;
-      for (let k = 0; k < n; k++) {
-        const A = K.net.at(L, 1.5 + k * d), B = K.net.at(L, 1.5 + (k + 1) * d), wa = A.hw + EDGE + 1.0, wb = B.hw + EDGE + 1.0, g = C.at('two', A.x, A.z), t = C.at('tree', A.x, A.z), e = C.at('glow', A.x, A.z), N = 6, pt = (q, w, u, lift = 0) => [q.x + q.nx * w * u, 5.7 + 2.0 * Math.sqrt(Math.max(0, 1 - u * u * 0.98)) + lift, q.z + q.nz * w * u];
-        for (let j = 0; j < N; j++) { const u0 = -1 + (2 * j) / N, u1 = -1 + (2 * (j + 1)) / N, um = (u0 + u1) / 2; g.rgb(j === 2 || j === 3 ? 0xd8dcd4 : 0xb8c4bc, 1); g.quad(...pt(A, wa, u0), ...pt(B, wb, u0), ...pt(B, wb, u1), ...pt(A, wa, u1), -A.nx * um * 0.7, -0.8, -A.nz * um * 0.7); t.rgb(0xd4d8d6); t.beam(...pt(A, wa, u0, -0.06), ...pt(A, wa, u1, -0.06), 0.14); }
-        t.rgb(0xc8ccca); t.beam(...pt(A, wa, -1, 0), ...pt(A, wa, 1, 0), 0.12); for (const sd of [-1, 1]) { const x = A.x + A.nx * wa * sd, z = A.z + A.nz * wa * sd; t.beam(...pt(A, wa, sd), ...pt(B, wb, sd), 0.16); this.corridor.levelY = 0; if (this.corridor.query(x, z).d > 0.2) { K.posts.push([x, z, 0, 'arcade']); t.box(x, 0, z, 0.22, 5.8, 0.22, Math.atan2(A.nx, A.nz)); K.mark(x, z, 8); } }
-        for (const u of [-0.45, 0.45]) { e.rgb(0xfff4dc); e.beam(...pt(A, wa, u, -0.35), ...pt(B, wb, u, -0.35), 0.11); } K.pool((A.x + B.x) / 2, (A.z + B.z) / 2, A.nz, -A.nx, d * 2.1, 2 * wa + 5, 0xfff0d8, 0.22);
-        if (k % 2 === 1) for (const u of [-0.5, 0, 0.5]) { const q = pt(A, wa, u), w = 0.62, tt = m++ % 5; for (const s of [1, -1]) bn.quad(q[0] - A.nx * w * s + A.nz * 0.01 * s, 4.75, q[2] - A.nz * w * s - A.nx * 0.01 * s, q[0] + A.nx * w * s + A.nz * 0.01 * s, 4.75, q[2] + A.nz * w * s - A.nx * 0.01 * s, q[0] + A.nx * w * s + A.nz * 0.01 * s, 6.0, q[2] + A.nz * w * s - A.nx * 0.01 * s, q[0] - A.nx * w * s + A.nz * 0.01 * s, 6.0, q[2] - A.nz * w * s - A.nx * 0.01 * s, -A.nz * s, 0, A.nx * s, tt / 5, 0, (tt + 1) / 5, 1); } // 文字入りの垂れ幕（両面とも正しく読める）
-        // 建物のデータがない側：薄い店を並べて通りをふさぐ
-      }
-      this.arcadeN = (this.arcadeN || 0) + n;
-    }
-    if (bn.m) { const map = canvasTex(640, 128, (c) => { [['大売出し', '#c8402c', '#fff'], ['ようこそ', '#2c7a58', '#ffe9a8'], ['お買得', '#d09a28', '#5a1408'], ['新鮮 毎日', '#2c5a9a', '#fff'], ['夜市', '#8a3a7a', '#ffe9a8']].forEach(([s, bg, fg], k) => { c.fillStyle = bg; c.fillRect(k * 128, 0, 128, 128); c.strokeStyle = fg; c.lineWidth = 4; c.strokeRect(k * 128 + 7, 7, 114, 114); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; const n = s.replace(' ', ''), r = n.length > 2 ? [n.slice(0, 2), n.slice(2)] : [n]; c.font = `900 ${r.length > 1 ? 50 : 54}px sans-serif`; r.forEach((q, j) => c.fillText(q, k * 128 + 64, r.length > 1 ? 37 + j * 54 : 66, 108)); }); }, false); K.C.add(new THREE.Mesh(bn.build(), new THREE.MeshBasicMaterial({ map, color: 0xd0d0d0 })), 260); }
-    for (const q of [P.street[0], P.street.at(-1)]) {
-      const p = K.clear.gate((x, z) => this.onRoad(x, z), q[0], q[1], (h) => [h + 1.7]), w = p.hw + 1.7, g = C.at('tree', p.x, p.z), rot = Math.atan2(-p.nz, p.nx); g.rgb(0xb03a28); for (const sd of [-1, 1]) g.box(p.x + p.nx * w * sd, 0, p.z + p.nz * w * sd, 0.45, 6.4, 0.45, rot); g.box(p.x, 6.2, p.z, 2 * w + 1, 0.35, 0.5, rot, true); g.box(p.x, 8.0, p.z, 2 * w + 1.4, 0.25, 0.8, rot, true);
-      const bm = new THREE.MeshBasicMaterial({ map: textSprite(P.name, '#fff', 'rgba(150,40,30,0.98)', 92, '#ffb347') }), W = Math.min(10, 2 * w); for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(W, 1.45), bm); b.position.set(p.x + p.tx * 0.3 * s, 7.28, p.z + p.tz * 0.3 * s); b.rotation.y = Math.atan2(p.tx * s, p.tz * s); C.add(b, 700); b.updateMatrix(); b.updateMatrixWorld(); } K.haloAt(p.x, 7.3, p.z, 0xffb060, 0.6);
-    }
-  }
-
   // タコの滑り台（赤い頭・足のスロープ・目）
   buildOctopus() {
     const P = AMA_PLACES.shioePark;
-    const c = this.nearCourse(P.x - 30, P.z - 40);
-    // コースの内側（公園側）へ 14m
-    const dx = P.x - c.x, dz = P.z - c.z, l = Math.hypot(dx, dz) || 1;
-    const { x, z } = this.kit.clear.fit(c.x + (dx / l) * 16, c.z + (dz / l) * 16, 0, -8.5, 8.5, -8.5, 8.5); // 足が道に出ない所
+    const c = this.nearCourse(P.x - 30, P.z - 40), { x, z } = this.kit.clear.fit(53.7, 83.7, 0, -4.5, 4.5, -4.5, 4.5); // 航空写真で赤い遊具の見える所
     const g = new THREE.Group();
     const red = new THREE.MeshLambertMaterial({ color: 0xe2483a, emissive: 0x3a0c08 });
     const head = new THREE.Mesh(new THREE.SphereGeometry(3.2, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), red); head.position.y = 3.6; head.scale.set(1, 1.25, 1); g.add(head);
@@ -460,8 +351,7 @@ export class AmagasakiWorld {
       const ex = Math.sin(toCourse) * 3.05 + Math.cos(toCourse) * sd * 1.1, ez = Math.cos(toCourse) * 3.05 - Math.sin(toCourse) * sd * 1.1;
       e.position.set(ex, 4.6, ez); e.rotation.y = toCourse; b.position.set(ex * 1.02, 4.6, ez * 1.02); b.rotation.y = toCourse; g.add(e, b);
     }
-    this.kit.pool(x, z, 1, 0, 26, 26, 0xffe0c0, 0.4, 0); this.kit.lamp('globe', x + 6, z + 5, -0.7, -0.7, 0);
-    g.position.set(x, 0, z); this.scene.add(g);
+        g.scale.setScalar(0.55); g.position.set(x, -0.1, z); this.scene.add(g);
     this.octopus = { x, z };
   }
 
