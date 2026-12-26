@@ -126,7 +126,10 @@ for (const [id, G] of Object.entries(CFG.courses || {})) {
     const R = rad(Q), t = turnW(R), dl = Q.map((q, i) => { if (!t[i] || Y[i] > 0.05) return 0; let r = 1e9; for (let k = -4; k <= 4; k++) if (Math.abs(R[id0(i + k)]) < Math.abs(r)) r = R[id0(i + k)]; const a = Q[id0(i - 1)], b = Q[id0(i + 1)], l = H(b[0] - a[0], b[1] - a[1]) || 1, sg = Math.sign(r), nx = ((b[1] - a[1]) / l) * sg, nz = (-(b[0] - a[0]) / l) * sg; let f = 0; while (f < 5 && depth(q[0] - nx * f, q[1] - nz * f) > 0) f += 0.1; const d = Math.max(0, Math.min(1.2, t[i] - f)); return [nx * d, nz * d]; });
     Q = Q.map((q, i) => { let x = 0, z = 0, w = 0; for (let k = -4; k <= 4; k++) { const e = Math.exp(-((k / 2) ** 2)), v = dl[id0(i + k)]; w += e; if (v) { x += v[0] * e; z += v[1] * e; } } return [q[0] + x / w, q[1] + z / w]; });
   }
-  Q = sp(Q, new Float64Array(N).fill(1), 2.5); const R = rad(Q).map(Math.abs), tw = turnW(R).map((v) => v - EDGE), D = Q.map((q, i) => depth(q[0], q[1], Y[i]));
+  Q = sp(Q, new Float64Array(N).fill(1), 2.5);
+  // ほぼ直角の角で半径 8.5m より小さい所は、線を内側へ丸める（車の最小の回転半径は約 5.5m。切り始めの遅れがあるので、線がそれに近いと曲がり切れない）
+  for (let it = 0; it < 60; it++) { const R = rad(Q), f = R.map((_, i) => { let m = 0; for (let k = -5; k <= 5; k++) if (Math.abs(R[id0(i + k)]) < (CFG.cornerR ?? 8.5)) m = Math.max(m, 1 - Math.abs(k) / 6); return Y[i] > 0.05 ? 0 : m; }); if (!f.some(Boolean)) break; Q = Q.map((q, i) => { const a = Q[id0(i - 1)], b = Q[id0(i + 1)], w = 0.25 * f[i]; return [q[0] + (a[0] + b[0] - 2 * q[0]) * w, q[1] + (a[1] + b[1] - 2 * q[1]) * w]; }); }
+  const R = rad(Q).map(Math.abs), tw = turnW(R).map((v) => v - EDGE), D = Q.map((q, i) => depth(q[0], q[1], Y[i]));
   const W = D.map((d, i) => Math.max(d - EDGE, need, tw[i])).map((_, i, a) => { let m = 1e9; for (let k = -2; k <= 2; k++) m = Math.min(m, a[id0(i + k)] + Math.abs(k) * 0.12); return Math.max(m, tw[i]); });
   let g = 0; Q.forEach((q, i) => { if (Y[i] < 0.05 && W[i] + EDGE > D[i] + 0.12) { pads.push([r2(q[0]), r2(q[1]), r2(W[i] + EDGE)]); g++; } }); for (const p of pads.slice(-g || pads.length)) put({ a: p, b: p, w: p[2], y: 0 });
   A.courses[id] = Q.map((q, i) => [r2(q[0]), r2(q[1]), r2(W[i]), ...(Y[i] > 0.02 ? [r2(Y[i])] : [])]);
