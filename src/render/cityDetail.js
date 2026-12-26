@@ -676,19 +676,21 @@ export class CityKit {
   later(x, z, f) { const k = Math.floor(x / 300) * 65536 + Math.floor(z / 300), M = this.tiles || (this.tiles = new Map()); let T = M.get(k); if (!T) { M.set(k, (T = [])); T.x = x; T.z = z; T.at = 0; } T.push(f); }
   queue() {
     const Q = (this.wait = []); for (const T of this.tiles?.values() || []) for (const k of ['tree', 'leaf', 'leafF', 'prop']) this.C.at(k, T.x, T.z).tile = T;
-    for (const g of this.C.map) { const s = this.C.kinds[g.kind].size || 300; g.r = s * 0.7; if (s < 10 && g.m) { g.cx = g.pos[0]; g.cz = g.pos[2]; g.r = 500; } g.at = 0; Q.push(g); } // 地形は区画の番号が座標ではないので、頂点から this.tiles = null; this.pumped = 0;
+    for (const g of this.C.map) { const s = this.C.kinds[g.kind].size || 300; g.rad = s * 0.7; if (s < 10 && g.m) { g.cx = g.pos[0]; g.cz = g.pos[2]; g.rad = 500; } g.at = 0; Q.push(g); } // 地形は区画の番号が座標ではないので、頂点から this.tiles = null; this.pumped = 0;
   }
   // 区画 1 つを end の時刻まで進める。終わったら true
   work(g, end) {
     const T = g.tile; if (T) { while (T.at < T.length) { T[T.at++](); if (performance.now() > end) return false; } g.tile = null; }
     if (g.todo) { this.late = true; for (; g.at < g.todo.length; ) { this.pool(...g.todo[g.at++]); if (performance.now() > end) break; } this.late = false; if (g.at < g.todo.length) return false; g.todo = null; }
-    if (SWEEP.has(g.kind)) while (g.at < g.m) { const n = this.clear.sweep(g.pos, g.idx, g.m, g.at, g.at + 3000); if (n) this.swept[g.kind] = (this.swept[g.kind] || 0) + n; g.at += 3000; if (performance.now() > end) return false; }
+    if (SWEEP.has(g.kind)) while (g.at < g.m) { const n = this.clear.sweep(g.pos, g.idx, g.m, g.at, g.at + 1200); if (n) this.swept[g.kind] = (this.swept[g.kind] || 0) + n; g.at += 1200; if (performance.now() > end) return false; }
     this.C.one(g); return true;
   }
   pump(x, z) {
-    const Q = this.wait, t0 = performance.now(), dist = (g) => Math.max(0, Math.hypot(g.cx - x, g.cz - z) - g.r), far = (g) => (FIRST.has(g.kind) ? 2400 : 520);
-    // 近くと、遠くからも見える大きな物は、その場で仕上げる（最初の絵・遠くへ移った直後）
-    if (!this.pumped || Math.hypot(x - this.px, z - this.pz) > 200) { this.wait = Q.filter((g) => dist(g) > Math.min(far(g), this.C.kinds[g.kind].far) || !this.work(g, Infinity)); for (const g of this.wait) g.d = dist(g); this.wait.sort((a, b) => b.d - a.d); this.px = x; this.pz = z; this.pumped = 1; }
+    const Q = this.wait, t0 = performance.now(), dist = (g) => Math.max(0, Math.hypot(g.cx - x, g.cz - z) - g.rad), far = (g) => (FIRST.has(g.kind) ? 2400 : 520);
+    // 最初と、遠くへ飛んだ時だけ、近くと、遠くからも見える大きな物をその場で仕上げる。走っている間は 120m ごとに順番を並べ直すだけ（引っかからない）
+    const mv = this.pumped ? Math.hypot(x - this.px, z - this.pz) : 1e9;
+    if (mv > 250) this.wait = Q.filter((g) => dist(g) > Math.min(far(g), this.C.kinds[g.kind].far) || !this.work(g, Infinity));
+    if (mv > 120) { for (const g of this.wait) g.d = dist(g); this.wait.sort((a, b) => b.d - a.d); this.px = x; this.pz = z; this.pumped = 1; }
     else { const end = t0 + (Q.at(-1).d < 1300 ? 4 : 2.5); do if (this.work(Q.at(-1), end)) Q.pop(); while (Q.length && performance.now() < end); }
     if (!this.wait.length) this.done();
   }
