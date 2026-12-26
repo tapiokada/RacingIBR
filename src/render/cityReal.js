@@ -39,7 +39,7 @@ export class RealCity {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGw;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGw = position.xz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         uniform highp sampler2D uCls; varying vec2 vGw;
-        float gC(vec2 i){ return floor(texture2D(uCls, (i + 0.5) / vec2(${G.w}.0, ${G.h}.0)).r * 255.0 + 0.5); }
+        float gC(vec2 i){ if (i.x < 0.0 || i.y < 0.0 || i.x >= ${G.w}.0 || i.y >= ${G.h}.0) return 0.0; return floor(texture2D(uCls, (i + 0.5) / vec2(${G.w}.0, ${G.h}.0)).r * 255.0 + 0.5); }
         vec3 gK(float c){ ${col.map((c, i) => `if (c < ${i}.5) return ${c};`).join(' ')} return ${col[0]}; }`)
         .replace('#include <map_fragment>', `
         vec3 tA = texture2D(map, vGw * 0.077).rgb, tB = texture2D(map, vGw.yx * 0.0131 + 0.37).rgb, tC = texture2D(map, vGw * 0.43 + 0.11).rgb;

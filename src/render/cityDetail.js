@@ -416,7 +416,7 @@ export class CityKit {
         flush(s1);
       };
       if (L.anyUp) for (const sd of [-1, 1]) lineTo((p) => sd * (p.hw - 0.25), 0.15, WHITE, 0); // 橋の上（地上は下の edgeLines）
-      if (L.hw < (this.real ? 2.95 : 2.45)) continue; // 細い道は外側線だけ（実在の街：車道 5.5m 未満には中央線がない）
+      if (L.hw < (this.real ? 3.3 : 2.45)) continue; // 細い道は外側線だけ（実在の街：6.5m ほどまでの道には中央線がない）
       if (L.one) { for (let k = 1; k < L.lanes; k++) lineTo((p) => -p.hw + 0.3 + ((2 * p.hw - 0.6) * k) / L.lanes, 0.13, WHITE, 2); continue; }
       if (wide) { lineTo(-0.16, 0.13, YELLOW, 1); lineTo(0.16, 0.13, YELLOW, 1); } else if (L.hw >= 3.4 && hash(L.id, 5) < 0.35) lineTo(0, 0.14, YELLOW, 1); else lineTo(0, 0.13, WHITE, 2);
       for (let k = 1; k < L.lanes; k++) for (const sd of [-1, 1]) lineTo((p) => sd * (0.2 + ((p.hw - 0.5) * k) / L.lanes), 0.12, WHITE, 2);
