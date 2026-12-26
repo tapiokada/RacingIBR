@@ -73,7 +73,7 @@ for (const C of chains) {
   C.h = h.map((v) => Math.max(HMIN, v - EDGE));
 }
 // ---- 書き出す形の道に（曲がりの小さい細い道は点を間引く）----
-const LV = [], roads = old.map((P, r) => ({ w: ['5.5m未満', '5.5m未満', '5.5m-13m未満', '13m以上'][E0[r].k], lv: P.some((q) => q[4] > 0.3) ? 1 : 0, ...(E0[r].n ? { n: E0[r].n } : {}), ...(E0[r].soil ? { soil: 1 } : {}), id: E0[r].id, k: E0[r].k, p: P.map((q) => q.slice(0, 6)) }));
+const LV = [], roads = old.map((P, r) => ({ w: ['5.5m未満', '5.5m未満', '5.5m-13m未満', '13m以上'][E0[r].k], lv: P.some((q) => q[4] > 0.3) ? 1 : 0, ...(E0[r].n ? { n: E0[r].n } : {}), ...(E0[r].soil ? { soil: E0[r].soil } : {}), id: E0[r].id, k: E0[r].k, p: P.map((q) => q.slice(0, 6)) }));
 for (const C of chains) C.pts.forEach((p, i) => p.ref.forEach(([r, j]) => { const q = roads[r].p[j]; q[0] = C.nX[i]; q[1] = C.nZ[i]; q[2] = C.h[i]; }));
 for (const R of roads) for (const e of [0, R.p.length - 1]) { const nd = endOf(roads.indexOf(R), e ? 1 : 0).nd; if (nd.ends.length > 1) R.p[e][4] = nd.ends.length > 2 && nd.ends.some((x) => { const P = old[x.r]; return (x.e ? P.at(-1) : P[0])[4] < 0.05; }) ? 0 : R.p[e][4]; }
 let n0 = 0, n1 = 0;
