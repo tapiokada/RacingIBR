@@ -11,7 +11,7 @@ export function stubDom() {
 export async function buildWorld(area) {
   stubDom();
   const yk = area === 'yokohama', M = await import(`../../src/render/${area}.js`), W = new (yk ? M.YokohamaWorld : M.AmagasakiWorld)({ compile() {}, capabilities: { getMaxAnisotropy: () => 1 }, getRenderTarget: () => null, setRenderTarget() {} }, area);
-  W.scene.updateMatrixWorld(true); return { W, M, base: yk ? M.yokoH : () => 0 };
+  W.kit?.flush(); W.scene.updateMatrixWorld(true); return { W, M, base: yk ? M.yokoH : () => 0 };
 }
 // 車道の上の高さ lo〜hi に面がかかる所。skip(mesh) で除く。返り値 [{ x, z, y, d（車道の端からの深さ）, name }]
 export function meshOnRoad({ W, base }, { lo = 0.35, hi = 1.9, margin = 0.45, skip = null } = {}) {

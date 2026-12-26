@@ -7,7 +7,7 @@ import OBJ from '../data/real_objects.js';
 
 const EDGE = 0.6; // 縁石までのすき間（cityDetail.js と同じ）
 const b64 = (s) => { if (!s) return new Uint8Array(0); const b = atob(s), o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; };
-const CLS = ['asphalt', 'soil', 'grass', 'trees', 'gravel', 'water', 'roof', 'field', 'court', 'track']; // シェーダーの色の並び
+const CLS = ['asphalt', 'soil', 'grass', 'trees', 'gravel', 'water', 'roof', 'field', 'court', 'track', 'tiles', 'pool', 'pale']; // シェーダーの色の並び
 // 夜の地面の色：アスファルト・土・芝・木の下・砂利・水・屋根の下・グラウンド・コート・陸上のトラック
 const COL = [0x6e6d69, 0x9c8765, 0x726e44, 0x47532f, 0x8a857a, 0x16262a, 0x6e6d69, 0x957f5e, 0x5a8068, 0x9a4a42];
 const SHAPE = ['flat', 'gable', 'hip', 'shed', 'inset'];
@@ -37,8 +37,8 @@ export class RealCity {
   quay(W, yOf, low) {
     const K = this.K, u = b64(W.shore), S = new Int16Array(u.buffer, 0, u.length >> 1), [ox, oz] = W.origin; let n = 0;
     for (let i = 0; i < S.length; ) { const m = S[i++]; for (let k = 0; k < m - 1; k++) { const ax = ox + S[i + 2 * k] / 10, az = oz + S[i + 2 * k + 1] / 10, bx = ox + S[i + 2 * k + 2] / 10, bz = oz + S[i + 2 * k + 3] / 10, l = Math.hypot(bx - ax, bz - az); if (l < 0.3) continue; let nx = -(bz - az) / l, nz = (bx - ax) / l; const t = Math.max(1, Math.ceil(l / 12)); { const mx = (ax + bx) / 2, mz = (az + bz) / 2; if (this.kindAt(mx + nx * 3.2, mz + nz * 3.2) !== 5) { nx = -nx; nz = -nz; } } // n：水の側へ
-      for (let q = 0; q < t; q++) { const f0 = q / t, f1 = (q + 1) / t, x0 = ax + (bx - ax) * f0, z0 = az + (bz - az) * f0, x1 = ax + (bx - ax) * f1, z1 = az + (bz - az) * f1, Y = (x, z) => Math.max(0.2, yOf(x - nx * 3, z - nz * 3)) - 0.1, y0 = Y(x0, z0), y1 = Y(x1, z1), g = K.C.at('big', x0, z0); g.rgb(0x6c6a64); g.quad(x0, low, z0, x1, low, z1, x1, y1, z1, x0, y0, z0, nx, 0, nz); n++;
-        if (K.onAny((x0 + x1) / 2, (z0 + z1) / 2, 0.8, null) || K.onAny(x0, z0, 0.8, null) || K.onAny(x1, z1, 0.8, null)) continue; g.rgb(0xa09e96); g.quad(x0, y0 + 0.08, z0, x1, y1 + 0.08, z1, x1 - nx * 2.4, y1 + 0.08, z1 - nz * 2.4, x0 - nx * 2.4, y0 + 0.08, z0 - nz * 2.4, 0, 1, 0); } } i += 2 * m; }
+      for (let q = 0; q < t; q++) { const f0 = q / t, f1 = (q + 1) / t, x0 = ax + (bx - ax) * f0, z0 = az + (bz - az) * f0, x1 = ax + (bx - ax) * f1, z1 = az + (bz - az) * f1, Y = (x, z) => Math.max(0.2, yOf(x - nx * 3, z - nz * 3)) - 0.1, y0 = Y(x0, z0), y1 = Y(x1, z1), g = K.C.at('big', x0, z0); g.rgb(0x6c6a64); g.quad(x0, low, z0, x1, low, z1, x1, y1 + 0.2, z1, x0, y0 + 0.2, z0, nx, 0, nz); n++;
+        if (K.onAny((x0 + x1) / 2, (z0 + z1) / 2, 0.8, null) || K.onAny(x0, z0, 0.8, null) || K.onAny(x1, z1, 0.8, null)) continue; g.rgb(0xa09e96); g.quad(x0, y0 + 0.2, z0, x1, y1 + 0.2, z1, x1 - nx * 1.6, y1 + 0.2, z1 - nz * 1.6, x0 - nx * 1.6, y0 + 0.2, z0 - nz * 1.6, 0, 1, 0); } } i += 2 * m; }
     return n;
   }
   // 地面の材質（K.mat.ground）に、種類の格子を読ませる。格子の角ばりは、まわり 4 マスの重みで曲線にならす
@@ -55,7 +55,7 @@ export class RealCity {
   shade() { if (!this.D.trees.pos) return; const G = this.D.ground; for (const [x, z, r] of this.treeList()) { const q = r + 1.2; for (let j = Math.floor((z - q - G.z0) / G.cell); j <= (z + q - G.z0) / G.cell; j++) for (let i = Math.floor((x - q - G.x0) / G.cell); i <= (x + q - G.x0) / G.cell; i++) if (i >= 0 && j >= 0 && i < G.w && j < G.h && this.cls[j * G.w + i] === 2 && Math.hypot(G.x0 + (i + 0.5) * G.cell - x, G.z0 + (j + 0.5) * G.cell - z) < q) this.cls[j * G.w + i] = 3; } }
   groundMaterial() {
     const G = this.D.ground, t = new THREE.DataTexture(this.cls, G.w, G.h, THREE.RedFormat); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; const m = this.K.mat.ground; m.classMap = t; // 材質にも持たせる（disposeWorld が捨てる）
-    const col = (this.K.area === 'yokohama' ? COL.map((h, i) => (i === 2 ? 0x5f7446 : i === 3 ? 0x3e5230 : h)) : COL).map((h) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`; });
+    const col = (this.K.area === 'yokohama' ? [...COL.map((h, i) => (i === 2 ? 0x5f7446 : i === 3 ? 0x3e5230 : h)), 0xb08a74, 0x3a90a8, 0xa5928a] : COL).map((h) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`; });
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uCls = { value: t };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGw;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGw = position.xz;');
@@ -74,6 +74,8 @@ export class RealCity {
         ${this.sea ? 'if (gc == 5.0) discard;' : ''}
         float green = (gc > 1.5 && gc < 3.5) ? 1.0 : 0.0, soil = (gc == 1.0 || gc == 7.0 || gc == 4.0) ? 1.0 : 0.0;
         diffuseColor.rgb = gK(gc) * (0.62 + 0.76 * tB.g) * mix(0.78 + 0.44 * tA.g, 0.5 + 1.0 * tC.g, max(green, soil * 0.6));
+        ${this.K.area === 'yokohama' ? `if (gc == 10.0) { vec2 q = vGw - vec2(-10047.0, 24139.4), a = vec2(dot(q, vec2(0.861, 0.509)), dot(q, vec2(-0.509, 0.861))) / 24.0, f = abs(fract(a + 0.5) - 0.5); float ln = 1.0 - smoothstep(0.045, 0.06, min(f.x, f.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.37, 0.33) * (0.7 + 0.5 * tC.g), ln * 0.7); } // 赤れんがの広場：桃色の地に薄茶の格子
+        if (gc == 11.0) diffuseColor.rgb = vec3(0.022, 0.15, 0.20) * (0.85 + 0.5 * tC.g);` : ''}
         if (green + soil > 0.5) { // 土・砂利・芝：踏み固めた所と湿った所の大きな濃淡、粒（近くだけ。遠くはちらつくので消す）
           float tD = texture2D(map, vGw * 1.9 + 0.23).g, tE = texture2D(map, vGw.yx * 0.031 + 0.61).g, fd = clamp(1.0 - length(fwidth(vGw)) * 9.0, 0.0, 1.0);
           diffuseColor.rgb *= mix(0.8, 1.26, smoothstep(0.24, 0.44, tE)) * mix(0.8, 1.15, smoothstep(0.25, 0.45, tB.g)) * (1.0 + (tD - 0.34) * 1.6 * fd);
@@ -98,7 +100,7 @@ export class RealCity {
   trees(yOf) {
     const K = this.K, TD = this.D.trees; K.tick('trees');
     if (TD.pos) { // 本物のデータ：位置・樹冠の半径・高さ・種類（0 緑 1 桜 2 濃い緑 3 冬枯れ）
-      const L = this.treeList(); let n = 0; for (const [x, z, r, h, k] of L) { if (K.look(x, z) & 67 || K.onAny(x, z, 0.8, null)) continue; const y = yOf(x, z); if (h < 2.6 && k !== 1) K.bush(x, z, y); else K.tree(x, z, Math.max(3, Math.min(18, h * 1.3, Math.max(h * 0.85, r * 3.2))), y, k === 1 ? 'sakura' : k === 3 ? 'bare' : r < 1.7 ? 'grove' : 'leaf'); K.mark(x, z, 8); n++; } this.stats.trees = n; return;
+      const L = this.treeList(); let n = 0; for (const [x, z, r, h, k] of L) { if (K.look(x, z) & 67 || K.onAny(x, z, 0.8, null)) continue; const y = yOf(x, z), put = () => { if (h < 2.6 && k !== 1) K.bush(x, z, y); else K.tree(x, z, Math.max(3, Math.min(18, h * 1.3, Math.max(h * 0.85, r * 3.2))), y, k === 1 ? 'sakura' : k === 3 ? 'bare' : r < 1.7 ? 'grove' : 'leaf'); }; if (K.stream) K.later(x, z, put); else put(); K.mark(x, z, 8); n++; } this.stats.trees = n; return;
     }
     const b = b64(TD), I = new Int16Array(b.buffer, 0, b.length >> 1); let n = 0;
     for (let k = 0; k + 3 < I.length; k += 4) { const [ox, oz] = this.D.treeOrigin || [0, 0], x = ox + I[k] / 10, z = oz + I[k + 1] / 10, r = I[k + 2] / 10, q = I[k + 3], h = q >= 10 ? Math.min(16, q / 10) : Math.min(11, 2.6 + r * 1.9); if (K.look(x, z) & 67 || K.onAny(x, z, 0.8, null)) continue; if (h < 2) K.bush(x, z, yOf(x, z)); else K.tree(x, z, h, yOf(x, z), this.cherry?.some((p) => inPoly(p, x, z)) ? 'sakura' : 'leaf'); K.mark(x, z, 8); n++; }

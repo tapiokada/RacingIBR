@@ -1,0 +1,70 @@
+// 南横浜の道：tools/real/net.py の網（尼崎と同じ作り方）に、高さ・橋・汽車道を付けて src/data/yokohama.js の形にする
+// usage: python3 tools/real/net.py tools/real/yoko_net.json <seg.json> <edges.json> <bld.pkl> <net.json>
+//        node tools/real/yoko_roads.mjs pre <元の yokohama.js> <net.json> <raw.json>
+//        node tools/real/fit.mjs tools/real/yoko_net.json <raw.json> <edges.json> <元の yokohama.js> <fit.js>
+//        node tools/real/yoko_roads.mjs post <元の yokohama.js> <raw.json> <fit.js> <出力>  … 続けて tools/yokohama/course_heights.mjs
+// pre：前の街に無い高架（首都高のそばの国道357号など）を外し、橋の持ち上げ（地面からの高さ）を前の道から写す。汽車道は前の形のまま足す
+// post：地面の格子から高さを出し、水の上の区間を橋（wb）として切り分ける
+import { easeJoints } from '../../src/render/cityJoints.js';
+import fs from 'fs'; import path from 'path'; import { pathToFileURL } from 'url';
+const H = Math.hypot, [mode, bf, ...F] = process.argv.slice(2), D = JSON.parse(JSON.stringify((await import(pathToFileURL(path.resolve(bf)))).default)), r2 = (v) => Math.round(v * 100) / 100;
+const cell = (x, z) => Math.floor(x / 16) * 7919 + Math.floor(z / 16), G = new Map();
+D.roads.forEach((R, r) => { if (R.w === '連絡路') return; for (let j = 0; j + 1 < R.p.length; j++) { const a = R.p[j], b = R.p[j + 1], k = cell((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); (G.get(k) || G.set(k, []).get(k)).push([r, j]); } });
+// 前の街の道のうち、同じ向きでいちばん近い物：{r, d, lift}
+const near = (x, z, tx, tz, M) => { let b = null, bd = M; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const [r, j] of G.get(cell(x + u * 16, z + v * 16)) || []) { const a = D.roads[r].p[j], c = D.roads[r].p[j + 1], dx = c[0] - a[0], dz = c[1] - a[1], L = H(dx, dz) || 1; if (Math.abs(dx * tx + dz * tz) / L < 0.85) continue; const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / L / L)), d = H(x - a[0] - dx * t, z - a[1] - dz * t); if (d < bd) { bd = d; b = { r, d, lift: a[6] + (c[6] - a[6]) * t }; } } return b; };
+const tan = (P, j) => { const a = P[Math.max(0, j - 1)], b = P[Math.min(P.length - 1, j + 1)], l = H(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }, len = (P) => P.reduce((s, q, i) => (i ? s + H(q[0] - P[i - 1][0], q[1] - P[i - 1][1]) : 0), 0);
+if (mode === 'pre') {
+  const [nf, out] = F, N = JSON.parse(fs.readFileSync(nf, 'utf8')), O = [], IN = (q) => D.boxes.some(([a, b, c, d]) => q[0] > a - 15 && q[0] < c + 15 && q[1] > b - 15 && q[1] < d + 15), gone = [];
+  for (const e of N.flatMap((e) => { const o = []; let r = []; const fl = (end) => { if (r.length > 2 || r.length === e.pts.length) o.push({ ...e, a: r[0] === e.pts[0] ? e.a : `x${N.indexOf(e)}_${o.length}`, b: end ? e.b : `y${N.indexOf(e)}_${o.length}`, pts: r }); r = []; }; for (const q of e.pts) if (IN(q)) r.push(q); else if (r.length) fl(false); if (r.length) fl(true); return o; })) { // 街の範囲（15m 外まで）で切る
+    const m = e.pts.map((q, j) => near(q[0], q[1], ...tan(e.pts, j), 12)), f = m.filter(Boolean).length / m.length;
+    if (f < 0.5 && ((e.up && len(e.pts) > 110) || /東京湾岸道路/.test(e.n || ''))) { gone.push([e.id, e.n, Math.round(len(e.pts))]); continue; }
+    e.pts.forEach((q, j) => { q[6] = m[j] && m[j].lift > 0.05 ? r2(m[j].lift) : 0; }); const lv = m.filter((x) => x && D.roads[x.r].lv).length > m.length / 2; if (lv) e.lv = 1; O.push(e);
+  }
+  // 設定の narrow：[番号, x, z, 半径, 半幅]（家の間の細い所。道路縁が無くて前後の幅になっていた所）
+  for (const [id, x, z, r, h] of JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).narrow || []) for (const e of O) if (e.id.startsWith(id)) for (const q of e.pts) if (H(q[0] - x, q[1] - z) < r) { q[2] = h; q[3] = q[4] = 0; }
+  D.roads.forEach((R, r) => { if (R.pm) O.push({ id: 'pm' + r, k: 1, n: null, pm: r, a: `pm${R.p[0].slice(0, 2)}`, b: `pm${R.p.at(-1).slice(0, 2)}`, pts: R.p.map((q) => [q[0], q[1], q[2] + 0.6, q[3], q[5], 1, q[6]]) }); });
+  fs.writeFileSync(out, JSON.stringify(O)); console.log('道', N.length, '→', O.length, '外した高架', gone.length, gone.map((g) => g.join(':')).join(' '));
+} else {
+  const [rf, ff, out] = F, NET = JSON.parse(fs.readFileSync(rf, 'utf8')), N = JSON.parse(JSON.stringify((await import(pathToFileURL(path.resolve(ff)))).default)), T = D.terrain;
+  const B = Buffer.from(T.data, 'base64'), U = new Uint16Array(B.buffer.slice(B.byteOffset, B.byteOffset + B.length)), at = (i, j) => T.min + U[Math.max(0, Math.min(T.nz - 1, j)) * T.nx + Math.max(0, Math.min(T.nx - 1, i))] * T.scale;
+  const cr = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))), gy = (x, z) => { const u = (x - T.x0) / T.cell, v = (z - T.z0) / T.cell, i = Math.floor(u), j = Math.floor(v), r = [-1, 0, 1, 2].map((k) => cr(at(i - 1, j + k), at(i, j + k), at(i + 1, j + k), at(i + 2, j + k), u - i)); return cr(...r, v - j); };
+  const inP = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; }, wbOld = D.roads.filter((R) => R.wb).map((R) => R.p), onWb = (q) => wbOld.some((P) => P.some((p) => H(p[0] - q[0], p[1] - q[1]) < 9));
+  const roads = [], flat = JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).noLift || []; let nb = 0; // noLift：地面の格子がもう橋の高さの橋
+  N.roads.forEach((R, i) => {
+    const e = NET[i]; if (e.pm != null) { roads.push(D.roads[e.pm]); return; }
+    const P = R.p.map((q, j) => { const l = q[4] > 0.05 ? q[4] : 0; return [q[0], q[1], q[2], q[3], 0, q[5], l]; }), base = { w: ['3m-5.5m未満', '5.5m-13m未満', '13m-19.5m未満', '19.5m以上'][e.k], lv: e.lv || 0, ...(e.n ? { n: e.n } : {}) };
+    // 橋：前の街の橋と重なる所・OpenStreetMap で橋の区間（短い物）。前後 1 点をつけて切り分ける
+    const b = P.map((q) => (!q[6] && onWb(q)) || false); if (e.up && !P.some((q) => q[6]) && len(P) < 112) b.fill(true);
+    const cut = [0]; for (let j = 1; j < P.length - 1; j++) if (b[j] !== b[j - 1] && j - cut.at(-1) > 1 && P.length - 1 - j > 1) cut.push(j); cut.push(P.length - 1);
+    for (const q of P) q[4] = r2(gy(q[0], q[1]) + q[6]);
+    for (let c = 0; c + 1 < cut.length; c++) { const Q = P.slice(cut[c], cut[c + 1] + 1).map((q) => q.slice()), w = Q.filter((_, j) => b[cut[c] + j]).length > Q.length / 2; if (w) { nb++; const y0 = Q[0][4], y1 = Q.at(-1)[4], L = len(Q); let s = 0; Q.forEach((q, j) => { if (j) s += H(q[0] - Q[j - 1][0], q[1] - Q[j - 1][1]); const y = y0 + ((y1 - y0) * s) / L; if (q[4] < y - 1 && !flat.includes(e.id.slice(0, 8))) { q[6] = r2(y - 0.3 - q[4]); q[4] = r2(y - 0.3); } }); } roads.push({ ...base, ...(w ? { wb: 1 } : {}), p: Q }); }
+  });
+  // 橋の持ち上げ：地面のままの別の道と重なる所では持ち上げず（なだらかに下ろす）、つながる道の端は同じ高さに、道なりには 1m で 6cm まで
+  { const seg = new Map(), kk = (x, z) => Math.floor(x / 20) * 7919 + Math.floor(z / 20); roads.forEach((R, r) => R.p.slice(1).forEach((b, i) => { const a = R.p[i]; if (a[6] > 0.05 || b[6] > 0.05) return; const w = Math.max(a[2], b[2]) + 0.6; for (let u = Math.floor((Math.min(a[0], b[0]) - 14) / 20); u <= Math.floor((Math.max(a[0], b[0]) + 14) / 20); u++) for (let v = Math.floor((Math.min(a[1], b[1]) - 14) / 20); v <= Math.floor((Math.max(a[1], b[1]) + 14) / 20); v++) { const k = u * 7919 + v; (seg.get(k) || seg.set(k, []).get(k)).push([a, b, w, r]); } }));
+    const lift = (q, v) => { q[4] = r2(q[4] + v - q[6]); q[6] = r2(v); }; let n0 = 0, n1 = 0;
+    roads.forEach((R, r) => { if (!R.wb) return; const z = []; let s = 0; const S = R.p.map((q, i) => (s += i ? H(q[0] - R.p[i - 1][0], q[1] - R.p[i - 1][1]) : 0)); R.p.forEach((q, i) => { if (q[6] < 0.05) return; for (const [a, b, w, o] of seg.get(kk(q[0], q[1])) || []) { if (o === r) continue; const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); if (H(q[0] - a[0] - dx * t, q[1] - a[1] - dz * t) < w + q[2] * 0.6) { z.push(S[i]); return; } } }); R.p.forEach((q, i) => { if (q[6] < 0.05) return; const d = Math.min(99, ...z.map((v) => Math.abs(v - S[i]))) * 0.08; if (d < q[6]) { n0++; lift(q, d); } }); });
+    const nd = new Map(); for (const R of roads) for (const q of [R.p[0], R.p.at(-1)]) { const k = Math.round(q[0]) + ',' + Math.round(q[1]); (nd.get(k) || nd.set(k, []).get(k)).push(q); }
+    for (let it = 0; it < 6; it++) { for (const L of nd.values()) { const m = Math.max(...L.map((q) => q[6])); if (m > 0.05) for (const q of L) if (q[6] < m) { n1++; lift(q, m); } } for (const R of roads) { if (R.pm || !R.p.some((q) => q[6] > 0.05)) continue; for (const d of [1, -1]) for (let i = d > 0 ? 1 : R.p.length - 2; i >= 0 && i < R.p.length; i += d) { const a = R.p[i - d], q = R.p[i], v = a[6] - 0.06 * H(q[0] - a[0], q[1] - a[1]); if (v > q[6] + 0.01) { n1++; lift(q, v); } } } }
+    console.log('橋の持ち上げ：下ろした', n0, 'そろえた', n1); }
+  N.roads = roads; const E = new Map(), k4 = (x, z) => Math.floor(x / 6) * 7919 + Math.floor(z / 6); for (const R of roads) for (const q of R.p) { const k = k4(q[0], q[1]); (E.get(k) || E.set(k, []).get(k)).push(q); }
+  const yAt = (x, z) => { let b = null, bd = 9; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const q of E.get(k4(x + u * 6, z + v * 6)) || []) { const d = H(q[0] - x, q[1] - z); if (d < bd) { bd = d; b = q; } } return b ? b[4] : r2(gy(x, z)); };
+  N.junctions = N.junctions.map(([x, z, r]) => [x, z, r, yAt(x, z)]); { const en = D.roads.filter((R) => R.pm).flatMap((R) => [R.p[0], R.p.at(-1)]); for (const j of D.junctions) if (en.some((q) => H(q[0] - j[0], q[1] - j[1]) < 1.5) && !N.junctions.some((k) => H(k[0] - j[0], k[1] - j[1]) < 3)) N.junctions.push(j); }
+  for (let i = 0; i < 2; i++) console.log('継ぎ目をならした', easeJoints(roads, N.junctions, (q) => q[6] > 0.05)); // 折れ・こぶ（動かすのは 1.5m まで）
+  // 2 本の道の端がかぎ形に合う所の外側の角と、設定の pads（写真で舗装の続いている曲がり角）
+  { const nd = new Map(); for (const R of roads) for (const [q, b] of [[R.p[0], R.p[1]], [R.p.at(-1), R.p.at(-2)]]) { const k = Math.round(q[0]) + ',' + Math.round(q[1]); (nd.get(k) || nd.set(k, []).get(k)).push([q, Math.atan2(b[0] - q[0], b[1] - q[1])]); } let n = 0;
+    for (const L of nd.values()) if (L.length === 2 && L.every(([q]) => q[6] < 0.05) && Math.abs(Math.PI - Math.abs(Math.atan2(Math.sin(L[0][1] - L[1][1]), Math.cos(L[0][1] - L[1][1])))) > 0.5) { const q = L[0][0]; N.pads.push([q[0], q[1], r2(Math.min(L[0][0][2], L[1][0][2]) + 0.6)]); n++; }
+    N.pads.push(...(JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).pads || [])); console.log('かぎ形の角', n); }
+  // 交差点・隅切りの円は建物に入らない大きさに（コースの近くの円はそのまま。道の帯は変えない）
+  { const u = Buffer.from(D.buildings.data, 'base64'), I = new Int32Array(u.buffer.slice(u.byteOffset, u.byteOffset + u.length)), g = new Map(), ov = JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).overhead || [];
+    for (let i = 0; i < I.length; ) { const n = I[i + 3], P = []; for (let k = 0; k < n; k++) P.push([I[i + 4 + 2 * k] / 10, I[i + 5 + 2 * k] / 10]); i += 4 + 2 * n; if (n < 3 || ov.some((o) => inP(P, o[0], o[1]))) continue; const x = P.map((q) => q[0]), z = P.map((q) => q[1]); for (let a = Math.floor((Math.min(...x) - 20) / 40); a <= Math.floor((Math.max(...x) + 20) / 40); a++) for (let b = Math.floor((Math.min(...z) - 20) / 40); b <= Math.floor((Math.max(...z) + 20) / 40); b++) { const k = a * 7919 + b; (g.get(k) || g.set(k, []).get(k)).push(P); } }
+    const free = (x, z) => { let d = 99; for (const P of g.get(Math.floor(x / 40) * 7919 + Math.floor(z / 40)) || []) { if (inP(P, x, z)) return 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[j], b = P[i], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, H(x - a[0] - dx * t, z - a[1] - dz * t)); } } return d; };
+    const cs = Object.values(N.courses).flat(), onC = (x, z, r) => cs.some((q) => Math.abs(q[0] - x) < r + 12 && Math.abs(q[1] - z) < r + 12), n = [0, 0]; const fit = (L, lo, k) => L.map((q) => { if (onC(q[0], q[1], q[2])) return q; const d = Math.max(lo, r2(free(q[0], q[1]) - 0.15)); if (d >= q[2]) return q; n[k]++; return [q[0], q[1], d, ...q.slice(3)]; }).filter((q) => q[2] >= 0.6);
+    N.junctions = fit(N.junctions, 2.5, 0); N.pads = fit(N.pads, 0, 1); console.log('建物に入らないように小さくした円：交差点', n[0], '隅切り', n[1]); }
+  // 設定の medianDrop：[x, z, 半径]。写真で車線の線だけの所（中央の島が無い）の分離帯は外す
+  for (const [x, z, r] of JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).medianDrop || []) N.medians = N.medians.filter((M) => !M.some((q) => H(q[0] - x, q[1] - z) < r));
+  // 分離帯：新しい道の車線の中に出てしまう物（道の中で、中心から半幅の 35% より離れる）は外す
+  { const n0 = N.medians.length, seg = roads.flatMap((R) => R.p.slice(1).map((b, i) => [R.p[i], b])); N.medians = N.medians.filter((M) => { let bad = 0; for (const q of M) { let b = 1e9, h = 1; for (const [a, c] of seg) { if (Math.abs(a[0] - q[0]) > 30 || Math.abs(a[1] - q[1]) > 30) continue; const dx = c[0] - a[0], dz = c[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))), d = H(q[0] - a[0] - dx * t, q[1] - a[1] - dz * t); if (d < b) { b = d; h = a[2]; } } if (b < h + 0.6 && b > Math.max(1, 0.35 * h)) bad++; } return bad <= M.length * 0.2; }); console.log('分離帯', n0, '→', N.medians.length); }
+  for (const M of N.medians) for (const q of M) q[2] ??= r2(gy(q[0], q[1])); N.smooth = 2; // 道の線はもうなめらか（読み込みのときに均さない）
+  N.source = D.source.includes('OpenStreetMap') ? D.source : D.source + '。道の線のつながりは © OpenStreetMap contributors（ODbL）/ Overture Maps';
+  const head = fs.readFileSync(bf, 'utf8').split('\n').filter((l) => l.startsWith('//')).join('\n'); fs.writeFileSync(out, `${head}\nexport default ${JSON.stringify(N)};\n`); console.log('道', roads.length, '橋', nb, '交差点', D.junctions.length, '→', N.junctions.length, '隅切り', N.pads.length);
+}

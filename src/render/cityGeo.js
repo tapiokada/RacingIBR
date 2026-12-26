@@ -131,13 +131,16 @@ export class Chunks {
   }
   // 出来上がった形（地形など）を同じ仕組みに載せる
   add(mesh, far) { const s = mesh.geometry.boundingSphere || (mesh.geometry.computeBoundingSphere(), mesh.geometry.boundingSphere); this.scene.add(mesh); mesh.matrixAutoUpdate = false; this.list.push({ o: mesh, x: s.center.x + mesh.position.x, z: s.center.z + mesh.position.z, r: s.radius, far, show: null }); return mesh; }
+  one(g) {
+    if (!g.m) return;
+    const K = this.kinds[g.kind], o = new THREE.Mesh(g.build(), K.mat);
+    if (K.order) o.renderOrder = K.order;
+    this.add(o, K.far); const e = this.list.at(-1); e.kind = g.kind; if (K.lod) { e.x = g.cx; e.z = g.cz; e.r = g.cr; e.near = K.near || 0; } // 近くと遠くで描き分ける種類は区画の中心で切り替える
+  }
   finish() {
-    for (const g of this.map) {
-      if (!g.m) continue;
-      const K = this.kinds[g.kind], o = new THREE.Mesh(g.build(), K.mat);
-      if (K.order) o.renderOrder = K.order;
-      this.add(o, K.far); const e = this.list.at(-1); e.kind = g.kind; if (K.lod) { e.x = g.cx; e.z = g.cz; e.r = g.cr; e.near = K.near || 0; } // 近くと遠くで描き分ける種類は区画の中心で切り替える
-    }
+    for (const g of this.map) this.one(g); this.finish0();
+  }
+  finish0() {
     this.map.clear(); for (const K of Object.values(this.kinds)) K.map = K.lg = null;
   }
   // カメラから遠い区画を隠す（視野の外は three.js が除く）

@@ -5,7 +5,7 @@ module.exports = async (pg) => {
   let bad = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'NG   ') + m); if (!c) bad++; };
   for (const [area, tri, lim] of [['yokohama', 1.5e6, 550], ['amagasaki', 1.2e6, 550]]) {
     const r = await pg.evaluate((area) => {
-      const { game } = window.__dbg, M = window.__dbgModes; game.loop = () => {}; game.setArea(area); const w = game.world, K = w.kit, c = w.corridor, o = { in: [], kinds: {} };
+      const { game } = window.__dbg, M = window.__dbgModes; game.loop = () => {}; game.setArea(area); game.world.kit.flush(); const w = game.world, K = w.kit, c = w.corridor, o = { in: [], kinds: {} };
       for (const [x, z, y, k] of K.posts) { o.kinds[k] = (o.kinds[k] || 0) + 1; c.levelY = y; if (c.query(x, z).d < 0.05) o.in.push([k, Math.round(x), Math.round(z)]); }
       // 塗料の三角形の重心が、横断歩道のある交差点の真ん中にある数（曲がるだけの円・細い脇道の口は、通りの線が続くのが正しい）
       const D = K.big.filter((J) => K.jc.some((q) => q[2] && q[0] === J.cx && q[1] === J.cz)).map((J) => [J.cx, J.cz, Math.max(3, J.cross / 2)]), G = new Map(); for (const d of D) { const k = Math.floor(d[0] / 60) + ',' + Math.floor(d[1] / 60); (G.get(k) || G.set(k, []).get(k)).push(d); } let n = 0, inside = 0;
@@ -21,7 +21,7 @@ module.exports = async (pg) => {
     ok(r.load[0] <= tri && r.load[1] <= lim, `負荷 三角形 ${(r.load[0] / 1e6).toFixed(2)}M・描画 ${r.load[1]} 回`);
     ok(r.lights <= 2, `点光源 ${r.lights}（自車のライトだけ）`);
     ok(!r.parked1 && r.vis === 0, '駐車車両：コースを選ぶと出ない');
-    if (area === 'yokohama') ok(r.kinds.gate === 16 && r.kinds.arch >= 12 && r.kinds.moto > 20 && r.kinds.china > 20, `中華街の門 ${r.kinds.gate / 4} 基・元町のアーチ ${r.kinds.arch / 4}・街灯 元町 ${r.kinds.moto} 中華街 ${r.kinds.china}`);
+    if (area === 'yokohama') ok(r.kinds.gate === 40 && r.kinds.arch === 8 && r.kinds.moto > 20 && r.kinds.china > 20, `中華街の門 ${r.kinds.gate / 4} 基・元町のアーチ ${r.kinds.arch / 4}・街灯 元町 ${r.kinds.moto} 中華街 ${r.kinds.china}`);
     else ok(!r.kinds.arcade, "実在しないアーケードを置いていない");
   }
   console.log(bad ? `NG ${bad} 件` : 'すべて OK'); if (bad) process.exitCode = 1;

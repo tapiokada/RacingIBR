@@ -17,7 +17,7 @@ const TOWN_SUB = {
   west: '池袋駅西口・西口公園・西一番街を含む街全体を自由に走行（北池袋入口から首都高5号・C1 へも行ける）',
   east: '池袋駅東口・サンシャイン60通り・春日通り・首都高下を含む街全体を自由に走行',
   amagasaki: 'JR尼崎駅北口〜潮江〜上坂部・塚口の街を自由に走行（国土地理院の実測データ：道路縁から測った道幅・跨線橋・建物）',
-  yokohama: '山下・元町・山手・新山下・本牧ふ頭・本牧の夜の街を自由に走行（国土地理院の実測データ：道幅・丘の高低差・建物。山下ふ頭に架空の超高層ビル群「ラグーンタワー」。新山下入口から首都高 新環状へ）',
+  yokohama: '山下・元町・山手・新山下・本牧ふ頭・本牧の夜の街を自由に走行（国土地理院の実測データ：道幅・丘の高低差・建物。店や施設の名前は架空。新山下入口から首都高 新環状へ）',
   haruna: 'ゆうすげ入口〜伊香保温泉石段街の約9kmを自由に走行（国土地理院データに基づく実寸・実標高）',
 };
 import { TownMode } from './town.js';
@@ -856,7 +856,7 @@ export class TitleMode {
   }
 
   // 街の絵（壁・看板など）を、タイトルの間に 1 枚ずつ作っておく。最初に街へ入るときの待ち時間を減らす
-  warm() { const idle = window.requestIdleCallback || ((f) => setTimeout(f, 60)); this.warming = true; const step = () => { if (this.warming && warmTex()) setTimeout(() => idle(step, { timeout: 1500 }), 40); }; setTimeout(() => idle(step, { timeout: 1500 }), 600); }
+  warm() { const idle = window.requestIdleCallback || ((f) => setTimeout(f, 60)); this.warming = true; const step = () => { if (this.warming && warmTex()) setTimeout(() => idle(step, { timeout: 250 }), 40); }; setTimeout(() => idle(step, { timeout: 250 }), 600); }
 
   exit() { this.warming = false; if (this.menu) this.menu.destroy(); this.carSel?.close(); this.cupMenu?.destroy(); this.cupDlg?.remove(); }
 }

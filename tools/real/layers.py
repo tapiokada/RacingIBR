@@ -33,7 +33,10 @@ for x, z, n in FIX.get('rooftop', []):  # 屋上が駐車場の建物（写真�
     for i in TB.query(Point(x, z)):
         if B[i]['q'].contains(Point(x, z)): addA('rooftop_parking', B[i]['q'], b=int(i))
 streams = []; nowl = road_ = 0; LG = cv2.cvtColor(cv2.GaussianBlur(ph.im, (0, 0), .8), cv2.COLOR_BGR2LAB)[..., 0]; R = load_fgd(C)[1]; WL = [LineString(l) for (c, t), L in R.items() if c == 'WL' for l in L]; TW = STRtree(WL) if WL else None
+for x, z, h, n, k in FIX.get('raised', []):  # 高くなった広場（駐車場の上の庭など）。h は PLATEAU の実測の高さ
+    q = pickle.load(open(f'{REAL}/{name}_foot.pkl', 'rb')); q = min((v for v in q.values() if v.contains(Point(x, z))), key=lambda v: v.area); addA(k, q, n, h=h)
 for r, g in WA:
+    if yk and r['class'] in ('ocean', 'bay', 'sea', 'river', 'canal') and g.area > 10: continue  # 海と川は land（岸の線）で
     if g.area > 10: addA('pool' if r['class'] == 'swimming_pool' else 'water', g)
     elif 'Line' in g.geom_type and r['class'] in ('stream', 'river', 'canal', 'drain', 'ditch'):
         t = tag(r)
@@ -68,6 +71,7 @@ for r, g in WA:
 # --- 2) 地面：写真の色（0.5m）を 2m の升に。影は近くの明るい所の種類で埋める
 CL = ['asphalt', 'soil', 'grass', 'trees', 'gravel', 'water', 'roof', 'field', 'court']; cell = 2; bx = [min(b[0] for b in C['boxes']), min(b[1] for b in C['boxes']), max(b[2] for b in C['boxes']), max(b[3] for b in C['boxes'])]
 gx, gz = math.floor(bx[0]), math.floor(bx[1]); gw, gh = int((bx[2] - gx) / cell) + 1, int((bx[3] - gz) / cell) + 1
+if yk: gx, gz, gw, gh = -11640, 23160, 2690, 2615  # 岸の格子（yokohama_coast.js）と同じ升にそろえる
 lab = cv2.cvtColor(cv2.GaussianBlur(ph.im, (0, 0), 1), cv2.COLOR_BGR2LAB).astype(np.int16); L, a, b = lab[..., 0], lab[..., 1], lab[..., 2]
 c = np.full(L.shape, 0, np.uint8); sh = L < 64; c[(b >= 133) & (a >= 126) & (L > 92)] = 1; c[(a <= 125) & (b >= 130) & (L < 175)] = 2; c[(L > 150) & (b >= 128) & (b < 135) & (a > 124)] = 4; c[(np.abs(a - 128) > 9) & (L > 70) & (c != 2)] = 8; c[(b < 118) & (L > 90)] = 8
 pink = (a >= 133) & (b < 132) & (L > 105)
@@ -95,10 +99,17 @@ for q in Am('parking', 'plaza'):  # 舗装の明るい所・車を土や砂利�
     m = rb([q]) & ~roofm; m0 = m & (G != 2)
     if m0.sum() >= 3: n_ = np.bincount(G[m0], minlength=9); k = int(n_.argmax()) if n_.max() > .6 * n_.sum() and n_.argmax() in (1, 4) else 0; G[m0] = k
 for q in Am('plaza'): m = rb([q]) & np.isin(G, (1, 4)); G[m] = 0
+if yk:  # 港の明るい・桃色がかったコンクリートを、土・砂利と読み違えない：公園・学校・空き地・農地などの中だけ土と砂利を認める
+    m = ~rb([q.buffer(1) for q in Am('park', 'playground', 'school', 'farm', 'pitch', 'cemetery', 'vacant', 'grass')]); G[m & np.isin(G, (1, 4, 8)) & ~roofm] = 0
+    coast_ = nd.distance_transform_edt(~rb([pickle.load(open(REAL + '/yoko_sea.pkl', 'rb'))[0]])) * cell < 90; G[rb(Am('park')) & ((G == 4) | (G == 1) & coast_ & (Ls > 112)) & ~roofm] = 0  # 海ぎわの公園の、れんが・石の明るい舗装
 G[rb(road)] = 0; G[rb(rail)] = 4; G[rb(Am('water', 'pool') + [LineString(list(zip(s['p'][::2], s['p'][1::2]))).buffer(s['w'] / 2) for s in streams if s['w'] > 2])] = 5
 # 細かい斑点をならす（3×3 の多数決を2回）
 for _ in range(2):
     X = np.stack([nd.uniform_filter((G == k).astype(np.float32), 3) for k in range(9)]); m = X.argmax(0); G = np.where(X.max(0) > .56, m, G).astype(np.uint8)
+if yk:  # 小さい斑点（12升＝48㎡未満。水は除く）は、まわりの種類に
+    lb_ = np.zeros(G.shape, np.int32); n_ = 0
+    for k in range(9): l_, m_ = nd.label(G == k); lb_[l_ > 0] = l_[l_ > 0] + n_; n_ += m_
+    bad_ = (np.bincount(lb_.ravel())[lb_] < 12) & (G != 5); G = G[tuple(nd.distance_transform_edt(bad_, return_distances=False, return_indices=True))]
 prev = nd.distance_transform_edt(roofm, return_distances=False, return_indices=True); G = G[tuple(prev)]  # 建物の下は周りの地面と同じにしておく（圧縮のため。建物は buildings を見る）
 # --- 3) 木：地面から 2.5m 以上で、建物でなく、写真で緑（桜は桃色・冬枯れは茶）
 trees = []
@@ -128,11 +139,14 @@ if not yk:
     gs = cv2.resize(((G == 1) | (G == 2)).astype(np.uint8), None, fx=2, fy=2, interpolation=0); soil_near = np.zeros((D.h, D.w), bool); y0, x0 = gz - D.z0, gx - D.x0; h_, w_ = min(gs.shape[0], D.h - y0), min(gs.shape[1], D.w - x0); soil_near[y0:y0 + h_, x0:x0 + w_] = gs[:h_, :w_] > 0; soil_near = nd.binary_dilation(soil_near, iterations=2); trees = add_trees()
 else:
     from ytrees import trees_from_photo; trees = trees_from_photo(C, ph, B, J, G, (gx, gz, cell))
+if yk:  # 緑色のプール・ハスや藻におおわれた池を、木と読み違えない：幹がまわりまで水の所は除く（岸の木は残す）
+    w_ = nd.binary_erosion(G == 5, np.ones((3, 3))); trees = [t for t in trees if not w_[int((t[1] - gz) / cell), int((t[0] - gx) / cell)]]
 # 木の樹冠の下（草・土でない所）は trees に
 if trees:
     tm = np.zeros((gh, gw), np.uint8)
     for x, z, r, h, k in trees: cv2.circle(tm, (int((x - gx) / 2), int((z - gz) / 2)), max(0, int(r / 2 - .3)), 1, -1)
     G[(tm > 0) & np.isin(G, (2,)) & ~roofm] = 3
+if yk: G[rb([pickle.load(open(REAL + '/yoko_sea.pkl', 'rb'))[0]])] = 5
 G[~raster([BX.buffer(1)], 2.0)] = 0
 f = G.ravel(); e = np.flatnonzero(np.diff(f)) + 1; st = np.r_[0, e]; ln = np.diff(np.r_[st, len(f)]); by = bytearray()
 for s, n in zip(st, ln):  # 1バイト＝種類(下位4bit)+長さ1〜15(上位4bit)。上位が 0 なら、続く varint（7bit ずつ）が長さ
@@ -179,4 +193,7 @@ for r, g in IN:
         for l in ([g] if g.geom_type == 'LineString' else g.geoms):
             if inbox(C, *l.centroid.coords[0]): line[r['class']].append([round(v, 1) for c_ in l.simplify(.3).coords for v in c_])
     elif k and g.area > 0 and inbox(C, *g.centroid.coords[0]): c_ = g.centroid; pts[k].append([round(c_.x, 1), round(c_.y, 1)])
+if yk:  # 本物の橋の上の信号などでも、その橋の道がゲームに無ければ水に浮いてしまうので出さない
+    w_ = nd.binary_erosion(G == 5, np.ones((3, 3))); RD = unary_union([LineString([(p[0], p[1]) for p in r['p']]).buffer(p_hw(r) + 6) for r in J['roads'] if len(r['p']) > 1])
+    for k in ('signal', 'crossing', 'bus_stop', 'vending', 'post_box'): pts[k] = [e for e in pts.get(k, []) if not w_[int((e[1] - gz) / cell), int((e[0] - gx) / cell)] or RD.contains(Point(e[0], e[1]))]
 save('points', dict(pts)); save('lines', dict(line)); print('点', {k: len(v) for k, v in pts.items()}, '線', {k: len(v) for k, v in line.items()})
