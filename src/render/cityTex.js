@@ -43,8 +43,9 @@ export function glowTex(pow = 1.6) {
 export const LAYER = { plain: 0, roof: 1, houseA: 2, houseB: 3, balcony: 4, corridor: 5, side: 6, office: 7, curtain: 8, tile: 9, stone: 10, metal: 11, factory: 12, brick: 13 };
 // 1 マスの大きさ [横 m, 高さ m]
 export const CELL = { plain: [4, 4], roof: [3.6, 3.6], houseA: [3.1, 2.8], houseB: [3.3, 2.8], balcony: [3.5, 2.95], corridor: [3.3, 2.95], side: [3.4, 2.95], office: [3.4, 3.7], curtain: [3, 3.9], tile: [3.1, 3.3], stone: [3.5, 4.1], metal: [4.2, 4.2], factory: [4.4, 3.6], brick: [4.2, 5.2] };
+let facadeData = null; // 一度描いた壁の絵は取っておく（街を行き来するたびに描き直さない）
 export function facadeTex() {
-  const S = 512, C = S / 4, NL = 14, data = new Uint8Array(S * S * 4 * NL);
+  const S = 512, C = S / 4, NL = 14, data = facadeData || new Uint8Array(S * S * 4 * NL);
   const mk = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c.getContext('2d', { willReadFrequently: true }); };
   const g = mk(), m = mk();
   const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
@@ -69,7 +70,7 @@ export function facadeTex() {
       box(x, y + 80, C, 44, '#bcbcb8'); if (r() < 0.8) { for (let q = 0; q < C; q += 7) { box(x + q, y + 84, 2.5, 34, '#8a8c8e'); } } box(x, y + 78, C, 4, '#d8d8d4'); box(x, y + 120, C, 8, '#9a9a98'); box(x + C - 5, y, 5, C, '#a8a8a6'); m.fillStyle = '#000'; m.fillRect(x, y + 78, C, 50); }); },
     corridor: (r) => { noise(r, 160, 0.02); each((x, y, i) => { box(x, y + 6, C, 78, '#74736e'); box(x + 18, y + 18, 30, 66, ['#4a5a68', '#6a4e40', '#56665a', '#5a5a62'][(i + (r() * 2 | 0)) % 4]); box(x + 42, y + 50, 3, 5, '#d0d0c0'); glass(r, x + 66, y + 28, 40, 30, { mull: 0, curtain: false }); for (let q = 0; q < 40; q += 8) box(x + 66 + q, y + 26, 2, 34, '#a8aaa8'); m.fillStyle = '#5a5a5a'; m.fillRect(x, y + 6, C, 78); m.fillStyle = 'rgba(0,0,0,0.6)'; m.fillRect(x + 18, y + 18, 30, 66); m.fillStyle = '#fff'; m.fillRect(x + 50, y + 8, 26, 5); box(x + 50, y + 8, 26, 5, '#fff');
       box(x, y + 82, C, 46, '#b8b8b4'); box(x, y + 80, C, 4, '#d4d4d0'); box(x, y + 122, C, 6, '#8c8c8a'); m.fillStyle = '#000'; m.fillRect(x, y + 80, C, 48); }); },
-    side: (r) => { noise(r, 178, 0.03); each((x, y, i, j) => { box(x, y + C - 3, C, 3, 'rgba(0,0,0,0.16)'); if (i === 1) glass(r, x + 40, y + 40, 26, 34, { mull: 0, curtain: false, frame: '#c8c8c4' }); if (i === 3) { box(x + 20, y, 5, C, '#8a8a86'); if (j % 2) ac(x + 60, y + 70); } }); },
+    side: (r) => { noise(r, 178, 0.03); each((x, y, i, j) => { box(x, y + C - 3, C, 3, 'rgba(0,0,0,0.16)'); box(x, y + C - 1, C, 1, 'rgba(255,255,255,0.2)'); box(x + 126, y, 2, C, 'rgba(0,0,0,0.13)'); if (i !== 3) { const w = i === 1 ? 44 : 26; glass(r, x + (i === 1 ? 42 : 58), y + 42, w, i === 1 ? 46 : 30, { mull: i === 1 ? 1 : 0, curtain: i === 1, frame: '#c8c8c4' }); box(x + (i === 1 ? 38 : 54), y + (i === 1 ? 91 : 75), w + 8, 3, 'rgba(255,255,255,0.35)'); if (i === 1) for (let q = 0; q < w; q += 7) box(x + 42 + q, y + 68, 2, 24, '#b8bab8'); } else { box(x + 22, y, 6, C, '#94948f'); box(x + 28, y, 2, C, 'rgba(0,0,0,0.25)'); box(x + 19, y + 60, 12, 3, '#7c7c78'); if (j % 2) { ac(x + 60, y + 78); box(x + 70, y + 94, 3, 34, '#d0d0ca'); } else { box(x + 62, y + 30, 20, 16, '#8a8c8a'); for (let q = 0; q < 4; q++) box(x + 64, y + 32 + q * 4, 16, 1.5, 'rgba(0,0,0,0.4)'); } } }); for (let k = 0; k < 5; k++) { const x = r() * S, l = 40 + r() * 70, gr = g.createLinearGradient(0, 0, 0, l); gr.addColorStop(0, 'rgba(60,56,50,0.22)'); gr.addColorStop(1, 'rgba(60,56,50,0)'); g.fillStyle = gr; g.fillRect(x, 0, 14, l); } },
     office: (r) => { noise(r, 150, 0.02); each((x, y) => { glass(r, x + 1, y + 26, C - 2, 66, { mull: 2, curtain: false, frame: '#5a5e64' }); if (r() < 0.4) { m.fillStyle = 'rgba(0,0,0,0.45)'; m.fillRect(x, y + 26, C, 22 + r() * 30); } m.fillStyle = 'rgba(255,255,255,0.8)'; for (let q = 0; q < 3; q++) m.fillRect(x + 8 + q * 42, y + 30, 26, 3); box(x, y + 98, C, 3, 'rgba(0,0,0,0.25)'); box(x, y + 16, C, 4, 'rgba(255,255,255,0.18)'); }); },
     curtain: (r) => { noise(r, 96, 0.02); each((x, y) => { glass(r, x + 2, y + 4, C - 4, 100, { mull: 1, curtain: false, frame: '#3c434c' }); box(x, y + 106, C, 22, '#4a545e'); m.fillStyle = 'rgba(0,0,0,0.35)'; m.fillRect(x, y + 62, C, 46); m.fillStyle = '#fff'; m.fillRect(x + 14, y + 10, 40, 4); m.fillRect(x + 74, y + 10, 40, 4); }); },
     tile: (r) => { noise(r, 176, 0.02); for (let y = 0; y < S; y += 8) box(0, y, S, 1, 'rgba(0,0,0,0.14)'); for (let x = 0; x < S; x += 16) box(x, 0, 1, S, 'rgba(0,0,0,0.10)'); each((x, y) => { const k = r(); glass(r, x + 20, y + 28, 88, 62, { mull: k < 0.5 ? 1 : 2, bar: k < 0.3 ? 0.7 : 0, frame: '#6a6c70' }); if (r() < 0.2) { m.fillStyle = 'rgba(0,0,0,0.3)'; m.fillRect(x + 20, y + 28, 88, 62); } }); },
@@ -78,19 +79,19 @@ export function facadeTex() {
     factory: (r) => { noise(r, 146, 0.04); for (let x = 0; x < S; x += 8) box(x, 0, 2, S, 'rgba(0,0,0,0.18)'); each((x, y, i, j) => { if (j % 2 === 0) { glass(r, x + 8, y + 34, 112, 44, { mull: 4, bar: 0.5, curtain: false, frame: '#7a7c78' }); } else if (i === 2) { box(x + 14, y + 10, 100, 110, '#7e8488'); for (let q = y + 12; q < y + 118; q += 7) box(x + 14, q, 100, 2, 'rgba(0,0,0,0.3)'); } box(x, y + C - 4, C, 4, 'rgba(0,0,0,0.25)'); }); },
     brick: (r) => { g.fillStyle = '#6a4436'; g.fillRect(0, 0, S, S); for (let y = 0; y < S; y += 8) for (let x = ((y / 8) % 2) * 9 - 9; x < S; x += 18) { const v = r(); box(x + 1, y + 1, 16, 6, `rgb(${168 + v * 46},${92 + v * 30},${70 + v * 22})`); } each((x, y) => { g.fillStyle = '#d8cdb8'; g.beginPath(); g.arc(x + 64, y + 46, 27, Math.PI, 0); g.fill(); g.fillRect(x + 37, y + 46, 54, 62); g.fillStyle = '#1c1c20'; g.beginPath(); g.arc(x + 64, y + 46, 21, Math.PI, 0); g.fill(); g.fillRect(x + 43, y + 46, 42, 58); m.fillStyle = '#e8e8e8'; m.beginPath(); m.arc(x + 64, y + 46, 21, Math.PI, 0); m.fill(); m.fillRect(x + 43, y + 46, 42, 58); for (const q of [62, 0]) { box(x + 43 + (q ? 19 : 0), y + 26, q ? 3 : 0, 80, '#3a4a44'); } box(x + 43, y + 62, 42, 3, '#3a4a44'); box(x + 43, y + 84, 42, 3, '#3a4a44'); m.fillStyle = '#000'; m.fillRect(x + 62, y + 24, 3, 82); m.fillRect(x + 43, y + 62, 42, 3); m.fillRect(x + 43, y + 84, 42, 3); box(x + 33, y + 106, 62, 6, '#d8cdb8'); box(x, y + 118, C, 7, '#c8a890'); }); },
   };
-  for (const [name, L] of Object.entries(LAYER)) {
+  if (!facadeData) for (const [name, L] of Object.entries(LAYER)) {
     m.fillStyle = '#000'; m.fillRect(0, 0, S, S); P[name](rng(100 + L * 17));
     const a = g.getImageData(0, 0, S, S).data, b = m.getImageData(0, 0, S, S).data, o = L * S * S * 4;
     data.set(a, o); for (let k = 3; k < a.length; k += 4) data[o + k] = b[k - 3];
   }
-  const t = new THREE.DataArrayTexture(data, S, S, NL);
+  facadeData = data; const t = new THREE.DataArrayTexture(data, S, S, NL);
   t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
   return t;
 }
 
-// ===== 店先と看板のアトラス（街ごとに 1 枚・2048×3072）=====
-// 店先：256×256 のマス 8 列 × 8 行（上 56px が看板）。その下に縦の袖看板 128×320 × 32、広告板 512×192 × 8
-const SH = 256, SIGN = 56, AW = 2048, AH = 3072;
+// ===== 店先と看板のアトラス（街ごとに 1 枚・2048×3520）=====
+// 店先：256×256 のマス 8 列 × 8 行（上 56px が看板）。その下に縦の袖看板 128×320 × 32、広告板 512×192 × 8、名前違いの看板 256×56 × 64
+const SH = 256, SIGN = 56, AW = 2048, AH = 3520, EX = 3072;
 // 店の無い 1 階（どちらの街も同じ）
 const PLAIN = [['closed', '', '', '', '', 'closed'], ['closed2', '', '', '', '', 'closed'], ['entrance', '', '', '', '#fff0d0', 'entrance'], ['lobby', '', '', '', '#f0f6ff', 'lobby'], ['garage', '', '', '', '', 'garage'], ['door', '', '', '', '#ffd8a0', 'door'], ['pilotis', '', '', '', '#e8f0ff', 'pilotis'], ['stonedoor', '', '', '', '#ffdca0', 'stonedoor']];
 // [種類, 店の名前（架空）, 看板の地, 文字, 店の中の明かり, 出す地区]。街ごとに分ける（元町は洋品・宝石・洋菓子、尼崎の商店街はお好み焼き・たばこ・銭湯など）
@@ -114,6 +115,19 @@ const AMA_SHOPS = [
   ['laundry', 'コインランドリー 泡屋', '#dff0fa', '#1a5a9a', '#eef8ff', 'residential'], ['sento', '銭湯 塚の湯', '#2a4a8a', '#fff', '#ffe8b8', 'residential shopping'], ['goods', '米穀 近松米店', '#e8e0c8', '#2a4a2a', '#ffecc0', 'residential'], ['office', '歯科 上坂部', '#f0f8ff', '#1a6ab0', '#f4fcff', 'residential'], ['flower', '花 みずき', '#f4f0e8', '#3a6a44', '#fff4dc', 'residential shopping'], ['goods', '自転車 藻川サイクル', '#d8e0e4', '#1c4a8a', '#f4f8ff', 'residential factory'], ['rest2', 'うどん 若松', '#24304a', '#fff', '#ffdca8', 'residential factory station'],
   ['shutter', '㈱大槻製作所', '#d8dad8', '#28323c', '', 'factory'], ['shutter', '久々知鉄工所', '#2c5a4a', '#fff', '', 'factory'], ['shutter', '尼金プレス工業', '#24466a', '#fff', '', 'factory'], ['shutter', '次屋モータース', '#e0e4e8', '#b81c1c', '', 'factory'], ['shutter', '㈲神崎ばね', '#c8b060', '#1c1c20', '', 'factory'], ['shutter', '阪神メッキ', '#e8ecec', '#1a4a7a', '', 'factory'], ['rest2', 'めし 工場前食堂', '#a83a18', '#fff', '#ffd8a0', 'factory'],
 ];
+// 同じ造りで名前と看板の色だけ違う店 [もとの店の番号の名前, 店の名前, 地, 文字, 出す地区]
+const YOKO_MORE = [
+  ['金蓮飯店', '香林菜館', '#1c5a3a', '#ffe08a', 'china'], ['龍燈楼', '桃源酒家', '#c03a1c', '#fff0b8', 'china'], ['福々酒家', '華宴閣', '#4a1a5a', '#ffd86a', 'china'], ['包子 来々亭', '肉包 一番舎', '#e0a020', '#7a1010', 'china'], ['翠月茶荘', '漢方 百草堂', '#3a2a18', '#ffe0a0', 'china'], ['中華食材 萬宝行', '中華雑貨 福来', '#c81c2c', '#fff0a0', 'china'], ['天香甘栗', '月餅 銀河', '#7a1c3a', '#ffe0b0', 'china'], ['海景軒 広東料理', '麺点 玉門', '#f0d8a8', '#a01818', 'china'],
+  ['Maree', 'LUCE', '#1c1c20', '#f0e8d8', 'shopping historic'], ['紳士服 テーラー波止場', 'シャツ工房 白帆', '#f4f4f0', '#1c3a5a', 'shopping'], ['婦人洋品 スワロー', 'ニット モアレ', '#c8a0a8', '#3a1a24', 'shopping'], ['Maree', '生地・レース 糸屋', '#6a7a5a', '#fff8e0', 'shopping'], ['時計・宝石 湊堂', '真珠 ミナトパール', '#f4f0ea', '#5a3a4a', 'shopping'], ['靴 ハマヤ', '靴工房 石畳', '#1c2a24', '#e8d8a8', 'shopping'], ['革鞄 キタミ', 'トランク舎', '#a86a34', '#fff0d8', 'shopping'], ['洋菓子 ル・ポワン', 'ショコラ 夜想曲', '#2a1814', '#e8c890', 'shopping'], ['洋菓子 三日月堂', '焼菓子 マルグリット', '#e8e0b8', '#6a4a1c', 'shopping hill'], ['洋食器 青磁館', '紅茶 ウインドミル', '#6a1c24', '#ffe8c8', 'shopping'], ['輸入雑貨 ポルト', '文具 万年筆堂', '#1c3a34', '#f0e0b0', 'shopping historic'], ['喫茶 かもめ', 'カフェ 坂の下', '#e8dcc0', '#5a3a1c', 'shopping'], ['帽子 シャポー七番', '子ども服 ぽけっと', '#f0c040', '#7a2a1c', 'shopping'], ['眼鏡 レンズ館', '香水 ミモザ', '#e8d870', '#4a4a1c', 'shopping'],
+  ['珈琲 旧館', '喫茶 羅針盤', '#1c2c3c', '#f0d8a0', 'historic waterfront'], ['古書 開港堂', '額縁・画材 青銅舎', '#5a6a60', '#fff', 'historic'], ['ビストロ 赤煉瓦', 'トラットリア 波音', '#1c5a3a', '#fff', 'waterfront historic'], ['みなと薬局', 'くすり 海岸堂', '#1c7a9a', '#fff', 'waterfront residential'], ['ブーランジェ 岬', 'サンド ポート9', '#c84a2a', '#fff', 'waterfront office'], ['BEAN & DOCK', '珈琲焙煎 ケトル', '#7a4a24', '#fff0d8', 'office station'],
+  ['中華そば 三日月', 'つけ麺 三谷', '#1c1c1c', '#ffd040', 'residential station'], ['学習塾 ひらめき', 'ピアノ教室 ソナタ', '#f4e8f0', '#7a2a5a', 'residential hill'], ['そば処 本牧庵', '定食 まんぷく', '#c86a1c', '#fff', 'residential'], ['こむぎ丘ベーカリー', 'パン工房 ふくろう', '#f0dca0', '#6a3a18', 'residential'], ['酒の浜源', '八百屋 まるやま', '#2a7a34', '#fff', 'residential'], ['理容 すずかけ', '美容室 アオゾラ', '#8ac8e0', '#1c3a5a', 'residential station'], ['不動産 みなと地所', 'クリーニング 白鳥', '#e8f4ff', '#1c5ab0', 'residential'], ['居酒屋 灯り', '炉端 汐路', '#5a1c14', '#ffe0a0', 'station noge'], ['やきとり 野毛一', 'おでん 十八番', '#c89020', '#3a1408', 'noge'], ['BAR 黒船', 'スナック 夕凪', '#5a1c4a', '#ffc0e0', 'noge'],
+];
+const AMA_MORE = [
+  ['お好み焼き 千鳥', 'お好み焼き ひょうたん', '#e8a010', '#5a1808', 'shopping residential'], ['たこ焼き まる福', 'たい焼き 福の神', '#c8301c', '#fff', 'shopping'], ['串かつ 尼新', 'おでん 小松', '#7a3a14', '#ffe0a0', 'station shopping'], ['青果 やおよし', '青果 大庄', '#e85a1c', '#fff', 'shopping residential'], ['鮮魚 魚虎', '鮮魚 浜長', '#0c5a6a', '#fff', 'shopping'], ['精肉 牛源', 'コロッケ 肉のまさ', '#f0e0b0', '#a01c1c', 'shopping'], ['乾物 丸昆', '豆腐・揚げ 井筒', '#e8f0e8', '#2a5a3a', 'shopping'], ['衣料 ひまわり', '婦人服 おしゃれの店 リラ', '#d880a8', '#fff', 'shopping'], ['はきもの 大黒屋', 'カバンのニシダ', '#3a4a6a', '#fff', 'shopping'], ['喫茶 マロン', '喫茶 レモン', '#f0d840', '#4a3a10', 'shopping residential'], ['文具・玩具 ともえ', '手芸 いとまき', '#a05ab0', '#fff', 'shopping'], ['酒のたけうち', '金物 ながお', '#5a6068', '#fff', 'shopping residential'], ['和菓子 梅ノ屋', '千鳥饅頭 花月', '#f0e8d8', '#8a1c3a', 'shopping residential'], ['くすりの松風', '漢方・薬 一心堂', '#e8f0c8', '#3a5a1c', 'shopping residential'], ['理容 センター潮江', 'パーマ みどり', '#b8e0c0', '#1c4a34', 'residential shopping'], ['米穀 近松米店', 'お茶・海苔 山福', '#2a5a34', '#fff0c0', 'shopping'],
+  ['ラーメン 尼っ子', '中華 珍々亭', '#e8c020', '#a01010', 'residential factory station'], ['大衆酒場 おかわり', '立ち呑み 丸尼', '#c8281c', '#fff', 'factory station'], ['カレー ガンジス', '洋食 グリル尼', '#7a1c1c', '#ffe8c0', 'station residential'], ['不動産 まちの窓口', 'クリーニング ニコニコ', '#58b0e0', '#fff', 'residential'], ['学習塾 はばたき', 'そろばん 玉川塾', '#f4f0e0', '#7a3a1c', 'residential'], ['自転車 藻川サイクル', '電器のオオタ', '#e8481c', '#fff', 'residential'], ['うどん 若松', 'めん処 田の井', '#6a2a1c', '#fff0d0', 'residential'], ['めし 工場前食堂', '一膳めし 久々', '#1c4a7a', '#fff', 'factory'], ['花 みずき', '園芸 緑屋', '#4a8a3a', '#fff', 'residential'], ['焼肉 大福園', 'ホルモン 炎', '#1a1a1a', '#ff7a3a', 'station factory'],
+];
+// 倉庫の棟の番号（看板だけ）
+const NUMS = ['1号倉庫', '2号倉庫', '3号倉庫', '5号倉庫', '7号倉庫', '8号倉庫', 'A棟', 'B棟', 'C棟', '第一工場', '第二工場', '資材置場'];
 const VS = { china: [['中国料理', '#b01018', '#ffe45a'], ['飲茶', '#0c5a3a', '#ffe08a'], ['点心', '#d83a1c', '#fff'], ['占い', '#5a1a7a', '#ffd8ff'], ['北京烤鴨', '#8a0c14', '#ffd24a'], ['肉まん', '#f0d8a0', '#a01418'], ['中国茶', '#1a5a40', '#fff'], ['上海料理', '#1c3a7a', '#ffe08a']] };
 const VSIGNS = {
   yokohama: [VS.china, 'china', [['珈琲', '#4a2a18', '#ffe8c0'], ['美容室', '#f4ece8', '#5a3a4a'], ['宝飾', '#1a2238', '#f0d890'], ['洋菓子', '#f0d8dc', '#7a2a3c'], ['紳士服', '#20302c', '#e8dcb8']], 'shopping hill', [['歯科', '#f4fbff', '#1a6ab0'], ['薬', '#128a4a', '#fff'], ['P', '#1450c0', '#fff'], ['学習塾', '#f4c818', '#1a3a8a']], 'residential station office', [['BAR', '#101014', '#ff5a9a'], ['洋食', '#7a2418', '#ffe8c0'], ['ホテル', '#101a3a', '#ffd870'], ['画廊', '#e8e4dc', '#2a2a2c']], 'historic waterfront office', [['居酒屋', '#1c1410', '#ffc860'], ['焼鳥', '#c01c14', '#fff'], ['カラオケ', '#1a2ac0', '#fff04a'], ['ジャズ', '#201830', '#ffb060']], 'station noge'],
@@ -124,7 +138,7 @@ const BOARDS = {
   amagasaki: [['尼崎のじぎく信金', '#1a7a4a', '#fff'], ['虎印ビール', '#f0c818', '#1a1a1a'], ['サウナ 湯けむり', '#c83a10', '#fff'], ['進学塾 はばたき', '#f4f8ff', '#1a4aa0'], ['ホテル 尼の月', '#1c1a3a', '#ffd890'], ['走輪タイヤ', '#1a1a1a', '#f4c81c'], ['尼金プレス工業', '#e8ecf0', '#24466a'], ['月極駐車場', '#f4f6f4', '#c81c1c']],
 };
 const R = (x, y, w, h, e = 1.5) => [(x + e) / AW, 1 - (y + h - e) / AH, (x + w - e) / AW, 1 - (y + e) / AH];
-export const shopUV = (k) => { const x = (k % 8) * SH, y = Math.floor(k / 8) * SH; return { sign: R(x, y, SH, SIGN), body: R(x, y + SIGN, SH, SH - SIGN), all: R(x, y, SH, SH) }; };
+export const shopUV = (k) => { if (k >= 64) { const q = k - 64; return { sign: R((q % 8) * SH, EX + Math.floor(q / 8) * SIGN, SH, SIGN), body: null }; } const x = (k % 8) * SH, y = Math.floor(k / 8) * SH; return { sign: R(x, y, SH, SIGN), body: R(x, y + SIGN, SH, SH - SIGN), all: R(x, y, SH, SH) }; };
 export const vsignUV = (k) => R((k % 16) * 128, 2048 + Math.floor(k / 16) * 320, 128, 320);
 export const boardUV = (k) => R((k % 4) * 512, 2688 + Math.floor(k / 4) * 192, 512, 192);
 export const PARK_BOARD = 7; // 広告板のうち「月極駐車場」
@@ -132,9 +146,11 @@ export const PARK_BOARD = 7; // 広告板のうち「月極駐車場」
 const SETS = {};
 export function shopSet(area) {
   if (SETS[area]) return SETS[area]; const shops = [...(area === 'amagasaki' ? AMA_SHOPS : YOKO_SHOPS), ...PLAIN], by = {}, vs = {}, vsigns = []; if (shops.length > 64) throw new Error('店のマスが足りない');
+  const base = shops.length; while (shops.length < 64) shops.push(['none', '', '', '', '', 'none']); for (const [of, name, bg, fg, st] of area === 'amagasaki' ? AMA_MORE : YOKO_MORE) { const b = shops.findIndex((s) => s[1] === of); if (b < 0) throw new Error(of); shops.push([shops[b][0], name, bg, fg, shops[b][4], st, b]); }
+  const nums = NUMS.map((n, i) => shops.push(['num', n, i % 3 ? '#e8ecec' : '#1c3a5a', i % 3 ? '#20303c' : '#fff', '', 'num']) - 1); void base;
   shops.forEach((s, i) => { for (const k of s[5].split(' ')) (by[k] || (by[k] = [])).push(i); });
   const V = VSIGNS[area] || VSIGNS.yokohama; for (let j = 0; j < V.length; j += 2) for (const v of V[j]) { const i = vsigns.push(v) - 1; for (const k of V[j + 1].split(' ')) (vs[k] || (vs[k] = [])).push(i); }
-  return (SETS[area] = { shops, by, vs, vsigns, boards: BOARDS[area] || BOARDS.yokohama, P: vsigns.findIndex((v) => v[0] === 'P') });
+  return (SETS[area] = { shops, by, vs, vsigns, nums, boards: BOARDS[area] || BOARDS.yokohama, P: vsigns.findIndex((v) => v[0] === 'P') });
 }
 export function shopAtlas(area) {
   const { shops, vsigns, boards } = shopSet(area);
@@ -148,14 +164,16 @@ export function shopAtlas(area) {
     const people = (x, y, w, h, n) => { for (let k = 0; k < n; k++) { const px = x + 12 + r() * (w - 24), hh = h * (0.5 + r() * 0.1), c = any(['#3a3038', '#2c3444', '#4a3a30', '#5a2a2a']); disc(px, y + h - hh, 7, '#3a2c28'); g.fillStyle = c; g.beginPath(); g.roundRect(px - 9, y + h - hh + 7, 18, hh * 0.55, 6); g.fill(); bx(px - 7, y + h - hh * 0.5, 6, hh * 0.5, '#24242c'); bx(px + 1, y + h - hh * 0.5, 6, hh * 0.5, '#24242c'); } };
     const shutter = (x, y, w, h, c) => { bx(x, y, w, h, c); for (let q = 0; q < h; q += 7) { bx(x, y + q, w, 2, 'rgba(0,0,0,0.3)'); bx(x, y + q + 2, w, 1.5, 'rgba(255,255,255,0.12)'); } };
     const CS = { goods: ['#6a4430', '#c8a070', '#3a4a5a', '#a83a2a', '#e0c890'], conv: ['#e84a3a', '#3a7ad0', '#f4d84a', '#4ab060', '#f8f8f8'], drug: ['#4ab080', '#f8f8f8', '#e87a9a', '#4a8ad0'], flower: ['#e84a6a', '#f4d84a', '#d87ae0', '#f8f8f8', '#f09030'], bakery: ['#c88840', '#a86428', '#e8b870'], veg: ['#4a9a3a', '#e84a2a', '#f0a020', '#f4e060', '#7a3a8a'], fish: ['#8ab0c8', '#d8e4e8', '#e07060', '#5a7a94'] };
-    shops.forEach(([kind, name, bg, fg, li], k) => {
-      const x = (k % 8) * SH, y = Math.floor(k / 8) * SH, by = y + SIGN, bh = SH - SIGN, r1 = r(), F = by + bh; // F：床
-      g.save(); g.beginPath(); g.rect(x, y, SH, SH); g.clip(); bx(x, y, SH, SH, '#2a2a2c');
-      if (name) { // 看板：上からの照明・縁・店の印・小さな添え書き
+    const sign = (x, y, name, bg, fg, k) => { // 看板：上からの照明・縁・店の印
         bx(x, y, SH, SIGN, bg); const st = k % 3, gr = g.createLinearGradient(0, y, 0, y + SIGN); gr.addColorStop(0, 'rgba(255,255,255,0.28)'); gr.addColorStop(0.45, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.22)'); g.fillStyle = gr; g.fillRect(x, y, SH, SIGN);
         if (st === 1) { g.strokeStyle = fg; g.lineWidth = 2; g.strokeRect(x + 6, y + 6, SH - 12, SIGN - 13); } else if (st === 2) { bx(x, y + 3, SH, 3, fg); bx(x, y + SIGN - 9, SH, 3, fg); }
         const m = name.length < 8 ? 34 : 0; if (m) { disc(x + 26, y + SIGN / 2, 15, fg); fit(name.replace(/^.* /, '')[0], x + 26, y + SIGN / 2 + 1, 24, 20, bg); } fit(name, x + SH / 2 + m / 2, y + SIGN / 2 + 1, SH - 28 - m, 35, fg); bx(x, y + SIGN - 3, SH, 3, 'rgba(0,0,0,0.5)');
-      }
+    };
+    shops.forEach(([kind, name, bg, fg, li], k) => {
+      if (k >= 64) { const q = k - 64, x = (q % 8) * SH, y = EX + ((q / 8) | 0) * SIGN; g.save(); g.beginPath(); g.rect(x, y, SH, SIGN); g.clip(); sign(x, y, name, bg, fg, k); g.restore(); return; } if (kind === 'none') return;
+      const x = (k % 8) * SH, y = Math.floor(k / 8) * SH, by = y + SIGN, bh = SH - SIGN, r1 = r(), F = by + bh; // F：床
+      g.save(); g.beginPath(); g.rect(x, y, SH, SH); g.clip(); bx(x, y, SH, SH, '#2a2a2c');
+      if (name) sign(x, y, name, bg, fg, k);
       const glassFront = () => inside(x + 8, by + 6, SH - 16, bh - 14, li);
       const mull = (n, c = '#3c4046', door = -1) => { for (let q = 0; q <= n; q++) bx(x + 6 + (q * (SH - 16)) / n, by + 4, 5, bh - 8, c); bx(x + 6, by + 4, SH - 12, 5, c); bx(x + 6, by + 30, SH - 12, 3, c); bx(x + 2, F - 14, SH - 4, 10, c); if (door >= 0) { const w = (SH - 16) / n, X = x + 11 + door * w; bx(X + w / 2 - 5, by + 33, 3, bh, c); bx(X + w / 2 - 12, by + 104, 4, 26, '#d8d8d0'); bx(X + w / 2 + 3, by + 104, 4, 26, '#d8d8d0'); } // ガラスの映り込み
         g.save(); g.globalAlpha = 0.10; for (const q of [20, 90, 176]) poly('#fff', x + q + 36, by + 8, x + q + 56, by + 8, x + q + 4, F - 14, x + q - 22, F - 14); g.restore(); };

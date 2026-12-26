@@ -461,7 +461,7 @@ export class CityKit {
     this.poleCount = n;
   }
 
-  bush(x, z, y) { const g = this.C.at('leaf', x, z); g.rgb(0x7aa058, 0.8 + 0.3 * hash(x, z)); const q = 0.7 + 0.35 * hash(z, x); g.blob(x, y + 0.35, z, q, 0.6, q, 1.05, 0.8, 8, 4, 0.18, 2); g.blob(x + q, y + 0.25, z + 0.3, q * 0.7, 0.45, q * 0.7, 1, 0.75, 7, 4, 0.18, 2); }
+  bush(x, z, y) { const g = this.C.at('leaf', x, z); g.rgb(0x7aa058, 0.8 + 0.3 * hash(x, z)); const q = 0.7 + 0.35 * hash(z, x); g.blob(x, y + 0.35, z, q, 0.6, q, 1.05, 0.8, 8, 4, 0.18, 1); g.blob(x + q, y + 0.25, z + 0.3, q * 0.7, 0.45, q * 0.7, 1, 0.75, 7, 4, 0.18, 1); }
   // 線路の敷地には木・駐車場などを置かない（64：線路）
   markRails(A) { for (const R of A) for (let i = 0; i < R.length - 1; i++) { const [ax, az] = R[i], [bx, bz] = R[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 1.5) || 1; for (let q = 0; q <= n; q++) for (let a = -4; a <= 4; a += 2) for (let b = -4; b <= 4; b += 2) this.mark(ax + ((bx - ax) * q) / n + a, az + ((bz - az) * q) / n + b, 72); } }
   // 中央分離帯の植え込み（刈り込んだ低木。12m ごとに切れ目）
@@ -472,7 +472,7 @@ export class CityKit {
   // ---- 木（幹・枝と葉の塊。葉はすき間のある絵）。形：丸い木・ほうき形（けやき）・縦長・とがった木・銀杏 ----
   tree(x, z, h, y, kind = 'leaf') {
     const C = this.C, g = C.at('tree', x, z), L = C.at('leaf', x, z), F = C.at('leafF', x, z), a = hash(x, z), b = hash(z, x * 1.3), t = b * 6.28, gk = kind === 'ginkgo', form = gk ? 4 : kind === 'cone' ? 3 : kind === 'street' ? (a < 0.6 ? 1 : 2) : a < 0.42 ? 0 : a < 0.68 ? 1 : a < 0.88 ? 2 : 3;
-    const c = gk ? [0xf0bc30, 0xe0a828, 0xd8c04a][Math.floor(b * 3)] : form === 3 ? 0x4c7a58 : [0x6e9c4c, 0x86a452, 0x5c9058, 0x98a850][Math.floor(b * 3.99)], k = 0.82 + a * 0.3, B = (dx, dy, dz, rx, ry, lo = 1.12, hi = 0.78, seg = 8, rows = 4) => L.blob(x + dx, y + dy, z + dz, rx, ry, rx, lo, hi, seg, rows, 0.2, Math.max(2, Math.round(rx * 1.5))), R = (q, r) => [Math.cos(t + q) * r, Math.sin(t + q) * r];
+    const c = gk ? [0xf0bc30, 0xe0a828, 0xd8c04a][Math.floor(b * 3)] : form === 3 ? 0x4c7a58 : [0x6e9c4c, 0x86a452, 0x5c9058, 0x98a850][Math.floor(b * 3.99)], k = 0.82 + a * 0.3, B = (dx, dy, dz, rx, ry, lo = 1.12, hi = 0.78, seg = 8, rows = 4) => L.blob(x + dx, y + dy, z + dz, rx, ry, rx, lo, hi, seg, rows, 0.2, 1), R = (q, r) => [Math.cos(t + q) * r, Math.sin(t + q) * r];
     g.rgb(gk ? 0x7a6a58 : 0x64523f); L.rgb(c, k); F.rgb(c, k * 0.62);
     if (form === 4) { g.cyl(x, y - 0.3, z, 0.17, 0.05, h * 0.86, 5); for (const [f, r, q] of [[0.36, 0.15, 0], [0.5, 0.165, 2.1], [0.64, 0.135, 4.2], [0.78, 0.095, 1], [0.91, 0.05, 3]]) { const [X, Z] = R(q, h * r * 0.4); B(X, h * f, Z, h * r, h * 0.105, 1.15, 0.86, f > 0.7 ? 6 : 8, 4); } F.blob(x, y + h * 0.6, z, h * 0.15, h * 0.38, h * 0.15, 1.1, 0.8, 6, 4); return; }
     if (form === 3) { g.cyl(x, y - 0.3, z, 0.16, 0.05, h * 0.7, 5); for (const [f, r] of [[0.3, 0.19], [0.5, 0.155], [0.68, 0.115], [0.86, 0.065]]) B(0, h * f, 0, h * r, h * 0.13, 0.8, 1.15, 7, 4); F.blob(x, y + h * 0.52, z, h * 0.16, h * 0.42, h * 0.16, 1, 0.7, 6, 4); return; }
