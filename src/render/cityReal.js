@@ -37,8 +37,8 @@ export class RealCity {
   quay(W, yOf, low) {
     const K = this.K, u = b64(W.shore), S = new Int16Array(u.buffer, 0, u.length >> 1), [ox, oz] = W.origin; let n = 0;
     for (let i = 0; i < S.length; ) { const m = S[i++]; for (let k = 0; k < m - 1; k++) { const ax = ox + S[i + 2 * k] / 10, az = oz + S[i + 2 * k + 1] / 10, bx = ox + S[i + 2 * k + 2] / 10, bz = oz + S[i + 2 * k + 3] / 10, l = Math.hypot(bx - ax, bz - az); if (l < 0.3) continue; let nx = -(bz - az) / l, nz = (bx - ax) / l; const t = Math.max(1, Math.ceil(l / 12)); { const mx = (ax + bx) / 2, mz = (az + bz) / 2; if (this.kindAt(mx + nx * 3.2, mz + nz * 3.2) !== 5) { nx = -nx; nz = -nz; } } // n：水の側へ
-      for (let q = 0; q < t; q++) { const f0 = q / t, f1 = (q + 1) / t, x0 = ax + (bx - ax) * f0, z0 = az + (bz - az) * f0, x1 = ax + (bx - ax) * f1, z1 = az + (bz - az) * f1, Y = (x, z) => Math.max(0.2, yOf(x - nx * 3, z - nz * 3)) - 0.1, y0 = Y(x0, z0), y1 = Y(x1, z1), g = K.C.at('big', x0, z0); g.rgb(0x6c6a64); g.quad(x0, low, z0, x1, low, z1, x1, y1, z1, x0, y0, z0, nx, 0, nz); n++;
-        if (K.onAny((x0 + x1) / 2, (z0 + z1) / 2, 0.8, null) || K.onAny(x0, z0, 0.8, null) || K.onAny(x1, z1, 0.8, null)) continue; g.rgb(0xa09e96); g.quad(x0, y0 + 0.08, z0, x1, y1 + 0.08, z1, x1 - nx * 2.4, y1 + 0.08, z1 - nz * 2.4, x0 - nx * 2.4, y0 + 0.08, z0 - nz * 2.4, 0, 1, 0); } } i += 2 * m; }
+      for (let q = 0; q < t; q++) { const f0 = q / t, f1 = (q + 1) / t, x0 = ax + (bx - ax) * f0, z0 = az + (bz - az) * f0, x1 = ax + (bx - ax) * f1, z1 = az + (bz - az) * f1, Y = (x, z) => Math.max(0.2, yOf(x - nx * 3, z - nz * 3)) - 0.1, y0 = Y(x0, z0), y1 = Y(x1, z1), g = K.C.at('big', x0, z0); g.rgb(0x6c6a64); g.quad(x0, low, z0, x1, low, z1, x1, y1 + 0.2, z1, x0, y0 + 0.2, z0, nx, 0, nz); n++;
+        if (K.onAny((x0 + x1) / 2, (z0 + z1) / 2, 0.8, null) || K.onAny(x0, z0, 0.8, null) || K.onAny(x1, z1, 0.8, null)) continue; g.rgb(0xa09e96); g.quad(x0, y0 + 0.2, z0, x1, y1 + 0.2, z1, x1 - nx * 1.6, y1 + 0.2, z1 - nz * 1.6, x0 - nx * 1.6, y0 + 0.2, z0 - nz * 1.6, 0, 1, 0); } } i += 2 * m; }
     return n;
   }
   // 地面の材質（K.mat.ground）に、種類の格子を読ませる。格子の角ばりは、まわり 4 マスの重みで曲線にならす
