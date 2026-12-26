@@ -663,7 +663,8 @@ export class YokohamaWorld {
       const L = [0]; for (let i = 1; i < SP.length; i++) L.push(L[i - 1] + Math.hypot(SP[i][0] - SP[i - 1][0], SP[i][1] - SP[i - 1][1]));
       const tot = L.at(-1), np = Math.max(3, Math.round(tot / 6)), hw = SP[0][2] + EDGE + 0.4, H = 6.2;
       const at = (s) => { let i = 1; while (i < SP.length - 1 && L[i] < s) i++; const a = SP[i - 1], b = SP[i], f = Math.max(0, Math.min(1, (s - L[i - 1]) / ((L[i] - L[i - 1]) || 1))), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; const x = a[0] + (b[0] - a[0]) * f, z = a[1] + (b[1] - a[1]) * f; return { x, z, rx: -(b[1] - a[1]) / l, rz: (b[0] - a[0]) / l, y: yokoH(x, z) }; };
-      const pt = (k, sd, h) => { const p = at((k / np) * tot); return [p.x + p.rx * sd * hw, p.y + h, p.z + p.rz * sd * hw]; };
+      let sa = 0, sb = tot; { const bad = (s) => { const p = at(s); return [-1, 1].some((d) => !this.kit.clear.free(p.x + p.rx * d * hw, p.z + p.rz * d * hw, 0)); }; while (sa < tot * 0.3 && bad(sa)) sa += 0.5; while (sb > tot * 0.7 && bad(sb)) sb -= 0.5; } // 両端の柱は交差点の円の外から
+      const pt = (k, sd, h) => { const p = at(sa + (k / np) * (sb - sa)); return [p.x + p.rx * sd * hw, p.y + h, p.z + p.rz * sd * hw]; };
       for (const sd of [-1, 1]) {
         for (let k = 0; k < np; k++) {
           beam(steel, pt(k, sd, 0.1), pt(k + 1, sd, 0.1), 0.45); // 下弦
@@ -701,6 +702,7 @@ export class YokohamaWorld {
     S.add(steel.mesh(new THREE.MeshLambertMaterial({ color: 0xf2f2ee, emissive: 0x3c3c3a })));
     S.add(deck.mesh(new THREE.MeshLambertMaterial({ color: 0x5a5c60 })));
     const m = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), qn = new THREE.Quaternion(), pv = new THREE.Vector3();
+    for (const A of [bollards, shrubs, lamps]) for (let i = A.length - 1; i >= 0; i--) if (!this.kit.clear.free(A[i][0], A[i][2], 0)) A.splice(i, 1); // ほかの道の車道の中は除く（鎖は CityKit.finish が消す）
     if (bollards.length) {
       const b = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.14, 0.75, 8).translate(0, 0.375, 0), new THREE.MeshLambertMaterial({ color: 0x18181a, emissive: 0x060606 }), bollards.length);
       bollards.forEach(([x, y, z], i) => { m.makeTranslation(x, y, z); b.setMatrixAt(i, m); }); S.add(b);
@@ -955,8 +957,9 @@ export class YokohamaWorld {
       // 通りの口（走れる道と交わる所）に門・アーチ
       let last = -99; R.P.forEach((p, i) => { const d = K.corridor.query(p.x, p.z).d; if (d > 1.2 && d < 5.5 && i - last > 6) { last = i; const h = Math.atan2(-p.nz, p.nx) + Math.PI / 2; void h; if (R.style === 'shopping') this.motoArch(p.x, p.z, p.nx, p.nz, R.w + 0.4, yokoH(p.x, p.z)); } });
     }
-    for (const g of CHINA_GATES) { const p = this.onRoad(g.x, g.z); this.chinaGate(p.x, p.z, p.nx, p.nz, p.hw + 1.5, yokoH(p.x, p.z), g.name); }
-    for (const [x, z] of MOTO_ARCHES) { const p = this.onRoad(x, z); this.motoArch(p.x, p.z, p.nx, p.nz, p.hw + 1.4, yokoH(p.x, p.z)); }
+    const at = (x, z) => this.onRoad(x, z); // 柱が車道の外になる所
+    for (const g of CHINA_GATES) { const p = K.clear.gate(at, g.x, g.z, (w) => [w + 1.5, w + 3.5]); this.chinaGate(p.x, p.z, p.nx, p.nz, p.hw + 1.5, yokoH(p.x, p.z), g.name); }
+    for (const [x, z] of MOTO_ARCHES) { const p = K.clear.gate(at, x, z, (w) => [w + 1.4]); this.motoArch(p.x, p.z, p.nx, p.nz, p.hw + 1.4, yokoH(p.x, p.z)); }
     // 中華街の走れる通り：道をまたぐ提灯の列
     for (const L of K.net.links) if (L.style === 'china' && !L.inner && L.hw < 6 && districtOf('yokohama', L.mx, L.mz).id === 'china') for (let s = 9; s < L.len - 6; s += 15) { const p = K.net.at(L, s); if (p.up) continue; this.lanternRow(p.x, p.z, p.nx, p.nz, p.hw + 1.6, yokoH(p.x, p.z)); }
   }

@@ -132,6 +132,7 @@ function street(kit, B, E, kind, st, base, h, r, r2) {
   return cnt;
 }
 export function vending(kit, x, z, y, nx, nz, q) {
+  if (!kit.clear.free(x, z, 0.6, y)) return; // 車道の中には置かない
   const g = kit.C.at('tree', x, z), e = kit.C.at('glow', x, z), tx = nz, tz = -nx, rot = Math.atan2(nx, nz), col = pick([0xc01c1c, 0xe8ecf0, 0x1c4aa8], q * 17 % 1); g.rgb(col); g.box(x, y, z, 1.05, 1.85, 0.7, rot); const Q = (a0, a1, h0, h1, c, k = 1) => { e.rgb(c, k); e.quad(x + tx * a0 + nx * 0.36, y + h0, z + tz * a0 + nz * 0.36, x + tx * a1 + nx * 0.36, y + h0, z + tz * a1 + nz * 0.36, x + tx * a1 + nx * 0.36, y + h1, z + tz * a1 + nz * 0.36, x + tx * a0 + nx * 0.36, y + h1, z + tz * a0 + nz * 0.36, nx, 0, nz); };
   Q(-0.46, 0.46, 0.85, 1.75, 0xf4faff, 0.9); for (let j = 0; j < 3; j++) for (let k = 0; k < 6; k++) { e.rgb([0xd83a2a, 0x2a7ad8, 0x3aa85a, 0xe8b820, 0x5a3a2a][(j * 5 + k * 3) % 5]); const a = -0.4 + k * 0.14, h = 0.92 + j * 0.28; e.quad(x + tx * a + nx * 0.37, y + h, z + tz * a + nz * 0.37, x + tx * (a + 0.09) + nx * 0.37, y + h, z + tz * (a + 0.09) + nz * 0.37, x + tx * (a + 0.09) + nx * 0.37, y + h + 0.18, z + tz * (a + 0.09) + nz * 0.37, x + tx * a + nx * 0.37, y + h + 0.18, z + tz * a + nz * 0.37, nx, 0, nz); } kit.pool(x + nx * 1.3, z + nz * 1.3, tx, tz, 4.5, 4, 0xe8f4ff, 0.45);
 }

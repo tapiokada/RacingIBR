@@ -379,7 +379,7 @@ export class AmagasakiWorld {
     // バッティングセンター（黄色い建物・緑のネット）
     {
       const P = { ...L.shalom }, rot = facing(P);
-      P.x -= Math.sin(rot) * 1.5; P.z -= Math.cos(rot) * 1.5; // 前の道に 0.8m かかるので下げる
+      Object.assign(P, this.kit.clear.fit(P.x, P.z, rot, -18, 18, -19, 9)); // 当たりの無い箱なので、道から離れた一番近い所へ
       const b = new Merge();
       b.box(P.x, 0, P.z, 30, 11, 17, rot);
       S.add(b.mesh(new THREE.MeshLambertMaterial({ color: 0xf0d020, emissive: 0x3a3000 })));
@@ -434,8 +434,8 @@ export class AmagasakiWorld {
       this.arcadeN = (this.arcadeN || 0) + n;
     }
     for (const q of [P.street[0], P.street.at(-1)]) {
-      const p = this.onRoad(q[0], q[1]), w = p.hw + 1.7, g = C.at('tree', p.x, p.z), rot = Math.atan2(-p.nz, p.nx); g.rgb(0xb03a28); for (const sd of [-1, 1]) g.box(p.x + p.nx * w * sd, 0, p.z + p.nz * w * sd, 0.45, 6.4, 0.45, rot); g.box(p.x, 6.2, p.z, 2 * w + 1, 0.35, 0.5, rot, true); g.box(p.x, 8.0, p.z, 2 * w + 1.4, 0.25, 0.8, rot, true);
-      const bm = new THREE.MeshBasicMaterial({ map: textSprite(P.name, '#fff', 'rgba(150,40,30,0.98)', 92, '#ffb347') }), W = Math.min(10, 2 * w); for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(W, 1.45), bm); b.position.set(p.x + p.tx * 0.3 * s, 7.28, p.z + p.tz * 0.3 * s); b.rotation.y = Math.atan2(p.tx * s, p.tz * s); C.add(b, 700); b.updateMatrixWorld(); } K.haloAt(p.x, 7.3, p.z, 0xffb060, 0.6);
+      const p = K.clear.gate((x, z) => this.onRoad(x, z), q[0], q[1], (h) => [h + 1.7]), w = p.hw + 1.7, g = C.at('tree', p.x, p.z), rot = Math.atan2(-p.nz, p.nx); g.rgb(0xb03a28); for (const sd of [-1, 1]) g.box(p.x + p.nx * w * sd, 0, p.z + p.nz * w * sd, 0.45, 6.4, 0.45, rot); g.box(p.x, 6.2, p.z, 2 * w + 1, 0.35, 0.5, rot, true); g.box(p.x, 8.0, p.z, 2 * w + 1.4, 0.25, 0.8, rot, true);
+      const bm = new THREE.MeshBasicMaterial({ map: textSprite(P.name, '#fff', 'rgba(150,40,30,0.98)', 92, '#ffb347') }), W = Math.min(10, 2 * w); for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(W, 1.45), bm); b.position.set(p.x + p.tx * 0.3 * s, 7.28, p.z + p.tz * 0.3 * s); b.rotation.y = Math.atan2(p.tx * s, p.tz * s); C.add(b, 700); b.updateMatrix(); b.updateMatrixWorld(); } K.haloAt(p.x, 7.3, p.z, 0xffb060, 0.6);
     }
   }
 
@@ -445,7 +445,7 @@ export class AmagasakiWorld {
     const c = this.nearCourse(P.x - 30, P.z - 40);
     // コースの内側（公園側）へ 14m
     const dx = P.x - c.x, dz = P.z - c.z, l = Math.hypot(dx, dz) || 1;
-    const x = c.x + (dx / l) * 16, z = c.z + (dz / l) * 16;
+    const { x, z } = this.kit.clear.fit(c.x + (dx / l) * 16, c.z + (dz / l) * 16, 0, -8.5, 8.5, -8.5, 8.5); // 足が道に出ない所
     const g = new THREE.Group();
     const red = new THREE.MeshLambertMaterial({ color: 0xe2483a, emissive: 0x3a0c08 });
     const head = new THREE.Mesh(new THREE.SphereGeometry(3.2, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), red); head.position.y = 3.6; head.scale.set(1, 1.25, 1); g.add(head);
