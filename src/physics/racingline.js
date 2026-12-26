@@ -7,6 +7,10 @@
 // 街のコース・街道コース（南横浜・尼崎）：path.lineOff・lx・lz・lseg・curv を、はじめて使うときに計算する（1 コース 0.1〜0.6 秒。
 // コースの一覧を出すだけの画面では計算しない）。path.smooth：このなめらかな線（AI は線の曲がりに合わせてハンドルを切る：RaceAI.ultraSteer）
 const LINE = ['lineOff', 'lx', 'lz', 'lseg', 'curv'];
+// コースの lineHold：[[x, z, 半径, 弱まり終わる半径], …]。片側が 5m ほどの U ターンのように、なめらかな線が内側を突っ切ってしまう所は、道のまん中を回る
+function holdLine(path, off) {
+  for (const [x, z, a, b] of path.C?.lineHold || []) for (let i = 0; i < path.n; i++) { const d = Math.hypot(path.x[i] - x, path.z[i] - z), t = Math.max(0, Math.min(1, (d - a) / (b - a))); off[i] *= t * t * (3 - 2 * t); }
+}
 export function lazySmoothLine(path) {
   path.smooth = true;
   let busy = false;
@@ -15,7 +19,7 @@ export function lazySmoothLine(path) {
     get() { // 自分（または path を継いだ候補の線）がまだ持っていない
       if (busy) return undefined;
       busy = true;
-      const off = smoothLineOffsets(path);
+      const off = smoothLineOffsets(path); holdLine(path, off);
       for (const q of LINE) Object.defineProperty(path, q, { value: null, writable: true, configurable: true, enumerable: true });
       const f0 = path.forceOff; path.forceOff = off; path.buildRacingLine(); path.forceOff = f0;
       return path[k];

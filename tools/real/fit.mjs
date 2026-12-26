@@ -102,6 +102,8 @@ const adj = new Map(nodes.map((n) => [n, []])); roads.forEach((R, r) => { const 
 const lenP = (P) => P.reduce((s, q, i) => s + (i ? H(q[0] - P[i - 1][0], q[1] - P[i - 1][1]) : 0), 0);
 const keepIdx = () => { const m = new Map(); roads.forEach(({ p: P }, r) => { for (let j = 0; j + 1 < P.length; j++) { const k = Math.floor((P[j][0] + P[j + 1][0]) / 32) * 7919 + Math.floor((P[j][1] + P[j + 1][1]) / 32); (m.get(k) || m.set(k, []).get(k)).push([r, j]); } }); return m; };
 for (const [id, G] of Object.entries(CFG.courses || {})) {
+  // fix：前の線の一部を、点で書いた線（[x, z, 半幅]）に置き換える（道の幅を実測に直したら、線が道の端に寄ってしまう所）。pads：先に足す隅切り
+  for (const { line: F, pads: fp } of G.fix || []) { for (const p of fp || []) { pads.push(p); put({ a: p, b: p, w: p[2], y: 0 }); } if (!F) continue; const S = A.courses[id], nr = (p) => S.reduce((m, q, i) => (H(q[0] - p[0], q[1] - p[1]) < H(S[m][0] - p[0], S[m][1] - p[1]) ? i : m), 0), a = nr(F[0]), b = nr(F.at(-1)); if (a < b) A.courses[id] = [...S.slice(0, a), ...F, ...S.slice(b + 1)]; }
   const src = A.courses[id], N0 = src.length, lockB = (A.courseBlocks || {})[id] || [], way = G.via ? G.via : null; // via：通る点（省略時は前の線）
   let ref = src.map((q) => q.slice(0, 2)); if (G.replace) for (const { from, to, line } of G.replace) { const nr = (p) => { let b = 0; ref.forEach((q, i) => { if (H(q[0] - p[0], q[1] - p[1]) < H(ref[b][0] - p[0], ref[b][1] - p[1])) b = i; }); return b; }; const a = nr(from), b = nr(to), f = a < b; ref = f ? [...ref.slice(0, a), ...line, ...ref.slice(b)] : [...ref.slice(0, b), ...line.slice().reverse(), ...ref.slice(a)]; }
   const gd = new Map(); ref.forEach((q, i) => { const k = Math.floor(q[0] / 20) * 7919 + Math.floor(q[1] / 20); (gd.get(k) || gd.set(k, []).get(k)).push(q); });
