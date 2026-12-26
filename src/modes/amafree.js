@@ -113,7 +113,7 @@ export class AmaFreeMode {
     } else this.hud.tl.innerHTML = `<div class="who">尼崎タウン</div>${this.city.placeHtml()}${this.city.courseHtml()}<div class="hint">FREE RUN　R:リセット　Esc:メニュー</div>`;
     this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
     const dots = this.session.entries.filter((e) => e.rival).map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, color: rivalMapColor(st, e.rival.id) }));
-    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }], [...this.city.mapPois(), ...this.life.mapPois(), ...(story ? goalPoi(this.goal) : [])]);
+    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }], [...this.city.mapPois(), ...this.life.mapPois(), ...(story && !this.quest ? goalPoi(this.goal) : [])]);
     this.updateLabels();
   }
 

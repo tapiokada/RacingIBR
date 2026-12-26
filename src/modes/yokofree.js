@@ -158,7 +158,7 @@ export class YokoFreeMode {
     this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
     const C = SHINKAN.SYI;
     const dots = this.session.entries.filter((e) => e.rival).map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, color: rivalMapColor(this.game.story, e.rival.id) }));
-    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }], [{ x: C.x[0], z: C.z[0], color: '#6bff9a', label: '首都高入口' }, ...this.city.mapPois(), ...this.life.mapPois(), ...(story ? goalPoi(this.goal) : [])]);
+    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }], [{ x: C.x[0], z: C.z[0], color: '#6bff9a', label: '首都高入口' }, ...this.city.mapPois(), ...this.life.mapPois(), ...(story && !this.quest ? goalPoi(this.goal) : [])]);
     this.updateLabels();
   }
 
