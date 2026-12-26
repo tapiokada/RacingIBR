@@ -6,7 +6,6 @@ import { inPoly } from './cityReal.js';
 import { textSprite, signMat } from './world.js';
 
 const EAST = [[205.4, 867.1], [213.8, 870.0], [213.3, 872.5], [232.1, 877.1], [218.8, 937.5], [187.1, 930.4], [186.7, 928.3], [177.5, 925.0], [184.2, 894.6], [198.3, 897.9]]; // JR尼崎駅の東側の棟
-const PLAT = [[231.7, 887, 302.5, 910, 6.6, 0xc4b8a8], [225.8, 905.5, 281, 917.5, 6.4, 0x8a90a0], [223, 920.5, 277.5, 931.3, 6.4, 0x8a90a0], [220, 934, 308, 949, 6.4, 0x8a90a0]]; // 東側のホームの屋根（x0,z0,x1,z1,幅,色）
 const circ = (x, z, rx, rz = rx, n = 28) => Array.from({ length: n }, (_, i) => [x + Math.cos((i / n) * Math.PI * 2) * rx, z + Math.sin((i / n) * Math.PI * 2) * rz]).flat();
 // 潮江公園の野球のグラウンド（芝の外形）と内野の土
 const FIELD = [10, 161, 40, 162.5, 60, 175, 75, 190, 86, 207, 91, 225, 90, 234, 75, 246, 40, 249, 15, 250, 8, 240, 9.5, 165], INFIELD = circ(31, 226, 21);
@@ -42,8 +41,6 @@ export function buildAmaReal(K, R, list) {
   // ---- JR尼崎駅：線路の上の東側の棟（建物のデータに無いので、写真の外形と測量の高さで） ----
   if (!at(208, 910) || at(208, 910).h < 6) { const P = EAST, g = C.at('big', 208, 905), T = THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), []), y0 = 5.5, y1 = 7.8; g.rgb(0xc2c0b8); for (const [h, n] of [[y1, 1], [y0, -1]]) { for (const [a, b, c] of T) g.tri(P[a][0], h, P[a][1], P[b][0], h, P[b][1], P[c][0], h, P[c][1], 0, n, 0); g.rgb(0x4a4c4e); }
     g.rgb(0xa8a69e); for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); g.quad(a[0], y0, a[1], b[0], y0, b[1], b[0], y1 + 0.3, b[1], a[0], y1 + 0.3, a[1], (b[1] - a[1]) / l, 0, -(b[0] - a[0]) / l); } }
-  // ---- JR尼崎駅の東側のホームの屋根 4 本：写真の位置と長さ（建物のデータにある所は描かない） ----
-  for (const [x0, z0, x1, z1, w, c] of PLAT) { const l = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(l / 8), ux = (x1 - x0) / l, uz = (z1 - z0) / l; for (let k = 0; k < n; k++) { const f = (k + 0.5) / n, x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f, d = l / n / 2 + 0.02, rot = Math.atan2(ux, uz); if (at(x, z)) continue; const g = C.at('big', x, z), t = C.at('tree', x, z); g.rgb(c); g.box(x, 5.0, z, w, 0.3, d * 2, rot, true); t.rgb(0x8c9294); for (const s of [-1, 1]) t.box(x + uz * s * w * 0.22, 0.9, z - ux * s * w * 0.22, 0.2, 4.1, 0.2, rot); } }
   // ---- 潮江公園 ----
   { const N = C.at('net', 40, 205), t = C.at('tree', 40, 205), P = FIELD, fence = (ax, az, bx, bz, h) => { const l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / 3)); for (let k = 0; k < n; k++) { const x0 = ax + ((bx - ax) * k) / n, z0 = az + ((bz - az) * k) / n, x1 = ax + ((bx - ax) * (k + 1)) / n, z1 = az + ((bz - az) * (k + 1)) / n; if (K.onAny(x0, z0, 0.7, null) || K.onAny(x1, z1, 0.7, null) || K.onAny((x0 + x1) / 2, (z0 + z1) / 2, 0.7, null)) continue; const nx = (z1 - z0) / (l / n), nz = -(x1 - x0) / (l / n); N.rgb(0x7a8a80); N.quad(x0, -0.1, z0, x1, -0.1, z1, x1, h, z1, x0, h, z0, nx, 0.1, nz, 0, 0, (l / n) * 0.55, h * 0.55); t.rgb(0x6c7a72); t.box(x0, -0.1, z0, 0.09, h + 0.1, 0.09); } };
     for (let i = 0; i < P.length; i += 2) { const j = (i + 2) % P.length, back = P[i + 1] > 238 && P[j + 1] > 238 && P[i] < 45 && P[j] < 45; fence(P[i], P[i + 1], P[j], P[j + 1], back ? 7 : 3); }
