@@ -186,7 +186,7 @@ export class CityKit {
       }
       this.sides(L, c);
     }
-    this.drawSides();
+    this.runWidths(); this.tick('roads2');
     // 橋・高架の下と横には、木・家・駐車場を置かない（橋の面から突き出る）
     for (const L of this.net.links) for (let i = 0; i < L.n; i++) if (L.up[i]) { const p = L.P[i], w = p[2] + EDGE + 3; for (let a = -w; a <= w; a += 2) for (let b = -w; b <= w; b += 2) if (a * a + b * b < w * w) this.mark(p[0] + a, p[1] + b, 8); }
     // 交差点・道の端の円：路面と同じ材質・同じ UV なので継ぎ目が見えない。外側に歩道の帯と縁石
@@ -202,18 +202,19 @@ export class CityKit {
       g = C.at('walk', x, z); g.rgb(0xd0ccc2); g.need(50, 144); { const k0 = g.n; for (let k = 0; k <= 24; k++) { const a = (k / 24) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a); for (const [q, d] of [[r, 0.0], [r + 2.6, 0.01]]) { const px = x + ca * q, pz = z + sa * q; g.v(px, yAt(px, pz) + d, pz, 0, 1, 0, px * 0.5, pz * 0.5); } } for (let k = 0; k < 24; k++) { const a = k0 + k * 2; g.i3(a, a + 2, a + 1); g.i3(a + 1, a + 2, a + 3); } }
       this.rim(x, z, r, yAt, y ?? this.gnd(x, z));
     }
+    this.tick('smooth'); this.smoothEdges(); this.tick('edges'); this.drawSides();
   }
   // 縁石 1 区間（道側の面と上の面。n は道から外へ向く向き）
   curb(g, ax, ay, az, bx, by, bz, nx, nz, h = 0.15) { g.quad(ax, ay, az, bx, by, bz, bx, by + h, bz, ax, ay + h, az, -nx, 0, -nz); g.quad(ax, ay + h, az, bx, by + h, bz, bx + nx * 0.18, by + h, bz + nz * 0.18, ax + nx * 0.18, ay + h, az + nz * 0.18, 0, 1, 0); }
   // 道の縁の点（線 L の点 i と i+1 の間の t、横 sd 側）
   edgeAt(L, sd, i, t) {
     const P = L.P, j = Math.min(i + 1, L.n - 1), p = P[i], q = P[j], u = 1 - t, H = sd < 0 ? L.hL : L.hR, bit = sd < 0 ? 1 : 2; let X = (L.nx[i] * u + L.nx[j] * t) * sd, Z = (L.nz[i] * u + L.nz[j] * t) * sd; const l = Math.hypot(X, Z) || 1; X /= l; Z /= l; const w = p[2] * u + q[2] * t + EDGE;
-    return { x: p[0] * u + q[0] * t + X * w, z: p[1] * u + q[1] * t + Z * w, X, Z, y: H[i] * u + H[j] * t + 0.02, s: L.s[i] * u + L.s[j] * t, cy: p[4] * u + q[4] * t, wk: Math.max(1.2, Math.min(5, p[3] * u + q[3] * t)), side: !!(p[5] & bit) && !!(q[5] & bit), w: 0 };
+    return { x: p[0] * u + q[0] * t + X * w, z: p[1] * u + q[1] * t + Z * w, X, Z, y: H[i] * u + H[j] * t + 0.02, s: L.s[i] * u + L.s[j] * t, cy: p[4] * u + q[4] * t, wk: Math.max(1.2, Math.min(5, p[3] * u + q[3] * t)), side: !!(p[5] & bit) && !!(q[5] & bit), w: 0, r: w, cx: p[0] * u + q[0] * t, cz: p[1] * u + q[1] * t };
   }
   // 道・交差点の円の縁から lim m 以内か（corridor.query と同じ形。はい・いいえだけなので、細かい格子で速く。cy が null なら高さを見ない）
   onAny(x, z, lim, cy) {
-    const CS = 10, c = this.corridor; if (!this.sg) { const m = new Map(); c.segs.forEach((s, k) => { const e = s.hw + 0.3; for (let a = Math.floor((Math.min(s.ax, s.bx) - e) / CS); a <= Math.floor((Math.max(s.ax, s.bx) + e) / CS); a++) for (let b = Math.floor((Math.min(s.az, s.bz) - e) / CS); b <= Math.floor((Math.max(s.az, s.bz) + e) / CS); b++) { const q = a * 65536 + b; (m.get(q) || m.set(q, []).get(q)).push(k); } }); this.sg = m; }
-    const A = this.sg.get(Math.floor(x / CS) * 65536 + Math.floor(z / CS)); if (!A) return false; const tol = c.leveled ? c.levelTol || 3.5 : 1e9;
+    const CS = 10, c = this.corridor, far = lim > 0.3; const mk = (pad) => { const m = new Map(); c.segs.forEach((s, k) => { const e = s.hw + pad; for (let a = Math.floor((Math.min(s.ax, s.bx) - e) / CS); a <= Math.floor((Math.max(s.ax, s.bx) + e) / CS); a++) for (let b = Math.floor((Math.min(s.az, s.bz) - e) / CS); b <= Math.floor((Math.max(s.az, s.bz) + e) / CS); b++) { const q = a * 65536 + b; (m.get(q) || m.set(q, []).get(q)).push(k); } }); return m; };
+    const A = (far ? this.sg2 || (this.sg2 = mk(3)) : this.sg || (this.sg = mk(0.3))).get(Math.floor(x / CS) * 65536 + Math.floor(z / CS)); if (!A) return false; const tol = c.leveled ? c.levelTol || 3.5 : 1e9;
     for (let k = 0; k < A.length; k++) { const s = c.segs[A[k]]; if (cy !== null && s.y != null && Math.abs(s.y - cy) > tol) continue; const dx = s.bx - s.ax, dz = s.bz - s.az, px = x - s.ax, pz = z - s.az, l2 = dx * dx + dz * dz; let t = l2 > 0 ? (px * dx + pz * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - dx * t, ez = pz - dz * t, r = s.hw + lim; if (ex * ex + ez * ez < r * r) return true; }
     return false;
   }
@@ -235,12 +236,44 @@ export class CityKit {
       close();
     }
   }
-  // 縁石・歩道を描く（sides で集めた線から）
+  // 歩道の幅を先に決め、道の折れた所の外側は円弧にする
+  runWidths() {
+    for (const { V } of this.runs) {
+      for (const e of V) if (e.side) e.w = this.walkW(e.x, e.z, e.X, e.Z, e.cy, e.wk);
+      for (let k = V.length - 2; k > 0; k--) { const a = V[k - 1], b = V[k], c = V[k + 1], N = [[a, b], [b, c]].map(([p, q]) => { let x = -(q.cz - p.cz), z = q.cx - p.cx; const l = Math.hypot(x, z) || 1, s = x * b.X + z * b.Z < 0 ? -1 : 1; return [(x / l) * s, (z / l) * s]; }), [n0, n1] = N, dt = n0[0] * n1[0] + n0[1] * n1[1]; if (dt > 0.985 || dt < -0.5 || (n1[0] - n0[0]) * (c.cx - a.cx) + (n1[1] - n0[1]) * (c.cz - a.cz) < 0) continue; const m = Math.ceil(Math.acos(dt) / 0.2), O = []; for (let i = 0; i <= m; i++) { let X = n0[0] * (1 - i / m) + n1[0] * (i / m), Z = n0[1] * (1 - i / m) + n1[1] * (i / m); const l = Math.hypot(X, Z) || 1; X /= l; Z /= l; O.push({ ...b, X, Z, x: b.cx + X * b.r, z: b.cz + Z * b.r, s: b.s + (i - m / 2) * 0.02 }); } V.splice(k, 1, ...O); }
+    }
+  }
+  // 縁の線（道の縁・交差点の円弧）の端どうしをつなぎ、つなぎ目のとがった所を外側へだけ広げてなめらかな曲線にする（走れる範囲は変えない。広げた分は路面で埋める）
+  smoothEdges() {
+    const PL = [...this.runs.map((r) => r.V), ...this.arcs.map((r) => r.V)], G = new Map(), E = [], REACH = 8, CAP = 2.6;
+    PL.forEach((V, k) => { for (const q of [0, 1]) { const e = q ? V.at(-1) : V[0], o = { e, k, q, id: E.length, to: null }; E.push(o); const c = Math.floor(e.x / 4) * 65536 + Math.floor(e.z / 4); (G.get(c) || G.set(c, []).get(c)).push(o); } });
+    const prs = []; for (const o of E) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const p of G.get((Math.floor(o.e.x / 4) + a) * 65536 + Math.floor(o.e.z / 4) + b) || []) if (p.id > o.id && p.k !== o.k && Math.abs(p.e.y - o.e.y) < 0.6) { const l = Math.hypot(p.e.x - o.e.x, p.e.z - o.e.z); if (l < 2.2) prs.push([l, o, p]); }
+    prs.sort((a, b) => a[0] - b[0]); for (const [, o, p] of prs) if (!o.to && !p.to) { o.to = p; p.to = o; }
+    // 端の近くの長い区間を 1m ほどに分ける
+    const mix = (a, b, t) => { const m = (k) => a[k] + (b[k] - a[k]) * t, X = m('X'), Z = m('Z'), l = Math.hypot(X, Z) || 1; return { x: m('x'), z: m('z'), X: X / l, Z: Z / l, y: m('y'), s: m('s'), cy: a.cy, w: m('w'), wk: a.wk, side: a.side, r: a.r, cx: a.cx, cz: a.cz, add: true }; };
+    PL.forEach((V, k) => { const n = V.length, D = [0]; for (let i = 1; i < n; i++) D.push(D[i - 1] + Math.hypot(V[i].x - V[i - 1].x, V[i].z - V[i - 1].z)); const T = D[n - 1], j0 = E[2 * k].to, j1 = E[2 * k + 1].to, near = (d) => (j0 && d < REACH) || (j1 && T - d < REACH), O = [V[0]]; for (let i = 1; i < n; i++) { const l = D[i] - D[i - 1]; if (l > 1.2 && l < 400) { const C = []; if (j0) for (let d = D[i - 1] + 1.3; d < Math.min(REACH + 1, D[i] - 0.4); d += 1.3) C.push(d); if (j1) for (let d = Math.max(T - REACH - 1, D[i - 1] + 0.4); d < D[i] - 0.4; d += 1.3) if (!C.length || d > C.at(-1) + 0.4) C.push(d); for (const d of C) O.push(mix(V[i - 1], V[i], (d - D[i - 1]) / l)); } O.push(V[i]); } V.length = 0; V.push(...O); let d = 0; V.forEach((e, i) => { if (i) d += Math.hypot(e.x - V[i - 1].x, e.z - V[i - 1].z); e.k = near(d) ? Math.min(1, Math.max(0, (REACH - Math.min(j0 ? d : 99, j1 ? T - d : 99)) / 4)) : 0; }); });
+    // つながった列ごとにならす
+    const used = new Set(); this.edgeMoved = 0;
+    const run = (k0, q0) => { const L = []; let k = k0, q = q0, cyc = false; for (;;) { used.add(k); const V = PL[k], A = q ? [...V].reverse() : V, o = E[2 * k + (q ? 0 : 1)]; A.forEach((e, i) => { if (i === 0 && L.length) { const p = L.at(-1); const X = p.X + e.X, Z = p.Z + e.Z, l = Math.hypot(X, Z) || 1; p.x = (p.x + e.x) / 2; p.z = (p.z + e.z) / 2; p.X = X / l; p.Z = Z / l; p.k = 1; e.same = p; } else L.push(e); }); const p = o.to; if (!p) break; if (used.has(p.k)) { if (p.k === k0 && p.q === q0 && L.length > 4) { cyc = true; const a = L[0], b = L.at(-1), X = a.X + b.X, Z = a.Z + b.Z, l = Math.hypot(X, Z) || 1; a.x = (a.x + b.x) / 2; a.z = (a.z + b.z) / 2; a.X = X / l; a.Z = Z / l; a.k = 1; b.same = a; L.pop(); } break; } k = p.k; q = p.q; }
+      const n = L.length; if (n < 3) return; for (const e of L) { e.ox = e.x; e.oz = e.z; e.m = 0; }
+      let act = []; for (let j = cyc ? 0 : 1; j < (cyc ? n : n - 1); j++) if (L[j].k) { const e = L[j], a = L[(j + n - 1) % n], b = L[(j + 1) % n], la = Math.hypot(a.x - e.x, a.z - e.z) || 1e-6, lb = Math.hypot(b.x - e.x, b.z - e.z) || 1e-6; act.push([e, a, b, la / (la + lb)]); }
+      for (let it = 0; it < 50; it++) for (let j = 0; j < act.length; j++) { const Q = act[j], e = Q[0], a = Q[1], b = Q[2], t = Q[3], o = ((a.x + (b.x - a.x) * t - e.x) * e.X + (a.z + (b.z - a.z) * t - e.z) * e.Z) * 0.8 * e.k; if (o > 0.001 && e.m < CAP) { const m = Math.min(CAP - e.m, o); e.m += m; e.x += e.X * m; e.z += e.Z * m; } }
+      for (const e of L) if (e.m > 0.3 && this.look(e.x + e.X * 0.4, e.z + e.Z * 0.4) & 1) { const f = 0.3 / e.m; e.x = e.ox + (e.x - e.ox) * f; e.z = e.oz + (e.z - e.oz) * f; e.m = 0.3; }
+      for (let j = 0; j < n; j++) { const e = L[j]; if (e.m > 0.02) this.edgeMoved++; if (!e.k) continue; const a = L[cyc ? (j + n - 1) % n : Math.max(0, j - 1)], b = L[cyc ? (j + 1) % n : Math.min(n - 1, j + 1)]; let X = -(b.z - a.z), Z = b.x - a.x; const l = Math.hypot(X, Z); if (l < 0.05) continue; if (X * e.X + Z * e.Z < 0) { X = -X; Z = -Z; } e.NX = X / l; e.NZ = Z / l; }
+      for (const e of L) { if (e.NX != null) { e.X = e.NX; e.Z = e.NZ; } if (e.m) e.w = e.w - e.m > 0.3 ? e.w - e.m : 0; } };
+    PL.forEach((V, k) => { if (used.has(k)) return; if (!E[2 * k].to) run(k, 0); else if (!E[2 * k + 1].to) run(k, 1); }); PL.forEach((V, k) => { if (!used.has(k)) run(k, 0); });
+    for (const V of PL) { for (const e of V) if (e.same) { const p = e.same; e.x = p.x; e.z = p.z; e.X = p.X; e.Z = p.Z; e.ox = p.ox; e.oz = p.oz; e.m = p.m; e.w = Math.min(e.w || p.w, p.w || e.w); }
+      for (let i = V.length - 2; i > 0; i--) { const e = V[i], a = V[i - 1], b = V[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z); if (e.add && !(e.m > 0.02) && !(a.m > 0.02) && !(b.m > 0.02) && (l < 3.5 ? 0.985 : l < 9 ? 0.9995 : 2) < Math.min(e.X * a.X + e.Z * a.Z, e.X * b.X + e.Z * b.Z)) V.splice(i, 1); } }
+  }
+  // 縁石・歩道を描く（sides・rim で集め、smoothEdges でつないだ線から）
   drawSides() {
-    const C = this.C;
-    for (const { L, V } of this.runs) {
-      const dy = (L.id % 4) * 0.004; for (const e of V) { e.y0 = e.y; if (e.side) e.w = this.walkW(e.x, e.z, e.X, e.Z, e.cy, e.wk); if (e.w) { const x = e.x + e.X * e.w, z = e.z + e.Z * e.w; e.o = [x, this.gnd(x, z) + 0.17 + dy, z]; } else e.o = [e.x + e.X * 0.18, e.y + 0.15 + dy, e.z + e.Z * 0.18]; }
-      for (let k = 0; k < V.length - 1; k++) { const a = V[k], b = V[k + 1], g = C.at('prop', a.x, a.z); g.rgb(0xb2b2ae); this.curb(g, a.x, a.y, a.z, b.x, b.y, b.z, a.X, a.Z); if (!a.w && !b.w) continue; const G = C.at('walk', a.x, a.z); G.rgb(0xe6e2da); G.quad(a.x, a.y + 0.15 + dy, a.z, b.x, b.y + 0.15 + dy, b.z, ...b.o, ...a.o, 0, 1, 0, a.s * 0.5, 0, b.s * 0.5, Math.max(a.w, b.w) * 0.5); }
+    const C = this.C, U = 1 / 9.5;
+    for (const { L, V, r } of [...this.runs, ...this.arcs]) {
+      const dy = L ? (L.id % 4) * 0.004 : 0.012; for (const e of V) { e.y0 = e.y; if (e.w) { const x = e.x + e.X * e.w, z = e.z + e.Z * e.w; e.o = [x, this.gnd(x, z) + 0.17 + dy, z]; } else e.o = [e.x + e.X * 0.18, e.y + 0.15 + dy, e.z + e.Z * 0.18]; }
+      for (let k = 0; k < V.length - 1; k++) { const a = V[k], b = V[k + 1], g = C.at('prop', a.x, a.z); if (Math.abs(a.x - b.x) + Math.abs(a.z - b.z) < 0.01) continue; g.rgb(0xb2b2ae); this.curb(g, a.x, a.y, a.z, b.x, b.y, b.z, (a.X + b.X) / 2, (a.Z + b.Z) / 2);
+        if (a.m > 0.02 || b.m > 0.02) { const R = C.at('road', a.x, a.z), p = [a.m ? a.ox - a.X * 0.1 : a.x, a.m ? a.oz - a.Z * 0.1 : a.z], q = [b.m ? b.ox - b.X * 0.1 : b.x, b.m ? b.oz - b.Z * 0.1 : b.z], up = (b.x - a.x) * (p[1] - a.z) - (b.z - a.z) * (p[0] - a.x); R.rgb(ROAD); R.need(4, 6); const k0 = R.n; for (const [x, z, y] of [[a.x, a.z, a.y], [b.x, b.z, b.y], [q[0], q[1], b.y], [p[0], p[1], a.y]]) R.v(x, y + 0.008, z, 0, 1, 0, x * U, z * U); if (up < 0) { R.i3(k0, k0 + 1, k0 + 2); R.i3(k0, k0 + 2, k0 + 3); } else { R.i3(k0, k0 + 2, k0 + 1); R.i3(k0, k0 + 3, k0 + 2); } }
+        if (!a.w && !b.w) continue; const G = C.at('walk', a.x, a.z); G.rgb(0xe6e2da); G.quad(a.x, a.y + 0.15 + dy, a.z, b.x, b.y + 0.15 + dy, b.z, ...b.o, ...a.o, 0, 1, 0, a.s * 0.5, 0, b.s * 0.5, Math.max(a.w, b.w) * 0.5); }
+      void r;
     }
   }
   // 交差点の円の外側：縁石と歩道（両側の道の歩道の幅をなめらかにつなぐ）
@@ -249,10 +282,10 @@ export class CityKit {
     const find = (a, b) => { for (let k = 0; k < 6; k++) { const m = (a + b) / 2; if (cov(m)) a = m; else b = m; } return b; }, st = (Math.PI * 2) / N, base = Math.max(0, k0); let arc = null; const arcs = [];
     for (let j = 0; j <= N; j++) { const k = base + j, a = k * st, o = S[k % N]; if (!o) { if (!arc) arc = j ? [find(a - st, a)] : []; arc.push(a); } else if (arc) { arc.push(find(a, a - st)); arcs.push(arc); arc = null; } } if (arc) arcs.push(arc);
     const near = (e) => { let b = null, bd = 2.2; for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) for (const q of this.ends.get((Math.floor(e.x / 4) + u) * 65536 + Math.floor(e.z / 4) + v) || []) { const d = Math.hypot(q.x - e.x, q.z - e.z); if (d < bd) { bd = d; b = q; } } return b ? b.w : 0; };
-    const g = C.at('prop', x, z), G = C.at('walk', x, z);
-    for (const A of arcs) {
-      if ((A.at(-1) - A[0]) * r < 0.25) continue; const E = A.map(at), w0 = near(E[0]), w1 = near(E.at(-1)), n = E.length; E.forEach((e, i) => { const u = i / (n - 1), w = w0 * (1 - u) + w1 * u; e.y = yAt(e.x, e.z) + 0.02; e.w = w > 0.3 ? this.walkW(e.x, e.z, e.X, e.Z, cy, w) : 0; const q = Math.max(0.18, e.w), X = e.x + e.X * q, Z = e.z + e.Z * q; e.o = [X, e.w ? yAt(X, Z) + 0.182 : e.y + 0.15, Z]; });
-      for (let i = 0; i < n - 1; i++) { const a = E[i], b = E[i + 1]; g.rgb(0xb2b2ae); this.curb(g, a.x, a.y, a.z, b.x, b.y, b.z, (a.X + b.X) / 2, (a.Z + b.Z) / 2); if (a.w || b.w) { G.rgb(0xe6e2da); G.quad(a.x, a.y + 0.162, a.z, b.x, b.y + 0.162, b.z, ...b.o, ...a.o, 0, 1, 0, A[i] * r * 0.5, 0, A[i + 1] * r * 0.5, Math.max(a.w, b.w) * 0.5); } }
+    void C; this.arcs || (this.arcs = []);
+    for (const A0 of arcs) {
+      if ((A0.at(-1) - A0[0]) * r < 0.25) continue; const A = [A0[0]], mid = new Set(); for (let i = 1; i < A0.length; i++) { const l = (A0[i] - A0[i - 1]) * r, m = Math.max(1, Math.ceil(l / 1.3)); for (let q = 1; q <= m; q++) { if (q < m) mid.add(A.length); A.push(A0[i - 1] + ((A0[i] - A0[i - 1]) * q) / m); } }
+      const E = A.map(at), w0 = near(E[0]), w1 = near(E.at(-1)), n = E.length; E.forEach((e, i) => { const u = i / (n - 1), w = w0 * (1 - u) + w1 * u; e.y = yAt(e.x, e.z) + 0.02; e.s = A[i] * r; e.cy = cy; if (mid.has(i)) { e.add = true; return; } e.w = w > 0.3 ? this.walkW(e.x, e.z, e.X, e.Z, cy, w) : 0; }); for (const i of mid) E[i].w = Math.min(E[i - 1].w, (E[i + 1] || E[i - 1]).w ?? 9); this.arcs.push({ V: E, r });
     }
   }
   // 歩道と車道の間：地区と道幅で変える（池袋より細かく）
@@ -355,17 +388,25 @@ export class CityKit {
       const minor = 0.62 * L.hw;
       const lineTo = (o, w, col, kind) => { // kind: 0 外側線 1 中央線・車線（細い脇道の口では切らない）
         const fo = typeof o === 'function' ? o : () => o; let run = null; const flush = (s) => { if (run != null && s - run > 0.4) { const g = C.at('paint', L.mx, L.mz); g.rgb(col); if (kind === 2) { for (let a = run; a < s; a += 0.5) { const v = ph(a); if (v < 5) { let b = a; while (b < s && ph(b) < 5) b += 0.5; this.strip(g, L, a, Math.min(b, s), (p) => fo(p) - w / 2, (p) => fo(p) + w / 2, 2.6); a = b; } } } else this.strip(g, L, run, s, (p) => fo(p) - w / 2, (p) => fo(p) + w / 2, 3.2); } run = null; };
-        for (let k = 0; k <= n; k++) { const s = s0 + ((s1 - s0) * k) / n, p = N.at(L, s), q = fo(p); const x = p.x + p.nx * q, z = p.z + p.nz * q, h = N.inside(L, x, z, p.nz, -p.nx, p.y, kind > 0, kind ? 0 : 0.15), par = N.par; const ope = kind === 0 && !p.up && (q < 0 ? L.openL : L.openR); const hide = kind === 1 && this.look(x, z) & 32 ? true : kind ? h > minor || (par && k > 0 && k < n) : h > 0 || par > 0 || (ope && ope[p.t < 0.5 ? p.i : p.i + 1]); if (hide) flush(s - (s1 - s0) / n / 2); else if (run == null) run = k ? s - (s1 - s0) / n / 2 : s; }
+        for (let k = 0; k <= n; k++) { const s = s0 + ((s1 - s0) * k) / n, p = N.at(L, s), q = fo(p); const x = p.x + p.nx * q, z = p.z + p.nz * q, h = N.inside(L, x, z, p.nz, -p.nx, p.y, kind > 0, kind ? 0 : 0.15), par = N.par; const ope = kind === 0 && !p.up && (q < 0 ? L.openL : L.openR); const hide = kind === 0 && !p.up ? true : kind === 1 && this.look(x, z) & 32 ? true : kind ? h > minor || (par && k > 0 && k < n) : h > 0 || par > 0 || (ope && ope[p.t < 0.5 ? p.i : p.i + 1]); if (hide) flush(s - (s1 - s0) / n / 2); else if (run == null) run = k ? s - (s1 - s0) / n / 2 : s; }
         flush(s1);
       };
-      for (const sd of [-1, 1]) lineTo((p) => sd * (p.hw - 0.25), 0.15, WHITE, 0);
+      if (L.anyUp) for (const sd of [-1, 1]) lineTo((p) => sd * (p.hw - 0.25), 0.15, WHITE, 0); // 橋の上（地上は下の edgeLines）
       if (L.hw < 2.45) continue; // 細い道は外側線だけ
       if (L.one) { for (let k = 1; k < L.lanes; k++) lineTo((p) => -p.hw + 0.3 + ((2 * p.hw - 0.6) * k) / L.lanes, 0.13, WHITE, 2); continue; }
       if (wide) { lineTo(-0.16, 0.13, YELLOW, 1); lineTo(0.16, 0.13, YELLOW, 1); } else if (L.hw >= 3.4 && hash(L.id, 5) < 0.35) lineTo(0, 0.14, YELLOW, 1); else lineTo(0, 0.13, WHITE, 2);
       for (let k = 1; k < L.lanes; k++) for (const sd of [-1, 1]) lineTo((p) => sd * (0.2 + ((p.hw - 0.5) * k) / L.lanes), 0.12, WHITE, 2);
     }
-    for (const J of this.big) for (const l of J.legs) this.legPaint(J, l);
+    this.edgeLines(); for (const J of this.big) for (const l of J.legs) this.legPaint(J, l);
     // 中央分離帯のない広い道の導流帯などは省く
+  }
+  // 外側線：縁石の線から 0.85m 内側に引く（曲がりは縁石と同じなめらかな線）。交差点の円の中・ほかの道の中では引かない
+  edgeLines() {
+    const N = this.net; for (const { L, V, sd } of this.runs) {
+      const s0 = L.trim[0], s1 = L.len - L.trim[1]; if (s1 - s0 < 1 || L.inner) continue; let Q = []; const flush = () => { let l = 0; for (let i = 1; i < Q.length; i++) l += Math.hypot(Q[i].x - Q[i - 1].x, Q[i].z - Q[i - 1].z); if (l > 2.5) { const g = this.C.at('paint', Q[0].x, Q[0].z); g.rgb(WHITE); for (let i = 1; i < Q.length; i++) { const a = Q[i - 1], b = Q[i], w = 0.075; g.quad(a.x - a.X * w, a.y, a.z - a.Z * w, a.x + a.X * w, a.y, a.z + a.Z * w, b.x + b.X * w, b.y, b.z + b.Z * w, b.x - b.X * w, b.y, b.z - b.Z * w, 0, 1, 0); } } Q = []; };
+      const put = (x, z, X, Z, s, cy) => { if (s < s0 || s > s1) return flush(); const p = N.at(L, s); if (this.nearDisc(x, z, -0.2) || N.inside(L, x, z, p.nz, -p.nx, cy, false, 0.15) > 0 || N.par > 0) return flush(); Q.push({ x, z, X, Z, y: this.yAt(L, p, sd * (p.hw - 0.25)) }); };
+      for (let i = 0; i < V.length; i++) { const e = V[i], f = V[i + 1], x = e.x - e.X * 0.85, z = e.z - e.Z * 0.85; put(x, z, e.X, e.Z, e.s, e.cy); if (!f) break; const x1 = f.x - f.X * 0.85, z1 = f.z - f.Z * 0.85, m = Math.floor(Math.hypot(x1 - x, z1 - z) / 3); for (let k = 1; k <= m; k++) { const t = k / (m + 1), X = e.X + (f.X - e.X) * t, Z = e.Z + (f.Z - e.Z) * t, l = Math.hypot(X, Z) || 1; put(x + (x1 - x) * t, z + (z1 - z) * t, X / l, Z / l, e.s + (f.s - e.s) * t, e.cy); } } flush();
+    }
   }
   legPaint(J, l) {
     const { L, e } = l, N = this.net, C = this.C, S = (d) => (e ? L.len - d : d), fwd = e ? 1 : -1; // fwd：交差点へ向かう向きが link の向きと同じか
@@ -389,7 +430,7 @@ export class CityKit {
   signals() {
     this.tick('signals'); const lens = [0, 1].map(() => ({ g: { P: [], h: [] }, y: { P: [], h: [] }, r: { P: [], h: [] } })); let count = 0;
     const put = (J, l, x, z, y, fx, fz, lx, lz, reach) => { // f：車の進む向き、l：車道の側へ向く向き
-      const c = this.corridor; c.levelY = y; let k = 0; while (c.query(x, z).d < 0.45 && k++ < 8) { x -= lx * 0.5; z -= lz * 0.5; reach += 0.5; } if (k >= 8 || (this.look(x, z) & 1)) return false;
+      const c = this.corridor; c.levelY = y; let k = 0; while (c.query(x, z).d < 0.65 && k++ < 8) { x -= lx * 0.5; z -= lz * 0.5; reach += 0.5; } if (k >= 8 || (this.look(x, z) & 1)) return false;
       const yb = this.gnd(x, z), g = this.C.at('tree', x, z); this.posts.push([x, z, yb, 'signal']); const hx = x + lx * reach, hz = z + lz * reach, H = yb + 5.7, rot = Math.atan2(-fx, -fz); g.rgb(0x8d9296);
       g.cyl(x, yb, z, 0.13, 0.1, 6.4, 6); g.beam(x, H + 0.32, z, hx, H + 0.32, hz, 0.1); g.beam(x, H - 0.5, z, x + lx * reach * 0.4, H + 0.3, z + lz * reach * 0.4, 0.06);
       g.rgb(0x3a3e40); g.box(hx, H - 0.23, hz, 1.34, 0.46, 0.22, rot); g.rgb(0x26282a); for (const o of [-0.42, 0, 0.42]) { const rx = Math.cos(rot) * o, rz = -Math.sin(rot) * o; g.box(hx + rx - fx * 0.22, H + 0.14, hz + rz - fz * 0.22, 0.4, 0.05, 0.28, rot); }
@@ -401,9 +442,9 @@ export class CityKit {
       if (!l.signal) continue; const { L } = l; if (L.one && L.twin !== (l.e ? 1 : -1)) continue; // 出ていくだけの車線
       const f = [l.ux, l.uz], lf = [f[1], -f[0]]; // 進む向きと左
       let opp = null, bc = 0.8; for (const m of J.legs) { if (m === l || !m.stop) continue; const c = -(m.ux * f[0] + m.uz * f[1]); if (c > bc) { bc = c; opp = m; } }
-      const T = opp ? opp.at(Math.max(1, opp.d0 + 0.6)) : l.at(l.stop + 0.4), y = T.y, w = T.hw + EDGE + 0.55, sg = T.nx * lf[0] + T.nz * lf[1] > 0 ? 1 : -1, x = T.x + T.nx * sg * w, z = T.z + T.nz * sg * w;
+      const T = opp ? opp.at(Math.max(1, opp.d0 + 0.6)) : l.at(l.stop + 0.4), y = T.y, w = T.hw + EDGE + 0.75, sg = T.nx * lf[0] + T.nz * lf[1] > 0 ? 1 : -1, x = T.x + T.nx * sg * w, z = T.z + T.nz * sg * w;
       put(J, l, x, z, y, f[0], f[1], -T.nx * sg, -T.nz * sg, Math.min(5.5, T.hw * 0.62 + 1));
-      if (opp && l.w >= 5.5) { const q = l.at(l.stop + 0.2), s2 = q.nx * lf[0] + q.nz * lf[1] > 0 ? 1 : -1, w2 = q.hw + EDGE + 0.55; put(J, l, q.x + q.nx * s2 * w2, q.z + q.nz * s2 * w2, q.y, f[0], f[1], -q.nx * s2, -q.nz * s2, 3.2); }
+      if (opp && l.w >= 5.5) { const q = l.at(l.stop + 0.2), s2 = q.nx * lf[0] + q.nz * lf[1] > 0 ? 1 : -1, w2 = q.hw + EDGE + 0.75; put(J, l, q.x + q.nx * s2 * w2, q.z + q.nz * s2 * w2, q.y, f[0], f[1], -q.nx * s2, -q.nz * s2, 3.2); }
     }
     const off = { g: 0x0a2a20, y: 0x2c2008, r: 0x2c0a0a }, on = { g: 0x30ffc0, y: 0xffb81a, r: 0xff2a20 }; this.sigM = lens.map((G) => ({}));
     lens.forEach((G, gi) => { for (const q of ['g', 'y', 'r']) {
@@ -434,6 +475,8 @@ export class CityKit {
     else if (type === 'quay') { g.cyl(x, y, z, 0.1, 0.06, H, 6); e.blob(x, y + H + 0.2, z, 0.24, 0.24, 0.24, 1, 1, 7, 4); this.haloAt(x, y + H + 0.2, z, col, 0.8); this.pool(x, z, tx, tz, 13, 13, col, 0.3); }
   }
   lantern(x, y, z, r = 0.3, col = 0xff3a20) { const e = this.C.at('glow', x, z), g = this.C.at('two', x, z); e.rgb(col); e.blob(x, y, z, r, r * 1.05, r, 0.75, 1.25, 7, 4); g.rgb(0xe0b040); g.cyl(x, y + r * 0.85, z, r * 0.5, r * 0.5, r * 0.25, 6); g.cyl(x, y - r * 1.1, z, r * 0.5, r * 0.5, r * 0.25, 6); }
+  // 交差点の円の縁から m 以内か
+  nearDisc(x, z, m) { if (!this.dg) { this.dg = new Map(); for (const D of this.discs) { const k = Math.floor(D[0] / 24) * 65536 + Math.floor(D[1] / 24); (this.dg.get(k) || this.dg.set(k, []).get(k)).push(D); } } const a = Math.floor(x / 24), b = Math.floor(z / 24); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const D of this.dg.get((a + i) * 65536 + b + j) || []) if (Math.hypot(D[0] - x, D[1] - z) < D[2] + m) return true; return false; }
   lampType(L) { const s = L.style; if (s === 'china') return ['china', 17, 2]; if (s === 'shopping' && districtOf(this.area, L.mx, L.mz).id === 'motomachi') return ['moto', 18, 2]; if (s === 'historic') return L.hw > 5.6 && this.style2 !== 'x' && districtOf(this.area, L.mx, L.mz).id === 'nihonodori' ? ['globe', 24, 2] : ['gas', 20, 2]; if (s === 'waterfront') return L.hw > 5 ? ['led', 32, 2] : ['globe', 24, 2]; if (s === 'port') return ['sodium', 36, 1]; if (s === 'factory') return L.hw > 5 ? ['sodium', 34, 1] : ['small', 27, 1]; if (L.hw > 4.4) return ['led', L.hw > 6 ? 32 : 30, L.hw > 6 ? 2 : 1]; return ['small', 26, 1]; }
   lights(skip = () => false) {
     this.tick('lights'); const N = this.net, c = this.corridor;
@@ -442,9 +485,10 @@ export class CityKit {
       if (poles && L.hw <= 5) continue; // 電柱に付く防犯灯（utility）
       for (let k = Math.ceil(a / (st / (both > 1 ? 1 : 1))); k * st <= b; k++) for (const sd of both > 1 ? [-1, 1] : [k % 2 ? 1 : -1]) {
         const s0 = (k * st + (both > 1 && sd > 0 ? 0 : 0) - L.phase) * d;
-        for (const ds of [0, 3, -3, 6, -6]) {
-          const s = s0 + ds; if (s < 1 || s > L.len - 1) continue; const p = N.at(L, s); if (p.up && p.y > 1.5) break; const walk = p.bits & (sd < 0 ? 1 : 2), o = p.hw + EDGE + (walk ? 0.62 : 0.5), x = p.x + p.nx * sd * o, z = p.z + p.nz * sd * o; c.levelY = p.y;
-          if (c.query(x, z).d < 0.3 || (this.look(x, z) & 9) || skip(x, z)) continue; this.lamp(p.up ? 'led' : type, x, z, -p.nx * sd, -p.nz * sd, p.up ? p.y : this.gnd(x, z)); this.mark(x, z, 8); break;
+        for (const ds of [0, 3, -3, 6, -6, 9, -9]) {
+          const s = s0 + ds; if (s < 1 || s > L.len - 1) continue; const p = N.at(L, s); if (p.up && p.y > 1.5) break; const walk = p.bits & (sd < 0 ? 1 : 2); let o = p.hw + EDGE + 0.75, x, z, q = 0; c.levelY = p.y; for (; q < 4; q++, o += 0.3) { x = p.x + p.nx * sd * o; z = p.z + p.nz * sd * o; if (c.query(x, z).d >= 0.65) break; }
+          // 角のすぐ脇には立てない（後ろから見る車に重なる）
+          void walk; if (q > 3 || (this.look(x, z) & 9) || skip(x, z) || (!p.up && this.nearDisc(x, z, 4.5))) continue; this.lamp(p.up ? 'led' : type, x, z, -p.nx * sd, -p.nz * sd, p.up ? p.y : this.gnd(x, z)); this.mark(x, z, 8); break;
         }
       }
     }
@@ -456,7 +500,7 @@ export class CityKit {
     for (const L of N.links) {
       const sd = this.poleSide(L); if (!sd || L.inner || L.len < 14) continue; const cnt = Math.max(1, Math.round(L.len / 31)); let prev = null;
       for (let k = 0; k <= cnt; k++) {
-        let ok = null; for (const ds of [0, 2.5, -2.5, 5, -5]) { const s = Math.min(L.len - 4, Math.max(4, (L.len * k) / cnt + ds)), p = N.at(L, s); if (p.up) continue; const o = p.hw + EDGE + 0.42, x = p.x + p.nx * sd * o, z = p.z + p.nz * sd * o; c.levelY = p.y; if (c.query(x, z).d < 0.25 || (this.look(x, z) & 9)) continue; ok = { x, z, p, y: this.gnd(x, z), rx: -p.nx * sd, rz: -p.nz * sd }; break; }
+        let ok = null; for (const ds of [0, 2.5, -2.5, 5, -5]) { const s = Math.min(L.len - 4, Math.max(4, (L.len * k) / cnt + ds)), p = N.at(L, s); if (p.up) continue; let o = p.hw + EDGE + 0.75, x, z, q = 0; c.levelY = p.y; for (; q < 3; q++, o += 0.3) { x = p.x + p.nx * sd * o; z = p.z + p.nz * sd * o; if (c.query(x, z).d >= 0.65) break; } if (q > 2 || (this.look(x, z) & 9)) continue; ok = { x, z, p, y: this.gnd(x, z), rx: -p.nx * sd, rz: -p.nz * sd }; break; }
         if (!ok) { prev = null; continue; } if (prev && Math.hypot(ok.x - prev.x, ok.z - prev.z) < 12) continue;
         const { x, z, y, rx, rz } = ok, g = this.C.at('tree', x, z), tx = -rz, tz = rx; g.rgb(0x86847e); g.cyl(x, y, z, 0.17, 0.11, 10.6, 6); g.rgb(0x6c6e70); for (const h of [10, 9.2]) g.beam(x - rx * 0.9, y + h, z - rz * 0.9, x + rx * 0.9, y + h, z + rz * 0.9, 0.09); g.rgb(0xd8b020); g.cyl(x, y + 0.5, z, 0.175, 0.172, 1.1, 6); n++; this.posts.push([x, z, y, 'pole']);
         if (hash(x, z) < 0.45) { g.rgb(0x9a9ea0); g.cyl(x + tx * 0.42, y + 7.3, z + tz * 0.42, 0.3, 0.3, 0.95, 7, true); } if (hash(z, x) < 0.35) { const G = this.C.at('two', x, z); G.rgb(0xe8e4d8); G.quad(x + rx * 0.2 - tx * 0.18, y + 2.2, z + rz * 0.2 - tz * 0.18, x + rx * 0.2 + tx * 0.18, y + 2.2, z + rz * 0.2 + tz * 0.18, x + rx * 0.2 + tx * 0.18, y + 3.4, z + rz * 0.2 + tz * 0.18, x + rx * 0.2 - tx * 0.18, y + 3.4, z + rz * 0.2 - tz * 0.18, rx, 0, rz); }
@@ -480,8 +524,9 @@ export class CityKit {
 
   // ---- 木（幹・枝と葉の塊。葉はすき間のある絵）。形：丸い木・ほうき形（けやき）・縦長・とがった木・銀杏 ----
   tree(x, z, h, y, kind = 'leaf') {
-    if (this.onAny(x, z, kind === 'street' || kind === 'ginkgo' ? 0.4 : 1.1, null)) return; // 走れる範囲には立てない（並木は歩道の車道寄り）
-    const C = this.C, g = C.at('tree', x, z), L = C.at('leaf', x, z), F = C.at('leafF', x, z), a = hash(x, z), b = hash(z, x * 1.3), t = b * 6.28, gk = kind === 'ginkgo', form = gk ? 4 : kind === 'cone' ? 3 : kind === 'street' ? (a < 0.6 ? 1 : 2) : a < 0.42 ? 0 : a < 0.68 ? 1 : a < 0.88 ? 2 : 3;
+    const C = this.C, g = C.at('tree', x, z), L = C.at('leaf', x, z), F = C.at('leafF', x, z), a = hash(x, z), b = hash(z, x * 1.3), t = b * 6.28, gk = kind === 'ginkgo', f0 = gk ? 4 : kind === 'cone' ? 3 : kind === 'street' ? (a < 0.6 ? 1 : 2) : a < 0.42 ? 0 : a < 0.68 ? 1 : a < 0.88 ? 2 : 3;
+    if (this.onAny(x, z, 0.7, null)) return; let form = f0; { // 葉が走れる範囲の上（4m より低い所）に出ないよう、細い形・小さい木にかえる
+      const fits = (f, q) => { const [r, lo] = [[0.4, 0.4], [0.38, 0.53], [0.26, 0.33], [0.21, 0.17], [0.19, 0.25]][f]; return q * lo > 4 || !this.onAny(x, z, q * r, null); }; if (!fits(form, h)) { if (!gk && fits(2, h)) form = 2; else if (fits(gk ? 4 : 2, h * 0.78)) { form = gk ? 4 : 2; h *= 0.78; } else return; } }
     const c = gk ? [0xf0bc30, 0xe0a828, 0xd8c04a][Math.floor(b * 3)] : form === 3 ? 0x4c7a58 : [0x6e9c4c, 0x86a452, 0x5c9058, 0x98a850][Math.floor(b * 3.99)], k = 0.82 + a * 0.3, B = (dx, dy, dz, rx, ry, lo = 1.12, hi = 0.78, seg = 8, rows = 4) => L.blob(x + dx, y + dy, z + dz, rx, ry, rx, lo, hi, seg, rows, gk ? 0.11 : 0.18, 1), R = (q, r) => [Math.cos(t + q) * r, Math.sin(t + q) * r];
     g.rgb(gk ? 0x7a6a58 : 0x64523f); L.rgb(c, k); F.rgb(c, k * 0.62);
     if (form === 4) { g.cyl(x, y - 0.3, z, 0.17, 0.05, h * 0.86, 5); for (const [f, r, q] of [[0.38, 0.135, 0], [0.47, 0.15, 2.1], [0.58, 0.14, 4.2], [0.7, 0.11, 1], [0.82, 0.075, 3], [0.92, 0.04, 5]]) { const [X, Z] = R(q, h * r * 0.28); B(X, h * f, Z, h * r, h * 0.125, 1.12, 0.92, f > 0.75 ? 6 : 8, 4); } F.blob(x, y + h * 0.6, z, h * 0.15, h * 0.38, h * 0.15, 1.1, 0.8, 6, 4); return; }
@@ -497,7 +542,7 @@ export class CityKit {
     for (const L of N.links) {
       if (L.inner || L.anyUp) continue; const id = districtOf(this.area, L.mx, L.mz)?.id, gk = id === 'nihonodori' || id === 'yamashita', ok = gk ? L.hw > 3.4 : ['office', 'waterfront', 'historic', 'station'].includes(L.style) ? L.hw > 5 : L.hw > 6.6 && L.style !== 'port'; if (!ok) continue;
       const st = gk ? 11 : 16, d = L.dir, a = Math.min(L.phase, L.phase + d * L.len), b = Math.max(L.phase, L.phase + d * L.len);
-      for (let k = Math.ceil(a / st); k * st <= b; k++) for (const sd of [-1, 1]) { const s = (k * st + 5 - L.phase) * d; if (s < 6 || s > L.len - 6) continue; const p = N.at(L, s), w = p.bits & (sd < 0 ? 1 : 2), o = p.hw + EDGE + (w && p.wk > 2 ? 1.1 : 1.5), x = p.x + p.nx * sd * o, z = p.z + p.nz * sd * o; c.levelY = p.y; if (c.query(x, z).d < 0.9 || (this.look(x, z) & 9) || (this.look(x + p.nx * sd * 1.6, z + p.nz * sd * 1.6) & 1)) continue; this.tree(x, z, gk ? 7.4 + hash(x, z) * 2 : 5.4 + hash(x, z) * 1.5, this.gnd(x, z), gk ? 'ginkgo' : 'street'); this.mark(x, z, 8); }
+      for (let k = Math.ceil(a / st); k * st <= b; k++) for (const sd of [-1, 1]) { const s = (k * st + 5 - L.phase) * d; if (s < 6 || s > L.len - 6) continue; const p = N.at(L, s), w = p.bits & (sd < 0 ? 1 : 2), o = p.hw + EDGE + (w && p.wk > 2 ? 1.5 : 1.7), x = p.x + p.nx * sd * o, z = p.z + p.nz * sd * o; c.levelY = p.y; if (c.query(x, z).d < 0.9 || (this.look(x, z) & 9) || (this.look(x + p.nx * sd * 1.6, z + p.nz * sd * 1.6) & 1)) continue; this.tree(x, z, gk ? 7.4 + hash(x, z) * 2 : 5.4 + hash(x, z) * 1.5, this.gnd(x, z), gk ? 'ginkgo' : 'street'); this.mark(x, z, 8); }
     }
   }
 
@@ -552,7 +597,7 @@ export class CityKit {
         for (let i = 0; i <= n; i++) {
           const p = N.at(L, (L.len * i) / n), wk = p.bits & (sd < 0 ? 1 : 2) ? Math.max(1.2, Math.min(5, p.wk)) : 0, o = p.hw + EDGE + wk + 0.15, X = p.nx * sd, Z = p.nz * sd; let D = 0; while (D < 18) { const x = p.x + X * (o + D + 1.5), z = p.z + Z * (o + D + 1.5), v = this.look(x, z); if (v & 77 || (D > 1 && v & 18) || (this.wet && this.wet(x, z)) || this.onAny(x, z, D ? 1 : 0.2, null)) break; D += 2; }
           const k = Math.floor((L.phase + L.dir * L.len * i / n) / 26), cur = { p, o, X, Z, D: D ? D + 0.6 : 0, k: S[Math.floor(hash(L.id * 1.3 + sd, k) * S.length)], s: L.phase + L.dir * (L.len * i) / n };
-          const m = 2, row = (q) => q.R || (q.R = [0, 1, 2].map((f) => { const e = q.o + (q.D * f) / m, x = q.p.x + q.X * e, z = q.p.z + q.Z * e; return [x, this.gnd(x, z) + 0.012, z]; }));
+          const m = 2, row = (q) => q.R || (q.R = [0, 1, 2].map((f) => { const e = q.o + (q.D * f) / m, x = q.p.x + q.X * e, z = q.p.z + q.Z * e; return [x, this.gnd(x, z) + 0.003 + (L.id % 6) * 0.003 + (sd > 0 ? 0.0015 : 0), z]; }));
           if (pv && Math.max(pv.D, cur.D) > 0.5) { const [kind, col, U] = T[pv.k], A = row(pv), B = row(cur); for (let j = 0; j < m; j++) { const a = A[j], b = B[j], c = B[j + 1], e = A[j + 1], g = C.at(kind, a[0], a[2]); g.rgb(col, 0.94 + 0.1 * hash(k, j)); g.need(4, 6); const q0 = g.n, up = (b[0] - a[0]) * (e[2] - a[2]) - (b[2] - a[2]) * (e[0] - a[0]); for (const v of [a, b, c, e]) g.v(v[0], v[1], v[2], 0, 1, 0, v[0] * U, v[2] * U); if (up < 0) { g.i3(q0, q0 + 1, q0 + 2); g.i3(q0, q0 + 2, q0 + 3); } else { g.i3(q0, q0 + 2, q0 + 1); g.i3(q0, q0 + 3, q0 + 2); } } }
           pv = cur;
         } }
@@ -583,7 +628,7 @@ export class CityKit {
     if (k < 0.8) { g.rgb(k < 0.62 ? 0xc8ccc4 : 0xb4b09c); g.box(x, y - 0.1, z, 2.2, 2.0, 1.5, rot); g.rgb(0x5a6468); g.box(x, y + 1.9, z, 2.4, 0.12, 1.75, rot); g.rgb(0x9aa09c); const p = at(0, 0.77); g.box(p[0], y + 0.1, p[1], 1.9, 1.65, 0.04, rot); g.rgb(0x6a7074); g.box(...[p[0], y + 0.1, p[1]], 0.05, 1.65, 0.07, rot); return; }
     for (let i = 0; i < 4; i++) { const p = at(i * 0.7 - 1, 0); g.rgb(0x9a5a3c); g.cyl(p[0], y, p[1], 0.18, 0.24, 0.35, 6, true); const L = this.C.at('leaf', x, z); L.rgb(i % 2 ? 0x86b058 : 0xd87a8a); L.blob(p[0], y + 0.55, p[1], 0.32, 0.34, 0.32, 1, 0.8, 6, 3, 0.15, 1); }
   }
-  lampAt(type, x, z, rx, rz) { this.corridor.levelY = this.gnd(x, z); if (this.look(x, z) & 3 || this.corridor.query(x, z).d < 0.4) return; this.lamp(type, x, z, rx, rz, this.gnd(x, z)); }
+  lampAt(type, x, z, rx, rz) { this.corridor.levelY = this.gnd(x, z); if (this.look(x, z) & 3 || this.corridor.query(x, z).d < 0.65) return; this.lamp(type, x, z, rx, rz, this.gnd(x, z)); }
 
   // ---- 仕上げ ----
   finish() {
