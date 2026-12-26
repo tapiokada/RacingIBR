@@ -56,7 +56,7 @@ const BRICK = [[-10170.8, 24272.7], [-10087.4, 24318.4]];
 const SHIP = { a: [-9430, 24980], b: [-9340, 24851], w: 20 };
 // 大観覧車（中心・車輪の半径・向き）とロープウェイ（桜木町 → 運河の公園）
 const WHEEL = { x: -10692.3, z: 23953.4, r: 50, rot: 1.483 }; // 位置と向きは OpenStreetMap の形（53×21m）、高さ 112.5m
-const ROPEWAY = { a: [-11158.9, 24367.7], b: [-10547, 24176.8], h: 38, py: [[-10970.4, 24308.9], [-10872.2, 24278.2], [-10663.9, 24213.3]] }; // 駅・支柱の位置は OpenStreetMap
+const ROPEWAY = { a: [-11166, 24382], b: [-10541, 24182], sh: 12.5, h: 38, py: [[-10970.4, 24308.9], [-10872.2, 24278.2], [-10663.9, 24213.3]] }; // 駅は実測の建物の真ん中と高さ（約13m）、支柱の位置は OpenStreetMap
 
 // ---- 地面の高さ（10m 格子の Catmull-Rom 補間。路面の点の高さも同じ）----
 // 道路の線をなめらかに：国土地理院の中心線（約 3m 間隔）は左右に小刻みに振れていて（ジグザグ）、ハンドルが取られる・壁（縁）がでこぼこになる。
@@ -259,6 +259,10 @@ let SP = new Uint16Array(1 << 19), sn = 0; const sfill = (D, x, z, c) => { const
 const rfill = (gx, gz, c) => { const arr = rgrid.get(gx * 7919 + gz); if (!arr) return (rcell[c] = false); const D = new Float64Array(arr.length * 12); arr.forEach((k, i) => { const s = rsegs[k], dx = s.bx - s.ax, dz = s.bz - s.az; D.set([s.ax, s.az, dx, dz, dx * dx + dz * dz || 1, s.reach, s.ha, s.hb - s.ha, s.ka, s.kb - s.ka, s.flat, 0], i * 12); }); return (rcell[c] = D); };
 // 同じ点を続けて聞かれることが多い（隣り合う面の頂点）ので、直前の値を覚えておく
 const HN = 1 << 16, HX = new Float64Array(HN).fill(NaN), HZ = new Float64Array(HN), HV = new Float64Array(HN);
+// 山下公園の東の高い広場（駐車場の上の庭）。形は実測。上の面の高さ y は、公園通りから歩道橋で渡れる高さとしての推定
+const PLAZA = { y: 8.5, fan: [-9250.5, 25198.5, 14.5], p: [[-9328.5,25195.2],[-9328.4,25182.6],[-9315.8,25188.1],[-9304.3,25180],[-9319.2,25168.6],[-9318.3,25160.9],[-9313.4,25151.8],[-9303.5,25151.1],[-9295.7,25158.2],[-9279.2,25129.7],[-9190,25188.1],[-9208.8,25222.6],[-9203.2,25232.4],[-9208.5,25238.8],[-9214,25248.9],[-9211.4,25253.9],[-9215.4,25266.6],[-9219.5,25270.8],[-9223.9,25278.5],[-9228.9,25279.8],[-9253,25266.2],[-9253.7,25258.1],[-9247.8,25256.9],[-9278.5,25238.8],[-9281.2,25243.4],[-9296.2,25231.9],[-9291.8,25224.2],[-9302.7,25220.1],[-9329.4,25203.6]] };
+const inPlaza = (x, z) => { if (x < -9330 || x > -9189 || z < 25129 || z > 25280) return false; let c = false; const P = PLAZA.p; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i][1] > z !== P[j][1] > z && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+const topH = (x, z) => (inPlaza(x, z) ? PLAZA.y : yokoH(x, z)); // 広場の上の木などの高さ
 export function yokoH(x, z) { const k = (Math.imul((x * 64) | 0, 73856093) ^ Math.imul((z * 64) | 0, 19349663)) >>> 16; if (HX[k] === x && HZ[k] === z) return HV[k]; const v = yokoH0(x, z); HX[k] = x; HZ[k] = z; return (HV[k] = v); }
 function yokoH0(x, z) {
   const b = baseH(x, z), gx = Math.floor(x / RG) - RX0, gz = Math.floor(z / RG) - RZ0; if (gx < 0 || gz < 0 || gx >= RNX || gz >= RNZ) return b;
@@ -508,7 +512,7 @@ export class YokohamaWorld {
     K.paint(); K.signals();
     this.buildBuildings();
     this.buildStreets();
-    K.lights(); R.trees((x, z) => yokoH(x, z)); K.utility(); R.street((x, z) => yokoH(x, z) + 0.02, vending); R.parking((x, z) => yokoH(x, z) + 0.02);
+    K.lights(); this.buildPlaza(); R.trees(topH); K.utility(); R.street((x, z) => topH(x, z) + 0.02, vending); R.parking((x, z) => yokoH(x, z) + 0.02);
     K.tick('landmarks');
     this.buildExpressway();
     this.buildPiers();
@@ -741,6 +745,13 @@ export class YokohamaWorld {
   }
 
   // ---- 建物（外形を押し出し・地盤の高さから。窓の明かり）。300m四方ごとにまとめる ----
+  buildPlaza() {
+    const P = PLAZA.p, y = PLAZA.y, g = new Geo(), [fx, fz, fr] = PLAZA.fan, n = P.length, ccw = P.reduce((a, p, i) => a + p[0] * P[(i + 1) % n][1] - P[(i + 1) % n][0] * p[1], 0) > 0 ? 1 : -1;
+    for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (ccw * (b[1] - a[1])) / l, nz = (-ccw * (b[0] - a[0])) / l; g.rgb(0x8e8a80, 0.8); g.quad(a[0], yokoH(...a) - 0.6, a[1], b[0], yokoH(...b) - 0.6, b[1], b[0], y, b[1], a[0], y, a[1], nx, 0, nz); g.rgb(0xb4b0a4, 0.85); g.quad(a[0], y, a[1], b[0], y, b[1], b[0], y + 0.9, b[1], a[0], y + 0.9, a[1], nx, 0, nz); g.quad(a[0], y, a[1], b[0], y, b[1], b[0], y + 0.9, b[1], a[0], y + 0.9, a[1], -nx, 0, -nz); }
+    g.rgb(0x3a4a2c); for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), [])) g.tri(P[a][0], y, P[a][1], P[b][0], y, P[b][1], P[c][0], y, P[c][1], 0, 1, 0);
+    for (let k = 0; k < 32; k++) { const a = (k / 32) * 6.2832, b = ((k + 1) / 32) * 6.2832; g.rgb(k % 2 ? 0xc0a68c : 0x94765c, 0.75); g.tri(fx, y + 0.05, fz, fx + Math.cos(a) * fr, y + 0.05, fz + Math.sin(a) * fr, fx + Math.cos(b) * fr, y + 0.05, fz + Math.sin(b) * fr, 0, 1, 0); } // 扇の模様の石畳（写真）
+    this.scene.add(new THREE.Mesh(g.build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  }
   buildBuildings() {
     const bin = atob((REAL.buildings || YK.buildings).data);
     const n = bin.length / 4, I = new Int32Array(n);
@@ -1024,18 +1035,18 @@ export class YokohamaWorld {
     }
     // ロープウェイ：両端の駅・途中の支柱・ケーブル・ゴンドラ（ケーブルに沿って動く）
     {
-      const R = ROPEWAY, [ax, az] = R.a, [bx, bz] = R.b, L = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L, nx = -tz, nz = tx, rot = Math.atan2(tx, tz);
-      const towers = new Merge();
-      [R.a, R.b].forEach(([x, z], k) => ropeStation(S, x, yokoH(x, z), z, R.h, rot + (k ? Math.PI : 0), k ? '運河公園のりば' : '桜木町のりば'));
-      for (const [x, z] of R.py) { const y = yokoH(x, z); towers.box(x, y, z, 2.2, R.h + 4 - y + yokoH(ax, az), 2.2, rot); towers.box(x, y + R.h + 3 - y + yokoH(ax, az), z, 12, 1.2, 1.6, rot + Math.PI / 2); }
+      const R = ROPEWAY, F = R.sh - 6.5, towers = new Merge(), free = (x, z) => this.corridor.query(x, z).d > 1.6 && !wetAt(x, z);
+      const Q = [R.a, ...R.py, R.b].map(([x, z], k, A) => ({ x, z, y: k && k < A.length - 1 ? yokoH(...R.a) + R.h : yokoH(x, z) + F + 4.1 })); let s = 0; // 駅から支柱へ上がり、最後にまた駅へ下りる
+      Q.forEach((q, k) => { const n = Q[k + 1]; q.s = s; if (!n) return; const l = Math.hypot(n.x - q.x, n.z - q.z); q.nx = -(n.z - q.z) / l; q.nz = (n.x - q.x) / l; q.rot = Math.atan2(n.x - q.x, n.z - q.z); s += l; });
+      ropeStation(S, R.a[0], yokoH(...R.a), R.a[1], R.sh, Q[0].rot, '桜木町のりば', free); ropeStation(S, R.b[0], yokoH(...R.b), R.b[1], R.sh, Q.at(-2).rot + Math.PI, '運河公園のりば', free);
+      for (const q of Q.slice(1, -1)) { const y = yokoH(q.x, q.z); towers.box(q.x, y, q.z, 2.2, q.y + 4 - y, 2.2, q.rot); towers.box(q.x, q.y + 3, q.z, 12, 1.2, 1.6, q.rot + Math.PI / 2); }
       S.add(towers.mesh(new THREE.MeshLambertMaterial({ color: 0xbfc4cc, emissive: 0x1c2026 })));
-      const ya = yokoH(ax, az) + R.h, yb = yokoH(bx, bz) + R.h, cab = [];
-      for (const sd of [-1, 1]) { const o = sd * 5; cab.push(ax + nx * o, ya + 2, az + nz * o, bx + nx * o, yb + 2, bz + nz * o); }
+      const cab = []; for (let k = 0; k + 1 < Q.length; k++) for (const o of [-5, 5]) { const q = Q[k], n = Q[k + 1], m = n.nx == null ? q : n; cab.push(q.x + q.nx * o, q.y + 2, q.z + q.nz * o, n.x + m.nx * o, n.y + 2, n.z + m.nz * o); }
       const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cab, 3));
       S.add(new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ color: 0x9aa4b0 })));
       this.gondolas = [];
       for (let k = 0; k < 12; k++) { const m = gondolaMesh(k); S.add(m); this.gondolas.push({ m, f: k / 12, sd: k % 2 ? 1 : -1 }); }
-      this.rope = { ax, az, bx, bz, ya, yb, nx, nz, rot };
+      this.rope = { Q, s };
     }
     // 一番高いタワー：屋上の航空障害灯と、名前の看板
     { const T = P.mmTower, y = yokoH(T.x, T.z); for (const [dx, dz] of [[-14, -14], [14, 14], [-14, 14], [14, -14]]) this.blink.push(this.redLight(T.x + dx, y + 297, T.z + dz)); }
@@ -1104,6 +1115,6 @@ export class YokohamaWorld {
     const on = t % 1.5 < 0.7;
     for (const m of this.blink) m.visible = on;
     if (this.wheel) this.wheel.rotation.z = -t * 0.012;
-    if (this.rope) { const R = this.rope; for (const G of this.gondolas) { let f = (G.f + t * 0.004) % 1; if (G.sd > 0) f = 1 - f; const o = G.sd * 5; G.m.position.set(R.ax + (R.bx - R.ax) * f + R.nx * o, R.ya + (R.yb - R.ya) * f - 1.4, R.az + (R.bz - R.az) * f + R.nz * o); G.m.rotation.y = R.rot; } }
+    if (this.rope) { const R = this.rope; for (const G of this.gondolas) { let f = (G.f + t * 0.004) % 1; if (G.sd > 0) f = 1 - f; const o = G.sd * 5, w = f * R.s; let k = 0; while (k < R.Q.length - 2 && w > R.Q[k + 1].s) k++; const q = R.Q[k], n = R.Q[k + 1], u = (w - q.s) / (n.s - q.s); G.m.position.set(q.x + (n.x - q.x) * u + q.nx * o, q.y + (n.y - q.y) * u - 1.4, q.z + (n.z - q.z) * u + q.nz * o); G.m.rotation.y = q.rot; } }
   }
 }

@@ -20,6 +20,8 @@ def put(i, r):
         if k in r: A[k][i] = [round(r[k] * 10)]
     for k in ('shape', 'dir', 'flat', 'lot', 'use', 'est', 'group'):
         if k in r: A[k][i] = [int(r[k])]
+    for k, s, v in (('eave', 'ev', 1), ('ridge', 'tp', 1), ('shape', 'kd', 1), ('dir', 'an', 2), ('lot', 'fl', 1), ('use', 'use', 1), ('est', 'est', 1), ('group', 'g', 1)):  # 手元の表も（pack.py が読む）
+        if k in r: p[s] = r[k] * v
 for i, r in F.get('replace', {}).items(): put(int(i), r)
 for r in F.get('append', []): put(len(B), r)
 D['buildings']['data'] = base64.b64encode(np.array([v for h, r in B for v in [*h, len(r) // 2, *r]], '<i4').tobytes()).decode(); D['buildings']['count'] = X['count'] = len(B)

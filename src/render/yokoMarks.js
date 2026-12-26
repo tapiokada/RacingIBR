@@ -47,19 +47,24 @@ export function clockFace(g) {
 }
 
 // ロープウェイの駅：丸い屋根のガラスの乗り場（高い所）・柱・エレベーター塔・階段・足元の入口・名前の板。rot：ケーブルの向き（ローカル +z が相手の駅の側）
-export function ropeStation(S, x, y, z, h, rot, name) {
+// free(x, z)：その場所に柱を立ててよいか。真ん中が道の上の駅は、地上の部屋・階段・塔を置かず、道の外にだけ柱を立てる
+export function ropeStation(S, x, y, z, h, rot, name, free) {
+  const wp = (a, b) => [x + a * Math.cos(rot) + b * Math.sin(rot), z - a * Math.sin(rot) + b * Math.cos(rot)], open = [[0, 0], [0, 5], [0, -5], [4.3, 5], [4.3, -5], [-4.3, 3]].some((q) => !free(...wp(...q)));
   const g = new Geo(), e = new Geo(), G = new THREE.Group(), F = h - 6.5, W = 13, D = 22; G.position.set(x, y, z); G.rotation.y = rot;
   g.rgb(0xc8ccd0); g.box(0, F - 1, 0, W + 1.5, 1, D + 1.5, 0, true); g.rgb(0x3a7aa8); g.box(0, F - 1.5, 0, W + 1.7, 0.5, D + 1.7, 0, true);
   for (const sx of [-1, 1]) { for (let k = 0; k < 7; k++) { const z0 = -D / 2 + (k * D) / 7, z1 = z0 + D / 7; e.rgb(k % 2 ? 0xffeccc : 0xe8f0f4, 0.72); e.quad(sx * W / 2, F + 0.5, z0, sx * W / 2, F + 0.5, z1, sx * W / 2, F + 3.6, z1, sx * W / 2, F + 3.6, z0, sx, 0, 0); g.rgb(0xe8ecee); g.box(sx * W / 2, F, z0, 0.35, 4, 0.3); } g.rgb(0xe8ecee); g.box(sx * W / 2, F, 0, 0.3, 0.6, D); g.box(sx * W / 2, F + 3.6, 0, 0.4, 0.5, D); g.box(sx * W / 2, F, D / 2, 0.35, 4, 0.3); }
   const n = 10; for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI, b = ((k + 1) / n) * Math.PI, A = [Math.cos(a) * (W / 2 + 0.9), F + 4 + Math.sin(a) * 4.2], B = [Math.cos(b) * (W / 2 + 0.9), F + 4 + Math.sin(b) * 4.2], m = (a + b) / 2; g.rgb(k === 0 || k === n - 1 ? 0x3a7aa8 : 0xdfe4e8); g.quad(A[0], A[1], -D / 2 - 2, B[0], B[1], -D / 2 - 2, B[0], B[1], D / 2 + 2, A[0], A[1], D / 2 + 2, Math.cos(m), Math.sin(m), 0); e.rgb(0xdce8f0, 0.42); e.quad(A[0] * 0.96, A[1] - 0.15, -D / 2 - 1.9, B[0] * 0.96, B[1] - 0.15, -D / 2 - 1.9, B[0] * 0.96, B[1] - 0.15, D / 2 + 1.9, A[0] * 0.96, A[1] - 0.15, D / 2 + 1.9, -Math.cos(m), -Math.sin(m), 0); }
   e.rgb(0xfff4dc, 0.62); e.quad(-W / 2, F + 0.4, -D / 2 + 0.2, W / 2, F + 0.4, -D / 2 + 0.2, W / 2, F + 7, -D / 2 + 0.2, -W / 2, F + 7, -D / 2 + 0.2, 0, 0, -1); g.rgb(0x8a949c); for (const q of [-4.3, 0, 4.3]) g.box(q, F, -D / 2, 0.3, 7.4, 0.3); g.box(0, F + 3.4, -D / 2, W, 0.3, 0.3); // 裏の大きなガラス
   g.rgb(0x5a646c); for (const s of [-5, 5]) g.cyl(s, F + 3.9, -3, 2.1, 2.1, 0.5, 14, true); // 折り返しの滑車
-  g.rgb(0xb8bec4); for (const sx of [-1, 1]) for (const sz of [-1, 1]) { g.cyl(sx * 4.6, -0.5, sz * 7.5, 0.9, 0.7, F - 0.5, 10); g.beam(sx * 4.6, F * 0.62, sz * 7.5, sx * 4.6, F - 1.2, sz * 2, 0.5); } g.box(0, F * 0.5, 7.5, 9.2, 0.7, 0.7); g.box(0, F * 0.5, -7.5, 9.2, 0.7, 0.7);
+  g.rgb(0xb8bec4); for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const q = [[4.6, 7.5], [6, 7.5], [6, 10.5], [4.6, 10.5], [6, 4.5], [6, 1.5], [2, 10.5]].find(([a, b]) => free(...wp(sx * a, sz * b))); if (!q) continue; g.cyl(sx * q[0], -0.5, sz * q[1], 0.9, 0.7, F - 0.5, 10); if (!open) g.beam(sx * q[0], F * 0.62, sz * q[1], sx * q[0], F - 1.2, sz * 2, 0.5); }
+  if (!open) {
+  g.box(0, F * 0.5, 7.5, 9.2, 0.7, 0.7); g.box(0, F * 0.5, -7.5, 9.2, 0.7, 0.7);
   g.rgb(0xd0d6da); g.box(0, -0.5, -4.5, 3.6, F, 0.4); for (const q of [-1.7, 1.7]) g.box(q, -0.5, -2.6, 0.4, F, 4); e.rgb(0xe0f0f8, 0.6); e.box(0, 0, -2.8, 3, F - 1.6, 3.4); g.rgb(0x8a949c); for (let q = 3; q < F - 1; q += 3) g.box(0, q, -2.6, 3.7, 0.25, 4.1); // エレベーター塔
-  const fl = 8; for (let k = 0; k < fl; k++) { const y0 = (k * F) / fl, y1 = ((k + 1) * F) / fl, d = k % 2 ? -1 : 1; g.rgb(0xa4acb2); g.beam(3.4, y0, -d * 5, 3.4, y1 - 0.1, d * 5, 1.7, 0.25); g.box(3.4, y1 - 0.2, d * 5.6, 1.8, 0.2, 1.4); g.rgb(0xdfe4e8); g.beam(4.25, y0 + 1, -d * 5, 4.25, y1 + 0.9, d * 5, 0.1); } // 階段
+  const fl = Math.max(2, Math.round(F / 3.9)); for (let k = 0; k < fl; k++) { const y0 = (k * F) / fl, y1 = ((k + 1) * F) / fl, d = k % 2 ? -1 : 1; g.rgb(0xa4acb2); g.beam(3.4, y0, -d * 5, 3.4, y1 - 0.1, d * 5, 1.7, 0.25); g.box(3.4, y1 - 0.2, d * 5.6, 1.8, 0.2, 1.4); g.rgb(0xdfe4e8); g.beam(4.25, y0 + 1, -d * 5, 4.25, y1 + 0.9, d * 5, 0.1); } // 階段
   g.rgb(0xe0e0da); g.box(0, -0.5, 0.8, 9, 4, 9); e.rgb(0xfff0d0, 0.85); for (const s of [-1, 1]) { e.box(0, 0.3, 0.8 + s * 4.52, 6.4, 2.6, 0.04); e.box(s * 4.52, 0.6, 0.8, 0.04, 2.2, 6.4); } g.rgb(0x4a545c); for (const q of [-3.2, -1.6, 0, 1.6, 3.2]) for (const s of [-1, 1]) g.box(q, 0.2, 0.8 + s * 4.55, 0.12, 2.8, 0.1); g.rgb(0x3a7aa8); g.box(0, 3.5, 0.8, 10.4, 0.4, 10.4, 0, true);
+  }
   G.add(new THREE.Mesh(g.build(), lit(0x202428)), new THREE.Mesh(e.build(), glow())); const map = canvasTex(1024, 144, (c, w, q) => { c.fillStyle = '#1c5a8a'; c.fillRect(0, 0, w, q); c.fillStyle = '#fff'; c.font = `900 84px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(`ロープウェイ ${name}`, w / 2, q / 2 + 4, 960); }, false), mm = new THREE.MeshBasicMaterial({ map });
-  for (const [X, Y, Z, r, w] of [[W / 2 + 0.95, F - 0.4, 0, Math.PI / 2, 15], [-W / 2 - 0.95, F - 0.4, 0, -Math.PI / 2, 15], [0, 4.6, 6.1, 0, 9], [0, 4.6, -4.5, Math.PI, 9]]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.14), mm); s.position.set(X, Y, Z); s.rotation.y = r; G.add(s); }
+  for (const [X, Y, Z, r, w] of [[W / 2 + 0.95, F - 0.4, 0, Math.PI / 2, 15], [-W / 2 - 0.95, F - 0.4, 0, -Math.PI / 2, 15], ...(open ? [] : [[0, 4.6, 6.1, 0, 9], [0, 4.6, -4.5, Math.PI, 9]])]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.14), mm); s.position.set(X, Y, Z); s.rotation.y = r; G.add(s); }
   S.add(G); return G;
 }
 let gondola = null;

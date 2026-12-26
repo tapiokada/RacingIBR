@@ -208,12 +208,15 @@ G = None
 if yk:
     J = json.loads(re.search(r'"terrain":(\{.*?\})', open(f"{ROOT}/src/data/{C['js']}.js").read()).group(1)); G = J
 out = []; keep = []; from plateau import terrain
+for x, z, d, h, _ in FIX.get('podium', []):  # 敷地いっぱいの輪しか無い高層：低い基壇と、内側へ d 引いた塔に分ける
+    for b in [b for b in B if b['q'].contains(Point(x, z))]:
+        w = clean(b['q'].buffer(-d, join_style=2)); B.append(dict(b, q=w)); b['q'] = b['q'].difference(w); b.update({k: h for k in ('H', 'ev', 'tp') if k in b}, est=True)
 B.sort(key=lambda b: (b['g'], -b['q'].area))
 for b in B:
     b['ring'] = [(round(x * 10), round(z * 10)) for x, z in ring(b['q'])]
     b['ring'] = [p for i, p in enumerate(b['ring']) if p != b['ring'][i - 1]]
     if len(b['ring']) < 3: continue
-    t = 2 if '無壁' in b['t'] else 1 if '堅' in b['t'] or (b['H'] > 14) else 0; b['type'] = t
+    t = 2 if '無壁' in b['t'] else 1 if '堅' in b['t'] or (b['H'] > 14) else 0; t = 9 if near(FIX.get('brick', []), b['q']) else t; b['type'] = t
     out += [t, round(b['H'] * 10)] + ([round(terrain(G, b) * 10)] if yk else []) + [len(b['ring'])] + [v for p in b['ring'] for v in p]; keep.append(b)
 B = keep; data = base64.b64encode(struct.pack(f'<{len(out)}i', *out)).decode()
 print(dict(log)); print('建物', len(B), '推定の高さ', sum(b['est'] for b in B), '屋根', collections.Counter(b['kd'] for b in B), '用途', collections.Counter(b['use'] for b in B), len(data) // 1024, 'KB')
