@@ -547,7 +547,7 @@ export class CityKit {
   // ---- 木（幹・枝と葉の塊。葉はすき間のある絵）。形：丸い木・ほうき形（けやき）・縦長・とがった木・銀杏 ----
   tree(x, z, h, y, kind = 'leaf') {
     const C = this.C, g = C.at('tree', x, z), L = C.at('leaf', x, z), F = C.at('leafF', x, z), a = hash(x, z), b = hash(z, x * 1.3), t = b * 6.28, gk = kind === 'ginkgo', f0 = gk ? 4 : kind === 'cone' ? 3 : kind === 'street' ? (a < 0.6 ? 1 : 2) : a < 0.42 ? 0 : a < 0.68 ? 1 : a < 0.88 ? 2 : 3;
-    if (this.onAny(x, z, 0.7, null) || this.inFill(x, z)) return; let form = f0; { // 葉が走れる範囲の上（4m より低い所）に出ないよう、細い形・小さい木にかえる
+    if (this.onAny(x, z, 0.7, null) || this.inFill(x, z)) return; (this.putLog || (this.putLog = [])).push(['tree', x, z]); let form = f0; { // 葉が走れる範囲の上（4m より低い所）に出ないよう、細い形・小さい木にかえる
       const fits = (f, q) => { const [r, lo] = [[0.4, 0.4], [0.38, 0.53], [0.26, 0.33], [0.21, 0.17], [0.19, 0.25]][f]; return q * lo > 4 || !this.onAny(x, z, q * r, null); }; if (!fits(form, h)) { if (!gk && fits(2, h)) form = 2; else if (fits(gk ? 4 : 2, h * 0.78)) { form = gk ? 4 : 2; h *= 0.78; } else return; } }
     const c = kind === 'sakura' ? 0xd4a4ae : gk ? [0xf0bc30, 0xe0a828, 0xd8c04a][Math.floor(b * 3)] : form === 3 ? 0x4c7a58 : [0x6e9c4c, 0x86a452, 0x5c9058, 0x98a850][Math.floor(b * 3.99)], k = 0.82 + a * 0.3, B = (dx, dy, dz, rx, ry, lo = 1.12, hi = 0.78, seg = 8, rows = 4) => L.blob(x + dx, y + dy, z + dz, rx, ry, rx, lo, hi, seg, rows, gk ? 0.11 : 0.18, 1), R = (q, r) => [Math.cos(t + q) * r, Math.sin(t + q) * r];
     g.rgb(gk ? 0x7a6a58 : 0x64523f); L.rgb(c, k); F.rgb(c, k * 0.62);
@@ -571,7 +571,7 @@ export class CityKit {
 
   // ---- 駐車車両（道路の外だけ：空き地の駐車場・家の前）。当たり判定はない ----
   // 駐車車両：実在の駐車場のデータが入るまで置かない（空いている所に作った車を並べない）
-  car(x, z, rot, y, t) { if (!this.realParking) return; for (const q of [-2.2, 0, 2.2]) if (this.onAny(x + Math.sin(rot) * q, z + Math.cos(rot) * q, 1.4, null)) return;
+  car(x, z, rot, y, t) { if (!this.realParking) return; for (const q of [-2.2, 0, 2.2]) if (this.onAny(x + Math.sin(rot) * q, z + Math.cos(rot) * q, 1.4, null)) return; (this.putLog || (this.putLog = [])).push(['car', x, z]);
     const g = this.C.at('car', x, z), k = Math.floor(t * 3), col = [0xe8e8e6, 0xd0d2d4, 0x1a1c20, 0x8a8e94, 0xf0f0ee, 0x24345a, 0x7a1a1c, 0x4a5a52, 0xb8b0a0][Math.floor(hash(t, 3) * 9)], [LL, W, H, cab0, cab1, hood] = [[4.4, 1.7, 1.44, -1.75, 0.85, 0.86], [3.4, 1.47, 1.72, -1.62, 1.02, 0.95], [4.7, 1.7, 1.86, -2.2, 1.35, 1.0]][k];
     const c = Math.cos(rot), s = Math.sin(rot), P = (a, h, b) => [x + a * c + b * s, y + h, z - a * s + b * c], q = (A, B, C2, D, n) => { const nx = n[0] * c + n[2] * s, nz = -n[0] * s + n[2] * c; g.quad(...A, ...B, ...C2, ...D, nx, n[1], nz); };
     const w = W / 2, l = LL / 2, b0 = 0.28, tw = w * 0.82; g.rgb(col);

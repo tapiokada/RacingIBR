@@ -78,7 +78,7 @@ export class RealCity {
   parking(yOf) {
     const K = this.K; K.tick('parking'); let n = 0, cars = 0; K.realParking = true;
     for (const a of this.areas) if (a.k === 'parking') { n += this.stalls(a, yOf, (x, z) => K.look(x, z) & 3 || K.onAny(x, z, 0.4, null)); }
-    const I = this.objects('cars'); for (let i = 0; i + 2 < I.length; i += 3) { const x = this.O.origin[0] + I[i] / 10, z = this.O.origin[1] + I[i + 1] / 10; if (K.look(x, z) & 75 || K.onAny(x, z, 2.4, null)) continue; K.car(x, z, I[i + 2] / 1000, yOf(x, z), hash(x, z)); cars++; }
+    const I = this.objects('cars'); for (let i = 0; i + 2 < I.length; i += 3) { const x = this.O.origin[0] + I[i] / 10, z = this.O.origin[1] + I[i + 1] / 10; if (K.look(x, z) & 75 || K.onAny(x, z, 2.4, null) || !this.inArea(x, z, ['parking'])) continue; K.car(x, z, I[i + 2] / 1000, yOf(x, z), hash(x, z)); cars++; }
     this.stats.stalls = n; this.stats.cars = cars;
   }
   // 敷地 a の中に、外形の長い辺に沿った枠（2.5×5m）を並べる。bad：線を引けない所
