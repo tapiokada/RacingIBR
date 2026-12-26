@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import AMA from '../data/amagasaki.js';
 import { Corridor } from '../physics/track.js';
+import { citySpot } from '../physics/cityspot.js';
 import { canvasTex, asphaltTex, textSprite, signMat, rng } from './world.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
@@ -129,6 +130,7 @@ export function amagasakiCorridor() {
   // 立体交差：今の路面と高さが LEVEL_TOL 以内の路面だけ走れる（区間は約3m なので坂の途中でも隣の区間とは 0.3m 以内。
   // 側道と跨線橋の坂は、坂の高さが LEVEL_TOL を超えた所から別の路面＝境目は壁）
   c.leveled = true; c.levelTol = LEVEL_TOL;
+  c.city = true; // リセットの置き方（physics/cityspot.js）
   return (corrCache = c);
 }
 // 跨線橋の路面の高さ（Vehicle の ground）。refY＝車体の高さに近い路面を選び、なければ地面（0）
@@ -175,6 +177,12 @@ export function amaNearestRoad(x, z) {
   }
   const { R, i } = best, a = R.p[Math.max(0, i - 2)], b = R.p[Math.min(R.p.length - 1, i + 2)];
   return { d: best.d, x: R.p[i][0], z: R.p[i][1], hw: R.p[i][2], h: Math.atan2(b[0] - a[0], b[1] - a[1]) };
+}
+
+// 出発地点：一番近い道の左車線の中央（決め方は physics/cityspot.js。リセットと同じ）
+export function amaSpawn(x, z, flip = false) {
+  const p = amaNearestRoad(x, z), q = citySpot(amagasakiCorridor(), { x: p.x, z: p.z, y: 0, h: p.h + (flip ? Math.PI : 0) }, { ahead: 45 });
+  return { ...p, x: q.x, z: q.z, h: q.h, y: q.y ?? 0 };
 }
 
 export class AmagasakiWorld {
@@ -524,7 +532,7 @@ export class AmagasakiWorld {
     // JR尼崎駅 北口：駅舎・ペデストリアンデッキ・ロータリーの照明
     {
       const st = new Merge();
-      st.box(L.station.x + 20, 0, L.station.z + 6, 150, 13, 26, Math.PI / 2 - 0.12); // 駅舎（線路沿いの東西に長い）
+      st.box(L.station.x + 23.6, 0, L.station.z - 24, 86, 13, 26, Math.PI / 2 - 0.12); // 駅舎（線路をまたぐ南北に長い箱。南の端は駅前の道の手前まで）
       st.box(205, 6.5, 868, 46, 0.8, 14, 0.25); // デッキ
       for (const [x, z] of [[188, 862], [222, 873], [205, 880], [190, 875]]) st.box(x, 0, z, 0.9, 6.5, 0.9);
       S.add(st.mesh(new THREE.MeshLambertMaterial({ color: 0xb8bcc4, emissive: 0x23262c })));
@@ -556,7 +564,8 @@ export class AmagasakiWorld {
     this.sign('ステラモール尼崎', L.stella.x, 21, L.stella.z, facing(L.stella), 24, 3.4, '#fff', 'rgba(130,20,120,0.95)', '#ff8cf0');
     // バッティングセンター（黄色い建物・緑のネット）
     {
-      const P = L.shalom, rot = facing(P);
+      const P = { ...L.shalom }, rot = facing(P);
+      P.x -= Math.sin(rot) * 1.5; P.z -= Math.cos(rot) * 1.5; // 前の道に 0.8m かかるので下げる
       const b = new Merge();
       b.box(P.x, 0, P.z, 30, 11, 17, rot);
       S.add(b.mesh(new THREE.MeshLambertMaterial({ color: 0xf0d020, emissive: 0x3a3000 })));

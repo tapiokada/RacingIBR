@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import YK from '../data/yokohama.js';
 import { SHINKAN } from '../physics/circuit.js';
 import { Corridor } from '../physics/track.js';
+import { citySpot } from '../physics/cityspot.js';
 import { canvasTex, asphaltTex, textSprite, signMat, rng } from './world.js';
 import { Merge } from './amagasaki.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -307,6 +308,7 @@ export function yokohamaCorridor() {
   YK.medians.forEach((P) => { for (let i = 0; i < P.length - 1; i++) obs.push({ ax: P[i][0], az: P[i][1], bx: P[i + 1][0], bz: P[i + 1][1], hw: 0.35, y: isMulti(P[i][0], P[i][1]) ? P[i][2] : null }); });
   const c = new Corridor(segs, 24, obs);
   c.leveled = true; c.levelTol = 1.5;
+  c.city = true; // リセットの置き方（physics/cityspot.js）
   return (corrCache = c);
 }
 
@@ -390,26 +392,10 @@ export function yokoNearestRoad(x, z) {
   return { d: best.d, x: R.p[i][0], z: R.p[i][1], y: R.p[i][4], hw: R.p[i][2], h: Math.atan2(b[0] - a[0], b[1] - a[1]) };
 }
 
-// 出発地点：一番近い道路の上。中央分離帯（植え込み）の上や間に出ると出られないので、分離帯から 2.5m 以上離れた所（左側通行：進む向きの左の車線を優先）へずらす
+// 出発地点：一番近い道の左車線の中央（決め方は physics/cityspot.js。リセットと同じ）
 export function yokoSpawn(x, z, flip = false) {
-  const p = yokoNearestRoad(x, z), h = p.h + (flip ? Math.PI : 0), lx = Math.cos(h), lz = -Math.sin(h);
-  const clear = (qx, qz) => {
-    let m = 1e9;
-    for (const P of YK.medians) for (let i = 0; i < P.length - 1; i++) {
-      const a = P[i], b = P[i + 1]; if (Math.abs(a[0] - qx) > 60 || Math.abs(a[1] - qz) > 60) continue;
-      const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((qx - a[0]) * dx + (qz - a[1]) * dz) / l2));
-      m = Math.min(m, Math.hypot(qx - a[0] - dx * t, qz - a[1] - dz * t));
-    }
-    return m;
-  };
-  if (clear(p.x, p.z) >= 2.5) return { ...p, h };
-  let best = null;
-  for (const f of [0.5, 0.3, 0.7, 0.9, -0.5, -0.3, -0.7, -0.9]) {
-    const o = f * p.hw, qx = p.x + lx * o, qz = p.z + lz * o, c = clear(qx, qz);
-    if (c >= 2.5) return { ...p, x: qx, z: qz, h };
-    if (!best || c > best.c) best = { c, x: qx, z: qz };
-  }
-  return { ...p, x: best.x, z: best.z, h };
+  const p = yokoNearestRoad(x, z), q = citySpot(yokohamaCorridor(), { x: p.x, z: p.z, y: p.y, h: p.h + (flip ? Math.PI : 0) }, { ahead: 45 });
+  return { ...p, x: q.x, z: q.z, h: q.h, y: q.y ?? yokoH(q.x, q.z) };
 }
 
 // 地面に沿う帯・縦の面・円（頂点ごとに高さ yAt(i, x, z)）
@@ -993,7 +979,7 @@ export class YokohamaWorld {
         const x = edge[k][0] + (edge[k + 1][0] - edge[k][0]) * t, z = edge[k][1] + (edge[k + 1][1] - edge[k][1]) * t;
         const dx = edge[k + 1][0] - edge[k][0], dz = edge[k + 1][1] - edge[k][1], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l;
         for (const o of [12, 46]) { const px = x + nx * o + (r() - 0.5) * 4, pz = z + nz * o + (r() - 0.5) * 4; if (this.corridor.query(px, pz).d > 3) trees.push([px, pz, 7 + r() * 4, yokoH(px, pz)]); }
-        lamps.push([x + nx * 4, z + nz * 4]);
+        if (this.corridor.query(x + nx * 4, z + nz * 4).d > 0.6) lamps.push([x + nx * 4, z + nz * 4]); // 車道の中には立てない
       }
       this.addTrees(trees);
       const lm = new THREE.InstancedMesh(new THREE.SphereGeometry(0.4, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff0d0 }), lamps.length);
@@ -1010,7 +996,7 @@ export class YokohamaWorld {
       const c = this.nearCourse(gx, gz);
       if (c.d > 60) continue;
       const g = new THREE.Group(), w = c.hw + 2.2, red = new THREE.MeshLambertMaterial({ color: 0xc8202a, emissive: 0x3a0808 }), roof = new THREE.MeshLambertMaterial({ color: 0x1f7a4a, emissive: 0x06200f }), gold = new THREE.MeshLambertMaterial({ color: 0xe8c050, emissive: 0x5a4010 });
-      for (const sd of [-1, -0.36, 0.36, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 7.5, 10), red); p.position.set(sd * w, 3.75, 0); g.add(p); }
+      for (const o of [-w - 1, -w, w, w + 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 7.5, 10), red); p.position.set(o, 3.75, 0); /* 柱は歩道の上だけ（車道の中に立てない） */ g.add(p); }
       for (const [y, wd] of [[7.6, 2 * w + 2.4], [9.6, w * 0.9]]) { const r = new THREE.Mesh(new THREE.BoxGeometry(wd, 0.5, 2.6), roof); r.position.y = y; g.add(r); const b = new THREE.Mesh(new THREE.BoxGeometry(wd - 1, 1.1, 0.9), red); b.position.y = y - 0.8; g.add(b); }
       const board = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.2), signMat(textSprite('港華街', '#ffe08a', 'rgba(120,10,10,0.98)', 92, '#ffd24a')));
       board.position.set(0, 6.6, 0.5); g.add(board);

@@ -5,7 +5,8 @@ import { VIEW_NAMES } from '../render/cameras.js';
 import { groupedPause } from './common.js';
 import { openSetup } from '../ui/setup.js';
 import { savePracticeSetup } from '../save.js';
-import { amagasakiMapLines, amaNearestRoad, AMA_PLACES } from '../render/amagasaki.js';
+import { amagasakiMapLines, amaSpawn, AMA_PLACES } from '../render/amagasaki.js';
+import { cityRecover } from '../physics/cityspot.js';
 import { TitleMode } from './title.js';
 
 // 主な出発地点（その地点に一番近い道路の上。向きは道路に沿って flip で反転）
@@ -29,8 +30,8 @@ export class AmaFreeMode {
     this.session = new DriveSession(g, { corridor: g.world.corridor });
     this.P = this.session.addCar({ carId: o.carId, equipped: o.equipped, setup: o.setup || null, color: o.color, isPlayer: true });
     const sp = AMA_SPOTS[o.spot || 0];
-    const p = amaNearestRoad(sp.x, sp.z);
-    this.P.car.place(p.x, p.z, p.h + (sp.flip ? Math.PI : 0), 0);
+    const p = amaSpawn(sp.x, sp.z, sp.flip);
+    this.P.car.place(p.x, p.z, p.h, 0, p.y);
     g.mirrorModel = this.P.model;
     if (g.rig.mode === 'gallery') g.rig.mode = 'chase';
     g.rig.reset();
@@ -53,6 +54,7 @@ export class AmaFreeMode {
     if (this.paused) return;
     if (g.input.hitCode('Escape')) { this.pause(); return; }
     this.session.update(dt);
+    cityRecover(this, this.session, g.world.corridor, dt); // 道の外へ出たら戻す
     if (g.input.hit('view')) this.hud.setView(VIEW_NAMES[g.rig.cycle(['chase', 'near', 'cockpit', 'hood'])]);
     if (g.input.hit('mirror')) g.mirrorOn = !g.mirrorOn;
     this.hud.mirrorFrame.style.display = g.mirrorOn ? 'block' : 'none';
