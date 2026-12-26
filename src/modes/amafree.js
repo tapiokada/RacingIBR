@@ -15,7 +15,7 @@ export const AMA_SPOTS = [
   { label: '潮江（病院前の通り）', sub: '潮江の大通り', x: 382, z: 669 },
   { label: '山手幹線', sub: '東西の幹線道路', x: 900, z: -330 },
   { label: '近松公園', sub: '上坂部の南', x: 156, z: -806 },
-  { label: '塚口の跨線橋', sub: 'JR福知山線をまたぐ跨線橋のふもと', x: -560, z: -918 },
+  { label: '塚口の跨線橋', sub: 'JR福知山線をまたぐ跨線橋のふもと', x: -605, z: -918 },
 ];
 
 export class AmaFreeMode {
