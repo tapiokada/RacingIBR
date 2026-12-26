@@ -247,7 +247,7 @@ export class RaceWeekendMode {
       items.push({ label: 'プラクティスを省略', action: () => { wk.done.practice = true; this.refreshHub(); } });
     } else if (!wk.done.qualify) {
       items.push({ label: `予選（${SESSION_LEN.qualify / 60}分）を走る`, sub: 'ベストラップの順に決勝のグリッドが決まる', action: () => go('qualify') });
-      items.push({ label: '予選を省略（最後尾スタート）', sub: 'ライバルは予選を走ります', action: () => { wk.qualify = this.simulateWhole('qualify'); wk.done.qualify = true; this.refreshHub(); } });
+      items.push({ label: wk.invite ? '予選を省略（2番手スタート）' : '予選を省略（最後尾スタート）', sub: wk.invite ? '招待選手の枠：いちばん速い相手の、すぐ後ろから。先頭から出たいときは、予選で上回る（1周で終えてもよい）' : 'ライバルは予選を走ります', action: () => { wk.guest = !!wk.invite; wk.qualify = this.simulateWhole('qualify'); wk.done.qualify = true; this.refreshHub(); } });
     } else {
       if (wk.endurance) items.push({ label: `決勝（${enduName(wk)}）スタート`, sub: `スタンディングスタート。${wk.endurance.min}分たってトップがコントロールラインを通過したらチェッカー。燃料が足りなければピットインして給油`, action: () => go('race') });
       else items.push({ label: `決勝（${RACE_FORMAT[wk.layout.course.circuit].laps}周）スタート`, sub: 'スタンディングスタート。シグナル消灯でスタート', action: () => go('race') });
@@ -256,7 +256,7 @@ export class RaceWeekendMode {
     items.push({ label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECU', action: () => this.openSetting(() => this.refreshHub()) });
     items.push({ label: '棄権して街へ戻る', sub: '参加費は戻りません', action: () => this.leave('レースを棄権した') });
     const box = panel(`${wk.layout.course.name}　${wk.endurance ? `${enduName(wk)}　` : ''}${CLASSES.find((c) => c.id === wk.cls).name}`,
-      el('div', { class: 'hint' }, `プラクティス：${wk.done.practice ? (wk.practice ? '走行済み' : '省略') : '—'}　／　予選：${wk.done.qualify ? (wk.qualify?.player != null ? '走行済み' : '省略（最後尾）') : '—'}　／　燃料 ${this.mine.fuel.toFixed(1)}L${PART_BY_ID[this.mine.equipped.tire]?.race || this.mine.tireLife?.[this.mine.equipped.tire] ? `　／　タイヤ ${tireLifeText(tireLife(this.mine, this.mine.equipped.tire))}` : ''}`),
+      el('div', { class: 'hint' }, `プラクティス：${wk.done.practice ? (wk.practice ? '走行済み' : '省略') : '—'}　／　予選：${wk.done.qualify ? (wk.qualify?.player != null ? '走行済み' : wk.guest ? '省略（2番手）' : '省略（最後尾）') : '—'}　／　燃料 ${this.mine.fuel.toFixed(1)}L${PART_BY_ID[this.mine.equipped.tire]?.race || this.mine.tireLife?.[this.mine.equipped.tire] ? `　／　タイヤ ${tireLifeText(tireLife(this.mine, this.mine.equipped.tire))}` : ''}`),
       this.standingsTable(wk.qualify || wk.practice, wk.qualify ? '予選結果（決勝グリッド）' : wk.practice ? 'プラクティス結果' : 'エントリー'));
     const dlg = el('div', { class: 'screen dialog' }, box);
     const menu = new Menu(g, items);
@@ -281,7 +281,9 @@ export class RaceWeekendMode {
   // ベストラップ順（タイムなしは後ろ。プレイヤーがタイムなしなら最後尾）
   order(times) {
     const ids = ['player', ...this.wk.entrants];
-    return ids.sort((a, b) => (times[a] ?? 1e9 + (a === 'player' ? 1 : 0)) - (times[b] ?? 1e9 + (b === 'player' ? 1 : 0)));
+    ids.sort((a, b) => (times[a] ?? 1e9 + (a === 'player' ? 1 : 0)) - (times[b] ?? 1e9 + (b === 'player' ? 1 : 0)));
+    if (this.wk.guest && times.player == null) { ids.splice(ids.indexOf('player'), 1); ids.splice(1, 0, 'player'); } // 招待レースで予選を省略：2番手（街の道では最後尾から届かない）
+    return ids;
   }
 
   // ライバルのセッション全体を見積もる（省略したとき）
