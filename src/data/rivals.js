@@ -88,7 +88,7 @@ export const EAST_RIVALS = [
   {
     id: 'sakura', name: '宮城サクラ', team: 'SUNRISE GIRLS', car: 'BRZ-ZD', color: 0xf3a6c3, minWins: 3, skill: 0.87, reward: 120000,
     parts: tune('BRZ-ZD', { turbo: 'tb_small', intercooler: 'ic_large', tire: 'tire_high', suspension: 'sus_street', aero: 'aero_lip' }),
-    lines: { meet: 'かわいい色だからって油断した？', win: 'ターボでも届かないなんて…', lose: 'サンシャインの夜景、後ろから見てなさい。' },
+    lines: { meet: 'かわいい色だからって油断した？', win: 'ターボでも届かないなんて…', lose: 'サンライズの夜景、後ろから見てなさい。' },
   },
   {
     id: 'tetsu', name: '大門テツ', team: '春日通りGT', car: 'Z-32', color: 0x8a0f16, minWins: 4, skill: 0.86, reward: 140000,
@@ -118,7 +118,7 @@ export const EAST_RIVALS = [
   {
     id: 'gai', name: '鳳ガイ', team: '東池袋の王', car: 'R34-GTR', color: 0x7a8088, minWins: 11, skill: 0.96, reward: 450000,
     parts: tune('R34-GTR', { wheel: 'wh_plus1_forged', tirewidth: 'tw_20', turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_3', muffler: 'muf_straight', tire: 'tire_s', suspension: 'sus_circuit', brake: 'brk_big', transmission: 'tm_close', aero: 'aero_full' }),
-    lines: { meet: 'サンシャインの下で、俺に挑むか。', win: '……西の86が、ここまで来たか。', lose: '東池袋は、まだお前の街じゃない。' },
+    lines: { meet: 'サンライズの下で、俺に挑むか。', win: '……西の86が、ここまで来たか。', lose: '東池袋は、まだお前の街じゃない。' },
   },
 ];
 // ===== 榛名山（解放後に出現）：★5フルカスタマイズパーツを組み、峠用にセッティングした走り屋たち =====

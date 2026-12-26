@@ -16,8 +16,9 @@ for (const [k, L] of LAYOUTS.filter((l) => l.area === AREA && (!yk || l.course.y
   let wmin = 1e9, mis = 0; for (let i = 0; i < path.n; i++) { wmin = Math.min(wmin, path.hw[i]); corr.levelY = path.C?.y?.[i] ?? 0; const q = corr.query(path.lx[i], path.lz[i]); if (q.d > -1.1) mis++; }
   for (let j = 0; j < (E.ALL ? R.length : 2); j++) {
     const r = R[(k * 3 + j * 4) % R.length], car = new Vehicle(buildSpec(r.car, r.parts, r.setup || null), { auto: true, ground: yk ? new YokoGround() : new AmaGround() });
-    const v = [45, 65][j % 2] / 3.6, p = path.posAt(100, path.lineOff[Math.max(0, path.s.findIndex((x) => x >= 100))]); car.place(p.x, p.z, p.h, v, p.y ?? null);
+    const v = [45, 65][j % 2] / 3.6, p = path.posAt(100, path.lineOff[Math.max(0, path.s.findIndex((x) => x >= 100))]);
     const ai = toCruise(new RaceAI(car, path, r.skill, { margin: r.margin, vmax: v }), path);
+    car.place(p.x, p.z, p.h, Math.min(v, ai.profile[path.project(p.x, p.z, -1).i]), p.y ?? null); // 出る速さはゲーム（cityStory.js の cruiseAI）と同じ
     let t = 0, hit = 0, d = 0, s = null, slow = 0; const at = [];
     while (d < path.length && t < path.length / v * 2) {
       if (Math.round(t / PH) % 4 === 0) ai.update(PH * 4, []);

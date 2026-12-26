@@ -16,7 +16,7 @@ import { RIVAL_METHODS } from './rivalbattle.js';
 import { TownMode, keyName } from './town.js';
 import { cruiseReady, cruisePath, toCruise } from './cityCruise.js';
 import { citySpot, cityRoute } from './cityRoute.js';
-import { CITY_POIS, SIGHTS, SIGHT_COLOR, SIGHT_PRIZE, sightName, sightPlace } from '../data/cityPoi.js';
+import { CITY_POIS, SIGHTS, SIGHT_COLOR, SIGHT_PRIZE, sightName, sightAnchor } from '../data/cityPoi.js';
 import { seenSights, sightAt, markSight, sightPrize, syncSights } from './citySights.js';
 import { QUEST_TYPES, QUEST_START_R, STAR_COLOR, questTick, postedQuests, questLimit, questMarker, disposeMarker, pulseMarker, questTalk, QuestRunner, showQuestResult } from './quest.js';
 import { QUEST_RIVALS } from '../data/quests.js';
@@ -130,7 +130,7 @@ export class CityLife {
     const g = this.h.game, st = this.st;
     this.pois = CITY_POIS[this.area].map((p) => ({ ...p, ...citySpot(this.area, p), name: p.name }));
     this.markers = this.pois.map((p) => this.addMarker(p.short, POI_COLOR[p.type], p, 4));
-    this.sights = SIGHTS[this.area].map((s) => ({ ...s, name: sightName(this.area, s), ...citySpot(this.area, sightPlace(this.area, s)) }));
+    this.sights = SIGHTS[this.area].map((s) => ({ ...s, name: sightName(this.area, s), ...citySpot(this.area, sightAnchor(this.area, s)) }));
     this.qMarkers = []; this.cool = 0.5; this.h.quest = null; this.h.poiCool = 0;
     this.h.buildQuestMarkers = () => this.buildQuests(); // storyNotices・本編の会話のあとに呼ばれる
     if (!this.story) return;

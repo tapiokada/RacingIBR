@@ -19,4 +19,5 @@ export const CITY_POIS = {
 
 export * from './sights.js';
 export const sightPlace = (area, s) => (area === 'yokohama' ? YOKO_PLACES : AMA_PLACES)[s.place];
+export const sightAnchor = (area, s) => s.at || sightPlace(area, s);
 export const sightName = (area, s) => sightPlace(area, s)?.name || '名所';

@@ -44,7 +44,7 @@ function* build(path, corr) {
     const q = r % n, row = K[q], m = row.length >> 1, c = new Float64Array(row.length), bk = new Int16Array(row.length), pm = cost ? cost.length >> 1 : 0;
     for (let k = 0; k < row.length; k++) {
       const [o, d] = row[k], need = CLEAR + 0.7 * Math.abs(W[q]), low = Math.max(0, d + need);
-      const own = 0.06 * Math.abs(o - tgt[q]) + 12 * low * low + (d > -1.05 ? 20 * (d + 1.05) + 5 : 0);
+      const own = 0.06 * Math.abs(o - tgt[q]) + 40 * low * low + (d > -1.05 ? 20 * (d + 1.05) + 5 : 0);
       if (!cost) { c[k] = own; continue; }
       let b = 1e18, bi = 0;
       for (let e = -JMP; e <= JMP; e++) { const u = k - m + pm + e; if (u < 0 || u >= cost.length) continue; const w = cost[u] + 0.35 * e * e; if (w < b) { b = w; bi = u; } }

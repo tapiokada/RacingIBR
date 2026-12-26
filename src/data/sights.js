@@ -1,5 +1,5 @@
 // 名所めぐりのデータ（import なし。称号 titles.js からも読む）
-// 名所めぐり：名所の近くの道を、ゆっくり（SIGHT_KMH 以下）通ると記録。place は YOKO_PLACES・AMA_PLACES の鍵（名前と位置はそちらに合わせる）
+// 名所めぐり：名所の近くの道を、ゆっくり（SIGHT_KMH 以下）通ると記録。place は YOKO_PLACES・AMA_PLACES の鍵（名前と位置はそちらに合わせる）。at：近い道が街の道とつながっていないとき、代わりに使う位置
 export const SIGHT_R = 38, SIGHT_KMH = 60;
 export const SIGHT_PRIZE = { yokohama: 300000, amagasaki: 250000 };
 export const SIGHT_COLOR = '#ff8ad8';
@@ -17,7 +17,7 @@ export const SIGHTS = {
     { id: 'y_kisha', place: 'kisha', hint: '昔、汽車が渡った運河の上', text: '線路の跡が、いまは道になっている。汽笛の代わりに、マフラーの音。' },
   ],
   amagasaki: [
-    { id: 'a_station', place: 'station', hint: '北口のロータリーのそば', text: '終電の案内が流れている。駅前の灯りは、まだ消えない。' },
+    { id: 'a_station', place: 'station', at: { x: 237, z: 840 }, hint: '北口のロータリーのそば', text: '終電の案内が流れている。駅前の灯りは、まだ消えない。' },
     { id: 'a_shioe', place: 'shioePark', hint: '潮江のまんなかの、小さな公園', text: 'ブランコが風で揺れている。昼は子どもの声で、いっぱいの公園だ。' },
     { id: 'a_aming', place: 'aming', hint: '駅の北の、アーケードのある再開発の街', text: 'シャッターの下りた商店街。奥の喫茶店だけ、まだ灯りがついている。' },
     { id: 'a_shimosakabe', place: 'shimosakabe', hint: '下町の、細長い商店街', text: '「コロッケ一個から」の貼り紙。明日の朝また来よう、と思わせる。' },
