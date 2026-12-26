@@ -4,7 +4,7 @@
 //  2) ブレーキポイント：コーナーの速さから後ろ向きに、そこで出せる減速度で減速した速さ（最適なブレーキの始まり）。
 //     曲がりながらのブレーキは、横に使う分だけ減速度が減る（摩擦円）。下り坂では重力の分だけ減る
 //  3) 余裕：横は lat 倍・ブレーキは brk 倍の限界で計画する（腕前が高いほど限界に近い）
-import { tightK } from './physics/racingline.js';
+import { narrowCap, tightK } from './physics/racingline.js';
 import { carLimits } from './physics/limits.js';
 import { dishDy } from './physics/circuit.js';
 
@@ -66,6 +66,7 @@ export function planProfile(path, spec, skill, level = 'mid', extra = {}) {
       if (t > 0 && kk > 1e-4) v[i] = Math.max(v[i], Math.min(VMAX, Math.sqrt((G / kk) * (a0 / G + 0.8 * t))));
     }
   }
+  narrowCap(path, v);
   if (open) v[n - 1] = 0;
   // ブレーキポイント：後ろ向きに、その点で出せる減速度（摩擦円・坂）で減速した速さを上限にする
   for (let pass = 0; pass < (open ? 1 : 2); pass++) {

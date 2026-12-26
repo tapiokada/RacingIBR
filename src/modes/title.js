@@ -50,6 +50,7 @@ import { CARS, PLAYER, CAR_IDS, CAR_COLORS } from '../data/cars.js';
 import { ShutoFreeMode } from './shutofree.js';
 import { AmaFreeMode } from './amafree.js';
 import { YokoFreeMode, YOKO_STORY_SPOT } from './yokofree.js';
+import { warmTex } from '../render/cityTex.js';
 import { getCoursePath } from '../physics/track.js';
 
 // PRACTICE のモード：首都高 C1 の FREE RUN は 5号・竹橋JCTへ行き来できる首都高専用のモード
@@ -69,6 +70,8 @@ import { GLB_CREDITS } from '../render/glbCars.js';
 // 地図・標高データの出典（国土地理院は出典の明示が利用の条件。OSM は ODbL の表示）
 const DATA_CREDITS = [
   '国内の道路・建物・地形：出典 国土地理院（地理院タイル ベクトルタイル・標高タイル、基盤地図情報 数値標高モデル）を加工して作成',
+  '南横浜・尼崎の建物・地面・木・店の位置：国土地理院「基盤地図情報」「全国最新写真（シームレス）」から読み取り（写真そのものは使っていない）／© OpenStreetMap contributors（ODbL 1.0）／Overture Maps Foundation を加工して作成。店・会社・施設の名前は架空',
+  '尼崎の建物の高さと屋根の形：兵庫県「兵庫県_全域DSM（2010年度〜2018年度）」（CC BY 4.0  https://creativecommons.org/licenses/by/4.0/）を加工して作成',
   'ニュルブルクリンクのコース中心線：© OpenStreetMap contributors（ODbL 1.0  https://www.openstreetmap.org/copyright）',
   'ニュルブルクリンク周辺の標高：AWS Terrain Tiles（EU-DEM・SRTM ほか由来）',
 ];
@@ -119,6 +122,7 @@ export class TitleMode {
     else if (this.sub === 'arcadeTop') this.arcadeTop();
     else if (firstLaunch()) this.layoutChoice();
     else this.showMain();
+    this.warm();
   }
 
   // 初めて起動したとき（M1）：操作の配置を選ぶ。設定（端末ごと）に保存し、あとからポーズ・タイトルの設定（キー配置）で変えられる
@@ -851,5 +855,8 @@ export class TitleMode {
     cam.fov = 55; cam.updateProjectionMatrix();
   }
 
-  exit() { if (this.menu) this.menu.destroy(); this.carSel?.close(); this.cupMenu?.destroy(); this.cupDlg?.remove(); }
+  // 街の絵（壁・看板など）を、タイトルの間に 1 枚ずつ作っておく。最初に街へ入るときの待ち時間を減らす
+  warm() { const idle = window.requestIdleCallback || ((f) => setTimeout(f, 60)); this.warming = true; const step = () => { if (this.warming && warmTex()) setTimeout(() => idle(step, { timeout: 1500 }), 40); }; setTimeout(() => idle(step, { timeout: 1500 }), 600); }
+
+  exit() { this.warming = false; if (this.menu) this.menu.destroy(); this.carSel?.close(); this.cupMenu?.destroy(); this.cupDlg?.remove(); }
 }

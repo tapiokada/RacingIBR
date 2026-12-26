@@ -34,7 +34,7 @@ export const QUEST_TYPES = {
 
 // 依頼の条件（ゲージの減り方）
 export const QUEST_RULES = {
-  delivery: { hit: 4.0, latG: 0, brakeG: 0, overKmh: 0 }, // 壁ヒット：速度[m/s]×4
+  delivery: { hit: 4.0, latG: 0, brakeG: 0, overKmh: 0 }, // 壁ヒット：速度の変化[m/s] から（modes/quest.js の questHitLoss）
   taxi: { hit: 0, latG: 0, brakeG: 0, overKmh: 0, tipPerSec: 600, hitTip: 0.15 },
   daiko: { hit: 5.0, latG: 0.45, latRate: 45, brakeG: 0.5, brakeRate: 70, overKmh: 60, overRate: 8 },
   uver: { hit: 5.0, latG: 0.6, latRate: 35, brakeG: 0.6, brakeRate: 55, overKmh: 0 },
@@ -209,7 +209,7 @@ export const QUESTS = [
   },
   // ===================== 南横浜 =====================
   {
-    id: 'y_deliv_ebi', area: 'yokohama', type: 'delivery', title: '朝どれの海老を中華街へ', minWins: 12, reward: 140000, pace: 50, extra: 25,
+    id: 'y_deliv_ebi', area: 'yokohama', type: 'delivery', title: '朝どれの海老を中華街へ', minWins: 12, reward: 240000, pace: 50, extra: 25,
     client: { name: '陳メイリン', desc: '中華街の点心屋「紅灯楼」の二代目。仕入れは自分の目で選ぶ' },
     start: { x: -7300, z: 26300 }, goal: { x: -9693, z: 25376, label: '中華街「紅灯楼」の勝手口' },
     intro: [[0, 'ちょっとあなた、その車、後ろの席あいてる？'], [0, '海老よ、海老。いま船から上がったばっかり。朝の仕込みに間に合わせたいのに、うちのバンがパンクしたの。'], [1, '中華街まで運べばいいんですね。'], [0, 'そう。氷の箱だから、ぶつけたら水びたし。海老もシートも、両方だめになるからね？']],
@@ -217,7 +217,7 @@ export const QUESTS = [
     chat: { idle: ['（電話で）蒸し時間、逆算してるからね', '（電話で）湾岸の風、海老の匂いしない？'], hit: ['（電話で）いまの音、氷？ 海老？ どっち!?'], near: ['（電話で）勝手口、開けとくわ！'] },
   },
   {
-    id: 'y_tt_yakei', area: 'yokohama', type: 'tt', title: '花火が上がる前に', minWins: 12, reward: 160000, pace: 55, extra: 14,
+    id: 'y_tt_yakei', area: 'yokohama', type: 'tt', title: '花火が上がる前に', minWins: 12, reward: 270000, pace: 55, extra: 14,
     client: { name: '長谷部トオル', desc: '夜景カメラマン。締め切りは、いつも今夜' },
     start: { x: -10950, z: 23930 }, goal: { x: -9560, z: 25010, label: '山下公園通り' },
     intro: [[0, '乗せて！ いや、乗せなくていい、カメラだけ運んで！'], [0, '山下公園通りの三脚に、助手がもう場所を取ってるんだ。なのに、レンズがここにある。'], [1, '……花火は何分後だ。'], [0, '数分後！ 赤信号の数で計算するな、君の右足で計算してくれ！']],
@@ -225,7 +225,7 @@ export const QUESTS = [
     chat: { idle: ['（電話越しに）いま、一発目の準備の音がした！', '（電話越しに）橋の上、見とれるなよ！'] },
   },
   {
-    id: 'y_tour_hana', area: 'yokohama', type: 'tour', title: '六十年ぶりの港めぐり', minWins: 13, reward: 180000, pace: 40, extra: 45,
+    id: 'y_tour_hana', area: 'yokohama', type: 'tour', title: '六十年ぶりの港めぐり', minWins: 13, reward: 320000, pace: 40, extra: 45,
     client: { name: '花村トミ', desc: '六十年ぶりに横浜へ来たおばあさん。昔、この港で船を見送った' },
     start: { x: -9416, z: 25672 }, goal: { x: -9417, z: 25220, label: '港の塔の下' },
     stops: [
@@ -238,7 +238,7 @@ export const QUESTS = [
     chat: { idle: ['このあたり、昔は貨物の線路だったのよ', 'あの灯り、船かしら。星かしら', '六十年前はね、ここから海がまっすぐ見えたの'], lat: ['あら、あらあら……', '遊園地みたいねえ……'], brake: ['おっとっと'], hit: ['まあ、大丈夫？ お車が……'], near: ['ああ、このあたり。覚えているわ'] },
   },
   {
-    id: 'y_battle_tatsumi', area: 'yokohama', type: 'battle', title: '港の男、最後の全開', minWins: 15, reward: 260000, rival: 'q_tatsumi', layout: 'yk_shinyama_f',
+    id: 'y_battle_tatsumi', area: 'yokohama', type: 'battle', title: '港の男、最後の全開', minWins: 15, reward: 450000, rival: 'q_tatsumi', layout: 'yk_shinyama_f',
     client: { name: '波多野タツミ', desc: '新山下のトレーラー運転手。来月、三十年勤めた会社を退職する' },
     start: { x: -8413, z: 25757 },
     intro: [[0, '兄ちゃん、いい音させてるな。'], [0, 'おれは来月で定年でね。三十年、この道を時速五十で走ってきた。'], [0, '一度くらい、全開で走っておきたいんだよ。女房の許しも出てる。'], [1, '……相手がオレでいいんですか。'], [0, '知り合いとやると、負けたとき一生言われるからな。はは！']],
@@ -246,7 +246,7 @@ export const QUESTS = [
   },
   // ===================== 尼崎（第四部「関西遠征」から）=====================
   {
-    id: 'a_deliv_tako', area: 'amagasaki', type: 'delivery', title: '差し入れのたこ焼き、百個', minWins: 14, reward: 150000, pace: 50, extra: 22,
+    id: 'a_deliv_tako', area: 'amagasaki', type: 'delivery', title: '差し入れのたこ焼き、百個', minWins: 14, reward: 260000, pace: 50, extra: 22,
     client: { name: '粉川マサエ', desc: '下坂部商店街のたこ焼き屋「まる粉」の女将。声が大きい' },
     start: { x: 205, z: -248 }, goal: { x: 414, z: 654, label: '夜勤の病院の通用口' },
     intro: [[0, 'ちょっと！ そこの速そうな車！ あんた、手ぇ空いてる？ 空いてるな！'], [1, 'え、いや……。'], [0, 'たこ焼き百個。病院の夜勤さんへの差し入れや。うちの娘が看護師でな、今夜は八人で回してんねん。'], [0, '壁に当てたら、ソースの海やで。……ソース代は、請求するからな！']],
@@ -254,7 +254,7 @@ export const QUESTS = [
     chat: { idle: ['（電話で）いま何個無事や!?', '（電話で）青のりは別の袋やで！', '（電話で）まだ熱いか？ 触ったらあかんで！'], hit: ['（電話で）ちょっと、いまゴンいうたで!?', '（電話で）ソース！ ソースは無事か!?'] },
   },
   {
-    id: 'a_taxi_manzai', area: 'amagasaki', type: 'taxi', title: '出番まで、あと数分', minWins: 14, reward: 160000, pace: 47, extra: 20,
+    id: 'a_taxi_manzai', area: 'amagasaki', type: 'taxi', title: '出番まで、あと数分', minWins: 14, reward: 280000, pace: 47, extra: 20,
     client: { name: '御園タロウ', desc: '売れない漫才師。相方はもう舞台袖にいる' },
     start: { x: 237, z: 840 }, goal: { x: 900, z: -330, label: '山手幹線の寄席' },
     intro: [[0, 'お兄さん、頼む！ 寄席まで乗せて！ 出番に間に合わへん！'], [1, '何分前に出れば間に合ったんですか。'], [0, '二時間前。'], [1, '……。'], [0, 'その間（ま）、ええな！ お兄さん、才能あるで！ とにかく出して！']],
@@ -262,7 +262,7 @@ export const QUESTS = [
     chat: { idle: ['「どうも〜」……いや、「どうも！」のほうがええか？', 'お兄さん、「なんでやねん」言うてみて。……あ、結構です', '相方がな、これがまた、ええ奴なんですわ'], hit: ['いまの、ネタに使ってええ？'], low: ['出囃子！ 出囃子が鳴ってまう！'], near: ['見えた！ あの提灯です！'] },
   },
   {
-    id: 'a_tt_neji', area: 'amagasaki', type: 'tt', title: '工場のラインを止めるな', minWins: 15, reward: 180000, pace: 58, extra: 14,
+    id: 'a_tt_neji', area: 'amagasaki', type: 'tt', title: '工場のラインを止めるな', minWins: 15, reward: 320000, pace: 58, extra: 14,
     client: { name: '七松ケンゴ', desc: '町工場の三代目。寝不足。ネジ一本で会社が傾くと信じている' },
     start: { x: 224, z: -783 }, goal: { x: 734, z: 807, label: '駅の東の町工場' },
     intro: [[0, 'すんません、車、速いですか!? いや見たら分かりますけど！'], [0, '特注のネジが一箱、足りへんのです。朝までに組まんと、親会社のラインが止まる。'], [1, 'ネジ一箱で、ですか。'], [0, 'ネジ一箱で、です！ うちの親父がよう言うてました。「世の中は、ネジで留まっとる」て！']],
@@ -270,7 +270,7 @@ export const QUESTS = [
     chat: { idle: ['（電話越しに）弟が、もう手ぇ振ってます！', '（電話越しに）ネジ、何本か数えとってください！ いや、ええです！'] },
   },
   {
-    id: 'a_battle_chika', area: 'amagasaki', type: 'battle', title: '深夜ラジオ、生中継バトル', minWins: 16, reward: 300000, rival: 'q_chika', layout: 'ama_shioe_long_f',
+    id: 'a_battle_chika', area: 'amagasaki', type: 'battle', title: '深夜ラジオ、生中継バトル', minWins: 16, reward: 520000, rival: 'q_chika', layout: 'ama_shioe_long_f',
     client: { name: '桂木チカ', desc: '深夜ラジオのパーソナリティ。実況しながら自分で走る' },
     start: { x: 582, z: 793 },
     intro: [[0, '「まいど深夜便」の桂木です〜！ いま本番中です〜！'], [1, 'は？'], [0, '「東京から来た走り屋に、尼崎で勝てるか」。リスナー投票、七割がわたしに入ってます！'], [1, '……残りの三割は。'], [0, '「事故らんといて」です！ さあ、ゲストのカケルさん、意気込みをどうぞ！']],

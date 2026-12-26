@@ -14,7 +14,7 @@ import { areaOpen, areaLockText, kansaiOpen, shutoOpen } from '../data/storypart
 import { amaSpawn, AMA_PLACES } from '../render/amagasaki.js';
 import { TitleMode } from './title.js';
 import { MAX_HWY_RIVALS } from './rivalbattle.js';
-import { applyCityBattle, cityTracks, CityLife } from './cityStory.js';
+import { applyCityBattle, cityTracks, CityLife, CITY_LEGEND } from './cityStory.js';
 import { TownMode, keyName } from './town.js';
 import { GarageMode } from './garage.js';
 import { ShutoFreeMode, paPose } from './shutofree.js';
@@ -27,9 +27,9 @@ import { COURSE_COL, ROUTE_COL } from '../ui/cityMap.js';
 
 // 主な出発地点（その地点に一番近い道路の上。向きは道路に沿って flip で反転）。名前は、着いた所の表示（地区名・通り名）で始める（試験：tools/city_nav_test.mjs）
 export const AMA_SPOTS = [
-  { label: 'JR尼崎駅 北口', sub: '駅前のロータリー', x: 196, z: 803 },
+  { label: 'JR尼崎駅 北口', sub: '駅前のロータリー', x: 226, z: 838 },
   { label: '潮江（病院前の通り）', sub: '潮江の大通り', x: 420, z: 620 },
-  { label: '山手幹線', sub: '東西の幹線道路', x: 900, z: -330 },
+  { label: '山手幹線', sub: '東西の幹線道路', x: 880, z: -364 },
   { label: '上坂部（近松公園）', sub: '近松公園の前', x: 156, z: -806 },
   { label: '塚口（跨線橋）', sub: 'JR福知山線をまたぐ跨線橋のふもと', x: -605, z: -918 },
 ];
@@ -69,7 +69,7 @@ export class AmaFreeMode {
     this.city = new CityGuide(this, { area: 'amagasaki', courses: cityCourses('amagasaki', (L) => L.course.amaBattle), spots: AMA_SPOTS, places: AMA_SIGHTS, rivals: !!o.story }); // 地図・地区名と通り名・行き先ナビ・コースの案内
     this.hud.setLegend([[MAP_COLORS.self, '自車'], [COURSE_COL, 'コース', 'line'], [ROUTE_COL, '道順', 'line']], keysOf('mapZoom', g.settings));
     this.session.onReset = () => this.hud.flash('RESET', 0.8);
-    if (o.story) this.hud.setLegend([[MAP_COLORS.self, '自車'], [MAP_COLORS.fresh, '未対戦'], [MAP_COLORS.defeated, '倒した'], [MAP_COLORS.lost, '負けた'], ['#ff8c1a', '目標', 'ring'], [COURSE_COL, 'バトルコース', 'line'], [ROUTE_COL, '道順', 'line']], keysOf('mapZoom', g.settings)); // マップの凡例（B4）
+    if (o.story) this.hud.setLegend([[MAP_COLORS.self, '自車'], [MAP_COLORS.fresh, '未対戦'], [MAP_COLORS.defeated, '倒した'], [MAP_COLORS.lost, '負けた'], ['#ff8c1a', '目標', 'ring'], [COURSE_COL, 'バトルコース', 'line'], [ROUTE_COL, '道順', 'line'], ...CITY_LEGEND], keysOf('mapZoom', g.settings)); // マップの凡例（B4）
     this.hud.flash(o.message || (o.story ? '尼崎' : '尼崎タウン'), 2, o.story ? `バトルコース（地図の紫の線）に現れるライバルの後ろでパッシング（${keyName(g, 'flash')}）してバトル` : 'FREE RUN　JR尼崎駅北口〜潮江〜上坂部・塚口を自由に走行　Escでメニュー');
     // ストーリー：ライバル・バトル／どちらも：店・名所めぐり（cityStory.js）
     this.labels = el('div', { class: 'labels' });
@@ -82,6 +82,7 @@ export class AmaFreeMode {
   }
 
   get cityArea() { return 'amagasaki'; }
+  get guideCtx() { return this.opts.story ? 'town' : 'free'; } // 操作ガイド：ストーリーではパッシング・決定も
   carOpts() { const o = this.opts; return o.story ? { story: true } : { carId: o.carId, equipped: o.equipped, color: o.color, setup: o.setup, setupKey: o.setupKey }; }
   remake(o) { return new AmaFreeMode(this.game, { ...this.carOpts(), ...o }); }
 

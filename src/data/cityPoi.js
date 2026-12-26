@@ -11,7 +11,7 @@ export const CITY_POIS = {
     { id: 'yk_gs2', type: 'gs', name: 'ミナトオイル みなとみらいSS', short: 'GS みなとみらい', x: -10956, z: 23922 },
   ],
   amagasaki: [
-    { id: 'am_gs', type: 'gs', name: 'なにわ石油 潮江SS', short: 'GS 潮江', x: 199, z: 713 },
+    { id: 'am_gs', type: 'gs', name: 'なにわ石油 潮江SS', short: 'GS 潮江', x: 184, z: 764 },
     { id: 'am_shop', type: 'shop', name: 'ガレージ・モンキチ', short: 'TUNING モンキチ', x: 131, z: 779 },
     { id: 'am_gs2', type: 'gs', name: 'なにわ石油 山手幹線SS', short: 'GS 山手幹線', x: 899, z: -355 },
   ],

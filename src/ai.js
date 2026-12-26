@@ -4,6 +4,7 @@ import { NODES, townRoadBetween, laneOffset, roadPolyline } from './data/map.js'
 import { NRING_LEARN } from './data/nring_learn.js';
 import { planProfile, brakeShare, offsetCornerV, offsetEnvelope } from './aiplan.js';
 import { carLimits } from './physics/limits.js';
+import { narrow } from './physics/racingline.js';
 
 const polyCache = new Map();
 function cachedPoly(r) { if (!polyCache.has(r)) polyCache.set(r, roadPolyline(r)); return polyCache.get(r); }
@@ -855,7 +856,8 @@ export class RaceAI {
       const inside = Math.abs(k) > 0.02 ? Math.sign(k) : 0; // +1 = 右コーナー（イン側=右）
       if (!this.ultra && inside !== 0 && Math.sign(steer) === inside) {
         const room = path.hw[pr.i] - inside * pr.lat - car.spec.car.width / 2;
-        if (room < 1.2) steer *= clamp((room - 0.2) / 1.0, 0, 1);
+        const q = path.smooth ? clamp((path.hw[pr.i] - 1.9) * 0.6, 0.3, 1) : 1; // 狭い通りでは、内側の縁の近くまで使ってよい
+        if (room < 0.2 + q) steer *= clamp((room - 0.2) / q, 0, 1);
       }
     }
 
@@ -1383,9 +1385,9 @@ export class RaceAI {
     if (!Object.prototype.hasOwnProperty.call(path, 'curvS')) { // 候補の線は第1候補を継いでいるので、自分の曲率で作る
       const cs = new Float32Array(n);
       for (let i = 0; i < n; i++) {
-        let sum = path.curv[i] * path.lseg[i], w = path.lseg[i];
-        for (let k = (i + 1) % n, d = path.lseg[i]; d < 8; k = (k + 1) % n) { sum += path.curv[k] * path.lseg[k]; w += path.lseg[k]; d += path.lseg[k]; }
-        for (let k = (i - 1 + n) % n, d = 0; d < 8; k = (k - 1 + n) % n) { sum += path.curv[k] * path.lseg[k]; w += path.lseg[k]; d += path.lseg[k]; }
+        let sum = path.curv[i] * path.lseg[i], w = path.lseg[i]; const R = narrow(path, i) ? 3 : 8; // 狭い通りの角は長さ 8m ほどしか無い：ならしすぎると切り足りない
+        for (let k = (i + 1) % n, d = path.lseg[i]; d < R; k = (k + 1) % n) { sum += path.curv[k] * path.lseg[k]; w += path.lseg[k]; d += path.lseg[k]; }
+        for (let k = (i - 1 + n) % n, d = 0; d < R; k = (k - 1 + n) % n) { sum += path.curv[k] * path.lseg[k]; w += path.lseg[k]; d += path.lseg[k]; }
         cs[i] = sum / (w || 1);
       }
       path.curvS = cs;
