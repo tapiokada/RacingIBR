@@ -165,7 +165,16 @@ const TRADE = [
   [/^bar$|pub|izakaya/, /^izakaya$/], [/coffee|cafe|casual_eatery/, /^cafe$/], [/restaurant|food_service|fast_?food|diner|ramen|sushi|yakiniku|chinese|curry|pizza/, /^(rest|rest2|okonomi|izakaya)$/], [/fashion|apparel|cloth/, /^boutique$/], [/shoe/, /^shoes$/],
   [/dental/, /^office$/, /歯科/], [/estate/, /^office$/, /不動産/], [/tutoring|specialty_school|juku/, /^office$/, /塾|そろばん/], [/bicycle|bike|sporting_goods/, /^goods$/, /自転車/], [/electronics|phone/, /^goods$/, /電器/], [/book|toy|stationery/, /^goods$/, /文具|書店/], [/hardware|home/, /^goods$/, /金物|荒物/], [/^food$|^super$|sweets|food_and_beverage|grocery|supermarket|butcher|greengrocer/, /^(goods|sweets)$/, /酒|青果|鮮魚|精肉|米穀|和菓子|豆腐|漬物|乾物|コロッケ/],
 ];
-export function shopsFor(kit, c) {
+// 南横浜：業種を細かく分ける。中華の屋号は中華料理の店だけ（中華街の中の食品・菓子・雑貨・服の店は、中華の物販の屋号）
+const TRADE_Y = { chinese: /^(rest|steam)$/, pizza: /^trat$/, sushi: /^sushi$/, yakiniku: /^yaki$/, bar: /^bar$/, izakaya: /^izakaya$/, cafe: /^cafe$/, restaurant: /^rest2$/ }, TRADE_N = { ramen: /中華そば|つけ麺|餃子|そば処/, curry: /^(カレー|スパイス|アジア)/, fastfood: /^サンド/, sushi: /^海鮮食堂/, restaurant: /^洋食/ };
+function shopsYoko(kit, c, china) {
+  const S = kit.shops.shops, out = [], goods = china && { food: /^goods$/, super: /^goods$/, sweets: /^sweets$/, clothes: /^boutique$/, shop: /^(goods|sweets)$/ }[c], A = goods || TRADE_Y[c], N = TRADE_N[c];
+  S.forEach((s, i) => { if (!s[1] || s[5].startsWith('v_') || s[0] === 'shutter') return; const ch = s[5] === 'china', side = /^(洋食|カレー|スパイス|アジア)/.test(s[1]); if (c === 'chinese' || goods ? ch && A.test(s[0]) : A || N ? !ch && ((A && A.test(s[0]) && !side && !(c === 'restaurant' && /そば|^海鮮食堂/.test(s[1]))) || (N && N.test(s[1]))) : false) out.push(i); });
+  if (!A && !N) for (const [re, ty, nm] of TRADE) if (re.test(c)) { S.forEach((s, i) => { if (s[1] && s[5] !== 'china' && !s[5].startsWith('v_') && ty.test(s[0]) && (!nm || nm.test(s[1]))) out.push(i); }); break; }
+  return out;
+}
+export function shopsFor(kit, c, st) {
+  if (kit.area === 'yokohama') { const M = kit.tradeMap || (kit.tradeMap = new Map()), k = c + (st === 'china' ? '@' : ''); if (!M.has(k)) M.set(k, shopsYoko(kit, c || '', st === 'china')); return M.get(k); }
   const M = kit.tradeMap || (kit.tradeMap = new Map()); if (M.has(c)) return M.get(c); const S = kit.shops.shops, out = []; for (const [re, ty, nm] of TRADE) if (re.test(c || '')) { S.forEach((s, i) => { if (s[1] && ty.test(s[0]) && (!nm || nm.test(s[1]))) out.push(i); }); break; }
   M.set(c, out); return out;
 }

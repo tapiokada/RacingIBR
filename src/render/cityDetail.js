@@ -438,9 +438,13 @@ export class CityKit {
   }
   // 外側線：縁石の線から 0.85m 内側に引く（曲がりは縁石と同じなめらかな線）。交差点の円の中・ほかの道の中では引かない
   edgeLines() {
-    const N = this.net; for (const { L, V, sd } of this.runs) {
-      const s0 = L.trim[0], s1 = L.len - L.trim[1]; if (s1 - s0 < 1 || L.inner || L.soil) continue; let Q = []; const flush = () => { let l = 0; for (let i = 1; i < Q.length; i++) l += Math.hypot(Q[i].x - Q[i - 1].x, Q[i].z - Q[i - 1].z); if (l > 2.5) { const g = this.C.at('paint', Q[0].x, Q[0].z); g.rgb(WHITE); for (let i = 1; i < Q.length; i++) { const a = Q[i - 1], b = Q[i], w = 0.075; g.quad(a.x - a.X * w, a.y, a.z - a.Z * w, a.x + a.X * w, a.y, a.z + a.Z * w, b.x + b.X * w, b.y, b.z + b.Z * w, b.x - b.X * w, b.y, b.z - b.Z * w, 0, 1, 0); } } Q = []; };
-      const put = (x, z, X, Z, s, cy) => { if (s < s0 || s > s1) return flush(); const p = N.at(L, s); const end = Math.min(s - V[0].s, V.at(-1).s - s) < 7; if ((end && (X * p.nx + Z * p.nz) * sd < 0.95) || this.nearDisc(x, z, -0.2) || N.inside(L, x, z, p.nz, -p.nx, cy, false, 0.15) > 0 || N.par > 0) return flush(); Q.push({ x, z, X, Z, y: this.yAt(L, p, sd * (p.hw - 0.25)) }); };
+    const N = this.net, yk = this.area === 'yokohama', G = new Map(), cell = (x, z) => Math.floor(x / 4) * 65536 + Math.floor(z / 4); let id = 0;
+    // 南横浜：同じ通りに道のデータが重なっている所では、先に引いた線（長い方）のそば（2.2m 以内で同じ向き）に 2 本目を引かない
+    const twice = (x, z, X, Z) => { for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const q of G.get(cell(x + a * 4, z + b * 4)) || []) if (q[4] !== id && q[2] * X + q[3] * Z > 0.6 && Math.hypot(q[0] - x, q[1] - z) < 2.2) return true; return false; }, note = (Q) => { for (let i = 1; i < Q.length; i++) { const a = Q[i - 1], b = Q[i], l = Math.hypot(b.x - a.x, b.z - a.z), m = Math.max(1, Math.ceil(l / 1.5)); for (let k = 0; k <= m; k++) { const x = a.x + ((b.x - a.x) * k) / m, z = a.z + ((b.z - a.z) * k) / m, c = cell(x, z); (G.get(c) || G.set(c, []).get(c)).push([x, z, a.X, a.Z, id]); } } };
+    const len = (V) => { let l = 0; for (let i = 1; i < V.length; i++) l += Math.hypot(V[i].x - V[i - 1].x, V[i].z - V[i - 1].z); return l; };
+    for (const { L, V, sd } of yk ? this.runs.map((r) => [len(r.V), r]).sort((a, b) => b[0] - a[0]).map((r) => r[1]) : this.runs) { id++;
+      const s0 = L.trim[0], s1 = L.len - L.trim[1]; if (s1 - s0 < 1 || L.inner || L.soil) continue; let Q = []; const flush = () => { let l = 0; for (let i = 1; i < Q.length; i++) l += Math.hypot(Q[i].x - Q[i - 1].x, Q[i].z - Q[i - 1].z); if (l > 2.5) { if (yk) note(Q); const g = this.C.at('paint', Q[0].x, Q[0].z); g.rgb(WHITE); for (let i = 1; i < Q.length; i++) { const a = Q[i - 1], b = Q[i], w = 0.075; g.quad(a.x - a.X * w, a.y, a.z - a.Z * w, a.x + a.X * w, a.y, a.z + a.Z * w, b.x + b.X * w, b.y, b.z + b.Z * w, b.x - b.X * w, b.y, b.z - b.Z * w, 0, 1, 0); } } Q = []; };
+      const put = (x, z, X, Z, s, cy) => { if (s < s0 || s > s1) return flush(); const p = N.at(L, s); const end = Math.min(s - V[0].s, V.at(-1).s - s) < 7; if ((end && (X * p.nx + Z * p.nz) * sd < 0.95) || this.nearDisc(x, z, -0.2) || N.inside(L, x, z, p.nz, -p.nx, cy, false, 0.15) > 0 || N.par > 0 || (yk && twice(x, z, X, Z))) return flush(); Q.push({ x, z, X, Z, y: this.yAt(L, p, sd * (p.hw - 0.25)) }); };
       for (let i = 0; i < V.length; i++) { const e = V[i], f = V[i + 1], x = e.x - e.X * 0.85, z = e.z - e.Z * 0.85; put(x, z, e.X, e.Z, e.s, e.cy); if (!f) break; const x1 = f.x - f.X * 0.85, z1 = f.z - f.Z * 0.85, m = Math.floor(Math.hypot(x1 - x, z1 - z) / 3); for (let k = 1; k <= m; k++) { const t = k / (m + 1), X = e.X + (f.X - e.X) * t, Z = e.Z + (f.Z - e.Z) * t, l = Math.hypot(X, Z) || 1; put(x + (x1 - x) * t, z + (z1 - z) * t, X / l, Z / l, e.s + (f.s - e.s) * t, e.cy); } } flush();
     }
   }
@@ -676,7 +680,8 @@ export class CityKit {
   later(x, z, f) { const k = Math.floor(x / 300) * 65536 + Math.floor(z / 300), M = this.tiles || (this.tiles = new Map()); let T = M.get(k); if (!T) { M.set(k, (T = [])); T.x = x; T.z = z; T.at = 0; } T.push(f); }
   queue() {
     const Q = (this.wait = []); for (const T of this.tiles?.values() || []) for (const k of ['tree', 'leaf', 'leafF', 'prop']) this.C.at(k, T.x, T.z).tile = T;
-    for (const g of this.C.map) { const s = this.C.kinds[g.kind].size || 300; g.rad = s * 0.7; if (s < 10 && g.m) { g.cx = g.pos[0]; g.cz = g.pos[2]; g.rad = 500; } g.at = 0; Q.push(g); } // 地形は区画の番号が座標ではないので、頂点から this.tiles = null; this.pumped = 0;
+    for (const g of this.C.map) { const s = this.C.kinds[g.kind].size || 300; g.rad = s * 0.7; if (s < 10 && g.m) { g.cx = g.pos[0]; g.cz = g.pos[2]; g.rad = 500; } g.at = 0; Q.push(g); } // 地形は区画の番号が座標ではないので、頂点から
+    this.tiles = null; this.pumped = 0; // 区画の仕事は Q の側が持つ。済んだ物から手放す
   }
   // 区画 1 つを end の時刻まで進める。終わったら true
   work(g, end) {
