@@ -88,15 +88,17 @@ for o in sorted(ov, key=lambda o: (o['src'] != 'Ope', -o['q'].area)):
     w = o['cls'] in ('roof', 'carport'); add.append(dict(o, t='普通無壁舎' if w else '普通建物', q=q, c=1)); log['足した ' + o['src']] += 1
 B = F + add + [dict(t=['普通建物', '堅ろう建物', '普通無壁舎'][a[1]], q=Polygon(list(zip(a[0][::2], a[0][1::2]))), c=0, p=1., h=float(np.median(D.px(Polygon(list(zip(a[0][::2], a[0][1::2]))))[:, 2])), src='目') for a in FIX.get('add', [])]
 # --- 4) 残った重なりを切る（小さい重なりだけ。大きい方を残す）
-B.sort(key=lambda b: (not b.get('top'), -b['q'].area)); T = STRtree([b['q'] for b in B]); Q = [b['q'] for b in B]
+B.sort(key=lambda b: (not b.get('top'), -b['q'].area)); T = STRtree([b['q'] for b in B]); Q = [b['q'] for b in B]; extra = []
 for i in range(len(B)):
     if Q[i] is None: continue
     for j in T.query(B[i]['q']):
         if j <= i or Q[j] is None: continue
         a = Q[i].intersection(Q[j]).area
         if a < .05: continue
+        if B[i].get('top'):  # 上に載る建物で切れたホームの屋根などは、切れ端も残す
+            pc = sorted(polys(Q[j].difference(Q[i])), key=lambda g: -g.area); extra += [dict(B[j], q=g, part=1) for g in pc[1:] if g.area > 30]
         r = clean(Q[j].difference(Q[i])) if a < (.92 if B[i].get('top') else .5) * Q[j].area else None; Q[j] = r if r is not None and r.area > 8 else None; log['重なりを切った' if Q[j] is not None else '重なりで除いた'] += 1
-B = [dict(b, q=q) for b, q in zip(B, Q) if q is not None]
+B = [dict(b, q=q) for b, q in zip(B, Q) if q is not None] + extra
 # --- 5) 用途：OSM の種別（重なりが半分以上）
 USE = dict(house=1, detached=1, residential=1, terrace=1, semidetached_house=1, bungalow=1, apartments=2, dormitory=2, retail=3, supermarket=3, kiosk=3, commercial=4, office=4, hotel=4, bank=4, industrial=5, factory=5, manufacture=5, warehouse=6, storage_tank=5, school=7, kindergarten=7, university=7, college=7, sports_hall=7, library=13, public=13, civic=13, government=13, hospital=8, clinic=8, temple=9, shrine=9, church=9, chapel=9, religious=9, train_station=10, transportation=10, parking=11, garage=11, garages=11, carport=11, greenhouse=14, stadium=13, museum=13, fire_station=13)
 SUB = dict(residential=1, commercial=4, industrial=5, education=7, medical=8, religious=9, transportation=10, civic=13, entertainment=4, agricultural=14)
