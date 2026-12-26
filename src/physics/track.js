@@ -1,5 +1,5 @@
 // 走行可能領域（道路カプセルの和集合）とコース中心線
-import { lazySmoothLine, tightK } from './racingline.js';
+import { lazySmoothLine, narrowCap, tightK } from './racingline.js';
 import { NODES, AREAS, roadWidthBetween, roadPolyline, LAYOUTS, areaOfLayout } from '../data/map.js';
 
 import { TougePath, harunaCorridor } from './touge.js';
@@ -484,6 +484,7 @@ export class CoursePath {
       const denom = k - mu * q;
       v[i] = denom <= 1e-5 ? 90 : Math.min(90, Math.sqrt((mu * 9.81) / denom));
     }
+    narrowCap(this, v);
     // ヘアピンは頂点を回り込む小半径で速度を制限
     for (const c of this.corners || []) {
       if (!c.tight) continue;
