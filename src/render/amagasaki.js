@@ -185,7 +185,7 @@ export class AmagasakiWorld {
     this.area = area;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x241f2c);
-    this.scene.fog = new THREE.Fog(0x1c1822, 160, 1500);
+    this.scene.fog = new THREE.Fog(0x251d26, 180, 1600);
     const pm = new THREE.PMREMGenerator(renderer);
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.3;
@@ -198,13 +198,14 @@ export class AmagasakiWorld {
   }
 
   build() {
-    const S = this.scene, K = this.kit = new CityKit({ scene: S, area: 'amagasaki', roads: AMA.roads, box: AMA.box, gnd: () => 0, lifted: elevated, corridor: this.corridor, discs: junctionDiscs().map(([x, z, r]) => [x, z, r, 0]), glowDir: [0.8, 0, 0.6] });
+    const S = this.scene, K = this.kit = new CityKit({ scene: S, area: 'amagasaki', roads: AMA.roads, box: AMA.box, gnd: () => 0, lifted: elevated, corridor: this.corridor, medians: medians(), discs: junctionDiscs().map(([x, z, r]) => [x, z, r, 0]), glowDir: [0.8, 0, 0.6] });
     S.add(new THREE.HemisphereLight(0xb2b4be, 0x5a5248, 2.1));
     const moon = new THREE.DirectionalLight(0xc4ccdf, 0.42); moon.position.set(-300, 500, -200); S.add(moon);
     this.buildGround();
     K.surfaces(); K.junctions();
     this.buildRoads();
     K.paint(); K.signals();
+    K.markRails(AMA.rails);
     this.buildParks();
     this.buildBuildings();
     this.buildRails();
@@ -245,7 +246,7 @@ export class AmagasakiWorld {
     }
     const MY = medianYs();
     medians().forEach((P, m) => { const Y = (i) => MY[m][i]; median.ribbon(P, 0.35, (i) => Y(i) + 0.2); median.wall(P, () => 0.35, Y, (i) => Y(i) + 0.2); median.wall(P, () => -0.35, Y, (i) => Y(i) + 0.2); });
-    this.scene.add(bridge.mesh(new THREE.MeshLambertMaterial({ color: 0x8c8b87 })), rail.mesh(new THREE.MeshLambertMaterial({ color: 0xa8a9a8 })), median.mesh(new THREE.MeshLambertMaterial({ color: 0x3c5434 })));
+    this.scene.add(bridge.mesh(new THREE.MeshLambertMaterial({ color: 0x8c8b87 })), rail.mesh(new THREE.MeshLambertMaterial({ color: 0xa8a9a8 })), median.mesh(new THREE.MeshLambertMaterial({ color: 0x9a9a96 })));
   }
 
   // ---- 公園（芝生・植え込みの木）：潮江公園・近松公園・上坂部西公園 ----
@@ -267,7 +268,7 @@ export class AmagasakiWorld {
     this.parks = parks;
   }
 
-  addTrees(list) { for (const [x, z, h] of list) if (!(this.kit.look(x, z) & 1)) this.kit.tree(x, z, h, -0.1); }
+  addTrees(list) { for (const [x, z, h] of list) if (!(this.kit.look(x, z) & 65)) this.kit.tree(x, z, h, -0.1); }
 
   // ---- 鉄道（地上：バラスト・枕木の色・レール・架線）と、地上の道と交わる所の踏切（警報機・遮断機は上げたまま）----
   buildRails() {
@@ -283,8 +284,9 @@ export class AmagasakiWorld {
       along += l; const wk = Math.floor(ax / 300) + ',' + Math.floor(az / 300); if (!K.wires.has(wk)) K.wires.set(wk, []); K.wires.get(wk).push(ax, 5.6, az, bx, 5.6, bz, ax, 6.6, az, bx, 6.6, bz);
     }
     // 踏切：道の線と線路の交点を道ごとにまとめる（並んだ線路は 1 つの踏切）
+    const near = new Set(); for (const R of AMA.rails) for (let j = 0; j < R.length - 1; j++) { const a = R[j], b = R[j + 1], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10); for (let k = 0; k <= n; k++) { const gx = Math.floor((a[0] + ((b[0] - a[0]) * k) / (n || 1)) / 20), gz = Math.floor((a[1] + ((b[1] - a[1]) * k) / (n || 1)) / 20); for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) near.add((gx + u) * 7919 + gz + v); } }
     for (const L of K.net.links) {
-      const X = []; for (let i = 0; i < L.n - 1; i++) { if (L.up[i] || L.up[i + 1]) continue; const p = L.P[i], q = L.P[i + 1], rx = q[0] - p[0], rz = q[1] - p[1]; for (const R of AMA.rails) for (let j = 0; j < R.length - 1; j++) { const a = R[j], b = R[j + 1], sx = b[0] - a[0], sz = b[1] - a[1], D = rx * sz - rz * sx; if (Math.abs(D) < 1e-6) continue; const t = ((a[0] - p[0]) * sz - (a[1] - p[1]) * sx) / D, u = ((a[0] - p[0]) * rz - (a[1] - p[1]) * rx) / D; if (t >= 0 && t < 1 && u >= 0 && u < 1) X.push(L.s[i] + t * (L.s[i + 1] - L.s[i])); } }
+      const X = []; for (let i = 0; i < L.n - 1; i++) { if (L.up[i] || L.up[i + 1]) continue; const p = L.P[i], q = L.P[i + 1]; if (!near.has(Math.floor(p[0] / 20) * 7919 + Math.floor(p[1] / 20)) && !near.has(Math.floor(q[0] / 20) * 7919 + Math.floor(q[1] / 20))) continue; const rx = q[0] - p[0], rz = q[1] - p[1]; for (const R of AMA.rails) for (let j = 0; j < R.length - 1; j++) { const a = R[j], b = R[j + 1], sx = b[0] - a[0], sz = b[1] - a[1], D = rx * sz - rz * sx; if (Math.abs(D) < 1e-6) continue; const t = ((a[0] - p[0]) * sz - (a[1] - p[1]) * sx) / D, u = ((a[0] - p[0]) * rz - (a[1] - p[1]) * rx) / D; if (t >= 0 && t < 1 && u >= 0 && u < 1) X.push(L.s[i] + t * (L.s[i + 1] - L.s[i])); } }
       X.sort((a, b) => a - b); for (let i = 0; i < X.length;) { let j = i; while (j + 1 < X.length && X[j + 1] - X[j] < 22) j++; this.crossing(L, X[i], X[j]); i = j + 1; }
     }
   }
@@ -347,7 +349,7 @@ export class AmagasakiWorld {
       { const P = AMA_PLACES.shalom; if (pts.some(([x, z]) => Math.abs(x - P.x) < 17 && Math.abs(z - P.z) < 15)) continue; }
       this.bldList.push({ t, cx, cz, h, base: 0, pts, style: districtOf('amagasaki', cx, cz).style });
     }
-    const list = this.bldList; { const P = AMA_PLACES.station, x = P.x + 20, z = P.z + 6, a = Math.PI / 2 - 0.12, s = Math.sin(a), co = Math.cos(a), f = (u, v) => [x + u * co + v * s, z - u * s + v * co]; list.push({ t: 1, cx: x, cz: z, h: 13, base: 0, pts: [f(-13, -75), f(13, -75), f(13, 75), f(-13, 75)], style: 'station', kind: 'curtain' }); } // JR 尼崎駅の駅舎
+    const list = this.bldList; { const P = AMA_PLACES.station, x = P.x + 20, z = P.z + 6, a = Math.PI / 2 - 0.12, s = Math.sin(a), co = Math.cos(a), f = (u, v) => [x + u * co + v * s, z - u * s + v * co]; list.push({ t: 1, cx: x, cz: z, h: 13, base: 0, pts: [f(-13, -75), f(13, -75), f(13, 75), f(-13, 75)], style: 'station', kind: 'curtain', lit: 215 }); } // JR 尼崎駅の駅舎
     this.buildingCount = buildCity(this.kit, list); this.bldList = null;
   }
 

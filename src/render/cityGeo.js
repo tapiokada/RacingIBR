@@ -13,18 +13,21 @@ export const hash = (a, b = 0) => { const s = Math.sin(a * 12.9898 + b * 78.233)
 
 const grow = (A, n) => { const B = new A.constructor(n); B.set(A); return B; };
 
+// 余りが大きい入れ物は詰め直す（メモリを持ち続けない）
+const fit = (A, n) => (A.length > n * 1.5 ? A.slice(0, n) : A.subarray(0, n));
+
 // 頂点の入れ物（位置・法線・UV・色、建物用の追加 4 バイト）。面の向きは法線に合わせて自動でそろえる
 export class Geo {
   constructor(ex = false) {
-    this.n = 0; this.m = 0; this.cap = 128; this.icap = 256;
-    this.pos = new Float32Array(128 * 3); this.nor = new Int8Array(128 * 4); this.uv = new Float32Array(128 * 2); this.col = new Uint8Array(128 * 4); this.idx = new Uint32Array(256);
-    this.ex = ex ? new Uint8Array(128 * 4) : null;
+    this.n = 0; this.m = 0; this.cap = 1024; this.icap = 2048;
+    this.pos = new Float32Array(1024 * 3); this.nor = new Int8Array(1024 * 4); this.uv = new Float32Array(1024 * 2); this.col = new Uint8Array(1024 * 4); this.idx = new Uint32Array(2048);
+    this.ex = ex ? new Uint8Array(1024 * 4) : null;
     this.r = this.g = this.b = 255; this.e0 = this.e1 = this.e2 = 0;
   }
   rgb(hex, k = 1) { const a = lin(hex); this.r = Math.min(255, a[0] * k); this.g = Math.min(255, a[1] * k); this.b = Math.min(255, a[2] * k); return this; }
   need(v, i) {
-    if (this.n + v > this.cap) { this.cap = Math.max(this.cap * 2, this.n + v); this.pos = grow(this.pos, this.cap * 3); this.nor = grow(this.nor, this.cap * 4); this.uv = grow(this.uv, this.cap * 2); this.col = grow(this.col, this.cap * 4); if (this.ex) this.ex = grow(this.ex, this.cap * 4); }
-    if (this.m + i > this.icap) { this.icap = Math.max(this.icap * 2, this.m + i); this.idx = grow(this.idx, this.icap); }
+    if (this.n + v > this.cap) { this.cap = Math.max(this.cap * 3, this.n + v); this.pos = grow(this.pos, this.cap * 3); this.nor = grow(this.nor, this.cap * 4); this.uv = grow(this.uv, this.cap * 2); this.col = grow(this.col, this.cap * 4); if (this.ex) this.ex = grow(this.ex, this.cap * 4); }
+    if (this.m + i > this.icap) { this.icap = Math.max(this.icap * 3, this.m + i); this.idx = grow(this.idx, this.icap); }
   }
   v(x, y, z, nx, ny, nz, u = 0, w = 0, e3 = 0) {
     const n = this.n++, a = n * 3, b = n * 4;
@@ -75,22 +78,22 @@ export class Geo {
     if (cap) { const c0 = this.v(x, y + h, z, 0, 1, 0); for (let i = 0; i < seg; i++) { const a = (i / seg) * Math.PI * 2; this.v(x + Math.cos(a) * r1, y + h, z + Math.sin(a) * r1, 0, 1, 0); } for (let i = 0; i < seg; i++) this.i3(c0, c0 + 1 + ((i + 1) % seg), c0 + 1 + i); }
   }
   // 低ポリの丸い塊（木の葉・玉ぼんやり）。lo/hi：下と上の明るさ
-  blob(x, y, z, rx, ry, rz, lo = 1, hi = 1, seg = 6, rows = 3) {
+  blob(x, y, z, rx, ry, rz, lo = 1, hi = 1, seg = 6, rows = 3, jag = 0) {
     const [r, g, b] = [this.r, this.g, this.b]; this.need((rows + 1) * (seg + 1), rows * seg * 6); const k = this.n;
     for (let j = 0; j <= rows; j++) {
       const p = (j / rows) * Math.PI, cy = -Math.cos(p), sy = Math.sin(p), f = lo + (hi - lo) * (j / rows); this.r = Math.min(255, r * f); this.g = Math.min(255, g * f); this.b = Math.min(255, b * f);
-      for (let i = 0; i <= seg; i++) { const a = ((i + j * 0.5) / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); this.v(x + c * sy * rx, y + cy * ry, z + s * sy * rz, c * sy, cy, s * sy); }
+      for (let i = 0; i <= seg; i++) { const a = ((i + j * 0.5) / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); let q = 1; if (jag) { const t = hash((i % seg) * 3.1 + x, j * 1.7 + z); q = 1 - jag + 2 * jag * t; const e = f * (0.72 + 0.56 * t); this.r = Math.min(255, r * e); this.g = Math.min(255, g * e); this.b = Math.min(255, b * e); } this.v(x + c * sy * rx * q, y + cy * ry * q, z + s * sy * rz * q, c * sy, cy, s * sy); }
     }
     for (let j = 0; j < rows; j++) for (let i = 0; i < seg; i++) { const a = k + j * (seg + 1) + i, c = a + seg + 1; if (j > 0) this.i3(a, c, a + 1); if (j < rows - 1) this.i3(a + 1, c, c + 1); }
     this.r = r; this.g = g; this.b = b;
   }
   build() {
     const G = new THREE.BufferGeometry(), n = this.n;
-    G.setAttribute('position', new THREE.BufferAttribute(this.pos.subarray(0, n * 3), 3));
-    G.setAttribute('normal', new THREE.BufferAttribute(this.nor.subarray(0, n * 4), 4, true));
-    G.setAttribute('uv', new THREE.BufferAttribute(this.uv.subarray(0, n * 2), 2));
-    G.setAttribute('color', new THREE.BufferAttribute(this.col.subarray(0, n * 4), 4, true));
-    if (this.ex) G.setAttribute('aB', new THREE.BufferAttribute(this.ex.subarray(0, n * 4), 4, false));
+    G.setAttribute('position', new THREE.BufferAttribute(fit(this.pos, n * 3), 3));
+    G.setAttribute('normal', new THREE.BufferAttribute(fit(this.nor, n * 4), 4, true));
+    G.setAttribute('uv', new THREE.BufferAttribute(fit(this.uv, n * 2), 2));
+    G.setAttribute('color', new THREE.BufferAttribute(fit(this.col, n * 4), 4, true));
+    if (this.ex) G.setAttribute('aB', new THREE.BufferAttribute(fit(this.ex, n * 4), 4, false));
     G.setIndex(new THREE.BufferAttribute(n < 65536 ? Uint16Array.from(this.idx.subarray(0, this.m)) : this.idx.subarray(0, this.m), 1));
     G.computeBoundingSphere();
     return G;
@@ -99,26 +102,26 @@ export class Geo {
 
 // 区画ごとのバッチ。kinds[種類] = { mat, far（見える距離 m）, size（区画の大きさ）, ex, order }
 export class Chunks {
-  constructor(scene, kinds) { this.scene = scene; this.kinds = kinds; this.map = new Map(); this.list = []; this.groups = {}; }
+  constructor(scene, kinds) { this.scene = scene; this.kinds = kinds; this.map = new Set(); this.list = []; this.groups = {}; }
   at(kind, x, z) {
-    const K = this.kinds[kind], sz = K.size || 300, key = kind + Math.floor(x / sz) + ',' + Math.floor(z / sz);
-    let g = this.map.get(key);
-    if (!g) { this.map.set(key, (g = new Geo(K.ex))); g.kind = kind; }
-    return g;
+    const K = this.kinds[kind], sz = K.size || 300, i = Math.floor(x / sz), j = Math.floor(z / sz); if (K.lg && K.li === i && K.lj === j) return K.lg; // 直前と同じ区画
+    const M = K.map || (K.map = new Map()), key = i * 65536 + j;
+    let g = M.get(key); if (!g) { M.set(key, (g = new Geo(K.ex))); g.kind = kind; g.cx = (i + 0.5) * sz; g.cz = (j + 0.5) * sz; g.cr = sz * 0.7; this.map.add(g); }
+    K.li = i; K.lj = j; return (K.lg = g);
   }
   // 出来上がった形（地形など）を同じ仕組みに載せる
   add(mesh, far) { const s = mesh.geometry.boundingSphere || (mesh.geometry.computeBoundingSphere(), mesh.geometry.boundingSphere); this.scene.add(mesh); mesh.matrixAutoUpdate = false; this.list.push({ o: mesh, x: s.center.x, z: s.center.z, r: s.radius, far, show: null }); return mesh; }
   finish() {
-    for (const g of this.map.values()) {
+    for (const g of this.map) {
       if (!g.m) continue;
       const K = this.kinds[g.kind], o = new THREE.Mesh(g.build(), K.mat);
       if (K.order) o.renderOrder = K.order;
-      this.add(o, K.far); this.list.at(-1).kind = g.kind;
+      this.add(o, K.far); const e = this.list.at(-1); e.kind = g.kind; if (K.lod) { e.x = g.cx; e.z = g.cz; e.r = g.cr; e.near = K.near || 0; } // 近くと遠くで描き分ける種類は区画の中心で切り替える
     }
-    this.map.clear();
+    this.map.clear(); for (const K of Object.values(this.kinds)) K.map = K.lg = null;
   }
   // カメラから遠い区画を隠す（視野の外は three.js が除く）
   update(cx, cz, hide) {
-    for (const e of this.list) e.o.visible = Math.hypot(e.x - cx, e.z - cz) - e.r * 0.8 < e.far && !(e.kind && hide && hide[e.kind]);
+    for (const e of this.list) { const d = Math.hypot(e.x - cx, e.z - cz) - e.r * 0.8; e.o.visible = d < e.far && !(e.near && d < e.near) && !(e.kind && hide && hide[e.kind]); }
   }
 }

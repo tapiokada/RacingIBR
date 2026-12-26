@@ -422,7 +422,7 @@ export class YokohamaWorld {
     this.area = area;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x241f2c);
-    this.scene.fog = new THREE.Fog(0x1c1822, 200, 2300);
+    this.scene.fog = new THREE.Fog(0x251d26, 200, 2300);
     const pm = new THREE.PMREMGenerator(renderer);
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.3;
@@ -438,7 +438,7 @@ export class YokohamaWorld {
 
   build() {
     const S = this.scene, K = this.kit = new CityKit({
-      scene: S, area: 'yokohama', roads: YK.roads, box: YK.box, gnd: yokoH, lifted: isBridge, corridor: this.corridor, wet: wetAt, skipRoad: (R) => R.pm, discs: this.junctionDiscs(), glowDir: [-0.7, 0, -0.7],
+      scene: S, area: 'yokohama', roads: YK.roads, box: YK.box, gnd: yokoH, lifted: isBridge, corridor: this.corridor, wet: wetAt, skipRoad: (R) => R.pm, medians: YK.medians, discs: this.junctionDiscs(), glowDir: [-0.7, 0, -0.7],
       seaNear: (x, z) => { for (const d of [30, 75, 130]) for (let k = 0; k < 8; k++) if (wetAt(x + Math.cos(k * 0.785) * d, z + Math.sin(k * 0.785) * d)) return true; return false; },
     });
     K.red = (x, y, z) => this.blink.push(this.redLight(x, y, z));
@@ -447,6 +447,7 @@ export class YokohamaWorld {
     const moon = new THREE.DirectionalLight(0xc4ccdf, 0.42); moon.position.set(-300, 500, -200); S.add(moon);
     this.buildTerrain();
     K.surfaces(); K.junctions();
+    K.markRails(YK.rails);
     this.buildRoads();
     K.paint(); K.signals();
     this.buildBuildings();
@@ -555,7 +556,7 @@ export class YokohamaWorld {
         }
       }
     }
-    YK.medians.forEach((P) => { const Y = (d) => (i) => P[i][2] + d; median.dribbon(P, 0.35, Y(0.2)); median.dwall(P, () => 0.35, Y(0), Y(0.2)); median.dwall(P, () => -0.35, Y(0), Y(0.2)); });
+    YK.medians.forEach((P) => { const Y = (d) => (i) => P[i][2] + d; median.dribbon(P, 0.35, Y(0.18)); median.dwall(P, () => 0.35, Y(0), Y(0.2)); median.dwall(P, () => -0.35, Y(0), Y(0.2)); });
     const S = this.scene;
     S.add(bridge.mesh(new THREE.MeshLambertMaterial({ color: 0x8a8d94 })));
     S.add(rail.mesh(new THREE.MeshLambertMaterial({ color: 0xb8bcc4, emissive: 0x1a1c20 })));
@@ -947,7 +948,7 @@ export class YokohamaWorld {
     // 反り屋根：中央が低く端が上がる
     const roof = (a0, W, h, D, H) => { const n = 8, f = (t) => H * 0.42 * Math.pow(Math.abs(t), 2.6); for (let i = 0; i < n; i++) { const t0 = -1 + (2 * i) / n, t1 = -1 + (2 * (i + 1)) / n; for (const s of [-1, 1]) { g.rgb(0x2a8a5c, i % 2 ? 1 : 0.86); const A = at(a0 + t0 * W, h + f(t0), s * D), B = at(a0 + t1 * W, h + f(t1), s * D), E = at(a0 + t1 * W * 0.88, h + H + f(t1) * 0.7, 0), F = at(a0 + t0 * W * 0.88, h + H + f(t0) * 0.7, 0); g.quad(...A, ...B, ...E, ...F, tx * s * 0.6, 0.8, tz * s * 0.6); g.rgb(0xe0b040); const A2 = at(a0 + t0 * W, h + f(t0) - 0.16, s * D), B2 = at(a0 + t1 * W, h + f(t1) - 0.16, s * D); g.quad(...A2, ...B2, ...B, ...A, tx * s, 0, tz * s); g.rgb(0x8a1418); g.quad(...A2, ...B2, ...at(a0 + t1 * W, h - 0.1, 0), ...at(a0 + t0 * W, h - 0.1, 0), 0, -1, 0); } g.rgb(0xe0b040); const E = at(a0 + t0 * W * 0.88, h + H + f(t0) * 0.7 + 0.08, 0), F = at(a0 + t1 * W * 0.88, h + H + f(t1) * 0.7 + 0.08, 0); g.beam(...E, ...F, 0.26, 0.3); } };
     roof(0, w + 0.9, 8.6, 1.5, 1.15); roof(0, w * 0.55, 10.3, 1.2, 1.0); box(0, 9.5, w, 0.9, 0.6, R); for (const s of [-1, 1]) roof(s * (w + 1.2), 1.7, 5.9, 1.15, 0.85);
-    this.gateBoard(name, x, y + 7.1, z, tx, tz, 3.4, 1.15, 'rgba(18,40,110,0.98)', '#ffd860'); for (const a of [-w + 0.9, w - 0.9]) K.lantern(...at(a, 5.6), 0.46); for (const s of [-1, 1]) K.pool(...[0, 2].map((k) => at(0, 0, s * 4)[k]), nx, nz, 2 * w + 8, 12, 0xff9048, 0.5); K.haloAt(...at(0, 8.4), 0xffa050, 1.1);
+    this.gateBoard(name, x, y + 7.1, z, tx, tz, 3.4, 1.15, 'rgba(18,40,110,0.98)', '#ffd860'); for (const a of [-w + 0.9, w - 0.9]) K.lantern(...at(a, 5.6), 0.46); for (const s of [-1, 1]) K.pool(...[0, 2].map((k) => at(0, 0, s * 4)[k]), nx, nz, 2 * w + 8, 12, 0xff9a5a, 0.3); K.haloAt(...at(0, 8.4), 0xffa050, 1.1);
     for (const s of [-1, 1]) for (const a of [-w + 0.3, 0, w - 0.3]) { const e = K.C.at('glow', x, z); e.rgb(0xffd890); const p = at(a * 0.7, 8.05, s * 0.45); e.box(p[0], p[1], p[2], 0.5, 0.1, 0.12, rot); }
   }
   gateBoard(text, x, y, z, tx, tz, w, h, bg, fg) { for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: textSprite(text, fg, bg, 118, fg) })); m.position.set(x + tx * 0.34 * s, y, z + tz * 0.34 * s); m.rotation.y = Math.atan2(tx * s, tz * s); m.material.map.repeat.set(0.62, 1); m.material.map.offset.set(0.19, 0); this.kit.C.add(m, 700); m.updateMatrix(); m.updateMatrixWorld(); } }
@@ -958,7 +959,7 @@ export class YokohamaWorld {
     for (let i = 0; i < n; i++) { const t0 = Math.PI * (i / n), t1 = Math.PI * ((i + 1) / n); for (const b of [-0.45, 0.45]) { g.beam(...at(-Math.cos(t0) * w, H0 + Math.sin(t0) * R, b), ...at(-Math.cos(t1) * w, H0 + Math.sin(t1) * R, b), 0.22); g.beam(...at(-Math.cos(t0) * w * 0.94, H0 - 0.5 + Math.sin(t0) * R, b), ...at(-Math.cos(t1) * w * 0.94, H0 - 0.5 + Math.sin(t1) * R, b), 0.12); } g.beam(...at(-Math.cos(t0) * w, H0 + Math.sin(t0) * R, -0.45), ...at(-Math.cos(t0) * w, H0 + Math.sin(t0) * R, 0.45), 0.08); e.rgb(0xfff0c8); for (const b of [-0.6, 0.6]) { const q = at(-Math.cos(t0) * w, H0 + 0.05 + Math.sin(t0) * R, b); e.blob(q[0], q[1], q[2], 0.1, 0.1, 0.1, 1, 1, 5, 3); } }
     // 鳥：広げた翼
     const top = H0 + R + 0.35; g.rgb(0xe8c860); for (const s of [-1, 1]) { g.quad2(...at(0, top + 0.2), ...at(s * 1.9, top + 1.5), ...at(s * 1.4, top + 0.8), ...at(s * 0.4, top + 0.1), tx, 0, tz); g.quad2(...at(0, top + 0.6), ...at(s * 1.0, top + 1.9), ...at(s * 0.9, top + 1.1), ...at(0, top + 0.2), tx, 0, tz); } g.beam(...at(0, top - 0.3), ...at(0, top + 1.5), 0.2);
-    this.gateBoard('元町', x, y + H0 + R * 0.42, z, tx, tz, 3.4, 1.0, 'rgba(24,46,96,0.97)', '#ffffff'); K.haloAt(...at(0, H0 + R * 0.6), 0xfff0d0, 0.9); for (const s of [-1, 1]) { const p = at(0, 0, s * 3); K.pool(p[0], p[2], nx, nz, 2 * w + 8, 11, 0xffe8c0, 0.42); }
+    this.gateBoard('元町', x, y + H0 + R * 0.42, z, tx, tz, 3.4, 1.0, 'rgba(24,46,96,0.97)', '#ffffff'); K.haloAt(...at(0, H0 + R * 0.6), 0xfff0d0, 0.9); for (const s of [-1, 1]) { const p = at(0, 0, s * 3); K.pool(p[0], p[2], nx, nz, 2 * w + 8, 11, 0xffe8c0, 0.2); }
   }
   // 岸壁の灯り（海沿いの公園・新港・ふ頭）と、対岸から見える高い建物・観覧車の映り込み
   buildWaterfront() {
@@ -1014,7 +1015,7 @@ export class YokohamaWorld {
     const S = this.scene, { x: cx, z: cz } = LAGOON, y0 = yokoH(cx, cz);
     const glass = canvasTex(256, 512, (g, w, h) => {
       g.fillStyle = '#0b1622'; g.fillRect(0, 0, w, h); const r = rng(5150);
-      for (let fy = 0; fy < 64; fy++) for (let fx = 0; fx < 16; fx++) { const lit = r() < 0.55; g.fillStyle = lit ? (r() < 0.6 ? `rgba(${170 + r() * 50},${220 + r() * 35},255,1)` : `rgba(255,${225 + r() * 25},${190 + r() * 40},1)`) : `rgba(${18 + r() * 14},${30 + r() * 18},${46 + r() * 20},1)`; g.fillRect(fx * 16 + 2, fy * 8 + 1, 12, 6); }
+      for (let fy = 0; fy < 64; fy++) for (let fx = 0; fx < 16; fx++) { const f = r(), lit = r() < 0.2 + 0.24 * Math.abs(Math.sin(fy * 0.37)), k = 0.35 + 0.5 * f, c = r() < 0.55 ? [255, 214, 160] : [196, 224, 255]; g.fillStyle = lit ? `rgb(${c.map((v) => (v * k) | 0)})` : `rgb(${16 + r() * 8 | 0},${24 + r() * 10 | 0},${34 + r() * 10 | 0})`; g.fillRect(fx * 16 + 2, fy * 8 + 1, 12, 6); }
       g.fillStyle = 'rgba(60,240,220,0.9)'; for (let fy = 0; fy < h; fy += 128) g.fillRect(0, fy, w, 3);
     });
     glass.wrapS = glass.wrapT = THREE.RepeatWrapping;
