@@ -20,7 +20,7 @@ export function cityMaterials(area) {
   // 繰り返しが目立たないよう、大きな周期でもう一度同じ絵を読んで明るさにむらをつける
   const macro = (m, f, a, b) => { m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n  diffuseColor.rgb *= ${a.toFixed(2)} + ${b.toFixed(2)} * texture2D( map, vMapUv.yx * ${f.toFixed(3)} + 0.37 ).g;`); }; m.customProgramCacheKey = () => `macro${f}${a}${b}`; return m; };
   const bld = lam({ emissive: 0xffffff });
-  const fac = facadeTex();
+  const fac = bld.facade = facadeTex(); // 材質にも持たせる（disposeWorld が見つけて捨てる）
   bld.onBeforeCompile = (sh) => {
     sh.uniforms.uFac = { value: fac };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aB; varying vec2 vC; varying vec4 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vC = uv; vB = aB;');
