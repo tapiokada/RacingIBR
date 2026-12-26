@@ -16,12 +16,17 @@ log = collections.Counter(); drops = []; HI = 1.9
 osm = [o for o in ov if o['src'] == 'Ope']; To = STRtree([o['q'] for o in osm])
 def drop(why, b): log[why] += 1; drops.append((why, b['q'], b['h'], b['p'])); return False
 # --- 1) 基盤地図情報の建物を残すか：高さ（DSM/PLATEAU）と写真（屋根らしさ）と OSM の3つで決める
+NEW = [o for o in osm if near(FIX.get('new', []), o['q'])]  # 写真より新しい大きい建物（OSM）。その中にある、写真のころの建物は除く
 def okF(b):
+    if any(b['q'].intersection(o['q']).area > .4 * b['q'].area for o in NEW): return drop('新しい建物の下', b)
     q, h, p, c, sm = b['q'], b['h'], b['p'], b['c'], b['q'].area < 25
     if near(FIX['keep'], q): return True
     c0 = q.representative_point()
     if cleared(q) or near(FIX['drop'], q) or any(r[0] < c0.x < r[2] and r[1] < c0.y < r[3] for r in FIX.get('dropF', [])): return drop('目で見て除く', b)
     if '無壁' in b['t']: return True if (h > 1.5 and p > .15) or (c > .6 and p > .2) or p > .75 else drop('無壁舎：根拠なし', b)
+    if yk and h >= HI and c > .6 and p < .06 and any(osm[i]['up'][:4] >= '2021' and osm[i]['q'].intersection(q).area > .5 * q.area for i in To.query(q)): log['測量と今の OSM にある（写真が古い）'] += 1; return True
+    if yk and h < HI and len(q.exterior.coords) <= 6 and q.area / q.minimum_rotated_rectangle.area < .62: return drop('輪が閉じず、三角に切れた物', b)
+    if yk and D.unknown(q) and p < .5: return drop('高さ不明で、写真にも見えない', b)
     if h >= HI: return True if p >= (.06 if c > .6 else .22) else drop('写真に無い（解体済み）', b)
     if c > .6: return True if p > .5 else drop('低く、写真も屋根でない', b)
     if yk and p > .7: return True  # PLATEAU の測量（2020年）の後に建った物。高さは推定
@@ -49,6 +54,7 @@ for f, o in comp.values():
     a = [Q0[i] for i in f]; b = [O0[i] for i in o]; ua, ub = unary_union([x['q'] for x in a]), unary_union([x['q'] for x in b])
     if ub.area < 60 or ua.intersection(ub).area > .62 * ua.union(ub).area or any(near(FIX['keep'], x['q']) for x in a): continue
     if ub.area < .25 * ua.area and ua.area < 400: continue
+    if yk and sum(x['p'] * x['q'].area for x in a) > .45 * sum(x['q'].area for x in a): continue  # PLATEAU の輪は 1/1000 の測量。写真にも屋根があるなら替えない
     if score(b) > score(a) + .12: swap |= set(f); log['OSM の輪に替えた組'] += 1
 F = [b for i, b in enumerate(F) if i not in swap or drop('OSM の輪に替えた', b)]
 # --- 2) 入れ子：大きい輪の中の小さい輪は、中庭（OSM も穴・高さが低い）なら穴に、そうでなければ小さい方を除く
@@ -151,6 +157,7 @@ def split(q):
 P = []
 for gi, b in enumerate(B):
     p9 = D.px(b['q']); b['new'] = bool(b['fl'] * 3 > 1.8 * b['h'] + 6 and len(p9) and np.percentile(p9[:, 2], 99) < b['fl'] * 2.2)  # DSM の後に高く建て替わった
+    if yk and b['h'] >= HI and not D.unknown(b['q']): b['new'] = False  # 横浜は測量が新しいので、実測を信じる
     s = None if b['new'] else split(b['q']) if b['q'].area > 300 and '無壁' not in b['t'] and b['h'] >= HI else None
     b['g'] = gi
     if s and len(s) > 1: log['高さで分けた'] += 1; P += [dict(b, q=x, part=1) for x in s]
@@ -176,12 +183,16 @@ for b in B:
     kd, an, ev, tp = roof(b['q'], b['t']); f = near(FIX['h'], b['q']); est = False
     if f: ev = tp = f[2]; kd = 0; est = True
     elif ('無壁' not in b['t']) and (ev < HI or b['new'] or yk and D.unknown(b['q'])):  # DSM の後に建った物：階数か、種類からの推定
-        n = b['fl'] or (1 if yk and b['q'].area < 35 else 2 if b['q'].area < 200 else 3 if b['use'] in (2, 4) else 2 if b['use'] in (3, 5, 6) else 2); ev = tp = b['hh'] or n * (3.0 if b['q'].area < 400 else 4.2) + .8; kd = 0; est = True
+        n = b['fl'] or (1 if yk and b['q'].area < 60 else 2 if b['q'].area < 200 else 3 if b['use'] in (2, 4) else 2 if b['use'] in (3, 5, 6) else 2); ev = tp = b['hh'] or n * (3.0 if b['q'].area < 400 else 4.2) + .8; kd = 0; est = True
         if b['q'].area < 160 and b['use'] in (0, 1): kd = 2; an = axis(b['q']); ev = n * 2.9; tp = ev + 1.6
+    elif yk and '無壁' in b['t'] and ev < HI: ev = tp = 4.0 if b['q'].area > 150 else 3.0; kd = 0; est = True  # 屋根だけの物は PLATEAU に無い
     elif '無壁' in b['t']: ev = max(2.3, ev); tp = max(ev, tp); kd = 0
     b.update(kd=kd, an=round(math.degrees(an)) % 360, ev=ev, tp=tp, est=est, H=ev if kd == 0 else tp)
 # --- 8) 屋根の色（影と明るすぎる所を外した平均）
 def color(b):
+    f = near(FIX.get('rgb', []), b['q'])
+    if f: return tuple(f[2])
+    if b['est'] and b['H'] > 40: return (152, 160, 166)  # 写真より新しい高い建物（写真の色は前の土地の物）
     q = b['q']; _, dx, dz = ph.edge(q) if b['h'] > 8 and q.area < 3000 else (0, 0, 0); r = q.buffer(-1); q = r if not r.is_empty else q; m = ph.mask(translate(q, dx, dz))
     if m is None or m[1].sum() < 3: return (128, 128, 128)
     c = m[0][m[1] > 0].astype(float); y = c.mean(1); lo, hi = np.percentile(y, [40, 88]); c = c[(y >= lo) & (y <= hi)].mean(0); return tuple(int(round(v)) for v in c[::-1])
