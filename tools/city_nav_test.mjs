@@ -30,9 +30,10 @@ for (const [area, C] of Object.entries(CITY)) {
   ok(C.spots.length >= 5 && !bad.length, `${C.name}：出発地点 ${C.spots.length} か所の名前＝着いた所の表示${bad.length ? `　違う：${bad.map((s) => { const p = C.place(s); return `${s.label}→${districtOf(area, p.x, p.z).name}／${streetAt(area, p.x, p.z, Math.sin(p.h), Math.cos(p.h))}`; })}` : ''}`);
   // 地区の境目を行き来しても、地区がばたつかない
   { let cur = null, ch = 0; const [A, B] = DISTRICTS[area]; for (let k = 0; k < 40; k++) { const f = 0.5 + (k % 2 ? 0.03 : -0.03), D = districtStay(area, A.x + (B.x - A.x) * f, A.z + (B.z - A.z) * f, cur); if (cur && D !== cur) ch++; cur = D; } ok(ch <= 1, `${C.name}：地区の境目を往復しても表示が替わるのは ${ch} 回`); }
+  const MED = CITY_DATA[area].medians.flatMap((M) => M.slice(1).map((q, i) => [M[i], q])), w = (u, p, q) => (p[0] - u[0]) * (q[1] - u[1]) - (p[1] - u[1]) * (q[0] - u[0]), hit = (p, q, a, b) => w(p, q, a) * w(p, q, b) < 0 && w(a, b, p) * w(a, b, q) < 0;
   // 道順：出発地点（車の向きつき）→ 出発地点・地区・コースのスタート
   const goals = [...C.spots, ...DISTRICTS[area], ...Object.values(CITY_DATA[area].courses).map((c) => ({ x: c[0][0], z: c[0][1], label: 'コース' }))];
-  let none = [], tMax = 0, tSum = 0, R = 0, wall = 0, uturn = 0, sharp = 0, wrong = 0, len = 0, long = 0;
+  let none = [], tMax = 0, tSum = 0, R = 0, wall = 0, med = 0, uturn = 0, sharp = 0, wrong = 0, len = 0, long = 0;
   for (const s of C.spots) { const p = C.place(s); for (const g of goals) {
     if (Math.hypot(g.x - p.x, g.z - p.z) < 60) continue;
     const t = performance.now(), r = G.route({ x: p.x, z: p.z, h: p.h, y: p.y }, g), dt = performance.now() - t; tMax = Math.max(tMax, dt); tSum += dt; R++;
@@ -42,10 +43,13 @@ for (const [area, C] of Object.entries(CITY)) {
     for (const { e, dir } of r.legs) if (e.wrong[dir]) wrong += e.len;
     // 壁抜け：2m ごとに走れる範囲の中か（高さも合わせる）
     for (let d = 0; d < r.len; d += 4) { const q = pointAt(r, d); C.corr.levelY = r.pts[q.i][3]; if (C.corr.query(q.x, q.z).d > 0.8) wall++; }
+    // 曲がり角で中央分離帯（当たり判定あり）を横切らないか：手前 14m・先 16m の左の車線を結ぶ
+    for (const t of r.turns) { const L = (d) => { const q = pointAt(r, d), o = Math.min(r.pts[q.i][2] * 0.5, 4); return [q.x + q.tz * o, q.z - q.tx * o]; }, q = pointAt(r, t.s), N = [q.x, q.z], y = r.pts[q.i][3], A = L(t.s - 14), B = L(t.s + 16); if (MED.some(([a, b]) => Math.abs((a[2] || 0) - y) < 3 && (hit(A, N, a, b) || hit(N, B, a, b)))) { med++; if (process.env.V) console.log('分離帯', N, s.label, g.label || g.name); } }
     for (let i = 0; i + 1 < r.legs.length; i++) { const a = r.legs[i], b = r.legs[i + 1], u = G.dirAt(a.e, a.dir, true), v = G.dirAt(b.e, b.dir, false); if (a.e.len > 6 && b.e.len > 6 && u[0] * v[0] + u[1] * v[1] < -0.87) sharp++; if (a.e === b.e) sharp++; }
   } }
   ok(!none.length, `${C.name}：道順 ${R} 通りが全部見つかる${none.length ? `　無い：${none.slice(0, 6)}` : ''}`);
   ok(!wall, `${C.name}：道順が走れる範囲の外を通る所 ${wall}`);
+  ok(!med, `${C.name}：曲がり角で中央分離帯を横切る所 ${med}`);
   ok(!sharp && !uturn, `${C.name}：U ターン ${sharp}・出発の向きを変える ${uturn}`);
   ok(wrong < len * 0.005, `${C.name}：並んだ車線の逆走 ${Math.round(wrong)}m／${Math.round(len / 1000)}km`);
   ok(!long, `${C.name}：極端な遠回り ${long}`);

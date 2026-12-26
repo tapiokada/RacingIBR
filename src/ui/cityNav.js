@@ -15,7 +15,8 @@ const key = (x, z) => Math.floor(x / CELL) * 73856093 ^ Math.floor(z / CELL) * 1
 // ===== 道のグラフ：道路の端点（1m 以内は同じ点）が節、道路が辺 =====
 // 端が別の道の途中に触れている所（T字路・細い連絡路）は、その道を途中で切って節にする。離れた固まりどうしは、道幅の中で重なっている所だけつなぐ
 export class RoadGraph {
-  constructor(roads) {
+  constructor(roads, medians = []) {
+    this.med = medians.flatMap((M) => M.slice(1).map((q, i) => [M[i], q])); this.cross = new Map();
     const P = roads.map((R) => R.p.map((q) => ({ x: q[0], z: q[1], hw: q[2], y: q[4] || 0 })));
     const cut = P.map((p) => new Map([[0, -1], [p.length - 1, -1]])); // 道ごとの切る所：点の番号 → 節
     this.nodes = [];
@@ -120,6 +121,19 @@ export class RoadGraph {
     return [sg * (B.x - A.x) / l, sg * (B.z - A.z) / l];
   }
 
+  // 曲がるときに中央分離帯（当たり判定がある）を横切るか：手前 14m の左の車線 → 交差点 → 先 16m の左の車線。短い辺が続く交差点では厳しめに出るので、禁止ではなく 1.5km 分の遠回りと同じ扱い
+  overMedian(e, dir, e2, d2) {
+    const k = `${e.id * 2 + dir}_${e2.id * 2 + d2}`; let v = this.cross.get(k); if (v != null) return v;
+    const lane = (E, d, end, len) => { // 端から len [m] の所の、左の車線
+      const i0 = (end ? !d : d) ? E.pts.length - 1 : 0, st = i0 ? -1 : 1; let i = i0; while (E.pts[i + st] && Math.abs(E.s[i] - E.s[i0]) < len) i += st;
+      const [tx, tz] = this.dirAt(E, d, end), q = E.pts[i], o = Math.min(q.hw * 0.5, 4); return [q.x + tz * o, q.z - tx * o];
+    };
+    const nd = this.nodes[dir ? e.a : e.b], N = [nd.x, nd.z], A = lane(e, dir, true, 14), B = lane(e2, d2, false, 16);
+    const w = (u, p, q) => (p[0] - u[0]) * (q[1] - u[1]) - (p[1] - u[1]) * (q[0] - u[0]), hit = (p, q, a, b) => w(p, q, a) * w(p, q, b) < 0 && w(a, b, p) * w(a, b, q) < 0;
+    v = this.med.some(([a, b]) => Math.abs(a[0] - nd.x) < 60 && Math.abs(a[1] - nd.z) < 60 && Math.abs((a[2] || 0) - nd.y) < 3 && (hit(A, N, a, b) || hit(N, B, a, b)));
+    this.cross.set(k, v); return v;
+  }
+
   // 道順（ダイクストラ法。状態＝辺と向き）。Uターン（150°を超える折り返し）はしない。曲がる回数・細い道・逆向きの車線は少し遠回りでも避ける
   // from：{ x, z, h, y }（h があれば、今向いている方へ出る）。戻り値：{ pts:[[x,z]], s, len, turns, uturn（今の向きでは行けず、反対へ出る） } ／ null
   route(from, to) {
@@ -156,7 +170,7 @@ export class RoadGraph {
       for (const [id2, d2] of nd.out) {
         if (id2 === e.id) continue;
         const e2 = this.edges[id2], [ex, ez] = this.dirAt(e2, d2, false), cs = dx * ex + dz * ez; if (cs < -0.866 && e.len > 6 && e2.len > 6) continue;
-        const t = c + (1 - cs) * 25 * (nd.out.length > 2 ? 1 : 0), v2 = id2 * 2 + d2;
+        const t = c + (1 - cs) * 25 * (nd.out.length > 2 ? 1 : 0) + (cs < 0.85 && this.overMedian(e, dir, e2, d2) ? 1500 : 0), v2 = id2 * 2 + d2;
         if (e2 === B.e) { const g = t + (d2 ? e2.len - e2.s[B.k] : e2.s[B.k]) * K(e2, d2); if (g < best) { best = g; bestV = v; this.goalDir = d2; } }
         const c2 = t + e2.len * K(e2, d2); if (c2 < cost[v2]) { cost[v2] = c2; prev[v2] = v; push(c2, v2); }
       }
@@ -191,7 +205,7 @@ export function pointAt(R, d) {
 }
 
 const graphs = {};
-export const cityGraph = (area) => (graphs[area] ||= new RoadGraph(CITY_DATA[area].roads)); // 初回だけ作る
+export const cityGraph = (area) => (graphs[area] ||= new RoadGraph(CITY_DATA[area].roads, CITY_DATA[area].medians)); // 初回だけ作る
 
 // 道順に付ける次の通り名（曲がった先 10〜90m のうち、名前のある所）
 const nameAfter = (area, R, s) => { for (const d of [25, 50, 90]) { if (s + d > R.len) break; const p = pointAt(R, s + d), n = streetAt(area, p.x, p.z, p.tx, p.tz); if (n) return n; } return ''; };

@@ -334,7 +334,7 @@ export class Hud {
           c.strokeStyle = p.color; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke();
           c.fillStyle = p.color; c.beginPath(); c.arc(x, y, 3, 0, Math.PI * 2); c.fill();
         }
-        c.fillStyle = '#ffd08a'; c.font = `bold ${city ? 12 : 10}px sans-serif`; c.textAlign = 'center'; if (city) { c.lineWidth = 3; c.strokeStyle = 'rgba(5,10,20,0.85)'; c.strokeText(p.label, Math.max(26, Math.min(W - 26, x)), y > 20 ? y - 12 : y + 20); } c.fillText(p.label, Math.max(city ? 26 : 16, Math.min(W - (city ? 26 : 16), x)), y > 20 ? y - 12 : y + 20);
+        c.fillStyle = '#ffd08a'; c.font = `bold ${city ? 12 : 10}px sans-serif`; c.textAlign = 'center'; const lm = city ? c.measureText(p.label).width / 2 + 5 : 16; if (city) { c.lineWidth = 3; c.strokeStyle = 'rgba(5,10,20,0.85)'; c.strokeText(p.label, Math.max(lm, Math.min(W - lm, x)), y > 20 ? y - 12 : y + 20); } c.fillText(p.label, Math.max(lm, Math.min(W - lm, x)), y > 20 ? y - 12 : y + 20);
         continue;
       }
       c.fillStyle = p.color; c.beginPath(); c.arc(x, y, 6, 0, Math.PI * 2); c.fill();

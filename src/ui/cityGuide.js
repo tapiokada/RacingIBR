@@ -48,20 +48,21 @@ function labelTex(text, color) {
 class Beacons {
   constructor(scene, n) {
     this.scene = scene; this.tex = beamTex(); this.labels = new Map();
-    this.geo = new THREE.CylinderGeometry(1.3, 1.3, 130, 14, 1, true); this.geo.translate(0, 73, 0);
+    this.geo = new THREE.CylinderGeometry(1.3, 1.3, 170, 14, 1, true); this.geo.translate(0, 93, 0);
     this.items = Array.from({ length: n }, () => {
-      const m = new THREE.Mesh(this.geo, new THREE.MeshBasicMaterial({ map: this.tex, color: 0xb06bff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, toneMapped: false }));
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false, toneMapped: false })); const g = new THREE.Group(); g.add(m, s); g.visible = false; g.traverse((o) => { o.frustumCulled = o === m; }); scene.add(g);
+      const m = new THREE.Mesh(this.geo, new THREE.MeshBasicMaterial({ map: this.tex, color: 0xb06bff, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, toneMapped: false }));
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false })); const g = new THREE.Group(); m.renderOrder = 20; s.renderOrder = 21; g.add(m, s); g.visible = false; g.traverse((o) => { o.frustumCulled = o === m; }); scene.add(g);
       return { g, m, s };
     });
   }
-  set(i, B, car) { // B：{ x, y, z, text, color } ／ null
+  // 建物に隠れても薄く見える（遠くから分かるように）。名前は、いちばん近い入口と行き先だけ
+  set(i, B, car, label = true) { // B：{ x, y, z, text, color } ／ null
     const o = this.items[i]; const d = B ? Math.hypot(B.x - car.x, B.z - car.z) : 0, k = Math.max(0, Math.min(1, (d - 45) / 40));
     o.g.visible = !!B && k > 0; if (!o.g.visible) return;
     const id = `${B.text}|${B.color}`; let t = this.labels.get(id); if (!t) this.labels.set(id, (t = labelTex(B.text, B.color)));
-    o.g.position.set(B.x, B.y || 0, B.z); o.m.material.color.set(B.color); o.m.material.opacity = 0.75 * k; const r = Math.max(1, d / 320); o.m.scale.set(r, 1, r);
+    o.g.position.set(B.x, B.y || 0, B.z); o.m.material.color.set(B.color); o.m.material.opacity = 0.5 * k; o.s.visible = label; const r = Math.max(1, d / 320); o.m.scale.set(r, 1, r);
     if (o.s.material.map !== t) { o.s.material.map = t; o.s.material.needsUpdate = true; }
-    const w = Math.max(12, Math.min(60, d * 0.075)); o.s.material.opacity = k * Math.max(0, Math.min(1, (900 - d) / 200)); o.s.scale.set(w, w / 6, 1); o.s.position.y = 9 + w / 6 + d * 0.012;
+    const w = Math.max(16, Math.min(150, d * 0.2)); o.s.material.opacity = k * Math.max(0, Math.min(1, (900 - d) / 200)); o.s.scale.set(w, w / 6, 1); o.s.position.y = 9 + w / 6 + d * 0.012;
   }
   dispose() { for (const o of this.items) { this.scene.remove(o.g); o.m.material.dispose(); o.s.material.dispose(); } this.geo.dispose(); this.tex.dispose(); for (const t of this.labels.values()) t.dispose(); }
 }
@@ -109,7 +110,7 @@ export class CityGuide {
     if (this.rivals && this.near && !this.nav.active) return `<div class="city-course"><small>近いバトルコース</small>${this.near.C.name} <b>${goalDir(this.car, this.near.x, this.near.z)}</b></div>`;
     return '';
   }
-  mapPois() { const t = this.nav.target; return t ? [{ x: t.x, z: t.z, color: ROUTE_COL, label: t.label.replace(/（.*/, '').slice(0, 10), goal: true }] : []; }
+  mapPois() { const t = this.nav.target; return t ? [{ x: t.x, z: t.z, color: ROUTE_COL, label: t.label.replace(/（.*/, '').slice(0, 12), goal: true }] : []; }
 
   // 地区・コースのお知らせ：大きく短く。同じ地区は 90 秒たつまで出さない（行き来しても続けて出ない）
   notify() {
@@ -135,9 +136,9 @@ export class CityGuide {
     this.reT = Math.max(0, (this.reT || 0) - dt);
     hud.mapRoute = !busy && this.nav.route ? this.nav.route.pts : null; hud.mapCur = this.cur?.C.base || null;
     this.drawNav(busy); this.drawCard(dt, busy);
-    // 光の柱：コースの外にいるときの近い入口3つと、行き先
-    const g = !busy && this.rivals && !this.cur ? this.gates.map((q) => ({ q, d: Math.hypot(q.x - c.x, q.z - c.z) })).filter((v) => v.d < 1500).sort((a, b) => a.d - b.d) : [];
-    for (let i = 0; i < 3; i++) this.beacons.set(i, g[i]?.q || null, c);
+    // 光の柱：コースの外にいるときの近い入口3つ（行き先の案内中は出さない）と、行き先
+    const g = !busy && this.rivals && !this.cur && !this.nav.active ? this.gates.map((q) => ({ q, d: Math.hypot(q.x - c.x, q.z - c.z) })).filter((v) => v.d < 1500).sort((a, b) => a.d - b.d) : [];
+    for (let i = 0; i < 3; i++) this.beacons.set(i, g[i]?.q || null, c, i === 0);
     const t = !busy && this.nav.target; let end = t && this.nav.route?.pts.at(-1);
     this.beacons.set(3, t ? { x: end ? end[0] : t.x, z: end ? end[1] : t.z, y: end ? end[3] : c.y, text: t.label.replace(/（.*/, ''), color: '#ffd21f' } : null, c);
   }

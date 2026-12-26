@@ -700,4 +700,4 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .city-card.course b { font-size: clamp(24px, 2.6vw, 38px); letter-spacing: .06em; color: #e6ccff; }
 .ui-root:has(> .screen.dialog) .city-card, .ui-root:has(> .screen.dialog) .city-nav { visibility: hidden; }
 .hud-legend i.line { width: 14px; height: 4px; border-radius: 2px; }
-.has-city .hud-tl { max-width: calc((50vw - 250px) / var(--hud, 1.3)); box-sizing: border-box; } /* 目標の長い文がナビ・ミラーの下に入らないように折り返す */
+.has-city .hud-tl { max-width: calc((35vw - 40px) / var(--hud, 1.3)); box-sizing: border-box; } /* 目標の長い文がナビ・ミラーの下に入らないように折り返す */
