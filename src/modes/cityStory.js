@@ -359,7 +359,7 @@ export class CityLife {
     this.h.dialog = true;
     openKansaiRace(this.h.game, { pos: { ...this.pose(), area: this.area }, back: (o) => this.h.remake({ story: true, speed: 0, ...o }), onCancel: () => this.release() });
   }
-  raceItem() { return this.area === 'amagasaki' && this.story && kansaiState(this.st).step === 3 ? [{ label: 'SAKABE CIRCUIT 招待レース', sub: '関西遠征：8台・決勝2周・参加費なし。優勝すると蛸島ベアリングと契約', action: () => { this.h.paused = false; this.openRace(); } }] : []; }
+  raceItem() { return this.area === 'amagasaki' && this.story && kansaiState(this.st).step === 3 ? [{ label: 'SAKABE CIRCUIT 招待レース', sub: '関西遠征：8台・決勝2周・参加費なし。優勝すると蛸島ベアリングと契約（相手のコテツは 1周 2分50秒台）', action: () => { this.h.paused = false; this.openRace(); } }] : []; }
   questItem() { return this.h.quest ? [{ label: '依頼をあきらめる', sub: '失敗扱い（依頼は残ります）', action: () => { this.h.paused = false; this.abortQuest('途中であきらめた'); } }] : []; }
 
   // ---- 画面 ----
