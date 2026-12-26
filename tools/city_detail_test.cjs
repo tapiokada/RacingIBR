@@ -5,7 +5,7 @@ module.exports = async (pg) => {
   let bad = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'NG   ') + m); if (!c) bad++; };
   for (const [area, tri, lim] of [['yokohama', 1.5e6, 550], ['amagasaki', 1.2e6, 550]]) {
     const r = await pg.evaluate((area) => {
-      const { game } = window.__dbg, M = window.__dbgModes; game.loop = () => {}; game.setArea(area); const w = game.world, K = w.kit, c = w.corridor, o = { in: [], kinds: {} };
+      const { game } = window.__dbg, M = window.__dbgModes; game.loop = () => {}; game.setArea(area); game.world.kit.flush(); const w = game.world, K = w.kit, c = w.corridor, o = { in: [], kinds: {} };
       for (const [x, z, y, k] of K.posts) { o.kinds[k] = (o.kinds[k] || 0) + 1; c.levelY = y; if (c.query(x, z).d < 0.05) o.in.push([k, Math.round(x), Math.round(z)]); }
       // 塗料の三角形の重心が、横断歩道のある交差点の真ん中にある数（曲がるだけの円・細い脇道の口は、通りの線が続くのが正しい）
       const D = K.big.filter((J) => K.jc.some((q) => q[2] && q[0] === J.cx && q[1] === J.cz)).map((J) => [J.cx, J.cz, Math.max(3, J.cross / 2)]), G = new Map(); for (const d of D) { const k = Math.floor(d[0] / 60) + ',' + Math.floor(d[1] / 60); (G.get(k) || G.set(k, []).get(k)).push(d); } let n = 0, inside = 0;

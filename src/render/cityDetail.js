@@ -670,18 +670,42 @@ export class CityKit {
   }
   lampAt(type, x, z, rx, rz) { this.corridor.levelY = this.gnd(x, z); if (this.look(x, z) & 3 || this.within(x, z, 0.65) || this.inFill(x, z)) return; this.lamp(type, x, z, rx, rz, this.gnd(x, z)); }
 
+  // ---- 少しずつ仕上げる（stream の街だけ）----
+  // 区画ごとの仕上げ（木を作る・車道の上の点検・メッシュにする）は互いに関係しないので、読み込みでは後回しにして、
+  // 最初の絵の前にカメラの近くだけ、残りは走りながら近い順に 1 コマ数 ms ずつ進める。flush() で全部を終わらせる（試験用）
+  later(x, z, f) { const k = Math.floor(x / 300) * 65536 + Math.floor(z / 300), M = this.tiles || (this.tiles = new Map()); let T = M.get(k); if (!T) { M.set(k, (T = [])); T.x = x; T.z = z; T.at = 0; } T.push(f); }
+  queue() {
+    const Q = (this.wait = []); for (const T of this.tiles?.values() || []) for (const k of ['tree', 'leaf', 'leafF', 'prop']) this.C.at(k, T.x, T.z).tile = T;
+    for (const g of this.C.map) { const s = this.C.kinds[g.kind].size || 300; g.r = s * 0.7; g.at = 0; Q.push(g); } this.tiles = null; this.pumped = 0;
+  }
+  // 区画 1 つを end の時刻まで進める。終わったら true
+  work(g, end) {
+    const T = g.tile; if (T) { while (T.at < T.length) { T[T.at++](); if (performance.now() > end) return false; } g.tile = null; }
+    if (SWEEP.has(g.kind)) while (g.at < g.m) { const n = this.clear.sweep(g.pos, g.idx, g.m, g.at, g.at + 3000); if (n) this.swept[g.kind] = (this.swept[g.kind] || 0) + n; g.at += 3000; if (performance.now() > end) return false; }
+    this.C.one(g); return true;
+  }
+  pump(x, z) {
+    const Q = this.wait, t0 = performance.now(), dist = (g) => Math.max(0, Math.hypot(g.cx - x, g.cz - z) - g.r), far = (g) => (FIRST.has(g.kind) ? 2400 : 520);
+    // 近くと、遠くからも見える大きな物は、その場で仕上げる（最初の絵・遠くへ移った直後）
+    if (!this.pumped || Math.hypot(x - this.px, z - this.pz) > 200) { this.wait = Q.filter((g) => dist(g) > Math.min(far(g), this.C.kinds[g.kind].far) || !this.work(g, Infinity)); for (const g of this.wait) g.d = dist(g); this.wait.sort((a, b) => b.d - a.d); this.px = x; this.pz = z; this.pumped = 1; }
+    else { const end = t0 + (Q.at(-1).d < 1300 ? 4 : 2.5); do if (this.work(Q.at(-1), end)) Q.pop(); while (Q.length && performance.now() < end); }
+    if (!this.wait.length) this.done();
+  }
+  flush() { if (!this.wait) return; for (const g of this.wait) this.work(g, Infinity); this.done(); }
+  done() { this.wait = null; this.C.finish0(); dropPool(); }
+
   // ---- 仕上げ ----
   finish() {
     const S = this.scene; this.tick('clear'); this.swept = {}; // 柵・欄干・柱など、車道の上 0.3〜2.1m にはみ出した面を消す（当たりの無い物を素通りさせない）
     const cut = (name, n) => { if (n) this.swept[name] = (this.swept[name] || 0) + n; };
-    for (const g of this.C.map) if (['prop', 'two', 'walk', 'tree', 'glow', 'big', 'cover', 'hedge', 'net'].includes(g.kind)) cut(g.kind, this.clear.sweep(g.pos, g.idx, g.m));
+    if (!this.stream) for (const g of this.C.map) if (SWEEP.has(g.kind)) cut(g.kind, this.clear.sweep(g.pos, g.idx, g.m));
     S.updateMatrixWorld(true); const I = new THREE.Matrix4(); S.traverse((o) => { const G = o.geometry; if (o.isMesh && !o.isInstancedMesh && G.index && G.attributes.position.count > 8 && o.matrixWorld.equals(I)) cut(o.material.color?.getHexString() || '-', this.clear.sweep(G.attributes.position.array, G.index.array)); });
-    this.tick('finish'); this.C.finish(); dropPool();
+    this.tick('finish'); if (this.stream) this.queue(); else { this.C.finish(); dropPool(); }
     const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(this.halo.p, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(this.halo.c, 3)); S.add(new THREE.Points(hg, this.mat.halo));
     for (const A of this.wires.values()) { const w = new THREE.BufferGeometry(); w.setAttribute('position', new THREE.Float32BufferAttribute(A, 3)); this.C.add(new THREE.LineSegments(w, this.mat.wire), 260); }
     this.sky(); if (this.wet) this.sea(); this.tick('end');
     const hide = {}; this.parked = true; const kit = this;
-    S.onBeforeRender = (r, sc, cam) => { const e = cam.matrixWorld.elements, x = e[12], z = e[14]; hide.car = !kit.parked; kit.C.update(x, z, hide); kit.dome.position.set(x, 0, z); kit.dome.updateMatrixWorld(); };
+    S.onBeforeRender = (r, sc, cam) => { const e = cam.matrixWorld.elements, x = e[12], z = e[14]; hide.car = !kit.parked; if (kit.wait) kit.pump(x, z); kit.C.update(x, z, hide); kit.dome.position.set(x, 0, z); kit.dome.updateMatrixWorld(); };
   }
   // 空：地平線にほのかな街明かり。星はカメラについてくる（遠くへ走っても見える）
   sky() {
@@ -698,7 +722,7 @@ export class CityKit {
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0 + 9000, Z1 - Z0 + 9000), mat); sea.rotation.x = -Math.PI / 2; sea.position.set((X0 + X1) / 2, 0.05, (Z0 + Z1) / 2); this.scene.add(sea);
     const W = this.water, n = W.length; if (!n) return; const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0], 3)); g.setIndex([0, 1, 2, 1, 3, 2]);
     const L = new Float32Array(n * 3), K = new Float32Array(n * 4), c = new THREE.Color(); W.forEach(([x, y, z, hex, k], i) => { L.set([x, y, z], i * 3); c.set(hex); K.set([c.r, c.g, c.b, k], i * 4); }); g.setAttribute('aL', new THREE.InstancedBufferAttribute(L, 3)); g.setAttribute('aK', new THREE.InstancedBufferAttribute(K, 4)); g.instanceCount = n;
-    const m = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: u.t }, vertexShader: `attribute vec3 aL; attribute vec4 aK; varying vec2 q; varying vec4 k; varying vec3 w; void main(){ vec2 C = cameraPosition.xz, D = C - aL.xz; float d = max(length(D), 1.0); vec2 u = D / d; float hc = max(cameraPosition.y, 1.0), sp = aL.y / (aL.y + hc); float a = max(0.0, sp - 0.55 - 6.0 / d), b = min(0.985, sp + (1.0 - sp) * 0.9); float t = mix(a, b, position.y); float rem = d * (1.0 - t); float hw = 0.25 + rem * (0.004 + 0.00006 * aL.y); vec2 p = aL.xz + u * d * t + vec2(-u.y, u.x) * position.x * hw; q = vec2(position.x, (t - sp) / max(0.05, b - a)); k = vec4(aK.rgb, aK.a * smoothstep(1700.0, 300.0, d) * smoothstep(4.0, 20.0, d)); w = vec3(p, rem); gl_Position = projectionMatrix * viewMatrix * vec4(p.x, 0.09, p.y, 1.0); }`, fragmentShader: `uniform float uT; varying vec2 q; varying vec4 k; varying vec3 w; void main(){ float g = log(w.z + 3.0); float r = 0.55 + 0.45 * sin(g * 26.0 + uT * 1.7 + w.x * 0.05) * sin(g * 11.0 + q.x * 2.6 - uT * 1.1 + w.y * 0.04); float e = (1.0 - q.x * q.x); float v = exp(-q.y * q.y * 7.0); gl_FragColor = vec4(k.rgb * k.a * e * e * v * r * 0.13 * smoothstep(3.0, 26.0, w.z), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }` });
+    const m = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: u.t }, vertexShader: `attribute vec3 aL; attribute vec4 aK; varying vec2 q; varying vec4 k; varying vec3 w; void main(){ vec2 C = cameraPosition.xz, D = C - aL.xz; float d = max(length(D), 1.0); vec2 u = D / d; float hc = max(cameraPosition.y, 1.0), sp = aL.y / (aL.y + hc); float a = max(0.0, sp - 0.55 - 6.0 / d), b = min(0.985, sp + (1.0 - sp) * 0.9); float t = mix(a, b, position.y); float rem = d * (1.0 - t); float hw = 0.25 + rem * (0.004 + 0.00006 * aL.y); vec2 p = aL.xz + u * d * t + vec2(-u.y, u.x) * position.x * hw; q = vec2(position.x, (t - sp) / max(0.05, b - a)); k = vec4(aK.rgb, aK.a * smoothstep(1700.0, 300.0, d) * smoothstep(4.0, 20.0, d)); w = vec3(p, rem); gl_Position = projectionMatrix * viewMatrix * vec4(p.x, 0.09, p.y, 1.0); }`, fragmentShader: `uniform float uT; varying vec2 q; varying vec4 k; varying vec3 w; void main(){ float g = log(w.z + 3.0); float r = 0.55 + 0.45 * sin(g * 26.0 + uT * 1.7 + w.x * 0.05) * sin(g * 11.0 + q.x * 2.6 - uT * 1.1 + w.y * 0.04); float e = (1.0 - q.x * q.x); float v = exp(-q.y * q.y * 7.0); gl_FragColor = vec4(k.rgb * k.a * e * e * v * r * 0.13 * smoothstep(3.0, 26.0, w.z)${this.area === 'yokohama' ? ' * (1.0 - smoothstep(0.35, 0.9, cameraPosition.y / max(w.z, 1.0)))' : ''}, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }` });
     const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = 4; this.scene.add(M); this.streaks = M;
   }
   update(t) {
@@ -707,3 +731,4 @@ export class CityKit {
   }
 }
 const n1 = (L) => L.n - 1;
+const SWEEP = new Set(['prop', 'two', 'walk', 'tree', 'glow', 'big', 'cover', 'hedge', 'net']), FIRST = new Set(['terr', 'road', 'bldT', 'big']); // SWEEP：車道の上の点検をする種類／FIRST：遠くからも見えるので先に作る種類

@@ -259,9 +259,10 @@ let SP = new Uint16Array(1 << 19), sn = 0; const sfill = (D, x, z, c) => { const
 const rfill = (gx, gz, c) => { const arr = rgrid.get(gx * 7919 + gz); if (!arr) return (rcell[c] = false); const D = new Float64Array(arr.length * 12); arr.forEach((k, i) => { const s = rsegs[k], dx = s.bx - s.ax, dz = s.bz - s.az; D.set([s.ax, s.az, dx, dz, dx * dx + dz * dz || 1, s.reach, s.ha, s.hb - s.ha, s.ka, s.kb - s.ka, s.flat, 0], i * 12); }); return (rcell[c] = D); };
 // 同じ点を続けて聞かれることが多い（隣り合う面の頂点）ので、直前の値を覚えておく
 const HN = 1 << 16, HX = new Float64Array(HN).fill(NaN), HZ = new Float64Array(HN), HV = new Float64Array(HN);
-// 山下公園の東の高い広場（駐車場の上の庭）。形は実測。上の面の高さ y は、公園通りから歩道橋で渡れる高さとしての推定
-const PLAZA = { y: 8.5, fan: [-9250.5, 25198.5, 14.5], p: [[-9328.5,25195.2],[-9328.4,25182.6],[-9315.8,25188.1],[-9304.3,25180],[-9319.2,25168.6],[-9318.3,25160.9],[-9313.4,25151.8],[-9303.5,25151.1],[-9295.7,25158.2],[-9279.2,25129.7],[-9190,25188.1],[-9208.8,25222.6],[-9203.2,25232.4],[-9208.5,25238.8],[-9214,25248.9],[-9211.4,25253.9],[-9215.4,25266.6],[-9219.5,25270.8],[-9223.9,25278.5],[-9228.9,25279.8],[-9253,25266.2],[-9253.7,25258.1],[-9247.8,25256.9],[-9278.5,25238.8],[-9281.2,25243.4],[-9296.2,25231.9],[-9291.8,25224.2],[-9302.7,25220.1],[-9329.4,25203.6]] };
-const inPlaza = (x, z) => { if (x < -9330 || x > -9189 || z < 25129 || z > 25280) return false; let c = false; const P = PLAZA.p; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i][1] > z !== P[j][1] > z && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+// 山下公園の東の高い広場（駐車場の上の庭）。形と高さ（まわりの地面から h m）は実測（付録の areas の h）。扇の石畳は写真
+const PLAZA = { y: 0, fan: [-9250.5, 25198.5, 14.5], p: [] };
+const initPlaza = () => { const a = REAL.areas.find((a) => a.h), P = []; if (!a || PLAZA.y) return; for (let i = 0; i < a.p.length; i += 2) P.push([a.p[i], a.p[i + 1]]); PLAZA.p = P; PLAZA.y = Math.min(...P.map((p) => yokoH(...p))) + a.h; };
+const inPlaza = (x, z) => { if (x < -9332 || x > -9188 || z < 25128 || z > 25281) return false; let c = false; const P = PLAZA.p; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i][1] > z !== P[j][1] > z && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
 const topH = (x, z) => (inPlaza(x, z) ? PLAZA.y : yokoH(x, z)); // 広場の上の木などの高さ
 export function yokoH(x, z) { const k = (Math.imul((x * 64) | 0, 73856093) ^ Math.imul((z * 64) | 0, 19349663)) >>> 16; if (HX[k] === x && HZ[k] === z) return HV[k]; const v = yokoH0(x, z); HX[k] = x; HZ[k] = z; return (HV[k] = v); }
 function yokoH0(x, z) {
@@ -516,7 +517,8 @@ export class YokohamaWorld {
     S.add(new THREE.HemisphereLight(0xb2b4be, 0x5a5248, 2.1));
     const moon = new THREE.DirectionalLight(0xc4ccdf, 0.42); moon.position.set(-300, 500, -200); S.add(moon);
     K.C.kinds.leaf.far = K.C.kinds.leafF.near = 215; K.C.kinds.tree.far = 640; // 木と建物が多い街なので、細かい木は少し近くまで
-    const R = (this.real = new RealCity(K, REAL)); R.water(COAST); R.groundMaterial(); // 実在のデータ（data/yokohama_real.js）
+    K.stream = !globalThis.__noStream; // 仕上げは近い区画から、残りは走りながら（cityDetail.js の pump）
+    const R = (this.real = new RealCity(K, REAL)); R.water(COAST); initPlaza(); R.paint([-10085.2,24095.7,-10026.8,24112.7,-9990.5,24285.5,-9949.2,24428.9,-10018.9,24428.9,-9990.5,24374.5,-9990.5,24294.0,-10005.8,24260.0,-10041.5,24247.5,-10058.5,24211.8,-10073.8,24146.7,-10099.3,24125.1], 'tiles', 'asphalt'); for (const a of REAL.areas) if (a.k === 'pool') R.paint(a.p, 'pool'); R.shade(); R.groundMaterial(); // 実在のデータ（data/yokohama_real.js）
     this.buildTerrain();
     K.surfaces(); K.junctions();
     K.markRails(YK.rails);
@@ -783,6 +785,7 @@ export class YokohamaWorld {
       const B = { t, h: h0, base, pts, cx, cz, style: districtOf('yokohama', cx, cz).style, R: this.real.building(id) }; if (over.has(id)) { const u = over.get(id) / 10; B.base += u; B.h = Math.max(1.2, h0 - u); B.kind = 'deck'; } list.push(B);
     }
     for (const B of list) if (B.h > 10 && B.h < 20 && BRICK.some(([x, z]) => Math.hypot(B.cx - x, B.cz - z) < 8)) B.kind = 'brick'; // 赤レンガの倉庫 2 棟
+    for (const B of list) if (inPlaza(B.cx, B.cz)) { const t = B.base + B.h; B.base = PLAZA.y; B.h = Math.max(2.6, t - PLAZA.y); } // 広場の上の小屋
     this.kit.tick('lanes'); for (const B of list) if (B.kind !== 'deck') this.kit.rasterPoly(B.pts, 1); for (const B of list) B.noOcc = true;
     this.lagoonB = list.filter((B) => Math.hypot(B.cx - LAGOON.x, B.cz - LAGOON.z) < 3 && B.h > 25);
     this.tall = []; for (const B of list) if (B.h > 24) { let near = false; for (let k = 0; k < 8 && !near; k++) near = wetAt(B.cx + Math.cos(k * 0.785) * 170, B.cz + Math.sin(k * 0.785) * 170); if (near) this.tall.push([B.cx, B.cz, B.h, hash(B.cx, B.cz)]); }
