@@ -10,7 +10,7 @@ export const SIGHTS = {
     { id: 'y_china', place: 'china', hint: '赤い門と、湯気の匂い', text: '門の下をくぐると、点心の湯気がフロントガラスを曇らせた。' },
     { id: 'y_motomachi', place: 'motomachi', hint: '川のそばの、アーチのある商店街', text: '石畳の商店街。ショーウインドウに、自分の車が映っている。' },
     { id: 'y_hill', place: 'hill', hint: '坂を上った先。港が全部見える', text: '丘の上の公園。昼なら海まで見える。夜は、灯りが海になる。' },
-    { id: 'y_lagoon', place: 'lagoon', hint: 'ふ頭に立つ、光の塔の足元', text: 'ラグーンタワーの基壇の下。見上げると、首が痛くなる。' },
+    { id: 'y_lagoon', place: 'lagoon', hint: 'ふ頭でいちばん高い、看板の光る倉庫の足元', text: 'ラグーンタワーの下。荷を待つトラックの道に、看板の光だけが落ちている。' },
     { id: 'y_juniten', place: 'juniten', hint: '本牧の、昔は海だった崖のそば', text: '崖の下は、昔は波打ち際だったという。今はその先まで道が続く。' },
     { id: 'y_wheel', place: 'wheel', hint: '夜空に大きな輪がまわる', text: '星見の大観覧車。一周およそ十五分。車なら、その間に何周できるだろう。' },
     { id: 'y_brick', place: 'brick', hint: '港に残る、赤いレンガの倉庫', text: '赤レンガの壁に、エンジンの音がやわらかく返ってくる。' },
