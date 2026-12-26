@@ -9,6 +9,7 @@ import { Corridor } from '../physics/track.js';
 import { canvasTex, textSprite, signMat, rng } from './world.js';
 import { citySpot } from '../physics/cityspot.js';
 import { Merge } from './amagasaki.js';
+import { easeGrades } from './cityGrade.js';
 import { CityKit } from './cityDetail.js';
 import { buildCity } from './cityBuild.js';
 import { buildRails } from './cityRail.js';
@@ -218,13 +219,22 @@ function footK(P) {
   const at = []; P.forEach((q, i) => { if (isBridge(q) || ((i === 0 || i === n - 1) && bridgeEnds.some((e) => Math.hypot(e[0] - q[0], e[1] - q[1]) < 0.7))) at.push(s[i]); });
   return s.map((v) => { let d = FOOT; for (const a of at) d = Math.min(d, Math.abs(a - v)); const t = d / FOOT; return t * t * (3 - 2 * t); });
 }
-for (const R of YK.roads) {
-  const P = R.p, RH = roadHeights(P, R.fill), FK = footK(P);
+// 高さの点：道の点の間が広い所（交差点の手前など）は 3m 以下に分ける（間でほかの道の高さと混ざって、勾配がうねらないように）
+const HP = YK.roads.map((R) => R.p.flatMap((a, i) => {
+  const b = R.p[i + 1], n = !b || isBridge(a) || isBridge(b) ? 1 : Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3.3), o = [a];
+  for (let k = 1; k < n; k++) o.push(a.map((v, j) => v + (b[j] - v) * (k / n)));
+  return o;
+}));
+const GRADES = YK.roads.map((R, k) => ({ p: HP[k], y: roadHeights(HP[k], R.fill).map((h, i) => (isBridge(HP[k][i]) ? HP[k][i][4] : h)), lo: HP[k].map((q) => (isBridge(q) ? q[6] - 0.06 : 2)) }));
+easeGrades(GRADES); // 勾配が急に変わる所をならす（橋の路面も。render/cityGrade.js）
+HP.forEach((P, k) => P.forEach((q, i) => { if (isBridge(q)) { const d = GRADES[k].y[i] - q[4]; q[4] += d; q[6] += d; } }));
+for (const [ri, P] of HP.entries()) {
+  const RH = GRADES[ri].y, FK = footK(P);
   for (let i = 0; i < P.length - 1; i++) {
     const a = P[i], b = P[i + 1];
     if (isBridge(a) || isBridge(b)) continue;
     const flat = Math.max(a[2], b[2]) + 0.3 + (a[5] || b[5] ? Math.min(5, Math.max(1.2, Math.max(a[3], b[3]))) : 0.6);
-    const sg = { ax: a[0], az: a[1], bx: b[0], bz: b[1], ha: RH[i], hb: RH[i + 1], ka: FK[i], kb: FK[i + 1], flat, reach: flat + RAMP };
+    const sg = { ri, i, ax: a[0], az: a[1], bx: b[0], bz: b[1], ha: RH[i], hb: RH[i + 1], ka: FK[i], kb: FK[i + 1], flat, reach: flat + RAMP };
     const k = rsegs.push(sg) - 1;
     for (let gx = Math.floor((Math.min(sg.ax, sg.bx) - sg.reach) / RG); gx <= Math.floor((Math.max(sg.ax, sg.bx) + sg.reach) / RG); gx++)
       for (let gz = Math.floor((Math.min(sg.az, sg.bz) - sg.reach) / RG); gz <= Math.floor((Math.max(sg.az, sg.bz) + sg.reach) / RG); gz++) {
@@ -255,13 +265,21 @@ export function yokoH(x, z) {
     let w = o <= sg.flat ? 1 : 1 - (o - sg.flat) / RAMP; w = w * w * (3 - 2 * w);
     if (w <= 0) continue;
     if (w > wmax) wmax = w;
-    const wk = kf < 1 ? w * (1 + 8 * (1 - kf) * w ** 4) : w; // たもとの道路の上では、すぐ横の低い道路に引っ張られないよう重く
+    const u = 1 - o / sg.flat, on = u > 0 ? 1 + 30 * u * u : 1; // 道の上では、その道の高さを重く（隣の低い道に引っ張られて、勾配が急に変わらないように）
+    const wk = kf < 1 ? w * (on + 8 * (1 - kf) * w ** 4) : w * on; // たもとの道路の上では、すぐ横の低い道路に引っ張られないよう重く
     sw += wk; sf += wk * f;
     if (kf < 1) wf = Math.max(wf, w); // 橋のたもとの道路の上：補正を消さない（下の bf）
   }
   if (sw <= 0) return b;
   const bf = Math.max(wf, bridgeFade(x, z));
   return bf > 0 ? b + bf * wmax * (sf / sw - b) : b;
+}
+// 仕上げ：近くを通る別の道・橋のたもとの補正と混ざったあとの、実際の路面の高さでもう一度ならす（道の中心線。直した分を区間の高さへ書き戻す）
+for (let t = 0; t < 2; t++) {
+  const L = HP.map((P) => ({ p: P, y: P.map((q) => (isBridge(q) ? q[4] : yokoH(q[0], q[1]))), lo: P.map((q) => (isBridge(q) ? q[6] - 0.06 : 2)) })), Y = L.map((l) => l.y.slice());
+  easeGrades(L);
+  HP.forEach((P, k) => P.forEach((q, i) => { const d = L[k].y[i] - Y[k][i]; if (isBridge(q)) { q[4] += d; q[6] += d; } else GRADES[k].y[i] += d; }));
+  for (const g of rsegs) { g.ha = GRADES[g.ri].y[g.i]; g.hb = GRADES[g.ri].y[g.i + 1]; }
 }
 const wetAt = (x, z) => { const i = Math.round((x - T.x0) / T.cell), j = Math.round((z - T.z0) / T.cell); return i >= 0 && j >= 0 && i < T.nx && j < T.nz && WET[j * T.nx + i] === 1; };
 // 路面の高さ：跨線橋（持ち上げのある点）は橋の路面の高さ、それ以外は地面の格子
