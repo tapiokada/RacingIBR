@@ -1,6 +1,6 @@
 # 道に重なる建物を「重なる所だけ」切り取る（建物は消さない）。道の形・幅か建物を変えたあとに毎回。何度動かしても同じ結果になる
 # usage: python3 tools/real/clip.py src/data/<街>.js [--add 足す建物.pkl …（[(面積, 種別, Polygon)…]）] [--list 切った一覧.json]
-# 道：roads（橋・トンネルを含めて真上から見た形）＋交差点・隅切りの円。車道の端（半幅＋0.6m）から GAP だけ離す。1 棟が 2 つ以上に分かれたら、それぞれを建物として残す（4㎡未満の切れ端は捨てる）
+# 道：roads（橋・トンネルを含めて真上から見た形）＋交差点・隅切りの円。車道の端（半幅＋0.6m）から GAP だけ離す。建物の順番と数は変えない（amagasaki_real.js などが同じ順番で付録を持つ）：2 つ以上に分かれたら大きい方を残し、残らない物は点数 0 の印にする
 import json, sys, base64, struct, pickle
 from shapely.geometry import LineString, Point, Polygon
 from shapely.strtree import STRtree
@@ -30,25 +30,26 @@ for r in D['roads']:
     for a, b in zip(p, p[1:]):
         if a[:2] != b[:2]: S.append(LineString([a[:2], b[:2]]).buffer(max(a[2], b[2]) + .6 + GAP, quad_segs=4))
 for j in D['junctions'] + D.get('pads', []): S.append(Point(j[:2]).buffer(j[2] + GAP, quad_segs=6))
-T = STRtree(S); out = []; cut = []; nb = 0; gone = 0
+T = STRtree(S); out = []; cut = []; nb = 0; gone = []
 for h, p in B:
+    if not p: out.append((h, p)); continue
     q = Polygon(p)
     if not q.is_valid: q = q.buffer(0)
     hit = [S[j] for j in T.query(q, predicate='intersects')]
-    if not hit: out.append((h, p)); continue
+    if not p or not hit: out.append((h, p)); continue
     u = unary_union(hit); r = q.difference(u); lost = q.area - r.area
     if lost < .05: out.append((h, p)); continue
     parts = [g for g in (r.geoms if hasattr(r, 'geoms') else [r]) if g.geom_type == 'Polygon' and g.buffer(-.25).area > (1 if q.area < 12 else 3)]
     nb += 1; c = q.representative_point(); cut.append([round(c.x), round(c.y), round(q.area), round(q.area - sum(g.area for g in parts), 1)])
-    if not parts: gone += 1; continue
-    for g in parts: out.append((h, [(x, z) for x, z in g.simplify(.12).exterior.coords[:-1]]))
+    if not parts: gone.append([round(c.x), round(c.y), round(q.area)]); out.append((h, [])); continue
+    g = max(parts, key=lambda g: g.area); cut[-1][3] = round(q.area - g.area, 1); out.append((h, [(x, z) for x, z in g.simplify(.12).exterior.coords[:-1]]))
 o = []
 for h, p in out:
-    if len(p) < 3: continue
+    if len(p) < 3: p = []
     o += [*h, len(p)] + [round(v * 10) for q in p for v in q]
 D['buildings'] = {**D['buildings'], 'count': len(out), 'data': base64.b64encode(struct.pack('<%di' % len(o), *o)).decode()}
 open(f, 'w').write(head + json.dumps(D, ensure_ascii=False, separators=(',', ':')) + ';\n')
 cut.sort(key=lambda c: -c[3])
-if lst: json.dump(cut, open(lst, 'w'))
-big = [c for c in cut if c[3] >= 5]; print('建物', len(B), '→', len(out), '切った', nb, '合計㎡', round(sum(c[3] for c in cut)), '5㎡以上', len(big), 'なくなった', gone)
+if lst: json.dump(dict(cut=cut, gone=gone), open(lst, 'w'))
+big = [c for c in cut if c[3] >= 5]; print('建物', len(B), '→', len(out), '切った', nb, '合計㎡', round(sum(c[3] for c in cut)), '5㎡以上', len(big), 'なくなった（点数0）', len(gone), gone)
 print('大きく切った順 [x,z,もとの面積,切った面積]', cut[:40])

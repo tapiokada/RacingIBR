@@ -44,7 +44,7 @@ export function cityRoute(area, a, b) {
     const [d, u] = pop();
     if (u === t) break;
     if (d > D[u]) continue;
-    for (const [v, w0] of g.E[u]) { const m = Math.min(g.P[u].hw, g.P[v].hw), w = m < 2.6 ? w0 * 1.7 : w0; if (d + w < D[v]) { D[v] = d + w; prev[v] = u; push([D[v], v]); } }
+    for (const [v, w0] of g.E[u]) { const m = Math.min(g.P[u].hw, g.P[v].hw), w = m < 2.6 && g.P[u].r === g.P[v].r ? w0 * 1.7 : w0; if (d + w < D[v]) { D[v] = d + w; prev[v] = u; push([D[v], v]); } }
   }
   if (!Number.isFinite(D[t])) return null;
   const pts = []; for (let k = t; k >= 0; k = prev[k]) pts.unshift(g.P[k]);
