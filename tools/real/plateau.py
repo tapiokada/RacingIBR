@@ -35,8 +35,14 @@ def tile(f):
 class Height:
     """Dsm と同じ使い方。n は地面からの高さ（建物の無い所は 0）"""
     def __init__(s, C):
-        z = np.load(f'{REAL}/yoko_hgt.npz'); s.x0, s.z0 = C['photo'][:2]; s.n = z['n'].astype(np.float32); s.h, s.w = s.n.shape; s.a = s.n; s.g = np.zeros_like(s.n); s.bad = np.zeros(s.n.shape, bool); s.id = z['id']
+        z = np.load(f'{REAL}/yoko_hgt.npz'); s.x0, s.z0 = C['photo'][:2]; s.n = z['n'].astype(np.float32); s.h, s.w = s.n.shape; s.a = s.n; s.g = np.zeros_like(s.n); s.bad = np.zeros(s.n.shape, bool); s.id = z['id']; m = pickle.load(open(f'{REAL}/yoko_meta.pkl', 'rb')); s.meta = m; s.nod = np.array([not x['mh'] or x['mh'] < 0 for x in m] + [False])
     px = Dsm.px
+    def ids(s, q):
+        """輪の中にある PLATEAU の建物の番号（升ごと、無い所は -1）"""
+        p = s.px(q, .5); return s.id[(p[:, 1] - s.z0).astype(int), (p[:, 0] - s.x0).astype(int)] if len(p) else np.zeros(0, int)
+    def unknown(s, q):
+        """高さが「取得不可・一律 3m」の仮の値の所が半分以上か"""
+        i = s.ids(q); return len(i) > 0 and bool((s.nod[i] & (i >= 0)).mean() > .5)
 def build():
     import cv2
     C = CITY['yoko']; K = kx(C); x0, z0, x1, z1 = C['photo']; w, h = int(x1 - x0), int(z1 - z0); Z = np.full((h, w), -1e9, np.float32); I = np.full((h, w), -1, np.int32); bl = {}; meta = []; cnt = collections.Counter()
@@ -54,7 +60,7 @@ def build():
                         g = gid[b] if b < len(gid) else f'{f}/{b}'; X_, Z_, Y_ = x[sel], z[sel], y[sel]
                         if X_.max() < x0 or X_.min() > x1 or Z_.max() < z0 or Z_.min() > z1: continue
                         if lod == 1 and g in bl: continue
-                        if g not in bl: bl[g] = len(meta); A_ = bt.get('attributes'); at = (A_[b] if isinstance(A_, list) and b < len(A_) else None) or {}; M_ = bt.get('bldg:measuredHeight'); mh = M_[b] if isinstance(M_, list) and b < len(M_) else None; meta.append(dict(g=g, lod=lod, y0=1e9, y1=-1e9, mh=mh or at.get('bldg:measuredHeight'), at=at)); cnt[lod] += 1
+                        if g not in bl: bl[g] = len(meta); A_ = bt.get('attributes'); at = (A_[b] if isinstance(A_, list) and b < len(A_) else None) or {}; M_ = bt.get('bldg:measuredHeight'); mh = M_[b] if isinstance(M_, list) and b < len(M_) else None; meta.append(dict(g=g, lod=lod, y0=1e9, y1=-1e9, mh=mh or at.get('bldg:measuredHeight'))); cnt[lod] += 1
                         k = bl[g]; m = meta[k]; m['y0'] = min(m['y0'], float(Y_.min())); m['y1'] = max(m['y1'], float(Y_.max()))
                         for a, c, e in zip(X_ - x0, Z_ - z0, Y_):  # 三角形を 1m の升に塗る（上の面を残す）
                             ar = (a[1] - a[0]) * (c[2] - c[0]) - (a[2] - a[0]) * (c[1] - c[0])
@@ -66,4 +72,21 @@ def build():
     base = np.array([m['y0'] for m in meta]); n = np.where(I >= 0, Z - base[np.maximum(I, 0)], 0).astype(np.float32)
     np.savez_compressed(f'{REAL}/yoko_hgt.npz', n=n, id=I); pickle.dump(meta, open(f'{REAL}/yoko_meta.pkl', 'wb')); print('PLATEAU の建物', len(meta), dict(cnt), '面積', int((I >= 0).sum()), '高さ', np.percentile(n[I >= 0], [5, 25, 50, 75, 95, 99.9]).round(1))
     d = [(m['mh'], m['y1'] - m['y0']) for m in meta if m['mh']]; d = np.array(d, float); print('measuredHeight との差の中央', np.median(d[:, 1] - d[:, 0]).round(2), '5m 以上ちがう', int((abs(d[:, 1] - d[:, 0]) > 5).sum()), '/', len(d))
-if __name__ == '__main__': build()
+def footprints():
+    """建物ごとの底の面（いちばん低い水平な三角形をつなぐ）→ REAL/yoko_foot.pkl {番号: Polygon}"""
+    C = CITY['yoko']; K = kx(C); bl = {m['g']: i for i, m in enumerate(pickle.load(open(f'{REAL}/yoko_meta.pkl', 'rb')))}; F = {}
+    for wd in '14103', '14104':
+        P = f'{REAL}/pl/yoko/{wd}_bldg_lod2_no_texture'; X = json.load(open(P + '/index.json')); X = X if isinstance(X, list) else list(X.values())
+        for f, kids, _, _ in X:
+            if kids: continue
+            T, bt = tile(P + '/' + f); gid = bt.get('gml_id') or []
+            for V, ids in T:
+                if not len(V): continue
+                x = (V[..., 0] - C['lo0']) * K; z = (C['la0'] - V[..., 1]) * KZ; y = V[..., 2]; o = np.argsort(ids, kind='stable'); u, st = np.unique(ids[o], return_index=True)
+                for b, sel in zip(u, np.split(o, st[1:])):
+                    k = bl.get(gid[b]) if b < len(gid) else None
+                    if k is None: continue
+                    lo = y[sel].min(); s_ = sel[(y[sel].max(1) < lo + .15)]; t = [Polygon(list(zip(a, c))) for a, c in zip(x[s_], z[s_])]; q = clean(unary_union([p.buffer(.02) for p in t if p.area > .01]).buffer(-.02)) if t else None
+                    if q is not None and q.area > 3 and (k not in F or F[k].area < q.area): F[k] = q
+    pickle.dump(F, open(f'{REAL}/yoko_foot.pkl', 'wb')); print('底の輪', len(F), '/', len(bl))
+if __name__ == '__main__': footprints() if 'foot' in sys.argv else build()

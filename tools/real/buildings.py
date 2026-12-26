@@ -4,6 +4,7 @@ import sys, re
 from shapely.affinity import rotate, translate
 from common import *
 name = sys.argv[1]; dry = '--dry' in sys.argv; C = CITY[name]; yk = name == 'yoko'
+if name == 'ama' and '--force' not in sys.argv: sys.exit('尼崎の建物の並びは固定しました（道・描画の側が番号で参照している）。直すときは append.py を使う')
 ph = Photo(C, name)
 if yk: from plateau import Height; D = Height(C)
 else: D = Dsm(C, name)
@@ -23,6 +24,7 @@ def okF(b):
     if '無壁' in b['t']: return True if (h > 1.5 and p > .15) or (c > .6 and p > .2) or p > .75 else drop('無壁舎：根拠なし', b)
     if h >= HI: return True if p >= (.06 if c > .6 else .22) else drop('写真に無い（解体済み）', b)
     if c > .6: return True if p > .5 else drop('低く、写真も屋根でない', b)
+    if yk and p > .7: return True  # PLATEAU の測量（2020年）の後に建った物。高さは推定
     return drop('高さが無い（解体済み）', b)
 F = [b for b in fg if okF(b)]
 # --- 1b) 建て替わった所：基盤地図情報の輪と OSM の輪が大きく食い違うとき、写真の縁・屋根らしさ・高さによく合う方の組を採る
@@ -70,6 +72,8 @@ def okO(o, cov):
         if q.area < 12: return False
         if o['cls'] in ('roof', 'carport', 'bridge') : return p > .4
         return True if base(o) or o.get('row') else drop('OSM：写真に無い', o)
+    if o['src'] == 'PLA':  # PLATEAU だけにある（2020年の測量）：写真にも屋根があれば残す
+        return True if p > (.12 if q.area >= 40 else .3) else drop('PLATEAU：写真に無い（解体済み）', o)
     return q.area > 35 and p > .85 and h > 2.5 and cov < .12 and o['q'].area / q.convex_hull.area > .85
 T = STRtree([b['q'] for b in F]); add = []
 base = lambda o: (o['h'] >= HI and o['p'] > .2) or o['p'] > .55
@@ -79,7 +83,7 @@ for _ in range(3):
         if base(o) or o['q'].area > 250: continue
         n = sum(1 for j in To.query(o['q'].buffer(1.8)) if j != i and (base(osm[j]) or osm[j].get('row')) and .6 < osm[j]['q'].area / o['q'].area < 1.6 and osm[j]['q'].distance(o['q']) < 1.8)
         if n >= 2 or (n == 1 and o['p'] > .1): o['row'] = 1
-for o in sorted(ov, key=lambda o: (o['src'] != 'Ope', -o['q'].area)):
+for o in sorted(ov, key=lambda o: ({'Ope': 0, 'PLA': 1}.get(o['src'], 2), -o['q'].area)):
     q = o['q']; S = [F[i]['q'] for i in T.query(q)] + [a['q'] for a in add if a['q'].intersects(q)]; cov = sum(q.intersection(s).area for s in S) / q.area
     top = near(FIX.get('top', []), q)
     if top: add.append(dict(o, t='普通建物', q=q, c=1, top=1)); continue
@@ -171,8 +175,8 @@ def roof(q, t):
 for b in B:
     kd, an, ev, tp = roof(b['q'], b['t']); f = near(FIX['h'], b['q']); est = False
     if f: ev = tp = f[2]; kd = 0; est = True
-    elif ('無壁' not in b['t']) and (ev < HI or b['new']):  # DSM の後に建った物：階数か、種類からの推定
-        n = b['fl'] or (2 if b['q'].area < 200 else 3 if b['use'] in (2, 4) else 2 if b['use'] in (3, 5, 6) else 2); ev = tp = b['hh'] or n * (3.0 if b['q'].area < 400 else 4.2) + .8; kd = 0; est = True
+    elif ('無壁' not in b['t']) and (ev < HI or b['new'] or yk and D.unknown(b['q'])):  # DSM の後に建った物：階数か、種類からの推定
+        n = b['fl'] or (1 if yk and b['q'].area < 35 else 2 if b['q'].area < 200 else 3 if b['use'] in (2, 4) else 2 if b['use'] in (3, 5, 6) else 2); ev = tp = b['hh'] or n * (3.0 if b['q'].area < 400 else 4.2) + .8; kd = 0; est = True
         if b['q'].area < 160 and b['use'] in (0, 1): kd = 2; an = axis(b['q']); ev = n * 2.9; tp = ev + 1.6
     elif '無壁' in b['t']: ev = max(2.3, ev); tp = max(ev, tp); kd = 0
     b.update(kd=kd, an=round(math.degrees(an)) % 360, ev=ev, tp=tp, est=est, H=ev if kd == 0 else tp)

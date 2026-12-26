@@ -17,6 +17,13 @@ for r in pd.read_parquet(f'{REAL}/{name}_building.parquet').itertuples():
         n = r.names['primary'] if isinstance(r.names, dict) else None; num = lambda v: float(v) if v == v and v is not None else 0
         ov.append(dict(src=r.sources[0]['dataset'][:3], q=q, name=n, fl=num(r.num_floors), hh=num(r.height), id=r.id, up=r.sources[0]['update_time'], lv=num(r.level)))
         ov[-1]['cls'] = r[12] if isinstance(r[12], str) else None; ov[-1]['sub'] = r.subtype if isinstance(r.subtype, str) else None
+if name == 'yoko':  # PLATEAU の底の輪：基盤地図情報・OSM のどちらにもほとんど無い建物だけ
+    t0 = STRtree([q for _, q in fg] + [o['q'] for o in ov]); q0 = t0.geometries
+    for k, q in pickle.load(open(f'{REAL}/yoko_foot.pkl', 'rb')).items():
+        q = clean(q.simplify(.15))
+        if q is None or q.area < 10 or not inbox(C, *mid(q)): continue
+        if unary_union([q0[i] for i in t0.query(q)]).intersection(q).area > .4 * q.area: continue
+        ov.append(dict(src='PLA', q=q, name=None, fl=0, hh=0, id=k, up='', lv=0, cls=None, sub=None))
 print('範囲内', len(fg), collections.Counter(o['src'] for o in ov))
 md = lambda q: (lambda p: float(np.median(p[:, 2])) if len(p) else 0.)(D.px(q))
 ALL = [q for _, q in fg] + [o['q'] for o in ov]; T = STRtree(ALL); To = STRtree([o['q'] for o in ov if o['src'] == 'Ope']); OO = [o['q'] for o in ov if o['src'] == 'Ope']
