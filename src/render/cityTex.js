@@ -156,7 +156,7 @@ export function shopAtlas(area) {
   const { shops, vsigns, boards } = shopSet(area);
   const t = canvasTex(AW, AH, (g) => {
     const r = rng(909), bx = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); }, any = (a) => a[(r() * a.length) | 0], disc = (x, y, q, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, q, 0, 7); g.fill(); }, poly = (c, ...p) => { g.fillStyle = c; g.beginPath(); g.moveTo(p[0], p[1]); for (let k = 2; k < p.length; k += 2) g.lineTo(p[k], p[k + 1]); g.fill(); };
-    const fit = (s, x, y, w, size, col, weight = 900) => { g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${weight} ${size}px ${FONT}`; const q = g.measureText(s).width; if (q > w) g.font = `${weight} ${Math.floor((size * w) / q)}px ${FONT}`; g.fillText(s, x, y); };
+    const fit = (s, x, y, w, size, col, weight = 900) => { g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${weight} ${size}px ${FONT}`; let q = 0; for (const c of s) q += c.charCodeAt(0) > 0x2000 ? size : size * 0.62; if (q > w) g.font = `${weight} ${Math.floor((size * w) / q)}px ${FONT}`; g.fillText(s, x, y); };
     const halo = (x, y, q, c, a = 0.8) => { const gr = g.createRadialGradient(x, y, 0, x, y, q); gr.addColorStop(0, c + Math.round(a * 255).toString(16).padStart(2, '0')); gr.addColorStop(1, c + '00'); g.fillStyle = gr; g.fillRect(x - q, y - q, 2 * q, 2 * q); };
     bx(0, 0, AW, AH, '#101114');
     // 店の中：奥の壁（上が明るい）・床・天井の灯り

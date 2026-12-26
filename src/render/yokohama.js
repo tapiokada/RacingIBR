@@ -14,7 +14,7 @@ import { buildCity, obb } from './cityBuild.js';
 import { shipModel, clockFace, ropeStation, gondolaMesh } from './yokoMarks.js';
 import { infill } from './cityInfill.js';
 import { buildRails } from './cityRail.js';
-import { hash } from './cityGeo.js';
+import { Geo, hash } from './cityGeo.js';
 import { districtOf } from '../data/cityDistricts.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
@@ -1100,13 +1100,10 @@ export class YokohamaWorld {
     {
       const W = WHEEL, y0 = yokoH(W.x, W.z), hub = y0 + W.r + 7, g = new THREE.Group();
       g.position.set(W.x, hub, W.z); g.rotation.y = W.rot; S.add(g);
-      const legs = new Merge();
-      for (const sd of [-1, 1]) for (const fx of [-1, 1]) { // 脚：中心から地面へ斜めに4本（車輪の前後に2本ずつ）
-        const bx = fx * 26, bz = sd * 9, L = Math.hypot(bx, hub - y0, bz), n = 12;
-        for (let k = 0; k < n; k++) { const t0 = k / n; legs.box(bx * t0, -(hub - y0) * t0 - L / n, bz * t0, 1.6, L / n + 0.4, 1.6, 0); }
-      }
-      const steel = new THREE.MeshLambertMaterial({ color: 0xc8ccd4, emissive: 0x20242c });
-      g.add(legs.mesh(steel));
+      const legs = new Geo(); legs.rgb(0xd4d8de); // 脚：中心から地面へ斜めに4本（車輪の前後に2本ずつ）と横のつなぎ
+      for (const sd of [-1, 1]) { for (const fx of [-1, 1]) legs.beam(0, 0, sd * 6, fx * 26, y0 - hub - 0.5, sd * 9, 1.9); for (const t of [0.45, 0.75]) legs.beam(-26 * t, (y0 - hub) * t, sd * (6 + 3 * t), 26 * t, (y0 - hub) * t, sd * (6 + 3 * t), 0.9); } legs.beam(0, 0, -6, 0, 0, 6, 2.4);
+      const steel = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x20242c });
+      g.add(new THREE.Mesh(legs.build(), steel));
       const wheel = new THREE.Group(); g.add(wheel); this.wheel = wheel;
       const rimMat = new THREE.MeshBasicMaterial({ color: 0x7fe0ff, fog: false });
       for (const dz of [-3.5, 3.5]) { const rim = new THREE.Mesh(new THREE.TorusGeometry(W.r, 0.5, 6, 96), rimMat); rim.position.z = dz; wheel.add(rim); }

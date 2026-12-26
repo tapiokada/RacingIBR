@@ -138,8 +138,8 @@ export class CityKit {
     this.C = new Chunks(o.scene, { road: k(M.road, 1500, 400), terr: k(M.ground, 2000, 1), walk: k(M.walk, 700), prop: k(M.prop, 520), tree: k(M.prop, 760), leaf: k(M.leaf, 260, 300, { lod: true }), hedge: k(M.hedge, 420), net: k(M.net, 200), cover: k(M.ground, 520), leafF: k(M.prop, 1100, 300, { lod: true, near: 260 }), big: k(M.prop, 2400, 600), two: k(M.two, 420), paint: k(M.paint, 480, 300, { order: 1 }), mark: k(M.mark, 260, 300, { order: 2 }), glow: k(M.glow, 1100, 400), pool: k(M.pool, 620, 300, { order: 3 }), bld: k(M.bld, 1300, 400, { ex: true }), bldT: k(M.bld, 2600, 600, { ex: true }), shop: k(M.shop, 850, 400), car: k(M.car, 420) });
     this.halo = { p: [], c: [] }; this.wires = new Map(); this.water = []; this.lampN = 0; this.posts = [];
     this.net = new Net(o.roads.filter((r) => !(o.skipRoad && o.skipRoad(r))), o.lifted);
-    this.style = (x, z) => districtOf(o.area, x, z)?.style || 'residential';
-    for (const L of this.net.links) L.style = this.style(L.mx, L.mz);
+    const sty = new Map(); this.style = (x, z) => { const a = Math.floor(x / 20), b = Math.floor(z / 20), k = a * 65536 + b; let s = sty.get(k); if (!s) sty.set(k, (s = districtOf(o.area, a * 20 + 10, b * 20 + 10)?.style || 'residential')); return s; }; // 20m のマスごとに覚えておく
+    for (const L of this.net.links) L.style = districtOf(o.area, L.mx, L.mz)?.style || 'residential';
     // 占有の格子（2m）：1 建物 2 道路と歩道 4 水面 8 置いた物 16 車道（1.2m 広げた範囲）
     const [X0, Z0, X1, Z1] = o.box; this.ox = X0 - 40; this.oz = Z0 - 40; this.ow = Math.ceil((X1 - X0 + 80) / 2); this.oh = Math.ceil((Z1 - Z0 + 80) / 2); this.occ = new Uint8Array(this.ow * this.oh);
     for (const L of this.net.links) for (let i = 0; i < L.n - 1; i++) {
@@ -208,9 +208,16 @@ export class CityKit {
     const P = L.P, j = Math.min(i + 1, L.n - 1), p = P[i], q = P[j], u = 1 - t, H = sd < 0 ? L.hL : L.hR, bit = sd < 0 ? 1 : 2; let X = (L.nx[i] * u + L.nx[j] * t) * sd, Z = (L.nz[i] * u + L.nz[j] * t) * sd; const l = Math.hypot(X, Z) || 1; X /= l; Z /= l; const w = p[2] * u + q[2] * t + EDGE;
     return { x: p[0] * u + q[0] * t + X * w, z: p[1] * u + q[1] * t + Z * w, X, Z, y: H[i] * u + H[j] * t + 0.02, s: L.s[i] * u + L.s[j] * t, cy: p[4] * u + q[4] * t, wk: Math.max(1.2, Math.min(5, p[3] * u + q[3] * t)), side: !!(p[5] & bit) && !!(q[5] & bit), w: 0 };
   }
-  covered(x, z, X, Z, cy) { this.corridor.levelY = cy; return this.corridor.query(x + X * 0.3, z + Z * 0.3).d < 0.1; } // 縁の少し外が、ほかの道・交差点の中か
+  // 道・交差点の円の縁から lim m 以内か（corridor.query と同じ形。はい・いいえだけなので、細かい格子で速く）
+  onAny(x, z, lim, cy) {
+    const CS = 10, c = this.corridor; if (!this.sg) { const m = new Map(); c.segs.forEach((s, k) => { const e = s.hw + 0.3; for (let a = Math.floor((Math.min(s.ax, s.bx) - e) / CS); a <= Math.floor((Math.max(s.ax, s.bx) + e) / CS); a++) for (let b = Math.floor((Math.min(s.az, s.bz) - e) / CS); b <= Math.floor((Math.max(s.az, s.bz) + e) / CS); b++) { const q = a * 65536 + b; (m.get(q) || m.set(q, []).get(q)).push(k); } }); this.sg = m; }
+    const A = this.sg.get(Math.floor(x / CS) * 65536 + Math.floor(z / CS)); if (!A) return false; const tol = c.leveled ? c.levelTol || 3.5 : 1e9;
+    for (let k = 0; k < A.length; k++) { const s = c.segs[A[k]]; if (s.y != null && Math.abs(s.y - cy) > tol) continue; const dx = s.bx - s.ax, dz = s.bz - s.az, px = x - s.ax, pz = z - s.az, l2 = dx * dx + dz * dz; let t = l2 > 0 ? (px * dx + pz * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - dx * t, ez = pz - dz * t, r = s.hw + lim; if (ex * ex + ez * ez < r * r) return true; }
+    return false;
+  }
+  covered(x, z, X, Z, cy) { return this.onAny(x + X * 0.3, z + Z * 0.3, 0.1, cy); } // 縁の少し外が、ほかの道・交差点の中か
   // 歩道の幅（隣の道の車道にかからない所まで）
-  walkW(x, z, X, Z, cy, w) { const c = this.corridor; c.levelY = cy; for (const f of [1, 0.75, 0.5, 0.25]) if (c.query(x + X * w * f, z + Z * w * f).d >= 0.05) return w * f; return 0; }
+  walkW(x, z, X, Z, cy, w) { for (const f of [1, 0.75, 0.5, 0.25]) if (!this.onAny(x + X * w * f, z + Z * w * f, 0.05, cy)) return w * f; return 0; }
   // 縁石と歩道。縁は「道と交差点の円を合わせた形の外側の線」なので、境目をはさみうちで求めて円弧の縁石とぴったりつなぐ
   sides(L, c) {
     const C = this.C, n = L.n; this.runs || (this.runs = []); this.ends || (this.ends = new Map());
@@ -466,7 +473,7 @@ export class CityKit {
   markRails(A) { for (const R of A) for (let i = 0; i < R.length - 1; i++) { const [ax, az] = R[i], [bx, bz] = R[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 1.5) || 1; for (let q = 0; q <= n; q++) for (let a = -4; a <= 4; a += 2) for (let b = -4; b <= 4; b += 2) this.mark(ax + ((bx - ax) * q) / n + a, az + ((bz - az) * q) / n + b, 72); } }
   // 中央分離帯の植え込み（刈り込んだ低木。12m ごとに切れ目）
   medianHedge() {
-    for (const P of this.medians || []) { let acc = 0; for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); acc += l; if (l < 0.05 || Math.floor(acc / 12) % 5 === 4) continue; const nx = -(b[1] - a[1]) / l * 0.27, nz = (b[0] - a[0]) / l * 0.27, ya = (a[2] ?? 0) + 0.18, yb = (b[2] ?? 0) + 0.18, h = 0.5 + 0.1 * hash(a[0], a[1]), g = this.C.at('hedge', a[0], a[1]); g.rgb(0x5a8a48); for (const s of [-1, 1]) g.quad(a[0] + nx * s, ya, a[1] + nz * s, b[0] + nx * s, yb, b[1] + nz * s, b[0] + nx * s * 0.8, yb + h, b[1] + nz * s * 0.8, a[0] + nx * s * 0.8, ya + h, a[1] + nz * s * 0.8, nx * s * 3.6, 0.2, nz * s * 3.6, acc * 0.85, 0, (acc + l) * 0.85, 0.5); g.rgb(0x84b45c, 0.85 + 0.3 * hash(a[1], a[0])); g.quad(a[0] - nx * 0.8, ya + h, a[1] - nz * 0.8, a[0] + nx * 0.8, ya + h, a[1] + nz * 0.8, b[0] + nx * 0.8, yb + h, b[1] + nz * 0.8, b[0] - nx * 0.8, yb + h, b[1] - nz * 0.8, 0, 1, 0, acc * 0.85, 0, (acc + l) * 0.85, 0.4); } }
+    for (const P of this.medians || []) { let acc = 0; for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); acc += l; if (l < 0.05 || Math.floor(acc / 12) % 5 === 4) continue; const nx = -(b[1] - a[1]) / l * 0.27, nz = (b[0] - a[0]) / l * 0.27, ya = (a[2] ?? 0) + 0.18, yb = (b[2] ?? 0) + 0.18, h = 0.5 + 0.1 * hash(a[0], a[1]), g = this.C.at('hedge', a[0], a[1]); g.rgb(0x5a8a48); for (const s of [-1, 1]) g.quad(a[0] + nx * s, ya, a[1] + nz * s, b[0] + nx * s, yb, b[1] + nz * s, b[0] + nx * s * 0.8, yb + h, b[1] + nz * s * 0.8, a[0] + nx * s * 0.8, ya + h, a[1] + nz * s * 0.8, nx * s * 3.6, 0.2, nz * s * 3.6, acc * 0.85, 0, (acc + l) * 0.85, 0.5); g.rgb(0x84b45c, 0.85 + 0.3 * hash(a[1], a[0])); g.quad(a[0] - nx * 0.8, ya + h, a[1] - nz * 0.8, a[0] + nx * 0.8, ya + h, a[1] + nz * 0.8, b[0] + nx * 0.8, yb + h, b[1] + nz * 0.8, b[0] - nx * 0.8, yb + h, b[1] - nz * 0.8, 0, 1, 0, 0, acc * 0.85, 0.4, (acc + l) * 0.85); } }
   }
 
   // ---- 木（幹・枝と葉の塊。葉はすき間のある絵）。形：丸い木・ほうき形（けやき）・縦長・とがった木・銀杏 ----
@@ -474,7 +481,7 @@ export class CityKit {
     const C = this.C, g = C.at('tree', x, z), L = C.at('leaf', x, z), F = C.at('leafF', x, z), a = hash(x, z), b = hash(z, x * 1.3), t = b * 6.28, gk = kind === 'ginkgo', form = gk ? 4 : kind === 'cone' ? 3 : kind === 'street' ? (a < 0.6 ? 1 : 2) : a < 0.42 ? 0 : a < 0.68 ? 1 : a < 0.88 ? 2 : 3;
     const c = gk ? [0xf0bc30, 0xe0a828, 0xd8c04a][Math.floor(b * 3)] : form === 3 ? 0x4c7a58 : [0x6e9c4c, 0x86a452, 0x5c9058, 0x98a850][Math.floor(b * 3.99)], k = 0.82 + a * 0.3, B = (dx, dy, dz, rx, ry, lo = 1.12, hi = 0.78, seg = 8, rows = 4) => L.blob(x + dx, y + dy, z + dz, rx, ry, rx, lo, hi, seg, rows, 0.2, 1), R = (q, r) => [Math.cos(t + q) * r, Math.sin(t + q) * r];
     g.rgb(gk ? 0x7a6a58 : 0x64523f); L.rgb(c, k); F.rgb(c, k * 0.62);
-    if (form === 4) { g.cyl(x, y - 0.3, z, 0.17, 0.05, h * 0.86, 5); for (const [f, r, q] of [[0.36, 0.15, 0], [0.5, 0.165, 2.1], [0.64, 0.135, 4.2], [0.78, 0.095, 1], [0.91, 0.05, 3]]) { const [X, Z] = R(q, h * r * 0.4); B(X, h * f, Z, h * r, h * 0.105, 1.15, 0.86, f > 0.7 ? 6 : 8, 4); } F.blob(x, y + h * 0.6, z, h * 0.15, h * 0.38, h * 0.15, 1.1, 0.8, 6, 4); return; }
+    if (form === 4) { g.cyl(x, y - 0.3, z, 0.17, 0.05, h * 0.86, 5); for (const [f, r, q] of [[0.38, 0.135, 0], [0.47, 0.15, 2.1], [0.58, 0.14, 4.2], [0.7, 0.11, 1], [0.82, 0.075, 3], [0.92, 0.04, 5]]) { const [X, Z] = R(q, h * r * 0.28); B(X, h * f, Z, h * r, h * 0.125, 1.12, 0.92, f > 0.75 ? 6 : 8, 4); } F.blob(x, y + h * 0.6, z, h * 0.15, h * 0.38, h * 0.15, 1.1, 0.8, 6, 4); return; }
     if (form === 3) { g.cyl(x, y - 0.3, z, 0.16, 0.05, h * 0.7, 5); for (const [f, r] of [[0.3, 0.19], [0.5, 0.155], [0.68, 0.115], [0.86, 0.065]]) B(0, h * f, 0, h * r, h * 0.13, 0.8, 1.15, 7, 4); F.blob(x, y + h * 0.52, z, h * 0.16, h * 0.42, h * 0.16, 1, 0.7, 6, 4); return; }
     if (form === 1) { g.cyl(x, y - 0.3, z, 0.19, 0.12, h * 0.38 + 0.3, 5); for (let q = 0; q < 4; q++) { const [X, Z] = R(q * 1.57, h * 0.17); g.beam(x, y + h * 0.34, z, x + X, y + h * 0.68, z + Z, 0.09); B(X * 1.15, h * (0.66 + 0.05 * (q & 1)), Z * 1.15, h * 0.155, h * 0.13); } B(0, h * 0.84, 0, h * 0.19, h * 0.13, 1, 0.75); F.blob(x, y + h * 0.72, z, h * 0.28, h * 0.22, h * 0.28, 1.1, 0.75, 7, 4); return; }
     if (form === 2) { g.cyl(x, y - 0.3, z, 0.15, 0.08, h * 0.6, 5); const [X, Z] = R(0, h * 0.06); B(X, h * 0.48, Z, h * 0.17, h * 0.15); B(-X, h * 0.66, -Z, h * 0.18, h * 0.16); B(X * 0.6, h * 0.84, Z * 0.6, h * 0.12, h * 0.13, 1, 0.75, 7, 4); F.blob(x, y + h * 0.65, z, h * 0.18, h * 0.33, h * 0.18, 1.1, 0.75, 6, 4); return; }
@@ -542,7 +549,8 @@ export class CityKit {
         for (let i = 0; i <= n; i++) {
           const p = N.at(L, (L.len * i) / n), wk = p.bits & (sd < 0 ? 1 : 2) ? Math.max(1.2, Math.min(5, p.wk)) : 0, o = p.hw + EDGE + wk + 0.15, X = p.nx * sd, Z = p.nz * sd; let D = 0; while (D < 18) { const x = p.x + X * (o + D + 1.5), z = p.z + Z * (o + D + 1.5), v = this.look(x, z); if (v & 77 || (D > 1 && v & 18) || (this.wet && this.wet(x, z))) break; D += 2; }
           const k = Math.floor((L.phase + L.dir * L.len * i / n) / 26), cur = { p, o, X, Z, D: D ? D + 0.6 : 0, k: S[Math.floor(hash(L.id * 1.3 + sd, k) * S.length)], s: L.phase + L.dir * (L.len * i) / n };
-          if (pv && Math.max(pv.D, cur.D) > 0.5) { const [kind, col, U] = T[pv.k], m = 3; for (let j = 0; j < m; j++) { const P = (q, f) => { const d = q.o + q.D * f, x = q.p.x + q.X * d, z = q.p.z + q.Z * d; return [x, this.gnd(x, z) + 0.012, z]; }, a = P(pv, j / m), b = P(cur, j / m), c = P(cur, (j + 1) / m), e = P(pv, (j + 1) / m), g = C.at(kind, a[0], a[2]); g.rgb(col, 0.94 + 0.1 * hash(k, j)); g.need(4, 6); const q0 = g.n, up = (b[0] - a[0]) * (e[2] - a[2]) - (b[2] - a[2]) * (e[0] - a[0]); for (const v of [a, b, c, e]) g.v(v[0], v[1], v[2], 0, 1, 0, v[0] * U, v[2] * U); if (up < 0) { g.i3(q0, q0 + 1, q0 + 2); g.i3(q0, q0 + 2, q0 + 3); } else { g.i3(q0, q0 + 2, q0 + 1); g.i3(q0, q0 + 3, q0 + 2); } } }
+          const m = 3, row = (q) => q.R || (q.R = [0, 1, 2, 3].map((f) => { const e = q.o + (q.D * f) / m, x = q.p.x + q.X * e, z = q.p.z + q.Z * e; return [x, this.gnd(x, z) + 0.012, z]; }));
+          if (pv && Math.max(pv.D, cur.D) > 0.5) { const [kind, col, U] = T[pv.k], A = row(pv), B = row(cur); for (let j = 0; j < m; j++) { const a = A[j], b = B[j], c = B[j + 1], e = A[j + 1], g = C.at(kind, a[0], a[2]); g.rgb(col, 0.94 + 0.1 * hash(k, j)); g.need(4, 6); const q0 = g.n, up = (b[0] - a[0]) * (e[2] - a[2]) - (b[2] - a[2]) * (e[0] - a[0]); for (const v of [a, b, c, e]) g.v(v[0], v[1], v[2], 0, 1, 0, v[0] * U, v[2] * U); if (up < 0) { g.i3(q0, q0 + 1, q0 + 2); g.i3(q0, q0 + 2, q0 + 3); } else { g.i3(q0, q0 + 2, q0 + 1); g.i3(q0, q0 + 3, q0 + 2); } } }
           pv = cur;
         } }
     }

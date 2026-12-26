@@ -13,6 +13,7 @@ const A0 = -14, A1 = 44, DEP = 21, FL = 6.1, TOP = 13.2, S0 = -8, S1 = 13, SB = 
 // 駅の敷地にかかる建物のデータを外し、ホームの屋根は platforms に集める
 export function stationFilter(B, platforms) {
   const [a, b] = inv(B.cx, B.cz); if (a > A0 - 2 && a < A1 + 4 && b > -4 && b < DEP + 1) return false;
+  if (B.cx > 204 && B.cx < 264 && B.cz > 804 && B.cz < 846) return false;
   if (B.t === 2 && B.cx > 70 && B.cx < 240 && B.cz > 862 && B.cz < 935 && B.pts.length >= 4) { platforms.push(obb(B.pts)); return false; }
   return !(b > 0 && b < SB && a > S0 - 1 && a < S1 + 1);
 }
@@ -41,7 +42,7 @@ export function buildStation(K, scene, platforms) {
   g.rgb(0xe6e4dc); for (const a of [A0 + 0.4, A1 - 0.4]) box(g, a, FL - 0.9, DEP / 2, 0.9, TOP - FL + 1.6, DEP + 0.6); g.rgb(0x3a4652); box(g, M, TOP - 0.8, -0.35, W, 2.3, 0.7, true); // 看板の帯
   // 屋根：道の側へ 5m 張り出す。下の面に灯り
   g.rgb(0xd8dcde); box(g, M, TOP + 1.5, DEP / 2 - 2.2, W + 5, 0.5, DEP + 6.4, true); g.rgb(0x8a9298); box(g, M, TOP + 2.0, DEP / 2, W - 8, 1.5, DEP - 7); for (let a = A0 + 4; a < A1; a += 4) { e.rgb(0xfff2d8); box(e, a, TOP + 1.43, -2.8, 2.4, 0.06, 0.3); g.rgb(0xaab0b4); box(g, a - 2, TOP + 0.9, -2.4, 0.2, 0.6, 4.4, true); }
-  plane(nameTex('JR 尼崎駅', '北口', '#0a4a9c'), M, -0.74, TOP + 0.36, 17, 2.1); K.haloAt(...((p) => [p[0], TOP - 0.4, p[1]])(P(M, -3)), 0xfff0d8, 0.35);
+  plane(nameTex('JR 尼崎駅', '北口', '#0a4a9c'), M, -0.74, TOP + 0.36, 17, 2.1);
   // 1 階：柱と、奥の明るいタイルの壁・ポスター・入口の灯り
   g.rgb(0xd0cec6); for (let a = A0 + 1; a <= A1; a += 7) for (const b of [0.6, 8]) { const p = P(a, b); g.cyl(p[0], -0.1, p[1], 0.42, 0.42, FL - 0.8, 8); } g.rgb(0xd8d2c4); box(g, M, -0.1, 9.5, W - 1, FL - 0.8, 0.5); for (let k = 0; k < 9; k++) { e.rgb([0xf4e8c0, 0x8ac0e0, 0xf0a080, 0xb0e0a0][k % 4], 0.75); box(e, A0 + 4 + k * 6.2, 1.1, 9.2, 1.5, 2.1, 0.08); } for (let a = A0 + 3; a < A1; a += 4.5) { e.rgb(0xfff4e0); box(e, a, FL - 0.97, 3.5, 0.25, 0.07, 4); }
   // 階段とエスカレーター（駅前の歩道から改札階へ。正面の左右）
@@ -50,7 +51,7 @@ export function buildStation(K, scene, platforms) {
   // 線路をまたぐ通路と南口
   const sm = (S0 + S1) / 2, sw = S1 - S0; g.rgb(0xc4c4be); box(g, sm, FL - 0.9, (DEP + SB) / 2, sw, 0.9, SB - DEP, true); g.rgb(0xe0ded6); box(g, sm, FL, (DEP + SB) / 2 - 0.4, sw - 0.6, TOP - FL, SB - DEP - 0.8); g.rgb(0xd0d4d6); box(g, sm, TOP, (DEP + SB) / 2 + 1, sw + 2.4, 0.5, SB - DEP + 3, true);
   { const side = hall.clone(); side.map = hall.map.clone(); side.map.repeat.set(1, 1); side.map.needsUpdate = true; const L = SB - DEP - 2; for (const [a, q] of [[S0 + 0.24, 2], [S1 - 0.24, 3]]) { const p = P(a, 0); void p; plane(side, a, (DEP + SB) / 2, (FL + TOP) / 2 - 0.2, L, TOP - FL - 1.8, a < 0 ? 3 : 2); void q; } const sf = hall.clone(); sf.map = hall.map.clone(); sf.map.repeat.set(0.36, 1); sf.map.offset.set(0.32, 0); sf.map.needsUpdate = true; plane(sf, sm, SB + 0.05, (FL + TOP) / 2 - 0.4, sw - 1, TOP - FL - 1.2, 1); }
-  g.rgb(0x3a4652); box(g, sm, TOP - 0.7, SB + 0.2, sw, 1.7, 0.5, true); plane(nameTex('JR 尼崎駅', '南口', '#0a4a9c'), sm, SB + 0.5, TOP + 0.12, 12.5, 1.56, 1); flight(S1 + 11, S1 - 2, SB + 1.6, 2.4, false);
+  g.rgb(0x3a4652); box(g, sm, TOP - 1.7, SB + 0.2, sw, 1.7, 0.5, true); plane(nameTex('JR 尼崎駅', '南口', '#0a4a9c'), sm, SB + 0.5, TOP - 0.88, 12.5, 1.56, 1); flight(S1 + 11, S1 - 2, SB + 1.6, 2.4, false);
   g.rgb(0xa8a8a4); for (let b = DEP + 6; b < SB; b += 11.5) for (const a of [S0 + 1.2, S1 - 1.2]) { const p = P(a, b); if (!(K.look(...p) & 64) || b > SB - 6) g.box(p[0], -0.1, p[1], 1, FL - 0.8, 1, ROT); }
   // ホーム：床・黄色い線・柱・蝶の羽の形の屋根・蛍光灯・駅名標
   for (const o of platforms) {

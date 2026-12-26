@@ -329,7 +329,7 @@ export class AmagasakiWorld {
       this.bldList.push({ t, cx, cz, h, base: 0, pts, style: districtOf('amagasaki', cx, cz).style });
     }
     this.platforms = []; const list = this.bldList = this.bldList.filter((B) => stationFilter(B, this.platforms)), K = this.kit; for (const B of list) { K.rasterPoly(B.pts, 1); B.noOcc = true; }
-    markStation(K); { const P = AMA_PLACES.inori, L = AMA_PLACES.shalom; for (const B of list) if (this.mallNear(B.cx, B.cz) < 26) { B.style = 'shopping'; if (B.t !== 1 && B.h < 11) B.kind = 'shophouse', B.h = Math.max(B.h, 6.4); } for (const Q of K.net.links) if (this.mallNear(Q.mx, Q.mz) < 11) Q.style = 'shopping'; infill(K, list, (x, z) => Math.hypot(x - P.x, z - P.z) < 90 || Math.hypot(x - L.x, z - L.z) < 40 || Math.hypot(x - 180, z - 825) < 34 || Math.hypot(x - 160, z - 950) < 60); }
+    K.noAds = (x, z) => Math.hypot(x - AMA_PLACES.hospital.x, z - AMA_PLACES.hospital.z) < 75; markStation(K); { const P = AMA_PLACES.inori, L = AMA_PLACES.shalom; for (const B of list) if (this.mallNear(B.cx, B.cz) < 26) { B.style = 'shopping'; if (B.t !== 1 && B.h < 11) B.kind = 'shophouse', B.h = Math.max(B.h, 6.4); } for (const Q of K.net.links) if (this.mallNear(Q.mx, Q.mz) < 11) Q.style = 'shopping'; infill(K, list, (x, z) => Math.hypot(x - P.x, z - P.z) < 90 || Math.hypot(x - L.x, z - L.z) < 40 || Math.hypot(x - 180, z - 825) < 34 || Math.hypot(x - 160, z - 950) < 60); }
     this.buildingCount = buildCity(this.kit, list); this.bldList = null;
   }
 
