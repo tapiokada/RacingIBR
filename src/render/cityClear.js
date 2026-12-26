@@ -42,9 +42,9 @@ export class Drivable {
     return { x, z };
   }
   // 頂点の並び（Merge・Geo）から、車道にかかる面だけを消す。1 つの面（四角形＝三角形 2 つ）ごとに見る。消した面の数を返す
-  sweep(pos, idx, m = idx.length) {
+  sweep(pos, idx, m = idx.length, from = 0, to = m) {
     let n = 0; const { x0, z0, cw, nb, bits, w, h } = this, ch = Math.floor(nb.length / cw); let lastI = -9, lastOn = false, ly0 = 0, ly1 = 0, lx0 = 0, lz0 = 0, lx1 = 0, lz1 = 0;
-    for (let i = 0; i + 2 < m; i += 3) {
+    for (let i = from; i + 2 < m && i < to; i += 3) {
       const a = idx[i], b = idx[i + 1], c = idx[i + 2]; if (a === b) continue;
       const ax = pos[a * 3], az = pos[a * 3 + 2], bx = pos[b * 3], bz = pos[b * 3 + 2], cx = pos[c * 3], cz = pos[c * 3 + 2];
       { // 車道のある 8m のます目にかからない面は早く飛ばす
