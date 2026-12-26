@@ -57,7 +57,7 @@ for (const n of ['yokohama', 'amagasaki'].filter((k) => !process.argv[2] || k ==
     if (k > 10) kink.push({ x: q[0], z: q[1], v: k }); if (off > 0.5) hump.push({ x: q[0], z: q[1], v: off });
   }));
   ok(kink.length <= 1, `幅12m以上のまっすぐな継ぎ目 ${nj}：折れ 10°超 ${kink.length} ${show(kink)}`);
-  ok(hump.length <= (5), `　　こぶ 0.5m超 ${hump.length} ${show(hump)}`);
+  ok(hump.length <= 5, `　　こぶ 0.5m超 ${hump.length} ${show(hump)}`);
 
   // ---- 車線がふさがれていないか（左車線の中心に車の半幅 0.95m）----
   const block = [];

@@ -43,7 +43,7 @@ function* build(path, corr) {
     if (r % 100 === 0) yield;
     const q = r % n, row = K[q], m = row.length >> 1, c = new Float64Array(row.length), bk = new Int16Array(row.length), pm = cost ? cost.length >> 1 : 0;
     for (let k = 0; k < row.length; k++) {
-      const [o, d] = row[k], need = CLEAR + 0.7 * Math.abs(W[q]), low = Math.max(0, d + need);
+      const [o, d] = row[k], need = CLEAR + 1.2 * Math.abs(W[q]), low = Math.max(0, d + need);
       const own = 0.06 * Math.abs(o - tgt[q]) + 40 * low * low + (d > -1.05 ? 20 * (d + 1.05) + 5 : 0);
       if (!cost) { c[k] = own; continue; }
       let b = 1e18, bi = 0;
