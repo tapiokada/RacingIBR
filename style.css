@@ -117,6 +117,9 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .hud-legend i.sq { border-radius: 1px; } .hud-legend i.ring { background: none; border: 2px solid; width: 6px; height: 6px; }
 .hud-goal { margin-top: 4px; padding: 3px 6px; background: #ff8c1a30; border-left: 3px solid #ff8c1a; font-size: 13px; }
 .hud-goal b { color: #ffd08a; }
+.hud-goal.far { padding: 5px 8px; background: #ff8c1a40; max-width: 340px; } /* 本編の続きが別のエリア */
+.hud-goal.far .hg-area { font-size: 14px; font-weight: 700; color: #fff; } .hud-goal.far .hg-area b { font-size: 17px; color: #ffd23f; }
+.hud-goal.far .hg-way { color: #ffe3c2; } .hud-goal.far .hg-way b { font-size: 15px; }
 /* HUD の大きさ（CommonSetting：--hud）。四隅を基点に拡大 */
 .hud-left { top: 16px; left: 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; transform: scale(var(--hud, 1.3)); transform-origin: 0 0; }
 .hud-left > .hud-tl, .hud-left > .hud-tc { position: static; top: auto; left: auto; transform: none; }

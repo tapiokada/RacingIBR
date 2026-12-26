@@ -2,9 +2,9 @@
 import { el, Menu, panel } from '../ui/ui.js';
 import { openKeyList } from '../ui/guide.js';
 import { openSettings } from '../ui/settings.js';
-import { AREAS } from '../data/map.js';
-import { currentEQ } from './story.js';
-import { storyPart, clueCount, CLUE_NEED, rumorRival, rumorRivals, CLUES, prog, PARTS as STORY_PARTS } from '../data/storyparts.js';
+import { AREAS, NODES } from '../data/map.js';
+import { currentEQ, nextEQ } from './story.js';
+import { storyPart, clueCount, CLUE_NEED, rumorRival, rumorRivals, CLUES, prog, areaOpen, areaLockText, PARTS as STORY_PARTS } from '../data/storyparts.js';
 import { QUEST_BY_ID } from '../data/quests.js';
 
 // 走り出しの前に、タイヤ（レーシングタイヤ）とブレーキを、走って温まった状態にする
@@ -226,14 +226,27 @@ export function groupedPause(game, opts) {
 
 // ===== 今の目標（B4・#30）：街・首都高・横浜・ニュルの HUD 左上と、ミニマップの目標の点 =====
 // ctx：{ area, quest: { q, goal }, eqMarker: { eq, x, z }, entries（ライバル。噂の相手を探す）}
-// 戻り値：{ t: 文, x, z }（x・z があれば方向と距離を出し、ミニマップに目標の点）／ null
+// 戻り値：{ t: 文, x, z, area }（x・z があれば方向と距離を出し、ミニマップに目標の点）／ null
+//   area：続きが別のエリアのとき { id, name, gates（道でつながる出口の位置）, way（出口が無いときの行き方）}
+const TOWNS = ['west', 'east', 'haruna']; // 本編・ライセンスセンター・スケジュールを開ける街
+export function elsewhere(st, from, to) {
+  if (from === to || !AREAS[to]) return {};
+  const gate = (AREAS[from]?.gates || []).filter((G) => G.to === to && !G.freeOnly).map((G) => NODES[G.node]).filter(Boolean);
+  const name = AREAS[to].name, locked = !areaOpen(st, to);
+  return { area: { id: to, name, gates: gate, way: locked ? areaLockText(to) : 'ポーズ →「走る」→ エリア切り替え' } };
+}
 export function goalInfo(st, ctx) {
   if (!st) return null;
   if (ctx.quest) return { t: ctx.quest.q.eq ? `${ctx.quest.q.title}：${ctx.quest.q.goal.label}` : `依頼「${ctx.quest.q.title}」の目的地`, x: ctx.quest.goal.x, z: ctx.quest.goal.z };
   const eq = currentEQ(st);
   if (eq && ctx.eqMarker) return { t: `本編「${eq.title}」`, x: ctx.eqMarker.x, z: ctx.eqMarker.z };
-  if (eq && !eq.spot.anywhere && eq.spot.area !== ctx.area) return { t: `本編「${eq.title}」：${AREAS[eq.spot.area]?.name || ''}「${eq.spot.name}」（エリア切り替えで移動）` };
-  if (eq) return { t: `本編「${eq.title}」` };
+  const town = TOWNS.includes(ctx.area);
+  // 続きが別のエリア（「どこでも始められる」話も、街の外＝首都高・南横浜・尼崎・ニュルでは始められない）
+  if (eq && eq.spot.area !== ctx.area && !(eq.spot.anywhere && town)) return { t: `本編「${eq.title}」：${eq.spot.name}`, ...elsewhere(st, ctx.area, eq.spot.area) };
+  if (eq) return { t: `本編「${eq.title}」${eq.spot.anywhere && town ? '（ポーズメニュー →「物語」から始められます）' : ''}` };
+  // 次の話がライセンス待ち：試験は街のライセンスセンター
+  const nx = nextEQ(st);
+  if (nx?.block && nx.eq.part <= storyPart(st)) return { t: `本編「${nx.eq.title}」は${nx.block.replace(/（ライセンスセンター）$/, '')}（ライセンスセンター：街のポーズメニュー →「走る」）`, ...(town ? {} : elsewhere(st, ctx.area, 'west')) };
   const n = storyPart(st), P = STORY_PARTS[n - 1];
   let t = P ? P.gate : '';
   if (n === 1) {
@@ -243,8 +256,12 @@ export function goalInfo(st, ctx) {
     const me = (ctx.entries || []).find((e) => e.isPlayer)?.car;
     for (const e of ctx.entries || []) if (me && e.rival && !e.sleep && rumorRival(st, e.rival.id)) { const d = Math.hypot(e.car.x - me.x, e.car.z - me.z); if (d < bd) { bd = d; best = e; } }
     if (best) return { t: `${t}　噂の相手 ${best.rival.name}`, x: best.car.x, z: best.car.z, rival: true };
-    t += rumorGoalText(st, ctx.area);
-  }
+    // 続きが別のエリア：出ている噂の相手がここにいない／手がかりがそろってゼロを探す（西池袋）
+    const open = rumorRivals(st).filter((x) => x.open), enough = clueCount(st) >= CLUE_NEED;
+    const to = enough ? 'west' : open.length && !open.some((x) => x.r.area === ctx.area) ? open[0].r.area : null;
+    t += enough ? '' : rumorGoalText(st, ctx.area);
+    if (to && to !== ctx.area) return { t, ...elsewhere(st, ctx.area, to) };
+  } else if (t && !town && !String(ctx.area).startsWith('nring')) return { t, ...elsewhere(st, ctx.area, 'west') }; // 部の目標（レース・ライセンス・資金）は街のポーズメニューから
   return t ? { t } : null;
 }
 // 近くに噂の相手がいないときの案内（第5段階 #3 の続き）：まだ出てこない相手（rivalOpen でない）は「黄色い輪を探す」ではなく、どこで何勝すれば現れるか
@@ -268,10 +285,19 @@ export function goalDir(car, x, z) {
   const d = Math.hypot(dx, dz);
   return `${'↑↗→↘↓↙←↖'[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8]} ${d >= 1000 ? `${(d / 1000).toFixed(1)}km` : `${Math.round(d / 10) * 10}m`}`;
 }
+const nearGate = (info, car) => (info.area.gates || []).reduce((a, g) => (!a || Math.hypot(g.x - car.x, g.z - car.z) < Math.hypot(a.x - car.x, a.z - car.z) ? g : a), null);
 export function goalHtml(info, car) {
   if (!info?.t) return '';
+  if (info.area) {
+    // 続きが別のエリア：エリアの名前を大きく。道でつながる街（西池袋⇔東池袋）は、いちばん近い出口への矢印
+    const A = info.area, G = nearGate(info, car);
+    return `<div class="hud-goal far"><div class="hg-area">本編の続きは <b>${A.name}</b> エリア</div><div>${info.t}</div><div class="hg-way">${G ? `${A.name}への出口　<b>${goalDir(car, G.x, G.z)}</b>` : `行き方：${A.way}`}</div></div>`;
+  }
   const w = info.x != null ? goalDir(car, info.x, info.z) : '';
   return `<div class="hud-goal">目標：${info.t}${w ? `　<b>${w}</b>` : ''}</div>`;
 }
 // ミニマップの目標の点（ライバル自身が目標のときは車の印に輪が付くので出さない）
-export const goalPoi = (info) => (info && info.x != null && !info.rival ? [{ x: info.x, z: info.z, color: '#ff8c1a', label: '目標', goal: true }] : []);
+export const goalPoi = (info, car) => {
+  if (info?.area) { const G = car && nearGate(info, car); return G ? [{ x: G.x, z: G.z, color: '#ff8c1a', label: `${info.area.name}へ`, goal: true }] : []; }
+  return info && info.x != null && !info.rival ? [{ x: info.x, z: info.z, color: '#ff8c1a', label: '目標', goal: true }] : [];
+};
