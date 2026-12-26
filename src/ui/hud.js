@@ -277,13 +277,13 @@ export class Hud {
     c.lineCap = 'round'; c.lineJoin = 'round';
     // 街の地図の文字：重ならないように、大事な物（目的地 → 招待レース・依頼主 → 店 → 名所 → 地区名）から場所を取る。上に置けなければ下、どちらも無理なら印だけ
     const used = [[W / 2 - 9, H / 2 - 9, W / 2 + 9, H / 2 + 9]], at = new Map();
-    const spot = (t, x, y) => { const w = c.measureText(t).width / 2 + 2, b = [x - w, y - 7, x + w, y + 7]; if (used.some((u) => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1])) return false; used.push(b); return true; };
+    const spot = (t, x, y) => { const w = c.measureText(t).width / 2 + 2, b = [x - w, y - 8, x + w, y + 8]; if (used.some((u) => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1])) return false; used.push(b); return true; };
     if (city) {
       c.font = 'bold 12px sans-serif';
       for (const p of pois) if (!p.goal) { const [x, y] = P(p.x, p.z); if (x > -4 && x < W + 4 && y > -4 && y < H + 4) used.push([x - 5, y - 5, x + 5, y + 5]); }
       for (const p of [...pois].sort((a, b) => (b.goal ? 9 : b.city ?? 2) - (a.goal ? 9 : a.city ?? 2))) {
         let [x, y] = P(p.x, p.z); if (p.goal) { x = Math.max(12, Math.min(W - 12, x)); y = Math.max(12, Math.min(H - 12, y)); } else if (x < 0 || x > W || y < 0 || y > H) continue;
-        const w = c.measureText(p.label).width / 2 + 4, lx = Math.max(w, Math.min(W - w, x)), up = y - 13, dn = y + (p.goal ? 17 : 13);
+        const w = c.measureText(p.label).width / 2 + 4, lx = Math.max(w, Math.min(W - w, x)), up = y - 14, dn = y + (p.goal ? 18 : 14);
         const ly = up > 8 && spot(p.label, lx, up) ? up : dn < H - 8 && spot(p.label, lx, dn) ? dn : p.goal ? (up > 8 ? up : dn) : null;
         if (ly != null) at.set(p, [lx, ly + 4]);
       }

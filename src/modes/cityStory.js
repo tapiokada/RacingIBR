@@ -38,7 +38,7 @@ function stopPad(group, y) {
 export const CITY_NAME = { yokohama: '南横浜', amagasaki: '尼崎' };
 const POI_R = 8; // 店・依頼主の目印の判定[m]（ほかの街と同じ）
 const POI_COLOR = { gs: '#2ee6a8', shop: '#b388ff' };
-export const CITY_LEGEND = [[POI_COLOR.gs, 'GS（給油・セーブ）'], [POI_COLOR.shop, 'SHOP'], [STAR_COLOR, '★ 依頼主'], [SIGHT_COLOR, '？ まだの名所']]; // 地図の凡例に足す分（ストーリー）
+export const CITY_LEGEND = [[POI_COLOR.gs, 'GS'], [POI_COLOR.shop, 'SHOP'], [STAR_COLOR, '★ 依頼主'], [SIGHT_COLOR, '？ まだの名所']]; // 地図の凡例に足す分（ストーリー）
 const LAYOUT_PRE = { yokohama: 'yk', amagasaki: 'ama' };
 
 // 公道バトルに使うコース（順走・逆走）

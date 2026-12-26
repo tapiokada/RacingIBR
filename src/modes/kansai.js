@@ -58,7 +58,7 @@ function measureLap(st) {
   if (laps.has(key)) return Promise.resolve(laps.get(key));
   const sp = buildSpec(c.carId, c.equipped, c.setup || null), J = soloLap(getCoursePath(LAYOUTS.find((l) => l.key === KANSAI_RACE)), fn ? fn(sp) : sp, MATCH_SKILL);
   return new Promise((res) => {
-    const work = () => { const t0 = Date.now(); for (;;) { const r = J.next(); if (r.done) { laps.set(key, r.value); res(r.value); return; } if (Date.now() - t0 > 24) break; } setTimeout(work, 0); };
+    const work = () => { const t0 = Date.now(); for (;;) { const r = J.next(); if (r.done) { laps.set(key, r.value); res(r.value); return; } if (Date.now() - t0 > 80) break; } setTimeout(work, 0); };
     work();
   });
 }
