@@ -47,7 +47,7 @@ for (const n of ['yokohama', 'amagasaki'].filter((k) => !process.argv[2] || k ==
   G.refY = null;
   ok(!step.length, `車線の中の段差 0.12m 超 ${step.length}（標本 ${ns}） ${show(step)}`);
 
-  // ---- まっすぐな継ぎ目（幅 12m 以上）の折れ・こぶ（南横浜は線を作り直していないので、今の数より増えないことだけを見る）----
+  // ---- まっすぐな継ぎ目（幅 12m 以上）の折れ・こぶ（南横浜の折れ 1 は (-7776,26442) の二また）----
   const at = (P, s) => { let a = 0; for (let i = 1; i < P.length; i++) { const l = H(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (a + l >= s) { const t = (s - a) / l; return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t]; } a += l; } return null; };
   const wide = (r) => A[r].p.reduce((s, q) => s + q[2], 0) / A[r].p.length >= 6, kink = [], hump = []; let nj = 0;
   E.forEach((g) => nbr(g).forEach((j) => {
@@ -56,8 +56,8 @@ for (const n of ['yokohama', 'amagasaki'].filter((k) => !process.argv[2] || k ==
     nj++; const side = (x, z) => Math.abs((x - a[0]) * dz - (z - a[1]) * dx) / l, off = side(q[0], q[1]) - side((a9[0] + b9[0]) / 2, (a9[1] + b9[1]) / 2), k = Math.abs(wrap(Math.atan2(q[0] - a3[0], q[1] - a3[1]) - Math.atan2(b3[0] - q[0], b3[1] - q[1]))) * DEG;
     if (k > 10) kink.push({ x: q[0], z: q[1], v: k }); if (off > 0.5) hump.push({ x: q[0], z: q[1], v: off });
   }));
-  ok(kink.length <= 5, `幅12m以上のまっすぐな継ぎ目 ${nj}：折れ 10°超 ${kink.length} ${show(kink)}`);
-  ok(hump.length <= (yk ? 26 : 10), `　　こぶ 0.5m超 ${hump.length} ${show(hump)}`);
+  ok(kink.length <= 1, `幅12m以上のまっすぐな継ぎ目 ${nj}：折れ 10°超 ${kink.length} ${show(kink)}`);
+  ok(hump.length <= (5), `　　こぶ 0.5m超 ${hump.length} ${show(hump)}`);
 
   // ---- 車線がふさがれていないか（左車線の中心に車の半幅 0.95m）----
   const block = [];
