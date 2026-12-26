@@ -30,6 +30,16 @@ export function shipModel(L) {
   G.add(new THREE.Mesh(h.build(), lit(0x1a1a1c)), new THREE.Mesh(e.build(), glow())); return G;
 }
 
+// 帆船（帆をたたんだ 4 本マスト・白い船体）。+x が船首
+export function tallShip(L) {
+  const G = new THREE.Group(), h = new Geo(), e = new Geo(), H = L / 2, N = 24, half = (u) => 6.4 * Math.min(1, Math.pow(Math.max(0, (1 - u) / 0.3), 0.6), 0.55 + 0.45 * Math.sqrt(u / 0.12)), top = (u) => 5.4 + 2.2 * Math.max(0, (u - 0.7) / 0.3) ** 2 + 0.8 * Math.max(0, (0.15 - u) / 0.15);
+  for (let i = 0; i < N; i++) for (const s of [-1, 1]) { const u = i / N, v = (i + 1) / N, x = -H + L * u, X = -H + L * v; for (const [y0, y1, k0, k1, c] of [[-2, 1.4, 0.7, 0.92, 0x8a3428], [1.4, 9, 0.92, 1, 0xe8e6de]]) { h.rgb(c); const Y = (q) => Math.min(y1, top(q)); h.quad(x, y0, half(u) * k0 * s, X, y0, half(v) * k0 * s, X, Y(v), half(v) * k1 * s, x, Y(u), half(u) * k1 * s, 0, 0.1, s); } if (s > 0) { h.rgb(0x9a7a52); h.quad(x, top(u) - 0.3, -half(u), X, top(v) - 0.3, -half(v), X, top(v) - 0.3, half(v), x, top(u) - 0.3, half(u), 0, 1, 0); } }
+  h.rgb(0xf0ede4); h.box(-H * 0.45, 5.1, 0, 14, 2.4, 6); h.box(H * 0.3, 5.1, 0, 10, 2.2, 5.5); e.rgb(0xffe2a8, 0.8); for (const s of [-1, 1]) { e.box(-H * 0.45, 6, s * 3.03, 11, 0.7, 0.04); e.box(H * 0.3, 6, s * 2.78, 8, 0.7, 0.04); }
+  for (const [x, y, n] of [[H * 0.62, 44, 5], [H * 0.2, 46, 5], [-H * 0.22, 46, 5], [-H * 0.66, 38, 0]]) { h.rgb(0xc89a5c); h.cyl(x, 5, 0, 0.45, 0.2, y - 5, 7); for (let k = 0; k < n; k++) { const w = 13 - k * 1.9, Y = 14 + k * 6; h.rgb(0xc89a5c); h.beam(x + 0.5, Y, -w, x + 0.5, Y, w, 0.3); h.rgb(0xe0dccf); h.beam(x + 0.5, Y + 0.3, -w * 0.9, x + 0.5, Y + 0.3, w * 0.9, 0.34); } h.rgb(0x2a2a2c); for (const s of [-1, 1]) for (const o of [-2.5, 0]) h.beam(x + o, 5.4, s * 6, x, y * 0.72, 0, 0.09); }
+  h.rgb(0xc89a5c); h.beam(H - 3, 7, 0, H + 12, 11, 0, 0.5); h.beam(-H * 0.66, 9, 0, -H * 0.98, 11, 0, 0.3);
+  G.add(new THREE.Mesh(h.build(), lit(0x1c1c1c)), new THREE.Mesh(e.build(), glow())); return G;
+}
+
 // 観覧車の中心の時計：表と裏の 2 枚。どちらから見ても文字が正しい
 export function clockFace(g) {
   const map = canvasTex(512, 512, (c) => { c.fillStyle = '#0a1a30'; c.beginPath(); c.arc(256, 256, 252, 0, 7); c.fill(); c.strokeStyle = '#7fe0ff'; c.lineWidth = 12; c.stroke(); for (let k = 0; k < 60; k++) { c.save(); c.translate(256, 256); c.rotate((k * Math.PI) / 30); c.fillStyle = k < 45 ? '#7fe0ff' : '#24506a'; c.fillRect(-4, -228, 8, k % 5 ? 16 : 30); c.restore(); } c.fillStyle = '#ffe9a8'; c.font = `900 146px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('21:45', 256, 262, 380); }, false), m = new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.5, fog: false });
