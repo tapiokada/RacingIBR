@@ -289,11 +289,11 @@ export class AmagasakiWorld {
 
   // ---- 建物（外形を押し出し。窓の明かり）。300m四方ごとにまとめる ----
   buildBuildings() {
-    const bin = atob((REAL.buildings || AMA.buildings).data), n = bin.length >> 2, b = new Uint8Array(n * 4); for (let k = 0; k < b.length; k++) b[k] = bin.charCodeAt(k); const I = new Int32Array(b.buffer), K = this.kit, list = [];
+    const bin = atob((REAL.buildings || AMA.buildings).data), n = bin.length >> 2, b = new Uint8Array(n * 4); for (let k = 0; k < b.length; k++) b[k] = bin.charCodeAt(k); const I = new Int32Array(b.buffer), K = this.kit, list = [], over = new Map((REAL.buildings || AMA.buildings).over || []); // over：道の上を通る物（歩道橋・デッキ・庇）→ 下の面の高さ dm
     for (let k = 0, id = 0; k < n; id++) {
       const t = I[k], h = I[k + 1] / 10, m = I[k + 2]; k += 3; const pts = []; let cx = 0, cz = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let j = 0; j < m; j++, k += 2) { const x = I[k] / 10, z = I[k + 1] / 10; pts.push([x, z]); cx += x / m; cz += z / m; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
       if (m < 3) continue; // 点数 0：道に重なって残らなかった物の印（順番と数は amagasaki_real.js と同じ）
-      const B = { t, h, base: 0, pts, cx, cz, x0, x1, z0, z1, style: districtOf('amagasaki', cx, cz).style, R: this.real.building(id), noOcc: true }; if ((x1 - x0) * (z1 - z0) < 700 && Math.abs(cx - 203) < 40 && pts.some((p) => this.shimosakabe(p[0], p[1]) < 7)) { B.mall = true; if (h > 4.5 && (x1 - x0) * (z1 - z0) < 400) B.kind = 'shophouse'; } for (const b of splitMarket(B)) { K.rasterPoly(b.pts, 1); list.push(b); }
+      const B = { t, h, base: 0, pts, cx, cz, x0, x1, z0, z1, style: districtOf('amagasaki', cx, cz).style, R: this.real.building(id), noOcc: true }; if (over.has(id)) { B.base = over.get(id) / 10; B.h = Math.max(1.2, h - B.base); B.kind = 'deck'; list.push(B); continue; } if ((x1 - x0) * (z1 - z0) < 700 && Math.abs(cx - 203) < 40 && pts.some((p) => this.shimosakabe(p[0], p[1]) < 7)) { B.mall = true; if (h > 4.5 && (x1 - x0) * (z1 - z0) < 400) B.kind = 'shophouse'; } for (const b of splitMarket(B)) { K.rasterPoly(b.pts, 1); list.push(b); }
     }
     this.buildingCount = buildCity(K, list); this.realInfo = buildAmaReal(K, this.real, list);
   }
