@@ -119,7 +119,7 @@ export class Chunks {
     K.li = i; K.lj = j; return (K.lg = g);
   }
   // 出来上がった形（地形など）を同じ仕組みに載せる
-  add(mesh, far) { const s = mesh.geometry.boundingSphere || (mesh.geometry.computeBoundingSphere(), mesh.geometry.boundingSphere); this.scene.add(mesh); mesh.matrixAutoUpdate = false; this.list.push({ o: mesh, x: s.center.x, z: s.center.z, r: s.radius, far, show: null }); return mesh; }
+  add(mesh, far) { const s = mesh.geometry.boundingSphere || (mesh.geometry.computeBoundingSphere(), mesh.geometry.boundingSphere); this.scene.add(mesh); mesh.matrixAutoUpdate = false; this.list.push({ o: mesh, x: s.center.x + mesh.position.x, z: s.center.z + mesh.position.z, r: s.radius, far, show: null }); return mesh; }
   finish() {
     for (const g of this.map) {
       if (!g.m) continue;
