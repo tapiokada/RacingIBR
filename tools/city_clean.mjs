@@ -25,13 +25,21 @@ for (const name of ['yokohama', 'amagasaki'].filter((n) => !process.argv[2] || n
       if (hit) nb++;
     }
   });
+  const block = new Set(cut.keys());
+  // 道が（30°以上の角度で）分離帯を渡っている所：道幅のぶんだけ開ける（閉じていると、道順の案内が分離帯を横切るか、その道へ行けない）
+  let ng = 0; const cr = (ux, uz, vx, vz) => ux * vz - uz * vx;
+  D.medians.forEach((G, m) => { for (let k = 0; k < G.length - 1; k++) { const [ax, az, ay] = G[k], [bx, bz] = G[k + 1], L = H(bx - ax, bz - az) || 1;
+    for (const R of D.roads) for (let i = 1; i < R.p.length; i++) { const p = R.p[i - 1], q = R.p[i], l = H(q[0] - p[0], q[1] - p[1]) || 1; if (Math.abs(p[0] - ax) > 90 || Math.abs(p[1] - az) > 90) continue;
+      const x = cr(q[0] - p[0], q[1] - p[1], bx - ax, bz - az), sn = Math.abs(x) / l / L; if (sn < 0.5 || (yk && Math.abs((ay || 0) - p[4]) > 2) || (!yk && p[4] > 1.5)) continue;
+      const u = cr(ax - p[0], az - p[1], bx - ax, bz - az) / x, t = cr(ax - p[0], az - p[1], q[0] - p[0], q[1] - p[1]) / x; if (u < 0 || u > 1 || t < 0 || t > 1) continue;
+      const w = (Math.max(2.5, q[2]) + 1.2) / sn, go = (d) => { let j = k, f = t * L + d; const l = (i) => H(G[i + 1][0] - G[i][0], G[i + 1][1] - G[i][1]); while (f < 0 && j > 0) f += l(--j); while (j < G.length - 2 && f > l(j)) f -= l(j++); return j + Math.max(0, Math.min(1, f / (l(j) || 1))); }; /* 道のりで ±w */ let S = cut.get(m); if (!S) cut.set(m, (S = [])); S.push([go(-w), go(w)]); ng++; } } });
   let kept = [];
   D.medians.forEach((G, m) => {
     const S = (cut.get(m) || []).sort((a, b) => a[0] - b[0]), g = raw.medians[m]; let gl = 0; for (let k = 1; k < g.length; k++) gl += H(g[k][0] - g[k - 1][0], g[k][1] - g[k - 1][1]);
-    if (S.length && gl < 80) return; // 小さな島（導流帯など）は半分だけ残すと不自然なので、まるごと外す
+    if (block.has(m) && gl < 80) return; // 小さな島（導流帯など）は半分だけ残すと不自然なので、まるごと外す
     if (!S.length) { kept.push(g); return; }
     const at = (u) => { const k = Math.min(g.length - 2, Math.floor(u)), f = u - k; return g[k].map((v, j) => (j < 2 ? r1(v + (g[k + 1][j] - v) * f) : v + (g[k + 1][j] - v) * f)); };
-    let u = 0; const piece = (a, b) => { if (b - a < 1e-6) return; const P = [at(a)]; for (let k = Math.floor(a) + 1; k < b - 1e-9; k++) P.push(g[k]); P.push(at(b)); let len = 0; for (let k = 1; k < P.length; k++) len += H(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (len > 4) kept.push(P); }; // 4m 未満の切れ端は残さない
+    let u = 0; const piece = (a, b) => { if (b - a < 1e-6) return; const P = [at(a)]; for (let k = Math.floor(a) + 1; k < b - 1e-9; k++) P.push(g[k]); P.push(at(b)); let len = 0; for (let k = 1; k < P.length; k++) len += H(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (len > (block.has(m) ? 4 : 10)) kept.push(P); }; // 4m 未満の切れ端は残さない
     for (const [a, b] of S) { if (a > u) piece(u, a); u = Math.max(u, b); } piece(u, g.length - 1);
   });
   raw.medians = kept.filter((P) => P.some((q) => { c.levelY = 0; const g = c.leveled; c.leveled = false; const d = c.query(q[0], q[1]); c.leveled = g; return !d.far && d.d < 3; })); // 道の無い所（街の外）に浮いている線も外す
@@ -68,5 +76,5 @@ for (const name of ['yokohama', 'amagasaki'].filter((n) => !process.argv[2] || n
   raw.buildings = { ...raw.buildings, count, data: Buffer.from(Int32Array.from(out).buffer).toString('base64') };
   const head = fs.readFileSync(file, 'utf8').split('\n').filter((l) => l.startsWith('//')).join('\n');
   fs.writeFileSync(file, `${head}\nexport default ${JSON.stringify(raw)};\n`);
-  console.log(name, '分離帯でふさがれた車線の点', nb, '分離帯', D.medians.length, '→', raw.medians.length, '/ 建物', D.buildings.count, '→', count, '縮めた', shrunk, '置かない', dropped);
+  console.log(name, '分離帯でふさがれた車線の点', nb, '分離帯', D.medians.length, '→', raw.medians.length, '道が渡る所を開けた', ng, '/ 建物', D.buildings.count, '→', count, '縮めた', shrunk, '置かない', dropped);
 }

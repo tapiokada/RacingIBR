@@ -14,7 +14,7 @@ import { infill } from './cityInfill.js';
 import { buildShow } from './amaShow.js';
 import { districtOf } from '../data/cityDistricts.js';
 import { citySpot } from '../physics/cityspot.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { roomEnv } from './roomEnv.js';
 
 export const AMA_LM = AMA.landmarks;
 // 施設（位置は国土地理院の建物データ・地図の画像から。名称は架空）
@@ -200,8 +200,7 @@ export class AmagasakiWorld {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x241f2c);
     this.scene.fog = new THREE.Fog(0x251d26, 180, 1600);
-    const pm = new THREE.PMREMGenerator(renderer);
-    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = roomEnv(renderer);
     this.scene.environmentIntensity = 0.3;
     this.corridor = amagasakiCorridor();
     this.ground = new AmaGround(); // 平坦（尼崎の市街地は海抜0〜5m）＋跨線橋
@@ -376,7 +375,8 @@ export class AmagasakiWorld {
     this.sign('ステラモール尼崎', L.stella.x, 21, L.stella.z, facing(L.stella), 24, 3.4, '#fff', 'rgba(130,20,120,0.95)', '#ff8cf0');
     // バッティングセンター：手前に入口の建物、奥に鉄骨の柱とネットの打席（夜間照明）
     {
-      const P = { ...L.shalom }, rot = facing(P), K = this.kit, X = Math.sin(rot), Z = Math.cos(rot), at = (a, d) => [P.x + Z * a + X * d, P.z - X * a + Z * d], g = K.C.at('big', P.x, P.z), e = K.C.at('glow', P.x, P.z), N = K.C.at('net', P.x, P.z), T = K.C.at('two', P.x, P.z), box = (G, a, y, d, w, h, t, b) => { const p = at(a, d); G.box(p[0], y, p[1], w, h, t, rot, b); };
+      const P = { ...L.shalom }, rot = facing(P), K = this.kit; Object.assign(P, K.clear.fit(P.x, P.z, rot, -15.5, 15.5, -19, 9)); // 道から離れた一番近い所へ
+      const X = Math.sin(rot), Z = Math.cos(rot), at = (a, d) => [P.x + Z * a + X * d, P.z - X * a + Z * d], g = K.C.at('big', P.x, P.z), e = K.C.at('glow', P.x, P.z), N = K.C.at('net', P.x, P.z), T = K.C.at('two', P.x, P.z), box = (G, a, y, d, w, h, t, b) => { const p = at(a, d); G.box(p[0], y, p[1], w, h, t, rot, b); };
       g.rgb(0xcfc8ba); box(g, 0, -0.1, 3.4, 26, 4.6, 7); g.rgb(0x2c4a6a); box(g, 0, 4.5, 3.4, 26.4, 0.7, 7.4); g.rgb(0x6a6e70); box(g, 0, 5.2, 3.4, 25.6, 0.15, 6.8); g.rgb(0x3a3e42); box(g, 0, -0.1, 6.93, 26, 0.7, 0.08);
       for (const [a, w] of [[-9, 6], [7.5, 9]]) { e.rgb(0xffe8c0, 0.8); box(e, a, 0.95, 6.92, w, 2.3, 0.06); g.rgb(0x4a5056); for (let q = -w / 2; q <= w / 2 + 0.01; q += w / 4) box(g, a + q, 0.9, 6.96, 0.12, 2.4, 0.1); box(g, a, 2.45, 6.96, w, 0.08, 0.1); } // 窓
       e.rgb(0xfff4dc, 0.95); box(e, -1.4, 0, 6.92, 4.2, 2.9, 0.06); g.rgb(0x4a5056); for (const q of [-3.5, -1.4, 0.7]) box(g, q, 0, 6.97, 0.14, 2.95, 0.12); g.rgb(0xb8402c); box(g, -1.4, 3.05, 7.7, 5.4, 0.28, 1.7, true); // 入口とひさし
@@ -439,8 +439,8 @@ export class AmagasakiWorld {
     }
     if (bn.m) { const map = canvasTex(640, 128, (c) => { [['大売出し', '#c8402c', '#fff'], ['ようこそ', '#2c7a58', '#ffe9a8'], ['お買得', '#d09a28', '#5a1408'], ['新鮮 毎日', '#2c5a9a', '#fff'], ['夜市', '#8a3a7a', '#ffe9a8']].forEach(([s, bg, fg], k) => { c.fillStyle = bg; c.fillRect(k * 128, 0, 128, 128); c.strokeStyle = fg; c.lineWidth = 4; c.strokeRect(k * 128 + 7, 7, 114, 114); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; const n = s.replace(' ', ''), r = n.length > 2 ? [n.slice(0, 2), n.slice(2)] : [n]; c.font = `900 ${r.length > 1 ? 50 : 54}px sans-serif`; r.forEach((q, j) => c.fillText(q, k * 128 + 64, r.length > 1 ? 37 + j * 54 : 66, 108)); }); }, false); K.C.add(new THREE.Mesh(bn.build(), new THREE.MeshBasicMaterial({ map, color: 0xd0d0d0 })), 260); }
     for (const q of [P.street[0], P.street.at(-1)]) {
-      const p = this.onRoad(q[0], q[1]), w = p.hw + 1.7, g = C.at('tree', p.x, p.z), rot = Math.atan2(-p.nz, p.nx); g.rgb(0xb03a28); for (const sd of [-1, 1]) g.box(p.x + p.nx * w * sd, 0, p.z + p.nz * w * sd, 0.45, 6.4, 0.45, rot); g.box(p.x, 6.2, p.z, 2 * w + 1, 0.35, 0.5, rot, true); g.box(p.x, 8.0, p.z, 2 * w + 1.4, 0.25, 0.8, rot, true);
-      const bm = new THREE.MeshBasicMaterial({ map: textSprite(P.name, '#fff', 'rgba(150,40,30,0.98)', 92, '#ffb347') }), W = Math.min(10, 2 * w); for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(W, 1.45), bm); b.position.set(p.x + p.tx * 0.3 * s, 7.28, p.z + p.tz * 0.3 * s); b.rotation.y = Math.atan2(p.tx * s, p.tz * s); C.add(b, 700); b.updateMatrixWorld(); } K.haloAt(p.x, 7.3, p.z, 0xffb060, 0.6);
+      const p = K.clear.gate((x, z) => this.onRoad(x, z), q[0], q[1], (h) => [h + 1.7]), w = p.hw + 1.7, g = C.at('tree', p.x, p.z), rot = Math.atan2(-p.nz, p.nx); g.rgb(0xb03a28); for (const sd of [-1, 1]) g.box(p.x + p.nx * w * sd, 0, p.z + p.nz * w * sd, 0.45, 6.4, 0.45, rot); g.box(p.x, 6.2, p.z, 2 * w + 1, 0.35, 0.5, rot, true); g.box(p.x, 8.0, p.z, 2 * w + 1.4, 0.25, 0.8, rot, true);
+      const bm = new THREE.MeshBasicMaterial({ map: textSprite(P.name, '#fff', 'rgba(150,40,30,0.98)', 92, '#ffb347') }), W = Math.min(10, 2 * w); for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(W, 1.45), bm); b.position.set(p.x + p.tx * 0.3 * s, 7.28, p.z + p.tz * 0.3 * s); b.rotation.y = Math.atan2(p.tx * s, p.tz * s); C.add(b, 700); b.updateMatrix(); b.updateMatrixWorld(); } K.haloAt(p.x, 7.3, p.z, 0xffb060, 0.6);
     }
   }
 
@@ -450,7 +450,7 @@ export class AmagasakiWorld {
     const c = this.nearCourse(P.x - 30, P.z - 40);
     // コースの内側（公園側）へ 14m
     const dx = P.x - c.x, dz = P.z - c.z, l = Math.hypot(dx, dz) || 1;
-    const x = c.x + (dx / l) * 16, z = c.z + (dz / l) * 16;
+    const { x, z } = this.kit.clear.fit(c.x + (dx / l) * 16, c.z + (dz / l) * 16, 0, -8.5, 8.5, -8.5, 8.5); // 足が道に出ない所
     const g = new THREE.Group();
     const red = new THREE.MeshLambertMaterial({ color: 0xe2483a, emissive: 0x3a0c08 });
     const head = new THREE.Mesh(new THREE.SphereGeometry(3.2, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), red); head.position.y = 3.6; head.scale.set(1, 1.25, 1); g.add(head);

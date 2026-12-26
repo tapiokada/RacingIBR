@@ -3,7 +3,7 @@ import { aeroWing } from '../data/parts.js';
 import * as THREE from 'three';
 import { buildCarModel, syncCarModel } from '../render/carModel.js';
 import { CARS } from '../data/cars.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { roomEnv } from '../render/roomEnv.js';
 
 export class CarPreview {
   constructor(w = 340, h = 200) {
@@ -18,7 +18,7 @@ export class CarPreview {
     this.renderer.toneMappingExposure = 1.3;
     const S = (this.scene = new THREE.Scene());
     S.background = new THREE.Color(0x14171f);
-    S.environment = new THREE.PMREMGenerator(this.renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    S.environment = roomEnv(this.renderer);
     S.environmentIntensity = 0.7;
     S.add(new THREE.HemisphereLight(0xdfe8ff, 0x30303a, 1.3));
     const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(4, 8, 5); S.add(d);

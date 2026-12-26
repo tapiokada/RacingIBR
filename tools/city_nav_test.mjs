@@ -54,6 +54,11 @@ for (const [area, C] of Object.entries(CITY)) {
   ok(wrong < len * 0.005, `${C.name}：並んだ車線の逆走 ${Math.round(wrong)}m／${Math.round(len / 1000)}km`);
   ok(!long, `${C.name}：極端な遠回り ${long}`);
   ok(tSum / R < 8 && tMax < 60 && tG < 600, `${C.name}：計算時間 平均 ${(tSum / R).toFixed(1)}ms・最大 ${tMax.toFixed(0)}ms（道のグラフは初回だけ ${tG.toFixed(0)}ms）`);
+  // 乱数の 300 通り：左の車線の線が、途中で中央分離帯を横切らないか（分離帯の端をかすめる所は残る。1.5% まで）
+  { let seed = 5, N = 0, bad = []; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, A = CITY_DATA[area].roads, p = () => { const P = A[Math.floor(rnd() * A.length)].p, q = P[Math.floor(rnd() * P.length)]; return { x: q[0], z: q[1], y: q[4] || 0 }; };
+    for (let i = 0; i < 300; i++) { const r = G.route(p(), p()); if (!r) continue; N++; const P = r.pts, L = P.map((q, k) => { const a = P[Math.max(0, k - 2)], b = P[Math.min(P.length - 1, k + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = Math.min(q[2] * 0.45, 4); return [q[0] + ((b[1] - a[1]) / l) * o, q[1] - ((b[0] - a[0]) / l) * o]; });
+      const at = L.find((q, k) => k > 4 && k < L.length - 4 && MED.some(([a, b]) => Math.abs(a[0] - q[0]) < 80 && Math.abs(a[1] - q[1]) < 80 && hit(L[k - 1], q, a, b))); if (at) bad.push(at.map(Math.round).join()); }
+    ok(bad.length <= N * 0.015, `${C.name}：乱数の道順 ${N} のうち、左の車線が分離帯を横切る ${bad.length} ${bad.slice(0, 3).join(' / ')}`); }
   // 案内：道順の上を走ると「到着」、外れると引き直す、解除できる
   { const p = C.place(C.spots[0]), g = C.spots[3], N = new CityNav(area), car = { x: p.x, z: p.z, h: p.h, y: p.y }; N.setTarget({ x: g.x, z: g.z, label: g.label });
     let ev = null, k = 0, re = 0, mono = true, last = 1e9; for (; k < 5000 && ev !== 'arrive'; k++) { if (N.route) { const q = pointAt(N.route, N.at + 4); if (k !== 200) { car.x = q.x; car.z = q.z; car.h = Math.atan2(q.tx, q.tz); car.y = N.route.pts[q.i][3]; } } ev = N.update(car, 0.25); if (ev === 'reroute') re++; if (N.remain > last + 5) mono = false; last = N.remain; }

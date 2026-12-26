@@ -7,6 +7,7 @@ import { farCity } from './cityFar.js';
 import { roadTex, walkTex, groundTex, glowTex, facadeTex, shopAtlas, markTex, leafTex, netTex, shopSet, vsignUV, boardUV, PARK_BOARD } from './cityTex.js';
 import { districtOf } from '../data/cityDistricts.js';
 import { rng } from './world.js';
+import { Drivable } from './cityClear.js';
 
 export const EDGE = 0.6; // 車道の半幅の外の路肩（走れる範囲の端）
 const ROAD = 0xe2dfda, WHITE = 0xe4e2d8, YELLOW = 0xe0a83a;
@@ -20,7 +21,7 @@ export function cityMaterials(area) {
   // 繰り返しが目立たないよう、大きな周期でもう一度同じ絵を読んで明るさにむらをつける
   const macro = (m, f, a, b) => { m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n  diffuseColor.rgb *= ${a.toFixed(2)} + ${b.toFixed(2)} * texture2D( map, vMapUv.yx * ${f.toFixed(3)} + 0.37 ).g;`); }; m.customProgramCacheKey = () => `macro${f}${a}${b}`; return m; };
   const bld = lam({ emissive: 0xffffff });
-  const fac = facadeTex();
+  const fac = bld.facade = facadeTex(); // 材質にも持たせる（disposeWorld が見つけて捨てる）
   bld.onBeforeCompile = (sh) => {
     sh.uniforms.uFac = { value: fac };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aB; varying vec2 vC; varying vec4 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vC = uv; vB = aB;');
@@ -147,7 +148,10 @@ export class CityKit {
       if (L.up[i] && L.P[i][4] > 4) continue; const p = L.P[i], q = L.P[i + 1], n = Math.max(1, Math.ceil((L.s[i + 1] - L.s[i]) / 1.6)), a = -p[2] - EDGE - (p[5] & 1 ? Math.max(1.2, Math.min(5, p[3])) : 0), b = p[2] + EDGE + (p[5] & 2 ? Math.max(1.2, Math.min(5, p[3])) : 0);
       for (let k2 = 0; k2 < n; k2++) { const t = k2 / n, x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t; for (let f = a; f <= b + 0.7; f += 1.5) this.mark(x + L.nx[i] * f, z + L.nz[i] * f, 2); for (let f = -p[2] - EDGE - 1.2; f <= p[2] + EDGE + 1.9; f += 1.4) this.mark(x + L.nx[i] * f, z + L.nz[i] * f, 16); }
     }
+    // 交差点の円も車道（線だけだと、角の切れた所に車・資材・木を置いてしまう）
+    for (const [x, z, r] of o.discs) for (let a = -r - 1; a <= r + 1; a += 1.5) for (let b = -r - 1; b <= r + 1; b += 1.5) if (a * a + b * b < (r + 1) ** 2) this.mark(x + a, z + b, 18);
     this.gndL = o.gnd; if (o.wet) { this.gnd = this.fastGround(o.gnd, 16); this.gndL = this.fastGround(o.gnd, 0); } // gndL：路面の上でも格子で引く（光だまり用）
+    this.clear = new Drivable(o.corridor, this.gndL); // 走れる範囲の上の物の判定（render/cityClear.js）
     for (const P of o.medians || []) for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az)) || 1; for (let q = 0; q <= n; q++) for (const d of [-1, 1]) for (const e of [-1, 1]) this.mark(ax + ((bx - ax) * q) / n + d, az + ((bz - az) * q) / n + e, 32); } // 32：中央分離帯（中央線を引かない）
   }
   // 地面の高さを速く引く：車道の上は元の関数のまま（車の接地と同じ）、それ以外は 2.5m 格子の値を必要な所だけ求めて補間
@@ -478,6 +482,7 @@ export class CityKit {
   }
   haloAt(x, y, z, hex, k = 1) { const c = new THREE.Color(hex); this.halo.p.push(x, y, z); this.halo.c.push(c.r * k, c.g * k, c.b * k); if (this.seaNear && this.seaNear(x, z)) this.water.push([x, y, z, hex, k]); }
   lamp(type, x, z, rx, rz, y) { // r：車道へ向く向き
+    if (!this.clear.free(x, z, 0.05, y, 8)) return; // 上を通る橋・別の道の車道も見る
     const g = this.C.at('tree', x, z), e = this.C.at('glow', x, z), tx = -rz, tz = rx, rot = Math.atan2(rx, rz); this.lampN++; this.posts.push([x, z, y, type]);
     const T = { led: [0xfff0d6, 0x6f757a, 9, 2.4], sodium: [0xffa850, 0x7a7f80, 10, 2.6], small: [0xf2f7ff, 0x8a8e90, 5, 1], gas: [0xffc878, 0x1a2a26, 3.9, 0], globe: [0xffe6bc, 0x1c2024, 4.4, 0], moto: [0xfff0dc, 0xd6d8d4, 4.8, 0.5], china: [0xffb060, 0xa81820, 4.6, 0], quay: [0xffe2b0, 0x24282c, 3.6, 0] }[type], [col, pc, H, arm] = T; g.rgb(pc); e.rgb(col);
     if (type === 'led' || type === 'sodium') { g.cyl(x, y, z, 0.12, 0.07, H - 0.6, 6); g.beam(x, y + H - 0.7, z, x + rx * arm * 0.5, y + H - 0.1, z + rz * arm * 0.5, 0.09); g.beam(x + rx * arm * 0.5, y + H - 0.1, z + rz * arm * 0.5, x + rx * arm, y + H, z + rz * arm, 0.08); const hx = x + rx * (arm + 0.2), hz = z + rz * (arm + 0.2); g.box(hx, y + H - 0.02, hz, 0.34, 0.12, 0.95, rot); e.quad(hx - tx * 0.15 - rx * 0.42, y + H - 0.04, hz - tz * 0.15 - rz * 0.42, hx + tx * 0.15 - rx * 0.42, y + H - 0.04, hz + tz * 0.15 - rz * 0.42, hx + tx * 0.15 + rx * 0.42, y + H - 0.04, hz + tz * 0.15 + rz * 0.42, hx - tx * 0.15 + rx * 0.42, y + H - 0.04, hz - tz * 0.15 + rz * 0.42, 0, -1, 0); e.box(hx, y + H - 0.07, hz, 0.26, 0.05, 0.8, rot); this.haloAt(hx, y + H - 0.15, hz, col, 0.55); this.pool(x + rx * (arm + 2.2), z + rz * (arm + 2.2), tx, tz, 24, 15, col, type === 'led' ? 0.30 : 0.36); }
@@ -646,7 +651,11 @@ export class CityKit {
 
   // ---- 仕上げ ----
   finish() {
-    this.tick('finish'); this.C.finish(); const S = this.scene;
+    const S = this.scene; this.tick('clear'); this.swept = {}; // 柵・欄干・柱など、車道の上 0.3〜2.1m にはみ出した面を消す（当たりの無い物を素通りさせない）
+    const cut = (name, n) => { if (n) this.swept[name] = (this.swept[name] || 0) + n; };
+    for (const g of this.C.map) if (['prop', 'two', 'walk', 'tree', 'glow', 'big', 'cover', 'hedge', 'net'].includes(g.kind)) cut(g.kind, this.clear.sweep(g.pos, g.idx, g.m));
+    S.updateMatrixWorld(true); const I = new THREE.Matrix4(); S.traverse((o) => { const G = o.geometry; if (o.isMesh && !o.isInstancedMesh && G.index && G.attributes.position.count > 8 && o.matrixWorld.equals(I)) cut(o.material.color?.getHexString() || '-', this.clear.sweep(G.attributes.position.array, G.index.array)); });
+    this.tick('finish'); this.C.finish();
     const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(this.halo.p, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(this.halo.c, 3)); S.add(new THREE.Points(hg, this.mat.halo));
     for (const A of this.wires.values()) { const w = new THREE.BufferGeometry(); w.setAttribute('position', new THREE.Float32BufferAttribute(A, 3)); this.C.add(new THREE.LineSegments(w, this.mat.wire), 260); }
     this.sky(); if (this.wet) this.sea(); this.tick('end');

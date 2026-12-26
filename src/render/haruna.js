@@ -4,7 +4,7 @@ import { NODES, AREAS } from '../data/map.js';
 import { ROAD, TERRAIN, HarunaGround } from '../physics/touge.js';
 import { getHarunaCorridor } from '../physics/track.js';
 import { canvasTex, asphaltTex, textSprite, signMat, rng } from './world.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { roomEnv } from './roomEnv.js';
 
 const N = ROAD.n;
 
@@ -84,8 +84,7 @@ export class HarunaWorld {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x05070d);
     this.scene.fog = new THREE.Fog(0x070a12, 60, 650);
-    const pm = new THREE.PMREMGenerator(renderer);
-    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = roomEnv(renderer);
     this.scene.environmentIntensity = 0.2;
     this.corridor = getHarunaCorridor();
     // 施設の駐車場は平ら
