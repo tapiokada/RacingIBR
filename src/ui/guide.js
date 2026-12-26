@@ -1,7 +1,7 @@
 // 操作ガイド（A1）：走り出してしばらくの間と、止まっている間に出す半透明のキーの一覧。
 // ポーズメニューの「操作一覧」も同じ表（全部の操作）
 import { el, panel } from './ui.js';
-import { ACTIONS, keyLabel } from '../input.js';
+import { ACTIONS, keyLabel, padLabel } from '../input.js';
 
 let S = null; // 設定（game.settings。キー配置の変更はそのまま反映される）
 export function setGuideSettings(s) { S = s; }
@@ -52,7 +52,8 @@ export class KeyGuide {
     const on = S && S.keyGuide !== false && ctx !== 'none' && ((this.first && this.age < 25) || this.stopT > 2.5) && !this.dialogOpen();
     if (on) {
       const rows = GUIDE_ROWS[ctx] || GUIDE_ROWS.town;
-      const html = rows.map(([name, ids]) => `<div><b>${ids.map((id) => keysOf(id)).join('　')}</b><span>${name}</span></div>`).join('') + '<div class="g-foot">Esc：ポーズ（操作一覧・キー配置）</div>';
+      const pad = !!G?.input?.padActive?.(), key = (id) => (pad && padLabel(id, S)) || keysOf(id); // パッドを使っているときはボタンの名前
+      const html = rows.map(([name, ids]) => `<div><b>${ids.map(key).join('　')}</b><span>${name}</span></div>`).join('') + `<div class="g-foot">${pad ? 'Start' : 'Esc'}：ポーズ（操作一覧・キー配置）</div>`;
       if (html !== this.html) { this.root.innerHTML = html; this.html = html; }
     }
     this.root.classList.toggle('show', !!on);

@@ -1,4 +1,4 @@
-// 南横浜・尼崎のストーリー（店・ライバル・依頼・名所・関西遠征・セーブ）：node tools/city_story_test.mjs（約20秒）
+// 南横浜・尼崎のストーリー（店・ライバル・依頼・名所・関西遠征・セーブ）：node tools/city_story_test.mjs（約70秒）
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
 const S = await import('../src/save.js');
@@ -87,7 +87,7 @@ for (const a of AREAS2) {
     ok(r?.done && r.hits < 2.5, `${q.id}：ふつうの運転（65km/h まで）で着く（${(r.dist / 1000).toFixed(1)}km・${r.t.toFixed(0)}秒・壁 ${r.hits.toFixed(1)}秒）`);
     ok(lim > r.t * 1.12 && lim < r.t * 1.65, `${q.id}：制限時間 ${lim}秒は、ふつうの運転の ${(lim / r.t).toFixed(2)}倍`);
     ok([q.start, ...(q.stops || [q.goal])].every((p) => citySpot(a, p).clear >= 1.4), `${q.id}：依頼主・目的地の場所が道の中`);
-    ok(q.goal.label && q.success && q.fail && q.intro.length >= 3 && q.reward >= 100000 && q.reward <= 300000, `${q.id}：台詞・報酬`);
+    ok(q.goal.label && q.success && q.fail && q.intro.length >= 3 && q.reward >= 200000 && q.reward <= 550000, `${q.id}：台詞・報酬`);
   }
   // 報酬：失敗は 0、成功は基本の 0.6 倍以上
   for (const q of L.filter((x) => x.type !== 'battle')) { const w = Q.questReward(q, { ok: true, remain: 15, gauge: 80, hits: 0 }).money, f = Q.questReward(q, { ok: false, reason: '時間切れ' }).money; ok(f === 0 && w >= q.reward * 0.6 && w <= q.reward * 1.4, `${q.id}：報酬 ¥${w.toLocaleString()}`); }
@@ -125,11 +125,10 @@ for (const a of AREAS2) {
   ok(goalInfo(st, { area: 'amagasaki', entries: [] }).t.startsWith('本編'), '本編の目標はそのまま出る');
   for (const [i, id] of ['am_hachi', 'am_nagi', 'am_genzo'].entries()) { ok(K.kansaiScene(st, 'amagasaki') === null && K.kansaiGoal(st, 'amagasaki').includes(`${i}/3`), `${i}勝：${K.kansaiGoal(st, 'amagasaki')}`); st.defeated[id] = 1; }
   ok(K.kansaiScene(st, 'amagasaki') === 'K403', '3勝で招待レースの場面'); read('K403');
-  const E = pickEntrants('B', 20, 1, { key: K.KANSAI_RACE, withId: K.KANSAI_BOSS });
-  ok(E.length === 7 && E.includes(K.KANSAI_BOSS), '招待レース：コテツを入れて 7台（自分と 8台）');
+  ok(K.kansaiGoal(st, 'amagasaki').includes('コテツより前') && K.KANSAI_SCENES.K403.objective.includes('コテツより前') && !JSON.stringify([K.KANSAI_SCENES.K403, K.KANSAI_SCENES.K404]).includes('優勝'), `目標・場面の条件が同じ：${K.kansaiGoal(st, 'amagasaki')}`);
   const part = SP.storyPart(st), f0 = T.fund;
   ok(K.kansaiAid(st, { win: true }) === 0, '契約の前は援助なし');
-  ok(K.kansaiContract(st) === K.KANSAI_FUND && T.fund === f0 + K.KANSAI_FUND && K.kansaiContract(st) === 0, `優勝：契約金 ¥${K.KANSAI_FUND.toLocaleString()}（1回だけ）`);
+  ok(K.kansaiContract(st) === K.KANSAI_FUND && T.fund === f0 + K.KANSAI_FUND && K.kansaiContract(st) === 0, `契約：契約金 ¥${K.KANSAI_FUND.toLocaleString()}（1回だけ）`);
   ok(SP.storyPart(st) === part && K.kansaiGoal(st, 'west') === null, '本編の部は変わらない・寄り道の目標は消える');
   const G = g0(st); let f = T.fund; const line = () => T.inbox.at(-1)?.lines.some((l) => l.includes(K.KANSAI_SPONSOR));
   logTeamEvent(G, { kind: 'battle', win: false, how: 'finish', gap: 10, pen: 0, rival: 'x', rid: 'gou' }); const lost = T.fund - f;
@@ -143,6 +142,70 @@ for (const a of AREAS2) {
     ok(X.paras.length >= 15 && X.tag && SPEAKERS[id] && !miss.length, `${id}「${X.title}」：話者の指定が本文と合う${miss.length ? `（${miss.map((x) => x[0])}）` : ''}`);
   }
   const s6 = mk(5); ok(K.kansaiScene(s6, 'west') === 'K401', '第四部を過ぎたセーブでも、あとから始められる');
+}
+
+// ---- 招待レース（相手の速さ・顔ぶれ・記録） ----
+{
+  const { kansaiField, kansaiMatch, raceAdvice } = await import('../src/data/kansaiRace.js'), { kansaiResult, kansaiInvite } = await import('../src/modes/kansai.js'), { race, BUILDS } = await import('./kansai_race.mjs'), { PART_BY_ID } = await import('../src/data/parts.js');
+  for (const n of [1, 2, 9]) { const F = kansaiField(n); ok(F.length === 7 && new Set(F).size === 7 && F.includes(K.KANSAI_BOSS) && F.every((id) => RIVAL_BY_ID[id].area === 'amagasaki'), `招待レースの相手（${n}回目）：全員 尼崎の走り屋（${F.map((id) => RIVAL_BY_ID[id].name).join('・')}）`); }
+  for (const lap of [160, 178, 201, 215]) { const M = kansaiMatch(kansaiField(1), lap), v = Object.values(M).map((x) => x.lap); ok(Math.abs(M.am_kotetsu.lap / lap - 1) < 0.005 && Math.min(...v) === M.am_kotetsu.lap && Math.max(...v) < lap * 1.27, `自分の目安 ${lap}秒 → コテツ ${M.am_kotetsu.lap.toFixed(1)}秒（いちばん速い）・最後尾 ${Math.max(...v).toFixed(1)}秒`); }
+  { const a = kansaiMatch(kansaiField(1), 180, 200).am_kotetsu.lap; ok(a > 181 && a < 200, `初めての受付から 20秒速くしても、コテツは ${(200 - a).toFixed(1)}秒しか速くならない`); }
+  const lo = race(BUILDS[0], 0.9, 1), hi = race(BUILDS[0], 0.95, 1);
+  ok(lo.pos > lo.boss && hi.pos < hi.boss, `${BUILDS[0][0]}：腕前 0.90 は ${lo.pos}位（コテツ ${lo.boss}位・${lo.gap.toFixed(1)}秒）、0.95 は ${hi.pos}位（${hi.gap.toFixed(1)}秒）`);
+  const T = raceAdvice({ sum: [0.2, 3.4, 0.5], best: 210, ref: 201, kinds: [{ bend: 0.2, straight: 600 }, { bend: 0.6, straight: 200 }, { bend: 0.2, straight: 500 }], names: ['潮江', '塚口', '若王寺'], equipped: { tire: 'tire_street', suspension: 'sus_stock' }, parts: PART_BY_ID });
+  ok(T.length === 3 && /S2（塚口/.test(T[0]) && T[0].includes('3.4秒') && T[1].includes('+9.0秒') && T[2].includes('ハイグリップ'), `負けたときの助言：${T.join(' ／ ')}`);
+  // 勝った時点で記録・オートセーブ（つづきは尼崎。街に戻ると契約の場面）
+  globalThis.document ||= { createElement: () => ({ style: {}, classList: { add() {} }, append() {}, appendChild() {}, setAttribute() {}, addEventListener() {} }), createTextNode: (t) => t };
+  const st = mk(4, { area: 'west' }); K.kansaiState(st).step = 3; mem.clear();
+  const rows = ['player', K.KANSAI_BOSS].map((id, i) => ({ e: { id }, o: { finish: 400 + i, laps: [], tr: { sectors: [] } } }));
+  kansaiInvite(st, 201); kansaiResult(st, { pos: 1, rows, equipped: {} }, 201, { x: 237, z: 840, h: 0, y: 0 });
+  const A = S.loadSlot('auto');
+  ok(st.kansai.won && A?.kansai.won && A.area === 'amagasaki' && st.area === 'west' && K.kansaiScene(A, 'amagasaki') === 'K404', 'ゴールした時点で記録とオートセーブ → 続きは尼崎で契約の場面');
+  ok(K.kansaiContract(A) && A.owned[K.KANSAI_PART] === 1, '契約：限定パーツを受け取る');
+}
+
+// ---- 依頼の接触（実際の速度変化・0.5秒に1回） ----
+{
+  const { QUEST_RULES } = await import('../src/data/quests.js');
+  const run = (type, hits, sec = 1.2) => { // hits：[時刻, 当たる前の速さ, 速度の変化]。フレームごとの接触
+    const q = QUESTS.find((x) => x.type === type), car = { vu: 0, w: 0, x: 0, z: 0, speed: 0 }, e = { car }, R = Object.create(Q.QuestRunner.prototype);
+    Object.assign(R, { g: {}, q, o: { entry: e, goal: { x: 9999, z: 0 } }, T: Q.QUEST_TYPES[type], rule: QUEST_RULES[type], t: 0, limit: 999, gauge: 100, hits: 0, prevV: 0, brake: 0, chatCool: { hit: 9, lat: 9, brake: 9, over: 9 }, idleT: 99, hitT: 0, hitDv: 0, bubbleT: 0, chat() {} });
+    for (let t = 0; t < sec; t += 1 / 60) { for (const h of hits) if (Math.abs(t - h[0]) < 1 / 120) { e.impact = h[1]; e.impactDv = h[2]; } R.update(1 / 60); }
+    return R;
+  };
+  const graze = run('tour', [[0.1, 10.6, 0.28]]), rub = run('tour', Array.from({ length: 60 }, (_, i) => [0.1 + i / 60, 10.6, 0.2])), head = run('tour', [[0.1, 10.6, 10]]), late = run('delivery', [[0.1, 10, 0.2], [0.2, 10, 8]]);
+  ok(graze.gauge > 95 && graze.gauge < 100 && graze.hits === 1, `38km/h で壁にかする（1km/h 落ちる）：ごきげん 100 → ${graze.gauge.toFixed(0)}（前は 58）`);
+  ok(rub.hits <= 3 && rub.gauge > 90, `1秒こすり続ける：${rub.hits}回に数えて ${rub.gauge.toFixed(0)}`);
+  ok(head.gauge < 60, `正面から 38km/h で当たる：${head.gauge.toFixed(0)}（今までと同じくらい重い）`);
+  ok(late.gauge < 65 && late.hits === 1, `かすった直後に強く当たる：強い方で数える（荷物 ${late.gauge.toFixed(0)}）`);
+}
+
+// ---- 依頼の道案内：止まるまで消えない ----
+{
+  const { CityNav } = await import('../src/ui/cityNav.js');
+  const drive = (hold) => { const a = 'amagasaki', p = citySpot(a, CITY_POIS[a][0]), r = cityRoute(a, START[a], p), N = new CityNav(a); N.setTarget({ x: p.x, z: p.z, label: 'x', hold }); let ev = null, lost = null; for (const q of r.pts) { const d = Math.hypot(q.x - p.x, q.z - p.z); ev = N.update({ x: q.x, z: q.z, h: 0, y: q.y ?? 0 }, 1 / 60) || ev; if (!N.active && lost == null) lost = d; } N.update({ x: p.x, z: p.z, h: 0, y: 0 }, 1 / 60); return { N, ev, lost }; };
+  const a = drive(12), b = drive(0);
+  ok(a.N.active && a.N.here && a.lost == null && a.ev !== 'arrive', '依頼の間：目的地の枠の中（12m）でも案内が出たまま「ここで停車」');
+  ok(!b.N.active && b.ev === 'arrive', '行き先ナビ：着いたら終わる（今まで通り）');
+}
+
+// ---- 3連敗の手がかり・締めの目標・行き先の一覧 ----
+{
+  const { rivalHint } = await import('../src/data/hints.js'), src = CITY_BATTLE.openEncounter.toString(), st = mk(4), CG = await import('../src/data/cityGoals.js'), { CityLife } = await import('../src/modes/cityStory.js');
+  const { noteBattle } = await import('../src/data/hints.js'), r = RIVAL_BY_ID.am_hachi;
+  for (let i = 0; i < 3; i++) noteBattle(st, r.id, 'lose');
+  ok(/hintBox/.test(src) && rivalHint(st, r, S.activeCar(st), { layoutKey: 'ama_shioe_short_f' })?.n === 3, '3連敗すると、街の遭遇の画面にも手がかりが出る');
+  for (const G of CG.CITY_GOALS) ok(!G.done(st), `${G.id}：まだ達成していない`);
+  for (const x of ALL_RIVALS) if (['yokohama', 'amagasaki'].includes(x.area)) st.defeated[x.id] = 1;
+  st.quests ||= { posted: [], done: {}, t: 9 }; for (const q of QUESTS) st.quests.done[q.id] = 1;
+  const m0 = st.money, got = []; for (const a of AREAS2) for (let G; (G = CG.nextCityGoal(st, a));) { CG.takeCityGoal(st, G); got.push(G.id); }
+  ok(got.length === 4 && st.money - m0 === CG.CITY_GOALS.reduce((x, G) => x + G.money, 0) && st.owned.brk_bayside === 1, `締めの目標 4つ：合計 ¥${(st.money - m0).toLocaleString()}・限定パーツ（1回ずつ）`);
+  TT.checkTitles(st); ok(['s_yokohama', 's_amagasaki', 's_errand'].every((id) => TT.hasTitle(st, id)), '称号「横浜最速」「アマの看板」「港町の何でも屋」');
+  for (const X of Object.values(CG.CITY_SCENES)) { const miss = SPEAKERS[X.id].filter(([t]) => !X.paras.some((p) => p.includes(t))); ok(!miss.length && X.paras.length >= 12, `${X.id}「${X.title}」：話者の指定が本文と合う${miss.map((x) => x[0])}`); }
+  mem.clear(); CS.resetSights();
+  const L = Object.create(CityLife.prototype); Object.assign(L, { h: { quest: null, game: { story: st } }, story: true, area: 'amagasaki', kMarker: { x: 1, z: 2 }, qMarkers: [{ q: QUESTS.find((q) => q.area === 'amagasaki'), x: 3, z: 4 }], sights: SIGHTS.amagasaki.map((s) => ({ ...s, name: sightName('amagasaki', s) })) });
+  ok(L.jobs().length === 2 && /受付/.test(L.jobs()[0].label), `行き先の一覧：${L.jobs().map((j) => j.label).join('・')}`);
+  const nm = L.sights[1].name; ok(L.maskPlace({ label: nm, x: 0, z: 0 }).label === '？？？', '行き先の「名所」：まだの所は名前を伏せてヒントだけ'); CS.markSight('amagasaki', L.sights[1].id); ok(L.maskPlace({ label: nm }).label === nm, '見つけた所は名前が出る');
 }
 
 // ---- セーブと再開・古いセーブ ----

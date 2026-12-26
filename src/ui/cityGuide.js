@@ -72,7 +72,7 @@ const ARROW = { straight: 'M12 2 L20 11 H15 V22 H9 V11 H4 Z', right: 'M22 9 L13 
 export class CityGuide {
   constructor(mode, { area, courses = [], spots = [], places = [], extra = [], rivals = false }) {
     this.mode = mode; this.hud = mode.hud; this.area = area; this.courses = courses; this.spots = spots; this.places = places; this.rivals = rivals; // rivals：ライバルが出る（ストーリー）
-    this.nav = new CityNav(area); this.pois = () => [];
+    this.nav = new CityNav(area); this.pois = () => []; this.jobs = () => []; this.maskPlace = (p) => p; // jobs：依頼主・受付、maskPlace：まだ見つけていない名所の名前を伏せる（どちらも cityStory.js が入れる）
     this.hud.setMapCity(new CityMap({ area, courses, extra }));
     this.box = el('div', { class: 'city-nav' }); this.card = el('div', { class: 'city-card' });
     this.hud.root.append(this.box, this.card); this.hud.root.classList.add('has-city');
@@ -100,14 +100,15 @@ export class CityGuide {
     }
   }
 
+  get showRivals() { return this.rivals && !this.mode.quest; } // 依頼の間はライバルが出ない
   courseName() { return this.cur ? `${this.cur.C.name}（${this.cur.dir > 0 ? '順走' : '逆走'}）` : ''; }
   placeText() { return [this.dist?.name, this.street].filter((v, i, a) => v && a.indexOf(v) === i).join('／'); }
   placeHtml() { return `<div class="place"><b>${this.dist?.name || ''}</b>${this.street && this.street !== this.dist?.name ? `<span>${this.street}</span>` : ''}</div>`; }
   // コースの上ではコース名と向き。外れていて、ライバルが出るなら近いバトルコースの方向（ナビの案内中は出さない）
   courseHtml() {
     if (this.mode.bt) return '';
-    if (this.cur) return `<div class="city-course on">${this.courseName()}${this.rivals && this.cur.C.battle ? '<small>ライバルが現れます</small>' : ''}</div>`;
-    if (this.rivals && this.near && !this.nav.active) return `<div class="city-course"><small>近いバトルコース</small>${this.near.C.name} <b>${goalDir(this.car, this.near.x, this.near.z)}</b></div>`;
+    if (this.cur) return `<div class="city-course on">${this.courseName()}${this.showRivals && this.cur.C.battle ? '<small>ライバルが現れます</small>' : ''}</div>`;
+    if (this.showRivals && this.near && !this.nav.active) return `<div class="city-course"><small>近いバトルコース</small>${this.near.C.name} <b>${goalDir(this.car, this.near.x, this.near.z)}</b></div>`;
     return '';
   }
   mapPois() { const t = this.nav.target; return t ? [{ x: t.x, z: t.z, color: ROUTE_COL, label: t.label.replace(/（.*/, '').slice(0, 12), goal: true }] : []; }
@@ -120,7 +121,7 @@ export class CityGuide {
       if (this.stay > 1) { this.lastD = D; this.stay = 0; if (now - (this.shown.get(D.id) ?? -1e9) > 90) this.cards.push({ k: 'd', a: D.name, b: this.street !== D.name ? this.street : '' }); this.shown.set(D.id, now); }
     } else this.stay = 0;
     const id = this.cur ? `${this.cur.C.base}${this.cur.dir}` : null;
-    if (id && this.cur.C.battle && this.rivals && id !== this.lastC) { this.lastC = id; if (now - (this.shown.get(id) ?? -1e9) > 90) this.cards.push({ k: 'c', a: this.courseName(), b: 'ライバルが現れます' }); this.shown.set(id, now); }
+    if (id && this.cur.C.battle && this.rivals && id !== this.lastC) { this.lastC = id; if (now - (this.shown.get(id) ?? -1e9) > 90) this.cards.push({ k: 'c', a: this.courseName(), b: this.showRivals ? 'ライバルが現れます' : '' }); this.shown.set(id, now); }
     if (!id && !this.cur) this.lastC = null;
     if (this.cards.length > 2) this.cards = this.cards.slice(-2);
   }
@@ -137,7 +138,7 @@ export class CityGuide {
     hud.mapRoute = !busy && this.nav.route ? this.nav.route.pts : null; hud.mapCur = this.cur?.C.base || null;
     this.drawNav(busy); this.drawCard(dt, busy);
     // 光の柱：コースの外にいるときの近い入口3つ（行き先の案内中は出さない）と、行き先
-    const g = !busy && this.rivals && !this.cur && !this.nav.active ? this.gates.map((q) => ({ q, d: Math.hypot(q.x - c.x, q.z - c.z) })).filter((v) => v.d < 1500).sort((a, b) => a.d - b.d) : [];
+    const g = !busy && this.showRivals && !this.cur && !this.nav.active ? this.gates.map((q) => ({ q, d: Math.hypot(q.x - c.x, q.z - c.z) })).filter((v) => v.d < 1500).sort((a, b) => a.d - b.d) : [];
     for (let i = 0; i < 3; i++) this.beacons.set(i, g[i]?.q || null, c, i === 0);
     const t = !busy && this.nav.target; let end = t && this.nav.route?.pts.at(-1);
     this.beacons.set(3, t ? { x: end ? end[0] : t.x, z: end ? end[1] : t.z, y: end ? end[3] : c.y, text: t.label.replace(/（.*/, ''), color: '#ffd21f' } : null, c);
@@ -151,7 +152,7 @@ export class CityGuide {
       else {
         const far = !n.goal && n.dist > 450, kind = n.goal ? 'goal' : far ? 'straight' : Math.abs(n.ang) < 55 ? 'slight' : 'right';
         const svg = `<svg viewBox="0 0 24 24"${n.ang < 0 && !far ? ' class="flip"' : ''}><path d="${N.route.uturn && N.at < 15 ? ARROW.uturn : ARROW[kind]}"/></svg>`;
-        const big = n.goal ? `あと ${fmtDist(n.dist)}` : n.dist < 25 ? 'ここ' : fmtDist(n.dist), what = N.route.uturn && N.at < 15 ? '向きを変えて進む' : n.goal ? '目的地' : `${far ? '道なり → ' : ''}${n.kind}${n.name ? `　${n.name}` : ''}`;
+        const big = N.here ? 'ここで停車' : n.goal ? `あと ${fmtDist(n.dist)}` : n.dist < 25 ? 'ここ' : fmtDist(n.dist), what = N.route.uturn && N.at < 15 ? '向きを変えて進む' : n.goal ? '目的地' : `${far ? '道なり → ' : ''}${n.kind}${n.name ? `　${n.name}` : ''}`;
         h = `${svg}<div class="t"><b>${big}</b><span>${what}</span></div><div class="to"><small>${this.reT > 0 ? '道順を引き直しました' : N.target.label}</small>残り ${fmtDist(N.remain)}</div>`;
       }
     }
@@ -181,12 +182,14 @@ export class CityGuide {
     };
     const onRoad = (t) => { const q = cityGraph(this.area).project(t.x, t.z); return q ? { ...t, x: q.x, z: q.z } : t; };
     const pois = this.pois() || [], cs = this.courses.map((C) => ({ label: C.name, sub: `スタート地点${C.battle ? '（バトルコース）' : ''}`, x: C.pts[0][0], z: C.pts[0][1] }));
+    const jobs = this.jobs(), places = this.places.map((p) => this.maskPlace(p)), found = places.filter((p) => !p.hidden);
     pauseMenu(g, '行き先を選ぶ', [
       ...(N.active ? [{ label: '案内をやめる', sub: `今の行き先：${N.target.label}`, action: () => { N.clear(); resume(); } }] : []),
+      ...(jobs.length ? [{ label: '依頼主・受付（★）', sub: jobs.slice(0, 3).map((p) => p.label).join('・'), action: list('依頼主・受付（★）', jobs) }] : []),
       ...(pois.length ? [{ label: 'GS・ショップ', sub: pois.slice(0, 3).map((p) => p.label).join('・'), action: list('GS・ショップ', pois) }] : []),
       { label: 'コースのスタート', sub: cs.slice(0, 3).map((p) => p.label).join('・'), action: list('コースのスタート', cs) },
       { label: '地区', sub: DISTRICTS[this.area].slice(0, 5).map((p) => p.name).join('・') + 'など', action: list('地区', DISTRICTS[this.area].map((D) => onRoad({ label: D.name, x: D.x, z: D.z }))) },
-      { label: '名所', sub: this.places.slice(0, 3).map((p) => p.label).join('・') + 'など', action: list('名所', this.places) },
+      { label: '名所', sub: found.length ? found.slice(0, 3).map((p) => p.label).join('・') + 'など' : 'まだ見つけていない所は ？？？ とヒントで出ます', action: list('名所', places) },
       { label: '出発地点', sub: '「街の中で移動」と同じ場所へ、走って行きます', action: list('出発地点', this.spots.map((s) => ({ label: s.label, sub: s.sub, x: s.x, z: s.z }))) },
       { label: '戻る', action: back },
     ], back, { select });
