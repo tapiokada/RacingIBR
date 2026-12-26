@@ -329,6 +329,7 @@ export function yokohamaCorridor() {
     segs.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], hw: Math.min(a[2], b[2]) + EDGE, y: isMulti(mx, mz) ? (a[4] + b[4]) / 2 : null, road: 'yoko' });
   }
   for (const [x, z, r, y] of YK.junctions) segs.push({ ax: x, az: z, bx: x, bz: z, hw: r, y: isMulti(x, z) ? y : null, road: 'junction' });
+  for (const [x, z, r] of YK.pads || []) if (!isMulti(x, z)) segs.push({ ax: x, az: z, bx: x, bz: z, hw: r, y: null, road: 'junction' }); // 隅切り（道路縁までの円）
   // 地上の街路の上（車線の内側）か：擁壁を置かない（街路が優先。連絡路は高さの違いで分かれる）
   const SG = 20, sg = new Map(); for (const s of segs) if (s.road === 'yoko') { const e = s.hw + 1; for (let gx = Math.floor((Math.min(s.ax, s.bx) - e) / SG); gx <= Math.floor((Math.max(s.ax, s.bx) + e) / SG); gx++) for (let gz = Math.floor((Math.min(s.az, s.bz) - e) / SG); gz <= Math.floor((Math.max(s.az, s.bz) + e) / SG); gz++) { const k = gx * 7919 + gz; (sg.get(k) || sg.set(k, []).get(k)).push(s); } }
   const onStreet = (x, z) => (sg.get(Math.floor(x / SG) * 7919 + Math.floor(z / SG)) || []).some((s) => { if (Math.abs(s.ax - x) > 40 || Math.abs(s.az - z) > 40) return false; const dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)); return Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.hw + 0.5; });
@@ -533,7 +534,7 @@ export class YokohamaWorld {
   // 交差点の円（汽車道どうしのつなぎ目は除く）。橋の近くは橋の高さで平らに
   junctionDiscs() {
     const ends = (f) => YK.roads.filter(f).flatMap((R) => [R.p[0], R.p.at(-1)]), pm = ends((R) => R.pm), ot = ends((R) => !R.pm), bq = YK.roads.flatMap((R) => R.p.filter(isBridge)), near = (A, x, z, r) => A.some((q) => Math.abs(q[0] - x) < r && Math.hypot(q[0] - x, q[1] - z) < r);
-    return YK.junctions.filter(([x, z, r]) => !(near(pm, x, z, r + 1) && !near(ot, x, z, r + 1))).map(([x, z, r, y]) => [x, z, r, near(bq, x, z, r + 3) ? y : null]);
+    return [...YK.junctions, ...(YK.pads || []).filter(([x, z]) => !isMulti(x, z))].filter(([x, z, r]) => !(near(pm, x, z, r + 1) && !near(ot, x, z, r + 1))).map(([x, z, r, y]) => [x, z, r, near(bq, x, z, r + 3) ? y : null]);
   }
   lotSign() {}
 
@@ -757,19 +758,20 @@ export class YokohamaWorld {
     const list = [];
     const inShip = (x, z) => { const [ax, az] = SHIP.a, [bx, bz] = SHIP.b, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = ((x - ax) * dx + (z - az) * dz) / l2; return t > -0.05 && t < 1.05 && Math.hypot(x - ax - dx * t, z - az - dz * t) < SHIP.w; };
     const P = YOKO_PLACES;
-    let k = 0, id = -1;
+    let k = 0, id = -1; const over = new Map((REAL.buildings || YK.buildings).over || []); // over：道の上を通る物（歩道橋・デッキ・庇）→ 下の面の高さ dm
     while (k < n) {
       id++;
       const t = I[k], h0 = I[k + 1] / 10, base = I[k + 2] / 10, m = I[k + 3]; k += 4;
       const pts = []; for (let j = 0; j < m; j++) { pts.push([I[k] / 10, I[k + 1] / 10]); k += 2; }
+      if (m < 3) continue; // 点数 0：道に重なって残らなかった物の印（順番と数は yokohama_real.js と同じ）
       let cx = 0, cz = 0; for (const p of pts) { cx += p[0]; cz += p[1]; } cx /= m; cz /= m;
       // ラグーンタワーの敷地・係留船・タワー（専用のモデル）と重なる建物は置かない
       if (Math.hypot(cx - LAGOON.x, cz - LAGOON.z) < LAGOON.r || inShip(cx, cz) || Math.hypot(cx - P.tower.x, cz - P.tower.z) < 22) continue;
-      list.push({ t, h: h0, base, pts, cx, cz, style: districtOf('yokohama', cx, cz).style, R: this.real.building(id) });
+      const B = { t, h: h0, base, pts, cx, cz, style: districtOf('yokohama', cx, cz).style, R: this.real.building(id) }; if (over.has(id)) { const u = over.get(id) / 10; B.base += u; B.h = Math.max(1.2, h0 - u); B.kind = 'deck'; } list.push(B);
     }
     // 赤レンガの倉庫の壁に接する小さな建物は描かない（名所の形をくずす）
     { const Q = list.filter((B) => B.t === 9).map((B) => obb(B.pts)); for (let i = list.length - 1; i >= 0; i--) { const B = list[i]; if (B.t !== 9 && Q.some((o) => { const dx = B.cx - o.x, dz = B.cz - o.z; return Math.abs(dx * o.ux + dz * o.uz) < o.L / 2 + 26 && Math.abs(-dx * o.uz + dz * o.ux) < o.W / 2 + 22; })) list.splice(i, 1); } }
-    this.kit.tick('lanes'); for (const B of list) this.kit.rasterPoly(B.pts, 1); this.prepareLanes(); for (const B of list) B.noOcc = true;
+    this.kit.tick('lanes'); for (const B of list) if (B.kind !== 'deck') this.kit.rasterPoly(B.pts, 1); this.prepareLanes(); for (const B of list) B.noOcc = true;
     this.tall = []; for (const B of list) if (B.h > 24) { let near = false; for (let k = 0; k < 8 && !near; k++) near = wetAt(B.cx + Math.cos(k * 0.785) * 170, B.cz + Math.sin(k * 0.785) * 170); if (near) this.tall.push([B.cx, B.cz, B.h, hash(B.cx, B.cz)]); }
     this.buildingCount = buildCity(this.kit, list);
   }

@@ -25,7 +25,7 @@ export function easeJoints(roads, junctions, fixed = () => false) {
     }
     pairs.sort((u, v) => u.t - v.t);
     for (const { A, B } of [...pairs, ...pairs]) {
-      const a = at(A, 20), a9 = at(A, 9), b = at(B, 20), b9 = at(B, 9), q = end(A), dx = b[0] - a[0], dz = b[1] - a[1], l = H(dx, dz), side = (x, z) => ((x - a[0]) * dz - (z - a[1]) * dx) / l;
+      const a = at(A, 20), a9 = at(A, 9), b = at(B, 20), b9 = at(B, 9), q = end(A); if (!a || !b) continue; const dx = b[0] - a[0], dz = b[1] - a[1], l = H(dx, dz), side = (x, z) => ((x - a[0]) * dz - (z - a[1]) * dx) / l;
       const off = side(q[0], q[1]) - (side(a9[0], a9[1]) + side(b9[0], b9[1])) / 2, a3 = at(A, 3), b3 = at(B, 3), k = Math.abs(wrap(Math.atan2(q[0] - a3[0], q[1] - a3[1]) - Math.atan2(b3[0] - q[0], b3[1] - q[1])));
       if (Math.abs(off) < 0.3 && k < 0.12) continue; // もともとまっすぐ
       // 2 本をつないだ線を、両端（REACH の先）を動かさずにならす

@@ -47,7 +47,8 @@ def fgd_buildings(C):
     E, _ = load_fgd(C); out = []; half = []; lost = []
     cut = collections.Counter(); opens = []
     for k, L in E.items():
-        u = unary_union([LineString(l) for l in L]); gs = list(u.geoms) if hasattr(u, 'geoms') else [u]
+        u = unary_union([LineString(l) for l in L]); gs = [g for g in (list(u.geoms) if hasattr(u, 'geoms') else [u]) if not g.is_empty]
+        if not gs: continue
         n = collections.Counter(c for g in gs for c in (g.coords[0], g.coords[-1])); d = [c for c, m in n.items() if m == 1]
         if d: opens.append((k, gs, d)); [cut.update([('x', round(c[0])), ('z', round(c[1]))]) for c in d]
         for q in polygonize(gs):

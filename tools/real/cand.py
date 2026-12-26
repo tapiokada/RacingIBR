@@ -8,6 +8,14 @@ else: from plateau import Height; D = Height(C)
 fg, lost, lines = fgd_buildings(C); print('基盤地図情報の輪', len(fg), '閉じない', len(lost), '図郭の境', lines)
 mid = lambda q: q.representative_point().coords[0]
 fg = [(t, q) for t, q in fg if inbox(C, *mid(q)) and q.area >= 6]
+if name == 'yoko':  # 横浜は PLATEAU（1/1000 の測量、2020年）の底の輪が主。基盤地図情報は、PLATEAU に無い物だけ（まっすぐ閉じた大きい輪は形が当てにならないので使わない）
+    t0 = STRtree([q for _, q in fg]); F0 = pickle.load(open(f'{REAL}/yoko_foot.pkl', 'rb')); pl = []
+    for k, q in F0.items():
+        q = clean(q.simplify(.15))
+        if q is None or q.area < 6 or not inbox(C, *mid(q)): continue
+        m = max(((fg[i][1].intersection(q).area, i) for i in t0.query(q)), default=(0, 0)); pl.append((fg[m[1]][0] if m[0] > .6 * q.area else '普通建物', q))
+    t1 = STRtree([q for _, q in pl]); rest = [(t, q) for t, q in fg if unary_union([pl[i][1] for i in t1.query(q)]).intersection(q).area < .3 * q.area and (q.area < 1200 or '無壁' in t)]
+    print('PLATEAU の輪', len(pl), '基盤地図情報で足す', len(rest)); fg = pl + rest
 ov = []
 for r in pd.read_parquet(f'{REAL}/{name}_building.parquet').itertuples():
     if r.is_underground is True or r.is_underground == 1: continue
