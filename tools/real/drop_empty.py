@@ -16,6 +16,7 @@ R['poi'] = [p for p in R.get('poi', []) if p['b'] < 0 or S[p['b']].distance(Poin
 if 'poi' in R: R['poi'] = [p for p in R['poi'] if p['b'] >= 0]
 for a in R.get('areas', []):
     if 'b' in a: a['b'] = new.get(a['b'], -1)
-R['count'] = len(keep); D['buildings'] = dict(count=len(keep), data=base64.b64encode(struct.pack('<%di' % len(o), *o)).decode())
+over = [[new[k], u] for k, u in D['buildings'].get('over', []) if k in new]  # 道の上を通る物の番号も詰める
+R['count'] = len(keep); D['buildings'] = dict(count=len(keep), **({'over': over} if over else {}), data=base64.b64encode(struct.pack('<%di' % len(o), *o)).decode())
 for f, h, d in ((sys.argv[1], h0, D), (sys.argv[2], h1, R)): open(f, 'w').write(h + json.dumps(d, ensure_ascii=False, separators=(',', ':')) + ';\n')
 print('点数 0 を除いた', n, '→', len(keep))
