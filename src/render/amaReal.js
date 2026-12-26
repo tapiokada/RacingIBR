@@ -6,6 +6,7 @@ import { inPoly } from './cityReal.js';
 import { textSprite, signMat } from './world.js';
 
 const EAST = [[205.4, 867.1], [213.8, 870.0], [213.3, 872.5], [232.1, 877.1], [218.8, 937.5], [187.1, 930.4], [186.7, 928.3], [177.5, 925.0], [184.2, 894.6], [198.3, 897.9]]; // JR尼崎駅の東側の棟
+const PLAT = [[231.7, 887, 302.5, 910, 6.6, 0xc4b8a8], [225.8, 905.5, 281, 917.5, 6.4, 0x8a90a0], [223, 920.5, 277.5, 931.3, 6.4, 0x8a90a0], [220, 934, 308, 949, 6.4, 0x8a90a0]]; // 東側のホームの屋根（x0,z0,x1,z1,幅,色）
 const circ = (x, z, rx, rz = rx, n = 28) => Array.from({ length: n }, (_, i) => [x + Math.cos((i / n) * Math.PI * 2) * rx, z + Math.sin((i / n) * Math.PI * 2) * rz]).flat();
 // 潮江公園の野球のグラウンド（芝の外形）と内野の土
 const FIELD = [10, 161, 40, 162.5, 60, 175, 75, 190, 86, 207, 91, 225, 90, 234, 75, 246, 40, 249, 15, 250, 8, 240, 9.5, 165], INFIELD = circ(31, 226, 21);
@@ -22,7 +23,7 @@ const DECK = [[[192.9, 844.3], [193.7, 802.9], [198.6, 785.7], [208, 768.6], [20
 const CHERRY = [[190, -881, 236, -881, 240, -850, 226, -832, 200, -845], [68, 47, 84, 47, 84, 64, 68, 64], [75, 66, 88, 66, 90, 135, 78, 135]];
 export function paintParks(R) {
   R.cherry = CHERRY; R.paint([199, -826, 206, -814, 204, -790, 195, -780, 182, -788, 168, -803, 178, -805, 187, -802, 192, -813], 'water'); // 近松公園の池
-  R.paint([...circ(-725, 1026, 48).slice(0), -773, 1026], 'track'); R.paint([-773, 1026, -677, 1026, -677, 1200, -773, 1200], 'track'); R.paint([-757, 1015, -695, 1015, -695, 1200, -757, 1200], 'grass'); // 記念公園の陸上競技場
+  R.paint(circ(-720.5, 1019.2, 49.5), 'court'); R.paint([-786.5, 1019.2, -794.0, 1215.0, -677.0, 1215.0, -671.0, 1019.2], 'court'); R.paint(circ(-720.5, 1017.4, 41.6), 'track'); R.paint([-772.7, 990.8, -761.3, 990.8, -762.5, 1023.0, -773.8, 1023.0], 'track'); R.paint([-762.0, 1019.2, -773.8, 1020.0, -788.0, 1215.0, -686.8, 1215.0, -679.0, 1019.2], 'track'); R.paint([-761.3, 1014.3, -691.1, 1019.0, -703.2, 1185.0, -773.8, 1185.0], 'grass'); // 記念公園の陸上競技場：外側の緑、赤いトラックと半円、中の芝（写真の形）
   for (const a of R.areas) if (a.k === 'park' && inPoly(a.p, 54, 90)) R.paint(a.p, 'soil', 'asphalt'); // 潮江公園：写真では舗装がなく、土の広場
   R.paint(FIELD, 'grass'); R.paint(INFIELD, 'field'); R.paint(circ(19.5, 72.5, 11.5, 16), 'gravel'); R.paint([-27.5, 192, -3, 192, -3, 240, -27.5, 240], 'soil'); }
 
@@ -31,7 +32,7 @@ export function buildAmaReal(K, R, list) {
   // ---- 卸売市場の大屋根 ----
   { const strip = ([x0, z0, x1, z1, w], fn) => { const l = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(l / 12); for (let k = 0; k < n; k++) { const f = (k + 0.5) / n, x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f, B = at(x, z); if (B) fn(x, z, B.h + (B.R.flat ? 0 : B.R.rise), l / n, w, Math.atan2(x1 - x0, z1 - z0)); } };
     for (const s of SKY) strip(s, (x, z, y, l, w, r) => { const g = C.at('big', x, z), e = C.at('glow', x, z); g.rgb(0xb8b098); g.box(x, y - 0.2, z, w, 0.9, l, r); e.rgb(0xfff0c8, 0.34); e.box(x, y + 0.7, z, w * 0.82, 0.08, l * 0.97, r); });
-    for (const [a, b] of [[-462.5, 150.4], [-452.6, 158.2], [-440.4, 167.4]].map((p) => [p, [p[0] - 88, p[1] + 112.5]])) strip([...a, ...b, 9.4], (x, z, y, l, w, r) => { const g = C.at('big', x, z); g.rgb(0x5a565a); g.box(x, y, z, w, 0.07, l, r); }); // 色の濃い（ふき替えた）屋根の部分
+    for (const [a, b] of [[-462.5, 150.4], [-452.6, 158.2], [-440.4, 167.4]].map((p) => [p, [p[0] - 106, p[1] + 135.5]]).concat([[[-483, 258], [-503, 283.6]]])) strip([...a, ...b, 9.4], (x, z, y, l, w, r) => { const g = C.at('big', x, z); g.rgb(0x5a565a); g.box(x, y, z, w, 0.07, l, r); }); // 色の濃い（ふき替えた）屋根の部分
     for (const s of LANE) strip(s, (x, z, y, l, w, r) => { const g = C.at('big', x, z); g.rgb(0x9fb8ac); g.box(x, y - 0.2, z, w, 0.5, l, r); }); }
   // ---- 屋上駐車場：白線・手すり・灯り ----
   const top = at(-396, 272), RP = R.areas.filter((a) => a.k === 'rooftop_parking'); if (top && !RP.some((a) => inPoly(a.p, -396, 272))) RP.push({ k: 'rooftop_parking', p: top.pts.flat() }); // 市場の東の屋上駐車場（地図に印が無いが、写真で車と枠が見える）
@@ -40,6 +41,8 @@ export function buildAmaReal(K, R, list) {
   // ---- JR尼崎駅：線路の上の東側の棟（建物のデータに無いので、写真の外形と測量の高さで） ----
   if (!at(208, 910) || at(208, 910).h < 6) { const P = EAST, g = C.at('big', 208, 905), T = THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), []), y0 = 5.5, y1 = 7.8; g.rgb(0xc2c0b8); for (const [h, n] of [[y1, 1], [y0, -1]]) { for (const [a, b, c] of T) g.tri(P[a][0], h, P[a][1], P[b][0], h, P[b][1], P[c][0], h, P[c][1], 0, n, 0); g.rgb(0x4a4c4e); }
     g.rgb(0xa8a69e); for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); g.quad(a[0], y0, a[1], b[0], y0, b[1], b[0], y1 + 0.3, b[1], a[0], y1 + 0.3, a[1], (b[1] - a[1]) / l, 0, -(b[0] - a[0]) / l); } }
+  // ---- JR尼崎駅の東側のホームの屋根 4 本：写真の位置と長さ（建物のデータにある所は描かない） ----
+  for (const [x0, z0, x1, z1, w, c] of PLAT) { const l = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(l / 8), ux = (x1 - x0) / l, uz = (z1 - z0) / l; for (let k = 0; k < n; k++) { const f = (k + 0.5) / n, x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f, d = l / n / 2 + 0.02, rot = Math.atan2(ux, uz); if (at(x, z)) continue; const g = C.at('big', x, z), t = C.at('tree', x, z); g.rgb(c); g.box(x, 5.0, z, w, 0.3, d * 2, rot, true); t.rgb(0x8c9294); for (const s of [-1, 1]) t.box(x + uz * s * w * 0.22, 0.9, z - ux * s * w * 0.22, 0.2, 4.1, 0.2, rot); } }
   // ---- 潮江公園 ----
   { const N = C.at('net', 40, 205), t = C.at('tree', 40, 205), P = FIELD, fence = (ax, az, bx, bz, h) => { const l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / 3)); for (let k = 0; k < n; k++) { const x0 = ax + ((bx - ax) * k) / n, z0 = az + ((bz - az) * k) / n, x1 = ax + ((bx - ax) * (k + 1)) / n, z1 = az + ((bz - az) * (k + 1)) / n; if (K.onAny(x0, z0, 0.7, null) || K.onAny(x1, z1, 0.7, null) || K.onAny((x0 + x1) / 2, (z0 + z1) / 2, 0.7, null)) continue; const nx = (z1 - z0) / (l / n), nz = -(x1 - x0) / (l / n); N.rgb(0x7a8a80); N.quad(x0, -0.1, z0, x1, -0.1, z1, x1, h, z1, x0, h, z0, nx, 0.1, nz, 0, 0, (l / n) * 0.55, h * 0.55); t.rgb(0x6c7a72); t.box(x0, -0.1, z0, 0.09, h + 0.1, 0.09); } };
     for (let i = 0; i < P.length; i += 2) { const j = (i + 2) % P.length, back = P[i + 1] > 238 && P[j + 1] > 238 && P[i] < 45 && P[j] < 45; fence(P[i], P[i + 1], P[j], P[j + 1], back ? 7 : 3); }

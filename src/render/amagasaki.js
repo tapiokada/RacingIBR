@@ -215,7 +215,7 @@ export class AmagasakiWorld {
     S.add(new THREE.HemisphereLight(0xb2b4be, 0x5a5248, 2.1));
     const moon = new THREE.DirectionalLight(0xc4ccdf, 0.42); moon.position.set(-300, 500, -200); S.add(moon);
     // 実在のデータ（data/amagasaki_real.js）どおりに、地面・建物・木・駐車場を描く（render/cityReal.js・amaReal.js）
-    const R = (this.real = new RealCity(K, REAL)); paintParks(R); R.groundMaterial();
+    const R = (this.real = new RealCity(K, REAL)); paintParks(R); R.shade(); R.groundMaterial();
     this.buildGround();
     K.surfaces(); K.junctions();
     this.buildRoads();
@@ -225,7 +225,7 @@ export class AmagasakiWorld {
     this.buildRails();
     K.tick('landmarks');
     this.buildLandmarks();
-    K.lights(); R.trees(() => -0.1); K.utility(); R.street(() => -0.12, vending); R.parking(() => -0.12);
+    K.lights(); R.trees(() => -0.1); K.utility(); R.street(() => -0.12, vending); R.parking(() => -0.12); R.lines(-0.1);
     K.tick('expressway'); this.buildExpressway();
     K.finish(); this.stars = K.dome; this.lightCount = K.lampN; this.buildMs = K.time;
   }
@@ -289,32 +289,11 @@ export class AmagasakiWorld {
 
   // ---- 建物（外形を押し出し。窓の明かり）。300m四方ごとにまとめる ----
   buildBuildings() {
-<<<<<<< HEAD
     const bin = atob((REAL.buildings || AMA.buildings).data), n = bin.length >> 2, b = new Uint8Array(n * 4); for (let k = 0; k < b.length; k++) b[k] = bin.charCodeAt(k); const I = new Int32Array(b.buffer), K = this.kit, list = [];
     for (let k = 0, id = 0; k < n; id++) {
       const t = I[k], h = I[k + 1] / 10, m = I[k + 2]; k += 3; const pts = []; let cx = 0, cz = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let j = 0; j < m; j++, k += 2) { const x = I[k] / 10, z = I[k + 1] / 10; pts.push([x, z]); cx += x / m; cz += z / m; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      if (m < 3) continue; // 点数 0：道に重なって残らなかった物の印（順番と数は amagasaki_real.js と同じ）
       const B = { t, h, base: 0, pts, cx, cz, x0, x1, z0, z1, style: districtOf('amagasaki', cx, cz).style, R: this.real.building(id), noOcc: true }; if ((x1 - x0) * (z1 - z0) < 700 && Math.abs(cx - 203) < 40 && pts.some((p) => this.shimosakabe(p[0], p[1]) < 7)) { B.mall = true; if (h > 4.5 && (x1 - x0) * (z1 - z0) < 400) B.kind = 'shophouse'; } K.rasterPoly(pts, 1); list.push(B);
-=======
-    const bin = typeof atob === 'function' ? atob(AMA.buildings.data) : Buffer.from(AMA.buildings.data, 'base64').toString('binary');
-    const n = bin.length / 4, I = new Int32Array(n);
-    for (let k = 0; k < n; k++) I[k] = bin.charCodeAt(4 * k) | (bin.charCodeAt(4 * k + 1) << 8) | (bin.charCodeAt(4 * k + 2) << 16) | (bin.charCodeAt(4 * k + 3) << 24);
-    this.bldList = [];
-    let k = 0;
-    while (k < n) {
-      const t = I[k], h0 = I[k + 1] / 10, m = I[k + 2]; k += 3;
-      const pts = []; for (let j = 0; j < m; j++) { pts.push([I[k] / 10, I[k + 1] / 10]); k += 2; }
-      if (m < 3) continue; // 点数 0：道に重なって残らなかった物の印（順番と数は amagasaki_real.js と同じに保つ）
-      let cx = 0, cz = 0; for (const p of pts) { cx += p[0]; cz += p[1]; } cx /= m; cz /= m;
-      let h = h0;
-      // ランドマークの建物は高さ・見た目を調整
-      const near = (P, r) => Math.hypot(cx - P.x, cz - P.z) < r;
-      if (near(AMA_PLACES.hospital, 18)) h = 34;
-      if (near(AMA_PLACES.piccolo, 18)) h = 16;
-      if (near(AMA_PLACES.stella, 30)) h = 18;
-      // バッティングセンター（専用のモデル）と重なる建物は置かない
-      { const P = AMA_PLACES.shalom; if (pts.some(([x, z]) => Math.abs(x - P.x) < 17 && Math.abs(z - P.z) < 15)) continue; }
-      this.bldList.push({ t, cx, cz, h, base: 0, pts, style: districtOf('amagasaki', cx, cz).style });
->>>>>>> worktree-agent-ab661674ef876aa7a
     }
     this.buildingCount = buildCity(K, list); this.realInfo = buildAmaReal(K, this.real, list);
   }

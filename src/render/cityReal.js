@@ -21,13 +21,14 @@ export const roofHex = (r, g, b) => { const m = (r + g + b) / 3, t = 30 + Math.m
 export class RealCity {
   constructor(K, D) {
     this.K = K; this.D = D; K.real = this; const G = D.ground;
-    const raw = b64(G.data), cls = (this.cls = new Uint8Array(G.w * G.h)), map = G.classes.map((c) => Math.max(0, CLS.indexOf(c))); for (let i = 0, o = 0; i + 1 < raw.length; i += 2) { cls.fill(map[raw[i]] || 0, o, o + raw[i + 1]); o += raw[i + 1]; }
+    const raw = b64(G.data), cls = (this.cls = new Uint8Array(G.w * G.h)), map = G.classes.map((c) => Math.max(0, CLS.indexOf(c))); if (G.enc === 'rle') for (let i = 0, o = 0; i < raw.length; ) { const v = raw[i++]; let n = v >> 4; if (!n) { let s = 0, c; do { c = raw[i++]; n |= (c & 127) << s; s += 7; } while (c & 128); } cls.fill(map[v & 15] || 0, o, o + n); o += n; } // 1 バイト＝種類（下位 4bit）と長さ（上位）
+    else for (let i = 0, o = 0; i + 1 < raw.length; i += 2) { cls.fill(map[raw[i]] || 0, o, o + raw[i + 1]); o += raw[i + 1]; }
     this.roofs = b64(D.roofs); this.flat = b64(D.flat); this.lot = b64(D.lot); this.shape = b64(D.shape); this.dir = b64(D.dir); this.use = b64(D.use); const u16 = (v) => { const b = b64(v); return new Uint16Array(b.buffer, 0, b.length >> 1); }; this.eave = u16(D.eave); this.ridgeH = u16(D.ridge); this.group = u16(D.group); this.poiOf = new Map(); for (const p of D.poi || []) if (p.b >= 0) (this.poiOf.get(p.b) || this.poiOf.set(p.b, []).get(p.b)).push(p);
     for (const a of D.areas) a.bb = bbox(a.p); const O = OBJ[K.area]; this.O = O; this.areas = [...D.areas, ...O.lots.map((p) => ({ k: 'parking', p, bb: bbox(p) }))]; this.stats = {};
   }
   kindAt(x, z) { const G = this.D.ground, i = Math.floor((x - G.x0) / G.cell), j = Math.floor((z - G.z0) / G.cell); return i < 0 || j < 0 || i >= G.w || j >= G.h ? 0 : this.cls[j * G.w + i]; }
   // 敷地 k の中か（公園・駐車場・校庭など）
-  inArea(x, z, ks) { for (const a of this.areas) if ((!ks || ks.includes(a.k)) && x >= a.bb[0] && x <= a.bb[2] && z >= a.bb[1] && z <= a.bb[3] && inPoly(a.p, x, z)) return a; return null; }
+  inArea(x, z, ks) { for (const a of this.areas) if ((!ks || ks.includes(a.k)) && x >= a.bb[0] && x <= a.bb[2] && z >= a.bb[1] && z <= a.bb[3] && inPoly(a.p, x, z) && !a.holes?.some((h) => inPoly(h, x, z))) return a; return null; }
   // 多角形の中を地面の種類 k で塗る（写真で確かめた形。2m 格子なので境目はシェーダーでならす）
   paint(p, k, from) { const f = from ? CLS.indexOf(from) : -1; const G = this.D.ground, [a, b, c, d] = bbox(p), n = CLS.indexOf(k); for (let j = Math.max(0, Math.floor((b - G.z0) / G.cell)); j <= Math.min(G.h - 1, (d - G.z0) / G.cell); j++) for (let i = Math.max(0, Math.floor((a - G.x0) / G.cell)); i <= Math.min(G.w - 1, (c - G.x0) / G.cell); i++) if (inPoly(p, G.x0 + (i + 0.5) * G.cell, G.z0 + (j + 0.5) * G.cell) && (f < 0 || this.cls[j * G.w + i] === f)) this.cls[j * G.w + i] = n; }
   // 水面の外形（data/yokohama_coast.js）を地面の種類に写す。水の所の地面は描かない（下の水面が見える）
@@ -41,6 +42,8 @@ export class RealCity {
     return n;
   }
   // 地面の材質（K.mat.ground）に、種類の格子を読ませる。格子の角ばりは、まわり 4 マスの重みで曲線にならす
+  // 樹冠の下の草は、木の下の色に
+  shade() { if (!this.D.trees.pos) return; const G = this.D.ground; for (const [x, z, r] of this.treeList()) { const q = r + 1.2; for (let j = Math.floor((z - q - G.z0) / G.cell); j <= (z + q - G.z0) / G.cell; j++) for (let i = Math.floor((x - q - G.x0) / G.cell); i <= (x + q - G.x0) / G.cell; i++) if (i >= 0 && j >= 0 && i < G.w && j < G.h && this.cls[j * G.w + i] === 2 && Math.hypot(G.x0 + (i + 0.5) * G.cell - x, G.z0 + (j + 0.5) * G.cell - z) < q) this.cls[j * G.w + i] = 3; } }
   groundMaterial() {
     const G = this.D.ground, t = new THREE.DataTexture(this.cls, G.w, G.h, THREE.RedFormat); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; const m = this.K.mat.ground; m.classMap = t; // 材質にも持たせる（disposeWorld が捨てる）
     const col = (this.K.area === 'yokohama' ? COL.map((h, i) => (i === 2 ? 0x5f7446 : i === 3 ? 0x3e5230 : h)) : COL).map((h) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`; });
@@ -77,9 +80,14 @@ export class RealCity {
     const [r, g, b] = [this.roofs[i * 3], this.roofs[i * 3 + 1], this.roofs[i * 3 + 2]], sh = this.shape, one = sh.length && this.dir.length, s = !sh.length ? null : one ? sh[i] : sh[i * 3];
     return { roof: roofHex(r, g, b), lum: (r + g + b) / 3, flat: s != null ? s === 0 : !!this.flat[i], shape: s != null ? SHAPE[s] : null, ridge: s == null ? null : one ? (this.dir[i] * Math.PI) / 90 : (sh[i * 3 + 1] / 256) * Math.PI, rise: s == null ? 0 : one ? Math.max(0, this.ridgeH[i] - this.eave[i]) / 10 : sh[i * 3 + 2] / 10, lot: this.lot[i] || 0, use: this.use[i] || 0, group: this.group[i] ?? i, poi: this.poiOf.get(i) || null };
   }
+  treeList() { const T = this.D.trees, u = b64(T.pos), un = this.K.area === 'yokohama', P = un ? new Uint16Array(u.buffer, 0, u.length >> 1) : new Int16Array(u.buffer, 0, u.length >> 1), r = b64(T.r), hb = b64(T.h), h = new Uint16Array(hb.buffer, 0, hb.length >> 1), k = b64(T.kind), o = []; for (let i = 0; i < T.count; i++) o.push([(T.ox + P[2 * i]) / 10, (T.oz + P[2 * i + 1]) / 10, r[i] / 10, h[i] / 10, k[i]]); return o; }
   // 実在の木（道にかかる枝は K.tree が小さくする）。4 つ目：0 広葉 1 針葉、または 10 以上なら実測の高さ dm
   trees(yOf) {
-    const K = this.K; K.tick('trees'); const b = b64(this.D.trees), I = new Int16Array(b.buffer, 0, b.length >> 1); let n = 0;
+    const K = this.K, TD = this.D.trees; K.tick('trees');
+    if (TD.pos) { // 本物のデータ：位置・樹冠の半径・高さ・種類（0 緑 1 桜 2 濃い緑 3 冬枯れ）
+      const L = this.treeList(); let n = 0; for (const [x, z, r, h, k] of L) { if (K.look(x, z) & 67 || K.onAny(x, z, 0.8, null)) continue; const y = yOf(x, z); if (h < 2.6 && k !== 1) K.bush(x, z, y); else K.tree(x, z, Math.max(3, Math.min(18, h * 1.3, Math.max(h * 0.85, r * 3.2))), y, k === 1 ? 'sakura' : k === 3 ? 'bare' : r < 1.7 ? 'grove' : 'leaf'); K.mark(x, z, 8); n++; } this.stats.trees = n; return;
+    }
+    const b = b64(TD), I = new Int16Array(b.buffer, 0, b.length >> 1); let n = 0;
     for (let k = 0; k + 3 < I.length; k += 4) { const [ox, oz] = this.D.treeOrigin || [0, 0], x = ox + I[k] / 10, z = oz + I[k + 1] / 10, r = I[k + 2] / 10, q = I[k + 3], h = q >= 10 ? Math.min(16, q / 10) : Math.min(11, 2.6 + r * 1.9); if (K.look(x, z) & 67 || K.onAny(x, z, 0.8, null)) continue; if (h < 2) K.bush(x, z, yOf(x, z)); else K.tree(x, z, h, yOf(x, z), this.cherry?.some((p) => inPoly(p, x, z)) ? 'sakura' : 'leaf'); K.mark(x, z, 8); n++; }
     // 林：写真と測量で「木が茂っている」と分かる所（地面の種類 trees）は、木のデータのすき間も林でうめる
     const G = this.D.ground, near = (i, j) => { for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) if (this.cls[(j + b) * G.w + i + a] !== 3) return false; return true; };
@@ -87,7 +95,7 @@ export class RealCity {
     this.stats.trees = n;
   }
   // 地図の点（signal 信号・cross 横断歩道・bus バス停・vend 自販機・post ポスト）
-  pts(k) { const M = this.pc || (this.pc = {}); if (M[k]) return M[k]; const b = b64(this.O.points[k]), I = new Int16Array(b.buffer, 0, b.length >> 1), out = []; for (let i = 0; i + 1 < I.length; i += 2) out.push([this.O.origin[0] + I[i] / 10, this.O.origin[1] + I[i + 1] / 10]); return (M[k] = out); }
+  pts(k) { const M = this.pc || (this.pc = {}); if (M[k]) return M[k]; const DP = this.D.points; if (DP) return (M[k] = (DP[{ signal: 'signal', cross: 'crossing', bus: 'bus_stop', vend: 'vending', post: 'post_box' }[k]] || []).filter((p) => p[2] !== 'unmarked')); const b = b64(this.O.points[k]), I = new Int16Array(b.buffer, 0, b.length >> 1), out = []; for (let i = 0; i + 1 < I.length; i += 2) out.push([this.O.origin[0] + I[i] / 10, this.O.origin[1] + I[i + 1] / 10]); return (M[k] = out); }
   hasPt(k, x, z, d) { return this.pts(k).some((p) => Math.abs(p[0] - x) < d && Math.abs(p[1] - z) < d && Math.hypot(p[0] - x, p[1] - z) < d); }
   // バス停・自販機・郵便ポスト：地図の位置に。車の走れる所にかかる時は、道の外へ少しだけずらす（2.5m を超えるなら置かない）
   street(yOf, vending) {
@@ -96,6 +104,12 @@ export class RealCity {
       const [x, z] = best, y = yOf(x, z), g = K.C.at('two', x, z); let nx = 0, nz = 1, bd = 1e9; for (let a = 0; a < 16; a++) { const X = Math.sin(a * 0.3927), Z = Math.cos(a * 0.3927); const d = c.query(x + X * 2, z + Z * 2).d; if (d < bd) { bd = d; nx = X; nz = Z; } } N[k]++; (K.putLog || (K.putLog = [])).push(['point', x, z]); const rot = Math.atan2(nx, nz);
       if (k === 'vend') vending(K, x, z, y, nx, nz, hash(x, z)); else if (k === 'post') { g.rgb(0xb8261c); g.box(x, y, z, 0.45, 1.25, 0.4, rot); g.rgb(0x2a2422); g.box(x + nx * 0.21, y + 0.95, z + nz * 0.21, 0.3, 0.05, 0.02, rot); }
       else { g.rgb(0x7a8084); g.cyl(x, y, z, 0.05, 0.05, 2.5, 6); g.cyl(x, y, z, 0.28, 0.24, 0.12, 8, true); g.rgb(0xd8d6cc); g.box(x, y + 1.0, z, 0.42, 0.75, 0.05, rot + Math.PI / 2); g.rgb(0x2f6f9c); g.box(x, y + 2.1, z, 0.5, 0.5, 0.06, rot + Math.PI / 2); } } }
+  }
+  // 水路・柵・生け垣・塀（地図の線）
+  lines(y) {
+    const K = this.K, C = K.C, D = this.D, N = (this.stats.lines = { stream: 0, fence: 0 }), walk = (p, st, f) => { for (let i = 0; i + 3 < p.length; i += 2) { const l = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), n = Math.max(1, Math.round(l / st)); if (l < 0.3) continue; for (let k = 0; k < n; k++) { const at = (q) => [p[i] + ((p[i + 2] - p[i]) * q) / n, p[i + 1] + ((p[i + 3] - p[i + 1]) * q) / n]; f(...at(k), ...at(k + 1), (p[i + 3] - p[i + 1]) / l, -(p[i + 2] - p[i]) / l); } } };
+    for (const S of D.streams || []) walk(S.p, 4, (x0, z0, x1, z1, nx, nz) => { const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, w = S.w / 2; if ([[x0, z0], [mx, mz], [x1, z1]].some(([x, z]) => K.onAny(x, z, w + 0.6, null) || K.look(x, z) & 1)) return; N.stream++; const g = C.at('big', mx, mz), q = (a, b, h, c) => { g.rgb(c); g.quad(x0 + nx * a, h, z0 + nz * a, x1 + nx * a, h, z1 + nz * a, x1 + nx * b, h, z1 + nz * b, x0 + nx * b, h, z0 + nz * b, 0, 1, 0); }; q(-w, w, y + 0.03, 0x141e20); for (const s of [-1, 1]) { q(s * w, s * (w + 0.25), y + 0.2, 0x8e8c84); g.rgb(0x7a7872); g.quad(x0 + nx * s * w, y, z0 + nz * s * w, x1 + nx * s * w, y, z1 + nz * s * w, x1 + nx * s * w, y + 0.2, z1 + nz * s * w, x0 + nx * s * w, y + 0.2, z0 + nz * s * w, -nx * s, 0, -nz * s); } }); // コンクリートの水路
+    for (const [k, L] of Object.entries(D.lines || {})) for (const p of L) walk(p, 3, (x0, z0, x1, z1, nx, nz) => { const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; if ([[x0, z0], [mx, mz], [x1, z1]].some(([x, z]) => K.onAny(x, z, 0.7, null))) return; N.fence++; const rot = Math.atan2(x1 - x0, z1 - z0), l = Math.hypot(x1 - x0, z1 - z0); if (k === 'fence' || k === 'guard_rail') { const g = C.at('net', mx, mz), t = C.at('tree', mx, mz), h = 1.6; g.rgb(0x7a8a80); g.quad(x0, y, z0, x1, y, z1, x1, y + h, z1, x0, y + h, z0, nx, 0.1, nz, 0, 0, l * 0.55, h * 0.55); t.rgb(0x6c7a72); t.box(x0, y, z0, 0.07, h, 0.07); } else if (k === 'hedge') { const g = C.at('hedge', mx, mz); g.rgb(0x6a8a50); g.box(mx, y, mz, 0.8, 1.1, l, rot); } else { const g = C.at('big', mx, mz); g.rgb(0x8c8a82); g.box(mx, y, mz, 0.2, 1.3, l, rot); } });
   }
   objects(k) { const b = b64(this.O[k]); return new Int16Array(b.buffer, 0, b.length >> 1); }
   // 駐車場：白線だけ。車は写真に写っている所（data/real_objects.js）だけ
@@ -124,9 +138,9 @@ export class RealCity {
 
 // 業種（Overture・OpenStreetMap の種類）→ 店の絵の種類と、名前の見出し。該当がなければ看板を出さない
 const TRADE = [
-  [/convenience/, /^conv$/], [/pharmacy|drug/, /^drug$/], [/bank|credit_union/, /^bank$/], [/beauty|barber|hair/, /^barber$/], [/bakery/, /^bakery$/], [/flower/, /^flower$/], [/laundry/, /^laundry$/], [/arcade/, /^game$/], [/public_bath|sento/, /^sento$/],
-  [/^bar$|pub|izakaya/, /^izakaya$/], [/coffee|cafe|casual_eatery/, /^cafe$/], [/restaurant|food_service|fast_food|diner/, /^(rest|rest2|okonomi|izakaya)$/], [/fashion|apparel|clothing/, /^boutique$/], [/shoe/, /^shoes$/],
-  [/dental/, /^office$/, /歯科/], [/real_estate/, /^office$/, /不動産/], [/tutoring|specialty_school/, /^office$/, /塾|そろばん/], [/bicycle|sporting_goods/, /^goods$/, /自転車/], [/electronics/, /^goods$/, /電器/], [/book|toy|stationery/, /^goods$/, /文具|書店/], [/hardware|home_and_garden/, /^goods$/, /金物|荒物/], [/food_and_beverage|grocery|supermarket|butcher|greengrocer/, /^(goods|sweets)$/, /酒|青果|鮮魚|精肉|米穀|和菓子|豆腐|漬物|乾物|コロッケ/],
+  [/convenience|^conv$/, /^conv$/], [/pharmacy|drug/, /^drug$/], [/bank|credit_union/, /^bank$/], [/beauty|barber|hair/, /^barber$/], [/bakery/, /^bakery$/], [/flower/, /^flower$/], [/laundry/, /^laundry$/], [/arcade/, /^game$/], [/public_bath|sento/, /^sento$/],
+  [/^bar$|pub|izakaya/, /^izakaya$/], [/coffee|cafe|casual_eatery/, /^cafe$/], [/restaurant|food_service|fast_?food|diner|ramen|sushi|yakiniku|chinese|curry|pizza/, /^(rest|rest2|okonomi|izakaya)$/], [/fashion|apparel|cloth/, /^boutique$/], [/shoe/, /^shoes$/],
+  [/dental/, /^office$/, /歯科/], [/estate/, /^office$/, /不動産/], [/tutoring|specialty_school|juku/, /^office$/, /塾|そろばん/], [/bicycle|bike|sporting_goods/, /^goods$/, /自転車/], [/electronics|phone/, /^goods$/, /電器/], [/book|toy|stationery/, /^goods$/, /文具|書店/], [/hardware|home/, /^goods$/, /金物|荒物/], [/^food$|^super$|sweets|food_and_beverage|grocery|supermarket|butcher|greengrocer/, /^(goods|sweets)$/, /酒|青果|鮮魚|精肉|米穀|和菓子|豆腐|漬物|乾物|コロッケ/],
 ];
 export function shopsFor(kit, c) {
   const M = kit.tradeMap || (kit.tradeMap = new Map()); if (M.has(c)) return M.get(c); const S = kit.shops.shops, out = []; for (const [re, ty, nm] of TRADE) if (re.test(c || '')) { S.forEach((s, i) => { if (s[1] && ty.test(s[0]) && (!nm || nm.test(s[1]))) out.push(i); }); break; }
