@@ -7,7 +7,7 @@ import OBJ from '../data/real_objects.js';
 
 const EDGE = 0.6; // 縁石までのすき間（cityDetail.js と同じ）
 const b64 = (s) => { if (!s) return new Uint8Array(0); const b = atob(s), o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; };
-const CLS = ['asphalt', 'soil', 'grass', 'trees', 'gravel', 'water', 'roof', 'field', 'court', 'track', 'tiles', 'pool']; // シェーダーの色の並び
+const CLS = ['asphalt', 'soil', 'grass', 'trees', 'gravel', 'water', 'roof', 'field', 'court', 'track', 'tiles', 'pool', 'pale']; // シェーダーの色の並び
 // 夜の地面の色：アスファルト・土・芝・木の下・砂利・水・屋根の下・グラウンド・コート・陸上のトラック
 const COL = [0x6e6d69, 0x9c8765, 0x726e44, 0x47532f, 0x8a857a, 0x16262a, 0x6e6d69, 0x957f5e, 0x5a8068, 0x9a4a42];
 const SHAPE = ['flat', 'gable', 'hip', 'shed', 'inset'];
@@ -55,7 +55,7 @@ export class RealCity {
   shade() { if (!this.D.trees.pos) return; const G = this.D.ground; for (const [x, z, r] of this.treeList()) { const q = r + 1.2; for (let j = Math.floor((z - q - G.z0) / G.cell); j <= (z + q - G.z0) / G.cell; j++) for (let i = Math.floor((x - q - G.x0) / G.cell); i <= (x + q - G.x0) / G.cell; i++) if (i >= 0 && j >= 0 && i < G.w && j < G.h && this.cls[j * G.w + i] === 2 && Math.hypot(G.x0 + (i + 0.5) * G.cell - x, G.z0 + (j + 0.5) * G.cell - z) < q) this.cls[j * G.w + i] = 3; } }
   groundMaterial() {
     const G = this.D.ground, t = new THREE.DataTexture(this.cls, G.w, G.h, THREE.RedFormat); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; const m = this.K.mat.ground; m.classMap = t; // 材質にも持たせる（disposeWorld が捨てる）
-    const col = (this.K.area === 'yokohama' ? [...COL.map((h, i) => (i === 2 ? 0x5f7446 : i === 3 ? 0x3e5230 : h)), 0xb08a74, 0x3a90a8] : COL).map((h) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`; });
+    const col = (this.K.area === 'yokohama' ? [...COL.map((h, i) => (i === 2 ? 0x5f7446 : i === 3 ? 0x3e5230 : h)), 0xb08a74, 0x3a90a8, 0xa5928a] : COL).map((h) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`; });
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uCls = { value: t };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGw;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGw = position.xz;');

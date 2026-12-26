@@ -520,7 +520,7 @@ export class YokohamaWorld {
     const moon = new THREE.DirectionalLight(0xc4ccdf, 0.42); moon.position.set(-300, 500, -200); S.add(moon);
     K.C.kinds.leaf.far = K.C.kinds.leafF.near = 180; K.C.kinds.leafF.far = 950; K.C.kinds.tree.far = 520; // 木と建物が多い街なので、細かい木は少し近くまで
     K.stream = !globalThis.__noStream; // 仕上げは近い区画から、残りは走りながら（cityDetail.js の pump）
-    const R = (this.real = new RealCity(K, REAL)); R.water(COAST); initPlaza(); R.paint([-10085.2,24095.7,-10026.8,24112.7,-9990.5,24285.5,-9949.2,24428.9,-10018.9,24428.9,-9990.5,24374.5,-9990.5,24294.0,-10005.8,24260.0,-10041.5,24247.5,-10058.5,24211.8,-10073.8,24146.7,-10099.3,24125.1], 'tiles', 'asphalt'); for (const a of REAL.areas) if (a.k === 'pool') R.paint(a.p, 'pool'); R.shade(); R.groundMaterial(); // 実在のデータ（data/yokohama_real.js）
+    const R = (this.real = new RealCity(K, REAL)); R.water(COAST); initPlaza(); R.paint([-10085.2,24095.7,-10026.8,24112.7,-9990.5,24285.5,-9949.2,24428.9,-10018.9,24428.9,-9990.5,24374.5,-9990.5,24294.0,-10005.8,24260.0,-10041.5,24247.5,-10058.5,24211.8,-10073.8,24146.7,-10099.3,24125.1], 'tiles', 'asphalt'); for (const p of [[-10208.8,24287.0,-10065.0,24256.2,-10060.0,24267.5,-10054.5,24287.5,-10128.8,24304.5,-10127.5,24325.0,-10122.0,24349.5,-10188.8,24363.8,-10202.0,24350.0,-10210.0,24310.0], [-10037.5,24250.0,-10005.0,24258.8,-10001.2,24290.0,-10032.5,24297.5]]) R.paint(p, 'pale', 'asphalt'); /* 倉庫2棟の間と東の広場：薄い桃色の舗装（写真） */ for (const a of REAL.areas) if (a.k === 'pool') R.paint(a.p, 'pool'); R.shade(); R.groundMaterial(); // 実在のデータ（data/yokohama_real.js）
     this.buildTerrain();
     K.surfaces(); K.junctions();
     K.markRails(YK.rails);
@@ -762,11 +762,19 @@ export class YokohamaWorld {
 
   // ---- 建物（外形を押し出し・地盤の高さから。窓の明かり）。300m四方ごとにまとめる ----
   buildPlaza() {
-    const P = PLAZA.p, y = PLAZA.y, g = new Geo(), [fx, fz, fr] = PLAZA.fan, n = P.length, ccw = P.reduce((a, p, i) => a + p[0] * P[(i + 1) % n][1] - P[(i + 1) % n][0] * p[1], 0) > 0 ? 1 : -1;
-    for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (ccw * (b[1] - a[1])) / l, nz = (-ccw * (b[0] - a[0])) / l; g.rgb(0x8e8a80, 0.8); g.quad(a[0], yokoH(...a) - 0.6, a[1], b[0], yokoH(...b) - 0.6, b[1], b[0], y, b[1], a[0], y, a[1], nx, 0, nz); g.rgb(0xb4b0a4, 0.85); g.quad(a[0], y, a[1], b[0], y, b[1], b[0], y + 0.9, b[1], a[0], y + 0.9, a[1], nx, 0, nz); g.quad(a[0], y, a[1], b[0], y, b[1], b[0], y + 0.9, b[1], a[0], y + 0.9, a[1], -nx, 0, -nz); }
+    let u = 0; const P = PLAZA.p, y = PLAZA.y, g = new Geo(), w = new Geo(), [fx, fz, fr] = PLAZA.fan, n = P.length, ccw = P.reduce((a, p, i) => a + p[0] * P[(i + 1) % n][1] - P[(i + 1) % n][0] * p[1], 0) > 0 ? 1 : -1;
+    for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (ccw * (b[1] - a[1])) / l, nz = (-ccw * (b[0] - a[0])) / l; w.rgb(0x9a958a, 0.8); { const ya = yokoH(...a) - 0.6, yb = yokoH(...b) - 0.6, q = w.v(a[0], ya, a[1], nx, 0, nz, u, ya - y); w.v(b[0], yb, b[1], nx, 0, nz, u + l, yb - y); w.v(b[0], y, b[1], nx, 0, nz, u + l, 0); w.v(a[0], y, a[1], nx, 0, nz, u, 0); w.i3(q, q + 1, q + 2); w.i3(q, q + 2, q + 3); u += l; } g.rgb(0xb4b0a4, 0.85); g.quad(a[0], y, a[1], b[0], y, b[1], b[0], y + 0.9, b[1], a[0], y + 0.9, a[1], nx, 0, nz); g.quad(a[0], y, a[1], b[0], y, b[1], b[0], y + 0.9, b[1], a[0], y + 0.9, a[1], -nx, 0, -nz); }
     g.rgb(0x3a4a2c); for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), [])) g.tri(P[a][0], y, P[a][1], P[b][0], y, P[b][1], P[c][0], y, P[c][1], 0, 1, 0);
     for (let k = 0; k < 32; k++) { const a = (k / 32) * 6.2832, b = ((k + 1) / 32) * 6.2832; g.rgb(k % 2 ? 0xc0a68c : 0x94765c, 0.75); g.tri(fx, y + 0.05, fz, fx + Math.cos(a) * fr, y + 0.05, fz + Math.sin(a) * fr, fx + Math.cos(b) * fr, y + 0.05, fz + Math.sin(b) * fr, 0, 1, 0); } // 扇の模様の石畳（写真）
     this.scene.add(new THREE.Mesh(g.build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    // 側面：打ち放しのコンクリート（型枠の目地・雨だれ・すその汚れ）。真上の写真では側面が見えないので、材質は推定。uv は m（v は上の縁から下へ負）
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: this.kit.mat.ground.map });
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+      vec2 q = vMapUv, f = abs(fract(q / vec2(3.6, 1.8)) - 0.5) * vec2(3.6, 1.8), px = fwidth(q) + 0.001; float nA = texture2D(map, q * 0.21).g, nB = texture2D(map, q * vec2(0.55, 0.018) + 0.3).g, nC = texture2D(map, q * 0.043 + 0.6).g;
+      vec2 id = floor(q / vec2(3.6, 1.8)); float pan = fract(sin(dot(id, vec2(12.9, 78.2))) * 43758.5), ln = max(1.0 - smoothstep(0.02, 0.03 + px.x, 1.8 - f.x), 1.0 - smoothstep(0.02, 0.03 + px.y, 0.9 - f.y));
+      float drip = smoothstep(0.3, 0.46, nB) * smoothstep(-6.0, -0.2, q.y);
+      diffuseColor.rgb *= (0.86 + 0.16 * pan) * (0.72 + 0.8 * nA) * (0.75 + 0.7 * nC) * (1.0 - 0.38 * drip) * (1.0 - 0.45 * ln) * mix(0.72, 1.0, smoothstep(-7.6, -5.6, q.y));`); };
+    m.customProgramCacheKey = () => 'plazaWall'; this.scene.add(new THREE.Mesh(w.build(), m));
   }
   buildBuildings() {
     const bin = atob((REAL.buildings || YK.buildings).data);
