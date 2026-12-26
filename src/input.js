@@ -95,6 +95,13 @@ export function padButtonMap(s = {}) {
     return { ...m, action, what: m.what.replace(/^[^（]+/, NAME[action]) };
   });
 }
+// 操作のパッドのボタン名（例：決定 → Aボタン）。割り当てが無ければ ''
+export function padLabel(action, s = {}) {
+  const B = { throttle: 'RT', brake: 'LT', left: '左スティック←', right: '左スティック→' };
+  if (B[action]) return B[action];
+  const m = padButtonMap(s).find((x) => x.action === action) || PAD_RSTICK.find((x) => x.action === action);
+  return m ? m.label.replace(/^([ABXY])$/, '$1ボタン') : '';
+}
 // トリガーを軸で読むか（auto：標準配置でなく、軸2・5 が −1（離した位置）にあるのを一度見たら）
 export function padUsesAxes(p, mode, seen) {
   if (mode === 'axis') return true;

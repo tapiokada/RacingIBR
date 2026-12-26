@@ -1,4 +1,5 @@
 // Story：街を流す（エンカウントバトル）
+import { padLabel } from '../input.js';
 import { rivalInfo, rematchReward, rivalStars } from '../data/rivalmeta.js';
 import { rivalHint, hintBox } from '../data/hints.js';
 import { nringAreaItem } from './nringfree.js';
@@ -876,6 +877,7 @@ export class TownMode {
 }
 
 export function keyName(game, action) {
+  if (game.input?.padActive?.()) { const b = padLabel(action, game.settings); if (b) return b; } // パッドを使っているとき：ボタンの名前
   const code = game.settings.keys[action] || '';
   return code.replace(/^Key/, '').replace(/^Digit/, '');
 }

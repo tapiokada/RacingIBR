@@ -2,6 +2,7 @@
 //   CITY_BATTLE … バトルコースを流すライバル・パッシングしてスタンディングスタートのバトル（クラスに混ぜる。applyCityBattle）
 //   CityLife    … 店（GS・パーツショップ）・依頼・名所めぐり・関西遠征の場面。モードの enter / update / pause / exit から呼ぶ
 // モード（host）に要るもの：game・opts・session・P・hud・paused・leaving・dialog・bt・remake(opts)（同じ街を作り直す）
+import * as THREE from 'three';
 import { el, Menu, panel } from '../ui/ui.js';
 import { rivalInfo } from '../data/rivalmeta.js';
 import { CARS } from '../data/cars.js';
@@ -9,7 +10,7 @@ import { titleText } from '../data/titles.js';
 import { LAYOUTS } from '../data/map.js';
 import { getCoursePath } from '../physics/track.js';
 import { RaceAI } from '../ai.js';
-import { saveGame, autoSave, loadSlot, SAVE_SLOTS, winsText, fmtMoney, fmtTime } from '../save.js';
+import { activeCar, saveGame, autoSave, loadSlot, SAVE_SLOTS, winsText, fmtMoney, fmtTime } from '../save.js';
 import { openShop } from '../ui/shop.js';
 import { BattleMode, snapGapOf } from './battle.js';
 import { RIVAL_METHODS } from './rivalbattle.js';
@@ -18,16 +19,26 @@ import { cruiseReady, cruisePath, toCruise } from './cityCruise.js';
 import { citySpot, cityRoute } from './cityRoute.js';
 import { CITY_POIS, SIGHTS, SIGHT_COLOR, SIGHT_PRIZE, sightName, sightAnchor } from '../data/cityPoi.js';
 import { seenSights, sightAt, markSight, sightPrize, syncSights } from './citySights.js';
-import { QUEST_TYPES, QUEST_START_R, STAR_COLOR, questTick, postedQuests, questLimit, questMarker, disposeMarker, pulseMarker, questTalk, QuestRunner, showQuestResult } from './quest.js';
+import { QUEST_TYPES, QUEST_START_R, QUEST_GOAL_R, STAR_COLOR, questTick, postedQuests, questLimit, questMarker, disposeMarker, pulseMarker, questTalk, QuestRunner, showQuestResult } from './quest.js';
 import { QUEST_RIVALS } from '../data/quests.js';
 import { storyNotices } from './story.js';
 import { goalInfo, pauseMenu } from './common.js';
 import { kansaiGoal, kansaiState } from '../data/kansai.js';
-import { kansaiNotice, kansaiContractNotice, openKansaiRace, KANSAI_COLOR } from './kansai.js';
+import { kansaiNotice, openKansaiRace, playScene, KANSAI_COLOR } from './kansai.js';
+import { rivalHint, hintBox } from '../data/hints.js';
+import { PART_BY_ID } from '../data/parts.js';
+import { CITY_SCENES, nextCityGoal, takeCityGoal, cityProgress } from '../data/cityGoals.js';
+
+// 止まる枠：判定（QUEST_GOAL_R）と同じ大きさの面。中に入ると緑になる（CityLife.drawHud）
+function stopPad(group, y) {
+  const m = new THREE.Mesh(new THREE.CircleGeometry(QUEST_GOAL_R, 40), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.2, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.y = y + 0.06; group.add(m); return m;
+}
 
 export const CITY_NAME = { yokohama: '南横浜', amagasaki: '尼崎' };
 const POI_R = 8; // 店・依頼主の目印の判定[m]（ほかの街と同じ）
 const POI_COLOR = { gs: '#2ee6a8', shop: '#b388ff' };
+export const CITY_LEGEND = [[POI_COLOR.gs, 'GS（給油・セーブ）'], [POI_COLOR.shop, 'SHOP'], [STAR_COLOR, '★ 依頼主'], [SIGHT_COLOR, '？ まだの名所']]; // 地図の凡例に足す分（ストーリー）
 const LAYOUT_PRE = { yokohama: 'yk', amagasaki: 'ama' };
 
 // 公道バトルに使うコース（順走・逆走）
@@ -83,6 +94,7 @@ export const CITY_BATTLE = {
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-car' }, `${CARS[r.car].name}　（${CARS[r.car].ref}）`),
       el('div', { class: 'hint' }, rivalInfo(this.game.story, r)), // 強さの★と賞金（B6）
+      hintBox(el, rivalHint(this.game.story, r, activeCar(this.game.story), { layoutKey: layout.key }), true), // 3連敗中の相手の手がかり（M7）
       el('div', { class: 'enc-line' }, `「${r.lines.meet}」`),
       el('div', { class: 'enc-vs' },
         el('div', {}, el('small', {}, 'YOU'), el('b', {}, String(this.P.car.spec.rating)), this.game.story?.titles ? el('small', { class: 'enc-title' }, `『${titleText(this.game.story)}』`) : null),
@@ -132,6 +144,7 @@ export class CityLife {
   enter() {
     const g = this.h.game, st = this.st;
     this.pois = CITY_POIS[this.area].map((p) => ({ ...p, ...citySpot(this.area, p), name: p.name }));
+    if (this.h.city) { this.h.city.jobs = () => this.jobs(); this.h.city.maskPlace = (p) => this.maskPlace(p); }
     if (this.h.city) this.h.city.pois = () => this.pois.map((p) => ({ label: p.name, sub: p.type === 'shop' ? 'パーツ・中古車' : '給油・セーブ', x: p.x, z: p.z })); // 行き先ナビ（ui/cityGuide.js）の「GS・ショップ」
     this.markers = this.pois.map((p) => this.addMarker(p.short, POI_COLOR[p.type], p, 4));
     this.sights = SIGHTS[this.area].map((s) => ({ ...s, name: sightName(this.area, s), ...citySpot(this.area, sightAnchor(this.area, s)) }));
@@ -146,13 +159,40 @@ export class CityLife {
     this.notices();
   }
 
-  // 知らせ：名所の賞金 → 関西遠征の場面 → 手がかり・部の切り替わり・スポンサーなど（街と同じ）
+  // 知らせ：名所の賞金 → 街の締めの目標 → 関西遠征の場面 → 初めての案内 → 手がかり・部の切り替わり・スポンサーなど（街と同じ）
   notices() {
     if (!this.story || this.h.dialog || this.h.quest || this.h.bt || this.h.leaving) return;
     if (this.prizeDialog()) return;
     const next = () => { this.buildQuests(); this.notices(); };
-    if (kansaiContractNotice(this.h.game, this.h, next) || kansaiNotice(this.h.game, this.h, this.area, next)) return;
+    if (this.goalNotice(next) || (this.area === 'amagasaki' && kansaiNotice(this.h.game, this.h, this.area, next)) || this.firstHelp(next)) return;
     storyNotices(this.h.game, this.h);
+  }
+
+  // 締めの目標（横浜最速の2人・尼崎の8人・街の依頼の全達成）：短い場面と褒美
+  goalNotice(next) {
+    const st = this.st, h = this.h, g = h.game, G = nextCityGoal(st, this.area);
+    if (!G) return false;
+    const prize = [`賞金 ${fmtMoney(G.money)}`, ...(G.part ? [`限定パーツ「${PART_BY_ID[G.part].name}」（ガレージで装着）`] : [])];
+    const take = () => { if (takeCityGoal(st, G)) autoSave(st); g.audio.beep(1320, 0.4, 0.2); };
+    if (G.scene) playScene(g, h, CITY_SCENES[G.scene], prize, () => { take(); h.hud.flash(CITY_SCENES[G.scene].title, 3, prize.join('　')); next(); });
+    else {
+      take();
+      this.dialogMenu(G.title, [G.text], (close) => [{ label: 'OK', action: () => { close(); next(); } }]);
+      h.dialog.querySelector('.menu')?.before(el('div', { class: 'reward' }, prize.join('　')));
+    }
+    return true;
+  }
+  // 初めてこの街に来たとき：できること3つ（1回だけ）
+  firstHelp(next) {
+    const st = this.st, g = this.h.game;
+    if (st.cityHelp?.[this.area]) return false;
+    (st.cityHelp ||= {})[this.area] = 1;
+    this.dialogMenu(`${this.name}でできること`, [
+      `1．地図の紫の線（バトルコース）を走ると、ライバルが現れます。後ろにつけて ${keyName(g, 'flash')}（パッシング）で、バトルを申し込めます`,
+      `2．★は依頼主です。光の輪の中で止まって ${keyName(g, 'interact')} で話を聞けます`,
+      `3．行き先は、ポーズ（${g.input?.padActive?.() ? 'Start' : 'Esc'}）の「行き先を選ぶ」から。給油とセーブは GS（緑の印）で`,
+    ], (close) => [{ label: 'わかった', action: () => { close(); next(); } }]);
+    return true;
   }
 
   addMarker(text, color, p, r) {
@@ -186,7 +226,8 @@ export class CityLife {
     if (h.leaving || h.dialog) return;
     this.checkSight();
     if (h.quest) {
-      h.hud.prompt.style.display = 'none';
+      const warn = h.entryNear ? '首都高に入ると、この依頼は中止になります' : ''; // 南横浜の新山下入口（yokofree.js の checkEntry）
+      h.hud.prompt.textContent = warn; h.hud.prompt.style.display = warn ? 'block' : 'none';
       const res = h.quest.runner.update(dt);
       if (res) this.endQuest(res);
       return;
@@ -204,6 +245,10 @@ export class CityLife {
       else if (Q) { text = slow ? `${key}：依頼を聞く（${Q.q.client.name}「${Q.q.title}」）` : `依頼主 ${Q.q.client.name}　— 停車してください`; act = () => this.openQuest(Q.q); }
       else if (p && !this.story) { text = p.type === 'shop' ? (slow ? `${key}：${p.name}（セッティング）` : `${p.name}　— 停車してください`) : `${p.name}　— 給油・セーブはストーリーで使えます`; act = p.type === 'shop' ? () => h.openSetting() : null; }
       else if (p) { text = slow ? `${key}：${p.name}に入る（${p.type === 'shop' ? 'パーツ・中古車' : '給油・セーブ'}）` : `${p.name}　— 停車してください`; act = () => (p.type === 'shop' ? this.openShopMenu(p) : this.openGS(p)); }
+    }
+    if (!text && this.story && !h.bt) { // パッシングが届く相手（申し込みは rivalbattle.js の updateRivalBattle）
+      const e = h.findFlashTarget();
+      if (e) text = `${keyName(g, 'flash')}：${e.rival.name}にバトルを申し込む`;
     }
     h.hud.prompt.textContent = text;
     h.hud.prompt.style.display = text ? 'block' : 'none';
@@ -283,18 +328,19 @@ export class CityLife {
       const s = stops[k], p = citySpot(this.area, s), r = cityRoute(this.area, from, s), n = r?.pts.length || 0;
       // 着く向きの左車線に置く
       if (n > 1) { const a = r.pts[Math.max(0, n - 4)], b = r.pts[n - 1]; if ((b.x - a.x) * Math.sin(p.h) + (b.z - a.z) * Math.cos(p.h) < 0) Object.assign(p, citySpot(this.area, { ...s, flip: !s.flip })); }
-      disposeMarker(this.goalMarker);
-      this.goalMarker = this.addMarker(s.label, QUEST_TYPES[q.type].color, p, 5);
+      disposeMarker(this.goalMarker); this.goalPad = null;
+      this.goalMarker = this.addMarker(s.label, QUEST_TYPES[q.type].color, p, QUEST_GOAL_R - 1); // 輪の大きさ＝止まる枠（quest.js の判定と同じ）
+      if (QUEST_TYPES[q.type].stop) this.goalPad = stopPad(this.goalMarker, p.y || 0);
       rq.goal = { ...s, x: p.x, z: p.z, label: stops.length > 1 ? `${s.label}（${k + 1}/${stops.length}）` : s.label };
       from = s;
-      h.city?.nav.setTarget({ x: p.x, z: p.z, label: s.label }); // 行き先ナビ：道順と次の曲がり角
+      h.city?.nav.setTarget({ x: p.x, z: p.z, label: s.label, hold: QUEST_TYPES[q.type].stop ? QUEST_GOAL_R : 1 }); // 行き先ナビ：道順と次の曲がり角（hold：依頼が終わるまで案内を消さない）
       return rq.goal;
     };
     setGoal();
     const opts = { entry: h.P, hud: h.hud, goal: rq.goal, limit };
     const runner = new QuestRunner(g, rq, opts);
     if (q.stops) opts.passGoal = () => {
-      if (!(runner.goalDist() < 12 && h.P.car.speed < 1.5)) return false;
+      if (!(runner.goalDist() < QUEST_GOAL_R && h.P.car.speed < 1.5)) return false;
       runner.chat(null, stops[k].line); g.audio.beep(1180, 0.12, 0.12);
       if (++k >= stops.length) return true;
       runner.o.goal = h.quest.goal = setGoal(); runner.saidNear = false;
@@ -306,15 +352,16 @@ export class CityLife {
     h.hud.flash(QUEST_TYPES[q.type].name, 1.8, q.title);
   }
 
-  abortQuest(reason) { const r = this.h.quest?.runner; if (r) this.endQuest({ ok: false, reason, time: r.t, remain: 0, gauge: r.gauge, hits: r.hits }); }
+  // 途中でやめる。戻り値：やめた依頼の名前（無ければ ''）
+  abortQuest(reason) { const r = this.h.quest?.runner, t = this.h.quest?.src.title || ''; if (r) this.endQuest({ ok: false, reason, time: r.t, remain: 0, gauge: r.gauge, hits: r.hits }); return t; }
 
   endQuest(res) {
     const h = this.h, Q = h.quest;
     h.quest = null;
     Q.runner.dispose(); h.city?.nav.clear();
-    disposeMarker(this.goalMarker); this.goalMarker = null;
+    disposeMarker(this.goalMarker); this.goalMarker = this.goalPad = null;
     h.hud.tc.innerHTML = ''; h.hud.tr.innerHTML = '';
-    if (h.leaving) { showQuestResult(h.game, Q.src, res, () => {}); return; }
+    if (h.leaving) return; // 街を出るとき：移った先で「依頼を中止しました」と出す（yokofree.js の checkEntry）
     this.hold();
     h.dialog = showQuestResult(h.game, Q.src, res, () => { this.release(); this.buildQuests(); this.notices(); });
   }
@@ -365,24 +412,36 @@ export class CityLife {
     this.h.dialog = true;
     openKansaiRace(this.h.game, { pos: { ...this.pose(), area: this.area }, back: (o) => this.h.remake({ story: true, speed: 0, ...o }), onCancel: () => this.release() });
   }
-  raceItem() { return this.area === 'amagasaki' && this.story && kansaiState(this.st).step === 3 ? [{ label: 'SAKABE CIRCUIT 招待レース', sub: '関西遠征：8台・決勝2周・参加費なし。優勝すると蛸島ベアリングと契約（相手のコテツは 1周 2分50秒台）', action: () => { this.h.paused = false; this.openRace(); } }] : []; }
+  // 行き先ナビ：依頼主と招待レースの受付
+  jobs() {
+    if (!this.story || this.h.quest) return [];
+    return [...(this.kMarker ? [{ label: 'SAKABE 招待レースの受付', sub: '関西遠征', x: this.kMarker.x, z: this.kMarker.z }] : []), ...this.qMarkers.map((m) => ({ label: `★ ${m.q.client.name}`, sub: `依頼「${m.q.title}」　報酬 ${fmtMoney(m.q.reward)}〜`, x: m.x, z: m.z }))];
+  }
+  // 名所めぐりでまだ見つけていない所は、行き先の一覧でも名前を伏せる
+  maskPlace(p) { const s = this.sights.find((x) => x.name === p.label); return s && !seenSights()[s.id] ? { ...p, label: '？？？', sub: s.hint, hidden: true } : p; }
+  raceItem() { return this.area === 'amagasaki' && this.story && kansaiState(this.st).step === 3 ? [{ label: 'SAKABE CIRCUIT 招待レース', sub: '関西遠征：8台・決勝2周・参加費なし。相手はあなたの車に合わせて絞られる。コテツより前でゴールすれば契約', action: () => { this.h.paused = false; this.openRace(); } }] : []; }
   questItem() { return this.h.quest ? [{ label: '依頼をあきらめる', sub: '失敗扱い（依頼は残ります）', action: () => { this.h.paused = false; this.abortQuest('途中であきらめた'); } }] : []; }
 
   // ---- 画面 ----
   // 今の目標：依頼 → 本編 → 部の目標。関西遠征の途中は、その下に寄り道の1行
   goal() { return goalInfo(this.st, { area: this.area, quest: this.h.quest, entries: this.h.session.entries }); }
-  sideGoal() { const t = kansaiGoal(this.st, this.area); return t && !this.h.quest ? `<div class="hud-goal">寄り道：${t}</div>` : ''; }
+  sideGoal() {
+    if (this.h.quest) return '';
+    const t = kansaiGoal(this.st, this.area), P = cityProgress(this.st, this.area), seen = seenSights(), S = [this.sights.filter((s) => seen[s.id]).length, this.sights.length];
+    const cell = (n, [a, b]) => `${n} <b>${a}/${b}</b>`;
+    return `${t ? `<div class="hud-goal">寄り道：${t}</div>` : ''}<div class="city-prog">${cell(`${this.area === 'yokohama' ? '横浜' : '尼崎'}のライバル`, P.rival)}　${cell('依頼', P.quest)}　${cell('名所', S)}</div>`;
+  }
   // ミニマップの点
   mapPois() {
     const h = this.h, seen = seenSights(), c = h.P.car;
-    const out = this.pois.map((p) => ({ x: p.x, z: p.z, color: POI_COLOR[p.type], label: p.type === 'shop' ? 'SHOP' : 'GS' }));
-    for (const s of this.sights) if (!seen[s.id] && Math.hypot(s.x - c.x, s.z - c.z) < 400) out.push({ x: s.x, z: s.z, color: SIGHT_COLOR, label: '？' });
+    const out = this.pois.map((p) => ({ x: p.x, z: p.z, color: POI_COLOR[p.type], label: p.type === 'shop' ? 'SHOP' : 'GS', city: 1 }));
+    for (const s of this.sights) if (!seen[s.id] && Math.hypot(s.x - c.x, s.z - c.z) < 400) out.push({ x: s.x, z: s.z, color: SIGHT_COLOR, label: '？', city: 1 });
     if (h.quest) { if (!h.city?.nav.active) out.push({ x: h.quest.goal.x, z: h.quest.goal.z, color: QUEST_TYPES[h.quest.src.type].color, label: 'GOAL' }); } // ナビの案内中は、ナビが目的地の印を出す
-    else for (const m of this.qMarkers) out.push({ x: m.x, z: m.z, color: STAR_COLOR, label: '★依頼' });
-    if (this.kMarker && !h.quest) out.push({ x: this.kMarker.x, z: this.kMarker.z, color: KANSAI_COLOR, label: '招待レース' });
+    else for (const m of this.qMarkers) out.push({ x: m.x, z: m.z, color: STAR_COLOR, label: '★依頼', city: 2 });
+    if (this.kMarker && !h.quest) out.push({ x: this.kMarker.x, z: this.kMarker.z, color: KANSAI_COLOR, label: '招待レース', city: 3 });
     return out;
   }
-  drawHud() { if (this.h.quest) this.h.quest.runner.drawHud(); }
+  drawHud() { const Q = this.h.quest; if (!Q) return; Q.runner.drawHud(); if (this.goalMarker && this.goalPad) { const on = Q.runner.goalDist() < QUEST_GOAL_R; this.goalPad.material.color.set(on ? '#3ddc6a' : QUEST_TYPES[Q.src.type].color); this.goalPad.material.opacity = on ? 0.42 : 0.2; } }
 
   exit() {
     const h = this.h;

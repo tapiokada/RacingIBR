@@ -146,7 +146,7 @@ const run = (st, evs) => { for (const e of evs) logTeamEvent(G(st), e); };
 }
 // 組み合わせの数・文字数・まだの特別称号の名前を出さない
 {
-  ok(TT.COMBOS === 204 && TT.COMBOS === TT.PREFIXES.length * TT.NOUNS.length && TT.PREFIXES.length === 12 && TT.NOUNS.length === 17 && TT.SPECIALS.length === 9, `組み合わせ ${TT.COMBOS}通り（接頭語 ${TT.PREFIXES.length}・本体 ${TT.NOUNS.length}・特別 ${TT.SPECIALS.length}）`);
+  ok(TT.COMBOS === 204 && TT.COMBOS === TT.PREFIXES.length * TT.NOUNS.length && TT.PREFIXES.length === 12 && TT.NOUNS.length === 17 && TT.SPECIALS.length === 12, `組み合わせ ${TT.COMBOS}通り（接頭語 ${TT.PREFIXES.length}・本体 ${TT.NOUNS.length}・特別 ${TT.SPECIALS.length}）`);
   const long = TT.ALL_TITLES.filter((d) => [...d.name].length > 12);
   ok(!long.length, `どの称号も 12 文字以内${long.length ? `（${long.map((d) => d.name)}）` : ''}`);
   ok(new Set(TT.ALL_TITLES.map((d) => d.name)).size === TT.ALL_TITLES.length && new Set(TT.ALL_TITLES.map((d) => d.id)).size === TT.ALL_TITLES.length, '名前・id の重複なし');

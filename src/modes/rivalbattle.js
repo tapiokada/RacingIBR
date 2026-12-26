@@ -31,6 +31,14 @@ import { addPart, fmtMoney, fmtTime, activeCar } from '../save.js';
 import { Countdown } from './common.js';
 import { lanePose } from '../physics/circuit.js';
 
+// 画面の文字の枠（0.2秒ごとに測る）
+function hudBoxes(m) {
+  const now = performance.now(), H = m.hud;
+  if (m.boxT && now - m.boxT < 200) return m.boxes;
+  m.boxT = now;
+  const L = [H.tl, H.tc, H.tr, m.city.box, H.map, ...(H.msgT > 0 ? [H.msg, H.sub] : []), ...(m.city.cardT > 0 ? [m.city.card] : []), ...(H.prompt.style.display === 'block' ? [H.prompt] : [])];
+  return (m.boxes = L.map((x) => x?.getBoundingClientRect()).filter((r) => r && r.width > 0 && r.height > 0));
+}
 export const AUTO_V = 80 / 3.6; // パッシング後の自動走行（並走）の速度
 export const MAX_HWY_RIVALS = 3; // 同時に流しているライバルの数
 export const CRUISE = [70, 95]; // ライバルの巡航速度[km/h]
@@ -440,16 +448,18 @@ export const RIVAL_METHODS = {
 
   updateLabels() {
     const cam = this.game.rig.camera, P = this.P.car;
+    const boxes = this.city && this.session.entries.some((e) => e.label) ? hudBoxes(this) : []; // 街：画面の文字（左上・右上・案内・お知らせ）に重なる名札は隠す
     for (const e of this.session.entries) {
       if (!e.label) continue;
       const d = Math.hypot(e.car.x - P.x, e.car.z - P.z);
       v3.set(e.car.x, e.car.y + 2.4, e.car.z).project(cam);
-      const vis = d < 140 && v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1 && !(this.bt && this.bt.phase === 'race');
+      const vis = d < 140 && v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1 && !(this.bt && this.bt.phase === 'race') && !this.quest;
       e.label.style.display = vis ? 'block' : 'none';
       if (vis) {
         e.label.style.left = `${((v3.x + 1) / 2) * window.innerWidth}px`;
         e.label.style.top = `${((1 - v3.y) / 2) * window.innerHeight}px`;
         e.label.style.opacity = String(Math.max(0.3, 1 - d / 140));
+        if (boxes.length) { const r = e.label.getBoundingClientRect(); e.label.style.visibility = boxes.some((b) => r.left < b.right + 6 && r.right > b.left - 6 && r.top < b.bottom + 4 && r.bottom > b.top - 4) ? 'hidden' : ''; }
         e.label.classList.toggle('near', d < 75 && !(e.cool > 0));
       }
     }

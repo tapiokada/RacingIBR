@@ -1,7 +1,7 @@
 // 名所めぐりのデータ（import なし。称号 titles.js からも読む）
 // 名所めぐり：名所の近くの道を、ゆっくり（SIGHT_KMH 以下）通ると記録。place は YOKO_PLACES・AMA_PLACES の鍵（名前と位置はそちらに合わせる）。at：近い道が街の道とつながっていないとき、代わりに使う位置
 export const SIGHT_R = 38, SIGHT_KMH = 60;
-export const SIGHT_PRIZE = { yokohama: 300000, amagasaki: 250000 };
+export const SIGHT_PRIZE = { yokohama: 450000, amagasaki: 400000 };
 export const SIGHT_COLOR = '#ff8ad8';
 export const SIGHTS = {
   yokohama: [

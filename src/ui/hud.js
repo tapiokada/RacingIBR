@@ -275,6 +275,19 @@ export class Hud {
     c.fillStyle = city ? 'rgba(12,20,34,0.88)' : 'rgba(5,10,20,0.6)'; // 街の地図は地形を塗るので、うしろの景色が透けないように
     c.beginPath(); c.roundRect(0, 0, W, H, 14); c.fill();
     c.lineCap = 'round'; c.lineJoin = 'round';
+    // 街の地図の文字：重ならないように、大事な物（目的地 → 招待レース・依頼主 → 店 → 名所 → 地区名）から場所を取る。上に置けなければ下、どちらも無理なら印だけ
+    const used = [[W / 2 - 9, H / 2 - 9, W / 2 + 9, H / 2 + 9]], at = new Map();
+    const spot = (t, x, y) => { const w = c.measureText(t).width / 2 + 2, b = [x - w, y - 7, x + w, y + 7]; if (used.some((u) => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1])) return false; used.push(b); return true; };
+    if (city) {
+      c.font = 'bold 12px sans-serif';
+      for (const p of pois) if (!p.goal) { const [x, y] = P(p.x, p.z); if (x > -4 && x < W + 4 && y > -4 && y < H + 4) used.push([x - 5, y - 5, x + 5, y + 5]); }
+      for (const p of [...pois].sort((a, b) => (b.goal ? 9 : b.city ?? 2) - (a.goal ? 9 : a.city ?? 2))) {
+        let [x, y] = P(p.x, p.z); if (p.goal) { x = Math.max(12, Math.min(W - 12, x)); y = Math.max(12, Math.min(H - 12, y)); } else if (x < 0 || x > W || y < 0 || y > H) continue;
+        const w = c.measureText(p.label).width / 2 + 4, lx = Math.max(w, Math.min(W - w, x)), up = y - 13, dn = y + (p.goal ? 17 : 13);
+        const ly = up > 8 && spot(p.label, lx, up) ? up : dn < H - 8 && spot(p.label, lx, dn) ? dn : p.goal ? (up > 8 ? up : dn) : null;
+        if (ly != null) at.set(p, [lx, ly + 4]);
+      }
+    }
     if (city) {
       city.draw(c, px, pz, sc, rot, this.mapCur || null);
       if (this.mapRoute) { // 道順
@@ -282,9 +295,9 @@ export class Hud {
         c.strokeStyle = 'rgba(30,20,0,0.9)'; c.lineWidth = centered ? 7.5 : 5; path();
         c.strokeStyle = ROUTE_COL; c.lineWidth = centered ? 4.5 : 3; path();
       }
-      if (centered && citySpan >= 600) { // 地区名（薄く）
+      if (centered && citySpan >= 600) { // 地区名（薄く）。店・依頼などの文字と重なる所は出さない
         c.font = 'bold 12px sans-serif'; c.textAlign = 'center'; c.lineWidth = 2.5; c.strokeStyle = 'rgba(5,10,20,0.75)'; c.fillStyle = 'rgba(160,214,255,0.85)';
-        for (const D of city.names) { const [x, y] = P(D.x, D.z); if (x < 18 || x > W - 18 || y < 12 || y > H - 18 || Math.hypot(x - W / 2, y - H / 2) < 22) continue; c.strokeText(D.name, x, y); c.fillText(D.name, x, y); }
+        for (const D of city.names) { const [x, y] = P(D.x, D.z); if (x < 18 || x > W - 18 || y < 12 || y > H - 18 || Math.hypot(x - W / 2, y - H / 2) < 22 || !spot(D.name, x, y - 4)) continue; c.strokeText(D.name, x, y); c.fillText(D.name, x, y); }
       }
     } else if (this.mapLines) {
       c.strokeStyle = 'rgba(200,220,255,0.8)'; c.lineWidth = Math.max(2, lw * 0.6);
@@ -320,6 +333,7 @@ export class Hud {
         c.stroke();
       }
     }
+    const cityText = (p) => { const q = at.get(p); if (!q) return; c.lineWidth = 3; c.strokeStyle = 'rgba(5,10,20,0.85)'; c.strokeText(p.label, q[0], q[1]); c.fillText(p.label, q[0], q[1]); };
     for (const p of pois) {
       let [x, y] = P(p.x, p.z);
       if (p.goal) {
@@ -334,12 +348,12 @@ export class Hud {
           c.strokeStyle = p.color; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke();
           c.fillStyle = p.color; c.beginPath(); c.arc(x, y, 3, 0, Math.PI * 2); c.fill();
         }
-        c.fillStyle = '#ffd08a'; c.font = `bold ${city ? 12 : 10}px sans-serif`; c.textAlign = 'center'; const lm = city ? c.measureText(p.label).width / 2 + 5 : 16; if (city) { c.lineWidth = 3; c.strokeStyle = 'rgba(5,10,20,0.85)'; c.strokeText(p.label, Math.max(lm, Math.min(W - lm, x)), y > 20 ? y - 12 : y + 20); } c.fillText(p.label, Math.max(lm, Math.min(W - lm, x)), y > 20 ? y - 12 : y + 20);
+        c.fillStyle = '#ffd08a'; c.font = `bold ${city ? 12 : 10}px sans-serif`; c.textAlign = 'center'; if (city) { cityText(p); continue; } const lm = 16; c.fillText(p.label, Math.max(lm, Math.min(W - lm, x)), y > 20 ? y - 12 : y + 20);
         continue;
       }
       c.fillStyle = p.color; c.beginPath(); c.arc(x, y, 6, 0, Math.PI * 2); c.fill();
       if (p.ring) { c.strokeStyle = '#ffd54a'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 10, 0, Math.PI * 2); c.stroke(); } // 手がかりの依頼（B7。噂の相手と同じ黄色の輪）
-      c.fillStyle = '#fff'; c.font = `bold ${city ? 12 : 10}px sans-serif`; c.textAlign = 'center'; if (city) { c.lineWidth = 3; c.strokeStyle = 'rgba(5,10,20,0.85)'; c.strokeText(p.label, x, y - (p.ring ? 13 : 9)); } c.fillText(p.label, x, y - (p.ring ? 13 : 9));
+      c.fillStyle = '#fff'; c.font = `bold ${city ? 12 : 10}px sans-serif`; c.textAlign = 'center'; if (city) { cityText(p); continue; } c.fillText(p.label, x, y - (p.ring ? 13 : 9));
     }
     // 重なったときは、倒した相手がいちばん奥・未対戦が手前。自車（self）は最後に、大きく白い縁取りで
     const ord = (k) => (k.self ? 3 : k.color === MAP_COLORS.fresh ? 2 : k.color === MAP_COLORS.defeated ? 0 : 1);

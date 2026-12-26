@@ -14,7 +14,7 @@ import { areaOpen, areaLockText, kansaiOpen, shutoOpen } from '../data/storypart
 import { amaSpawn, AMA_PLACES } from '../render/amagasaki.js';
 import { TitleMode } from './title.js';
 import { MAX_HWY_RIVALS } from './rivalbattle.js';
-import { applyCityBattle, cityTracks, CityLife } from './cityStory.js';
+import { applyCityBattle, cityTracks, CityLife, CITY_LEGEND } from './cityStory.js';
 import { TownMode, keyName } from './town.js';
 import { GarageMode } from './garage.js';
 import { ShutoFreeMode, paPose } from './shutofree.js';
@@ -69,7 +69,7 @@ export class AmaFreeMode {
     this.city = new CityGuide(this, { area: 'amagasaki', courses: cityCourses('amagasaki', (L) => L.course.amaBattle), spots: AMA_SPOTS, places: AMA_SIGHTS, rivals: !!o.story }); // 地図・地区名と通り名・行き先ナビ・コースの案内
     this.hud.setLegend([[MAP_COLORS.self, '自車'], [COURSE_COL, 'コース', 'line'], [ROUTE_COL, '道順', 'line']], keysOf('mapZoom', g.settings));
     this.session.onReset = () => this.hud.flash('RESET', 0.8);
-    if (o.story) this.hud.setLegend([[MAP_COLORS.self, '自車'], [MAP_COLORS.fresh, '未対戦'], [MAP_COLORS.defeated, '倒した'], [MAP_COLORS.lost, '負けた'], ['#ff8c1a', '目標', 'ring'], [COURSE_COL, 'バトルコース', 'line'], [ROUTE_COL, '道順', 'line']], keysOf('mapZoom', g.settings)); // マップの凡例（B4）
+    if (o.story) this.hud.setLegend([[MAP_COLORS.self, '自車'], [MAP_COLORS.fresh, '未対戦'], [MAP_COLORS.defeated, '倒した'], [MAP_COLORS.lost, '負けた'], ['#ff8c1a', '目標', 'ring'], [COURSE_COL, 'バトルコース', 'line'], [ROUTE_COL, '道順', 'line'], ...CITY_LEGEND], keysOf('mapZoom', g.settings)); // マップの凡例（B4）
     this.hud.flash(o.message || (o.story ? '尼崎' : '尼崎タウン'), 2, o.story ? `バトルコース（地図の紫の線）に現れるライバルの後ろでパッシング（${keyName(g, 'flash')}）してバトル` : 'FREE RUN　JR尼崎駅北口〜潮江〜上坂部・塚口を自由に走行　Escでメニュー');
     // ストーリー：ライバル・バトル／どちらも：店・名所めぐり（cityStory.js）
     this.labels = el('div', { class: 'labels' });
@@ -82,6 +82,7 @@ export class AmaFreeMode {
   }
 
   get cityArea() { return 'amagasaki'; }
+  get guideCtx() { return this.opts.story ? 'town' : 'free'; } // 操作ガイド：ストーリーではパッシング・決定も
   carOpts() { const o = this.opts; return o.story ? { story: true } : { carId: o.carId, equipped: o.equipped, color: o.color, setup: o.setup, setupKey: o.setupKey }; }
   remake(o) { return new AmaFreeMode(this.game, { ...this.carOpts(), ...o }); }
 

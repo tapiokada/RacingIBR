@@ -701,3 +701,8 @@ input[type=range] { width: 200px; accent-color: var(--pink); }
 .ui-root:has(> .screen.dialog) .city-card, .ui-root:has(> .screen.dialog) .city-nav { visibility: hidden; }
 .hud-legend i.line { width: 14px; height: 4px; border-radius: 2px; }
 .has-city .hud-tl { max-width: calc((35vw - 40px) / var(--hud, 1.3)); box-sizing: border-box; } /* 目標の長い文がナビ・ミラーの下に入らないように折り返す */
+/* 南横浜・尼崎：大きい文字の下の説明は、明るい背景でも読めるように下地を敷く。進み具合・止まる枠・招待レースの助言 */
+.has-city .hud-submsg:not(:empty) { color: #eafcff; background: rgba(5, 10, 20, .78); padding: 5px 16px; border-radius: 8px; max-width: 92vw; white-space: normal; width: max-content; text-align: center; box-sizing: border-box; }
+.hud-tl .city-prog { margin-top: 4px; font-size: 12px; color: #dfe8f0; } .hud-tl .city-prog b { color: #ffe14a; font-variant-numeric: tabular-nums; }
+.q-stop.in { color: #0b1a10; background: #3ddc6a; border-radius: 6px; padding: 2px 8px; margin-top: 2px; }
+.kansai-advice { margin: 8px auto; }
