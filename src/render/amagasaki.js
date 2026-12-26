@@ -315,6 +315,7 @@ export class AmagasakiWorld {
     while (k < n) {
       const t = I[k], h0 = I[k + 1] / 10, m = I[k + 2]; k += 3;
       const pts = []; for (let j = 0; j < m; j++) { pts.push([I[k] / 10, I[k + 1] / 10]); k += 2; }
+      if (m < 3) continue; // 点数 0：道に重なって残らなかった物の印（順番と数は amagasaki_real.js と同じに保つ）
       let cx = 0, cz = 0; for (const p of pts) { cx += p[0]; cz += p[1]; } cx /= m; cz /= m;
       let h = h0;
       // ランドマークの建物は高さ・見た目を調整

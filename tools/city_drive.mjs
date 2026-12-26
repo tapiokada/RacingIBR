@@ -32,6 +32,8 @@ function lineOf(area, pts, S, stop) {
     return { x: p.x + nx * best.o, z: p.z + nz * best.o, y: p.y };
   });
   P.splice(0, P.length, ...L); smooth(5);
+  // ならしたあと、角の内側の縁に寄りすぎた所を戻す（狭い通りの直角の角）
+  for (let r = 0; r < 4; r++) { for (const p of P) { corr.levelY = p.y; const f = (x, z) => corr.query(x, z).d; let d = f(p.x, p.z); for (let t = 0; t < 6 && d > -1.35; t++) { let b = null; for (let k = 0; k < 8; k++) { const x = p.x + Math.cos(k * 0.785) * 0.2, z = p.z + Math.sin(k * 0.785) * 0.2, e = f(x, z); if (e < d - 0.01 && (!b || e < b.e)) b = { x, z, e }; } if (!b) break; p.x = b.x; p.z = b.z; d = b.e; } } smooth(1); }
   const n = P.length, v = new Array(n).fill(S.v / 3.6);
   for (let i = 3; i < n - 3; i++) { const a = P[i - 3], b = P[i], c = P[i + 3], h = Math.atan2((b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z)), k = Math.abs(h) / Math.hypot(c.x - b.x, c.z - b.z); v[i] = Math.min(v[i], Math.max(3.5, Math.sqrt(S.lat / Math.max(1e-4, k)))); }
   if (stop) v[n - 1] = 0;
