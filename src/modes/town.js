@@ -31,6 +31,7 @@ import { BattleMode, snapGapOf, followGapOf } from './battle.js';
 import { TitleMode } from './title.js';
 import { ShutoFreeMode, lanePose, LINK_SPEED, c1StartPose, c1Visited, paPose } from './shutofree.js';
 import { YokoFreeMode, YOKO_STORY_SPOT } from './yokofree.js';
+import { amaAreaItem } from './amafree.js';
 import { SHUTO5 } from '../physics/circuit.js';
 import { QUEST_RIVALS } from '../data/quests.js';
 import { EQ_COLOR, EQ_START_R, currentEQ, eqSpot, eqObj, openEQ, eqMenuItems, storyNotices } from './story.js';
@@ -603,7 +604,7 @@ export class TownMode {
     const groups = [
       { id: 'run', label: '走る', sub: 'エリア切り替え・サーキットレース・走行会・ライセンスセンター', items: [
       subMenuItem(g, {
-        label: 'エリア切り替え', sub: '東池袋・榛名山・首都高（C1・新環状 大黒PA）・南横浜・ニュルブルクリンクなどへ移動', reopen, beforeOpen: closeMain,
+        label: 'エリア切り替え', sub: '東池袋・榛名山・首都高（C1・新環状 大黒PA）・南横浜・尼崎・ニュルブルクリンクなどへ移動', reopen, beforeOpen: closeMain,
         items: [
           ...Object.values(AREAS).filter((a) => a.id !== this.area && !a.hidden).flatMap((a) => {
             const locked = !areaOpen(st, a.id);
@@ -635,12 +636,14 @@ export class TownMode {
           // 南横浜：首都高の解放後（新環状の新山下出口から入る）
           {
             label: '南横浜', disabled: !shutoOpen(st),
-            sub: !shutoOpen(st) ? `首都高と同じく${areaLockText('yokohama')}` : '新山下（首都高 新環状の出入口）へ移動します。本牧・山下・みなとみらいなどのバトルコースにライバルが現れます（セーブは大黒PA）',
+            sub: !shutoOpen(st) ? `首都高と同じく${areaLockText('yokohama')}` : '新山下（首都高 新環状の出入口）へ移動します。本牧・みなとみらいなどのコースをライバルが流している（GS・ショップ・依頼あり）',
             action: () => {
               this.paused = false; this.leaving = true; this.session.controlsEnabled = false;
               g.transition(() => g.setMode(new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })), 300);
             },
           },
+          // 尼崎：第四部の寄り道「関西遠征」
+          ...amaAreaItem(g, () => { this.paused = false; this.leaving = true; this.session.controlsEnabled = false; }),
           // ニュルブルクリンク 北コース（いつでも行ける。ライバルは勝利数に応じて現れる）
           // 第五部のシーズン中は、ドイツへはスケジュールのドイツ行きの週だけ
           ...(seasonOn(st) ? [] : [nringAreaItem(g, () => { this.paused = false; this.leaving = true; this.session.controlsEnabled = false; })]),

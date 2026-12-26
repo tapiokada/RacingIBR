@@ -28,6 +28,7 @@ import { townRoute, questLimit, postedQuests, questListItems } from './quest.js'
 import { pauseMenu } from './common.js';
 import { hasLicense } from '../data/licenses.js';
 import { teamNotices, teamMenuItem } from './teamui.js';
+import { kansaiNotice } from './kansai.js';
 import { titleMenuItem } from './titleui.js';
 import { scheduleNotices, scheduleMenuItem } from './scheduleui.js';
 import { teamState, acceptOffer, SPONSOR_BY_ID } from '../data/team.js';
@@ -104,7 +105,7 @@ function sceneDialog(g, eq, paras, end, { replay = false, part = '', offset = 0,
   };
   setHint();
   const box = panel(null,
-    el('div', { class: 'q-head' }, el('span', { class: 'q-type', style: { background: EQ_COLOR } }, `本編 ${eq.id}`), el('span', { class: 'q-title' }, eq.title)),
+    el('div', { class: 'q-head' }, el('span', { class: 'q-type', style: { background: EQ_COLOR } }, eq.tag || `本編 ${eq.id}`), el('span', { class: 'q-title' }, eq.title)),
     el('div', { class: 'eq-meta' }, `${eq.place}　／　${eq.type}${part ? `　／　${part}` : ''}${replay ? '　／　回想' : ''}`),
     log, hint);
   // 立ち絵：話している人（本文から推定。data/portraits.js）。地の文では直前の話者を暗く残す
@@ -538,6 +539,7 @@ export function storyNotices(g, town) {
     saveGame(st);
     return true;
   }
+  if (town.area && !town.quest && ['west', 'east'].includes(town.area) && kansaiNotice(g, town, town.area, () => storyNotices(g, town))) return true; // 第四部の寄り道「関西遠征」（kansai.js）
   if (teamNotices(g, town, () => storyNotices(g, town))) return true; // スポンサーの支援金・クラウドファンディング・オファー（第四部から）
   return scheduleNotices(g, town, () => storyNotices(g, town)); // 第五部からのスケジュール（週の結果・ドイツ行き）
 }

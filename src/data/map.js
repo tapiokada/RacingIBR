@@ -45,8 +45,8 @@ const N = {
   // 西一番街（路地。西口通りの途中に接続）
   NI_S: [35.73124, 139.71054], NI_N: [35.73267, 139.71054],
   // 施設（実際の位置に合わせて道路から引き込み）
-  DQ_E: [35.74036, 139.7081], DQ_P: [35.74074, 139.7081], // ドン・キホーテ北池袋店（川越街道の北側）
-  GS_E: [35.73775, 139.71163], GS_P: [35.73775, 139.71207], // ENEOSセルフ池袋SS（川越街道と文化通りの角）
+  DQ_E: [35.74036, 139.7081], DQ_P: [35.74074, 139.7081], // 量販店（架空名：ナイトバザール。川越街道の北側）
+  GS_E: [35.73775, 139.71163], GS_P: [35.73775, 139.71207], // GS（架空名：フクロウ石油。川越街道と文化通りの角）
   // 東池袋エリアへの出口
   K5: [35.73797, 139.71305], EDIT_OUT: [35.72731, 139.70975],
 
@@ -137,8 +137,8 @@ export const WEST_ROADS = [
   { name: '西口ロータリー', lanes: 0, laneW: 9.0, median: 0, shoulder: 0.5, oneway: true, nodes: ['RT_W', 'RT_A0', 'RT_A1', 'RT_B0', 'RT_B1', 'RT_C0', 'RT_C1', 'RT_D0', 'RT_D1', 'RT_W'] },
   { name: '西一番街', lanes: 0, laneW: 5.0, median: 0, shoulder: 0.5, ai: false, alley: true, nodes: ['NI_S', 'NI_N'] },
   // 施設への引き込み・エリア出口（街流しAIは入らない）
-  { name: 'ドン・キホーテ駐車場', lanes: 0, laneW: 8.0, median: 0, shoulder: 0.5, ai: false, nodes: ['DQ_E', 'DQ_P'] },
-  { name: 'ENEOS入口', lanes: 0, laneW: 8.0, median: 0, shoulder: 0.5, ai: false, nodes: ['GS_E', 'GS_P'] },
+  { name: 'ナイトバザール駐車場', lanes: 0, laneW: 8.0, median: 0, shoulder: 0.5, ai: false, nodes: ['DQ_E', 'DQ_P'] },
+  { name: 'フクロウ石油入口', lanes: 0, laneW: 8.0, median: 0, shoulder: 0.5, ai: false, nodes: ['GS_E', 'GS_P'] },
   { name: '首都高5号 北池袋入口', lanes: 0, laneW: 6.0, median: 0, shoulder: 0.5, ai: false, gate: true, nodes: ['HI_A', 'HI_B'] },
   { name: '川越街道（東池袋方面）', lanes: 2, laneW: 3.25, median: 0, shoulder: 0.5, ai: false, gate: true, nodes: ['K4', 'K5'] },
   { name: 'メトロポリタン通り（東池袋方面）', lanes: 1, laneW: 3.25, median: 0, shoulder: 1.5, ai: false, gate: true, nodes: ['EDIT', 'EDIT_OUT'] },
@@ -155,8 +155,8 @@ export const EAST_ROADS = [
   { name: 'サンシャイン60通り', lanes: 1, laneW: 3.0, median: 0, shoulder: 1.5, neon: true, nodes: ['MJ_2', 'S60P2', 'S60P3', 'S60M', 'S60B', 'S60E', 'SC_W'] },
   { name: '特別区道41-50', lanes: 1, laneW: 3.0, median: 0, shoulder: 1.0, nodes: ['MJ_3', 'MJX', 'CK0', 'CK1', 'S60P2'] },
   { name: '東池袋一丁目の路地', lanes: 1, laneW: 3.0, median: 0, shoulder: 1.0, nodes: ['S60P3', 'CK4', 'CK5', 'CK6', 'CK7', 'S60M'] },
-  { name: 'サンシャインシティ外周', lanes: 1, laneW: 3.25, median: 0, shoulder: 1.5, nodes: ['GB1', 'SC_O', 'SC_P', 'SC_A', 'SC_B', 'SC_C', 'SC_W', 'SC_D', 'SC_E', 'SC_F', 'SC_G', 'SC_H', 'SC_I'] },
-  { name: 'サンシャインシティ外周（東）', lanes: 1, laneW: 3.25, median: 0, shoulder: 1.5, nodes: ['SC_K', 'SC_L', 'SC_M', 'J5'] },
+  { name: 'サンライズシティ外周', lanes: 1, laneW: 3.25, median: 0, shoulder: 1.5, nodes: ['GB1', 'SC_O', 'SC_P', 'SC_A', 'SC_B', 'SC_C', 'SC_W', 'SC_D', 'SC_E', 'SC_F', 'SC_G', 'SC_H', 'SC_I'] },
+  { name: 'サンライズシティ外周（東）', lanes: 1, laneW: 3.25, median: 0, shoulder: 1.5, nodes: ['SC_K', 'SC_L', 'SC_M', 'J5'] },
   { name: '都電沿いの道（南池袋）', lanes: 1, laneW: 3.0, median: 0, shoulder: 1.6, smooth: true, nodes: ['MJ_S', 'MS1', 'HOSHINO', 'MS2', 'MS3', 'T435_2'] },
   { name: 'サービスステーション入口', lanes: 0, laneW: 8.0, median: 0, shoulder: 0.5, ai: false, nodes: ['EG_E', 'EG_P'] },
   { name: 'ショップ駐車場', lanes: 0, laneW: 8.0, median: 0, shoulder: 0.5, ai: false, nodes: ['ES_E', 'ES_P'] },
@@ -177,8 +177,8 @@ for (const r of EAST_ROADS) if (!r.gate && r.ai) RACE_ROADS.push({ name: r.name,
 
 // 施設（node = 引き込み道路の奥。from = 道路側のノード）
 export const WEST_POIS = [
-  { id: 'shop', type: 'shop', name: 'ドン・キホーテ 北池袋店（チューニングショップ）', short: 'TUNE SHOP', node: 'DQ_P', from: 'DQ_E', offset: [0, 0] },
-  { id: 'gs', type: 'gs', name: 'ENEOS セルフ池袋SS（セーブポイント）', short: 'GS / SAVE', node: 'GS_P', from: 'GS_E', offset: [0, 0] },
+  { id: 'shop', type: 'shop', name: 'ナイトバザール 北池袋店（チューニングショップ）', short: 'TUNE SHOP', node: 'DQ_P', from: 'DQ_E', offset: [0, 0] },
+  { id: 'gs', type: 'gs', name: 'フクロウ石油 セルフ池袋SS（セーブポイント）', short: 'GS / SAVE', node: 'GS_P', from: 'GS_E', offset: [0, 0] },
 ];
 export const EAST_POIS = [
   { id: 'shop_e', type: 'shop', name: '大塚モータース（チューニングショップ・架空）', short: 'TUNE SHOP', node: 'ES_P', from: 'ES_E', offset: [0, 0] },
@@ -210,7 +210,7 @@ export const COURSES = [
     desc: '春日通り・大塚・不忍通り・首都高下を巡る東池袋の高速ロングコース',
   },
   {
-    id: 'sunshine', area: 'east', name: 'サンシャインサーキット', laps: 2, radius: 9,
+    id: 'sunshine', area: 'east', name: 'サンライズサーキット', laps: 2, radius: 9,
     nodes: ['S60B', 'S60E', 'J6', 'GR0', 'MJ_2', 'S60P2', 'S60P3', 'S60M'],
     desc: 'サンシャイン60通り・首都高下・グリーン大通り・東口の明治通りを回るショートコース',
   },
@@ -225,9 +225,9 @@ export const COURSES = [
     desc: '東池袋一丁目の路地とサンシャイン60通り・首都高下・グリーン大通りを巡るテクニカルコース',
   },
   {
-    id: 'scround', area: 'east', name: 'サンシャインシティ外周', laps: 2, radius: 10,
+    id: 'scround', area: 'east', name: 'サンライズシティ外周', laps: 2, radius: 10,
     nodes: ['SC_L', 'SC_M', 'J5', 'GB1', 'SC_O', 'SC_P', 'SC_A', 'SC_B', 'SC_C', 'SC_W', 'SC_D', 'SC_E', 'SC_F', 'SC_G', 'SC_H', 'SC_I', 'EG_E', 'SC_K'],
-    desc: '東池袋駅からサンシャインシティをぐるりと一周する中速コース',
+    desc: '東池袋駅からサンライズシティをぐるりと一周する中速コース',
   },
 ];
 for (const c of COURSES) c.area ||= 'west';
@@ -292,7 +292,7 @@ const AMA_COURSES = [
 // 最初のコースは手描きの線から作ったため実際の道路からずれていた。実測の道路網の上で作り直したものだけ TIME ATTACK に出す
 const AMA_TA_ENABLED = new Set(['shioe_short', 'shioe_long', 'sakabe']);
 for (const [id, name, laps, desc] of AMA_COURSES) if (AMA_TA_ENABLED.has(id)) for (const d of ['f', 'r']) {
-  CIRCUIT_COURSES.push({ id: `ama_${id}_${d}`, area: 'amagasaki', name: `${name}（${d === 'f' ? '順走' : '逆走'}）`, laps, circuit: `ama_${id}_${d}`, practiceOnly: true, desc, base: `ama_${id}`, baseName: name, dirName: d === 'f' ? '順走' : '逆走' });
+  CIRCUIT_COURSES.push({ id: `ama_${id}_${d}`, area: 'amagasaki', name: `${name}（${d === 'f' ? '順走' : '逆走'}）`, laps, circuit: `ama_${id}_${d}`, practiceOnly: true, desc, base: `ama_${id}`, baseName: name, dirName: d === 'f' ? '順走' : '逆走', amaBattle: true });
 }
 // 南横浜（本牧・みなとみらい・新港・関内）：PRACTICE（タイムアタック）。順走・逆走。FREE RUN（全道路）でも同じ道を走れる
 // 線形は Googleマップのスクリーンショットのコース線を国土地理院の道路中心線に位置合わせし、道路網の上でたどったもの（tools/yokohama/courses.json）

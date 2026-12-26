@@ -49,7 +49,7 @@ import { refLaps, nextRefTarget } from '../ui/ranking.js';
 import { CARS, PLAYER, CAR_IDS, CAR_COLORS } from '../data/cars.js';
 import { ShutoFreeMode } from './shutofree.js';
 import { AmaFreeMode } from './amafree.js';
-import { YokoFreeMode } from './yokofree.js';
+import { YokoFreeMode, YOKO_STORY_SPOT } from './yokofree.js';
 import { getCoursePath } from '../physics/track.js';
 
 // PRACTICE のモード：首都高 C1 の FREE RUN は 5号・竹橋JCTへ行き来できる首都高専用のモード
@@ -315,6 +315,9 @@ export class TitleMode {
     if (g.story.area === 'shinkan' && g.story.pos) { const p = g.story.pos; g.story.area = 'west'; g.transition(() => g.setMode(new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: p, speed: 0 }))); return; }
     // ニュルブルクリンク 北コース（T13 の GS）でセーブしたときは T13 から
     if (g.story.area === NRING_AREA && g.story.pos) { const p = g.story.pos; g.story.area = 'west'; g.transition(() => g.setMode(new NringFreeMode(g, { pose: p }))); return; }
+    // 南横浜・尼崎：GS でセーブした場所から（オートセーブで場所が無ければ、街の入口から）
+    const City = { yokohama: YokoFreeMode, amagasaki: AmaFreeMode }[g.story.area];
+    if (City) { const st = g.story, p = st.pos?.area === st.area ? st.pos : null; g.transition(() => g.setMode(new City(g, { story: true, speed: 0, ...(p ? { pose: p } : { spot: City === YokoFreeMode ? YOKO_STORY_SPOT : 0 }) }))); return; }
     g.transition(() => g.setMode(new TownMode(g)));
   }
 

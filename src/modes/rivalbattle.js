@@ -219,7 +219,7 @@ export const RIVAL_METHODS = {
       const e = s.addCar({ carId: r.car, equipped: r.parts, setup: r.setup || null, color: r.color, name: r.name, fuel: { liters: rivalFuel(CARS[r.car].tank || 50, tries), tank: CARS[r.car].tank || 50 } });
       e.car.fuelRate = 0; // ライバルの燃料は重さだけ（減らない）
       e.car.place(pos.x, pos.z, pos.h, cruise, pos.y);
-      e.ai = new RaceAI(e.car, track, r.skill, { margin: r.margin, vmax: cruise });
+      e.ai = this.cruiseAI ? this.cruiseAI(e, track, r, cruise) : new RaceAI(e.car, track, r.skill, { margin: r.margin, vmax: cruise }); // cruiseAI：街（cityStory.js）は流す線が別
       if (this.laneCruise) setCruise(e.ai, true, r);
       e.track = track; e.cruise = cruise; e.rival = r; e.cool = 0; e.laneK = laneK; e.ai.laneK = laneK;
       this.labels.appendChild(rivalTag(e));

@@ -88,7 +88,7 @@ export const EAST_RIVALS = [
   {
     id: 'sakura', name: '宮城サクラ', team: 'SUNRISE GIRLS', car: 'BRZ-ZD', color: 0xf3a6c3, minWins: 3, skill: 0.87, reward: 120000,
     parts: tune('BRZ-ZD', { turbo: 'tb_small', intercooler: 'ic_large', tire: 'tire_high', suspension: 'sus_street', aero: 'aero_lip' }),
-    lines: { meet: 'かわいい色だからって油断した？', win: 'ターボでも届かないなんて…', lose: 'サンシャインの夜景、後ろから見てなさい。' },
+    lines: { meet: 'かわいい色だからって油断した？', win: 'ターボでも届かないなんて…', lose: 'サンライズの夜景、後ろから見てなさい。' },
   },
   {
     id: 'tetsu', name: '大門テツ', team: '春日通りGT', car: 'Z-32', color: 0x8a0f16, minWins: 4, skill: 0.86, reward: 140000,
@@ -118,7 +118,7 @@ export const EAST_RIVALS = [
   {
     id: 'gai', name: '鳳ガイ', team: '東池袋の王', car: 'R34-GTR', color: 0x7a8088, minWins: 11, skill: 0.96, reward: 450000,
     parts: tune('R34-GTR', { wheel: 'wh_plus1_forged', tirewidth: 'tw_20', turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_3', muffler: 'muf_straight', tire: 'tire_s', suspension: 'sus_circuit', brake: 'brk_big', transmission: 'tm_close', aero: 'aero_full' }),
-    lines: { meet: 'サンシャインの下で、俺に挑むか。', win: '……西の86が、ここまで来たか。', lose: '東池袋は、まだお前の街じゃない。' },
+    lines: { meet: 'サンライズの下で、俺に挑むか。', win: '……西の86が、ここまで来たか。', lose: '東池袋は、まだお前の街じゃない。' },
   },
 ];
 // ===== 榛名山（解放後に出現）：★5フルカスタマイズパーツを組み、峠用にセッティングした走り屋たち =====
@@ -270,6 +270,25 @@ export const YOKOHAMA_RIVALS = [
   R('yk_akasaki', '赤崎翔', '横浜最速', 'Z-32', 0x8a8d92, 21, 0.98, 1000000, { ...FULL, engine: 'eng_v6_38t', turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_3', muffler: 'muf_straight', aero: 'aero_full', wheel: 'wh_plus1_forged', tirewidth: 'tw_20' }, { freqF: 2.6, freqR: 2.8, toeR: 0.25, lsdAccR: 45, lsdDecR: 28 },
     { meet: '横浜最速。その看板、欲しけりゃ獲ってみろ。', win: '……今夜から、横浜最速はお前だ。', lose: 'グレイのZの後ろ姿、よく覚えておけ。' }),
 ];
+// ===== 尼崎（SHIOE ショート・SHIOE LONG・SAKABE CIRCUIT）：第四部「関西遠征」から。街のコースを流している =====
+export const AMAGASAKI_RIVALS = [
+  R('am_hachi', '八田ハチロウ', '潮江うまいもん会', 'SWIFT-S', 0xe07a1f, 14, 0.88, 280000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_sport', intercooler: 'ic_large' }, null,
+    { meet: 'まいど！ たこ焼き焼く手ぇ止めて来たんや、一周だけ付き合うてや。', win: 'あかん、焦がしてもうた……。今日のはサービスや、持ってき。', lose: '小回りやったら負けへんで。たこ焼きと一緒、返しが命や。' }),
+  R('am_nagi', '塚本ナギサ', '塚口ナイトラン', 'BRZ-ZD', 0x2f6fb0, 14, 0.89, 320000, { tire: 'tire_high', suspension: 'sus_circuit', muffler: 'muf_sport', brake: 'brk_pad' }, null,
+    { meet: '東京の子？ ほな、うちの後ろついてきてみ。迷子になったら言うてな。', win: 'ちょ、待って待って。今の、どうやって入ったん？ もっかい見せて。', lose: 'ほらな。地元の道は、地元の子に聞くんが早いねん。' }),
+  R('am_genzo', '鍛冶ゲンゾウ', '鉄工団地レーシング', 'R30-RS', 0x7a1420, 15, 0.9, 380000, { tire: 'tire_high', suspension: 'sus_circuit', muffler: 'muf_straight', turbo: 'tb_large', intercooler: 'ic_large', brake: 'brk_pad' }, null,
+    { meet: '……ワシの削った部品が入っとる。壊れるもんなら壊してみぃ。', win: '……ええ音や。あんたのエンジン、誰が組んだんや。', lose: '寸法どおりに走る。それだけのことや。' }),
+  R('am_shota', '天満ショウタ', '漫才コンビ「ニソクハッシン」', '180-SX', 0xf0c419, 15, 0.9, 420000, { tire: 'tire_high', suspension: 'sus_full', muffler: 'muf_straight', turbo: 'tb_large', intercooler: 'ic_front', brake: 'brk_pad' }, null,
+    { meet: 'どうも〜！ 相方は寝坊です〜！ ツッコミおらんから、ボケ倒して走るで！', win: 'いや速いんかい！ ……あかん、自分でツッコんでもうた。', lose: '見た？ 今のドリフト？ ……ただ滑っただけやけどな！' }),
+  R('am_fumie', '虎谷フミエ', '商店街とらの会', 'WRX-IMP', 0xd9a520, 16, 0.92, 500000, { ...FULL, turbo: 'tb_mid', intercooler: 'ic_front', muffler: 'muf_straight', aero: 'aero_lip' }, { freqF: 2.6, freqR: 2.8, lsdAccF: 20, lsdAccR: 32 },
+    { meet: 'あんた、ちゃんと食べてるん？ 飴ちゃんあげるから、本気で来なさいよ。', win: 'まあ〜、お兄ちゃん速いやないの！ ほな、飴ちゃんもう一個。', lose: '特売の日のおばちゃんの足に、勝てる思たらあかんで。' }),
+  R('am_kei', '久々知ケイ', '塚口ナイトラン', 'EVO-IX', 0xb9bec6, 17, 0.93, 580000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', muffler: 'muf_straight', aero: 'aero_full' }, { freqF: 2.7, freqR: 2.9, camberF: 2.6, lsdAccF: 25, lsdAccR: 35 },
+    { meet: 'SHIOE のベストは持ってます。残りは誤差の話ですわ。……計ってもらえます？', win: '……計算、合わへんな。その誤差、どこで詰めたんですか。', lose: '予定どおりです。0.1秒もずれてへん。' }),
+  R('am_ran', '杭瀬ラン', '山手幹線スピードスター', 'RX7-FD', 0xc2185b, 18, 0.94, 680000, { ...FULL, turbo: 'tb_large', intercooler: 'ic_front', boreup: 'bore_1', muffler: 'muf_straight', aero: 'aero_full', wheel: 'wh_plus1_forged' }, { freqF: 2.6, freqR: 2.8, arbF: 5, arbR: 4, lsdAccR: 40, lsdDecR: 25 },
+    { meet: '東京もん、アマなめたらあかんで。うちの前、一回も走らせへんから。', win: '……くっそ。くっそ〜！ 次は絶対いてこましたる。……また来ぃや、絶対やで。', lose: 'な？ 言うたやろ。アマの女は強いねん。' }),
+  R('am_kotetsu', '大物コテツ', '尼崎一番', 'R34-GTR', 0x1f2f6b, 20, 0.96, 900000, { ...FULL, engine: 'eng_v6_38t', turbo: 'tb_twin', intercooler: 'ic_front', boreup: null, muffler: 'muf_straight', aero: 'aero_wing', wheel: 'wh_plus1_forged', tirewidth: 'tw_20' }, { freqF: 2.6, freqR: 2.8, toeR: 0.2, lsdAccF: 15, lsdAccR: 42, lsdDecR: 25 },
+    { meet: 'この街は、ワシが看板や。獲りたいんやったら、実力で獲っていき。', win: '……よう走った。今日から、アマの看板はお前が持っとけ。', lose: 'まだ早い。けど、嫌いな走りやないで。' }),
+];
 // ===== ニュルブルクリンク 北コース（ドイツ人ドライバー。北コースを流していて、パッシングで SP バトル）=====
 export const NRING_RIVALS = [
   R('nr_lukas', 'ルーカス・ハルトマン', 'アイフェル・クラシック', 'E30-325', 0xb3121b, 0, 0.85, 100000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_sport' }, null,
@@ -296,11 +315,12 @@ for (const r of EAST_RIVALS) r.area = 'east';
 for (const r of SHINKAN_RIVALS) r.area = 'shinkan';
 for (const r of YOKOHAMA_RIVALS) r.area = 'yokohama';
 for (const r of NRING_RIVALS) r.area = 'nring';
-export const ALL_RIVALS = [...RIVALS, ...EAST_RIVALS, ...HARUNA_RIVALS, ...C1_OUTER_RIVALS, ...C1_INNER_RIVALS, ...SHINKAN_RIVALS, ...YOKOHAMA_RIVALS, ...NRING_RIVALS];
+for (const r of AMAGASAKI_RIVALS) r.area = 'amagasaki';
+export const ALL_RIVALS = [...RIVALS, ...EAST_RIVALS, ...HARUNA_RIVALS, ...C1_OUTER_RIVALS, ...C1_INNER_RIVALS, ...SHINKAN_RIVALS, ...YOKOHAMA_RIVALS, ...NRING_RIVALS, ...AMAGASAKI_RIVALS];
 // 軽量化（パーツ「軽量化 Lv1〜5」）：出現に必要な勝利数で段階を決め、各エリアの頂点（王・女王・主・横浜最速など）は1段上。
 // 個別に parts.lightweight を書いたライバルはそのまま（null を書けば軽量化なし）
 export const isBoss = (id) => BOSS.has(id);
-const BOSS = new Set(['zero', 'gai', 'kanata', 'c1o_raiden', 'c1o_akatsuki', 'c1i_kyouka', 'c1i_jin', 'c1i_kokuyo', 'sk_kai', 'sk_tsubasa', 'yk_fujisawa', 'yk_akasaki', 'nr_dieter']);
+const BOSS = new Set(['zero', 'gai', 'kanata', 'c1o_raiden', 'c1o_akatsuki', 'c1i_kyouka', 'c1i_jin', 'c1i_kokuyo', 'sk_kai', 'sk_tsubasa', 'yk_fujisawa', 'yk_akasaki', 'nr_dieter', 'am_kotetsu']);
 const lwLevel = (w) => (w <= 2 ? 0 : w <= 5 ? 1 : w <= 9 ? 2 : w <= 13 ? 3 : 4);
 for (const r of ALL_RIVALS) {
   if ('lightweight' in r.parts && r.parts.lightweight !== undefined) continue;
@@ -308,11 +328,12 @@ for (const r of ALL_RIVALS) {
   r.parts.lightweight = lv ? `lw_${lv}` : null;
 }
 // 走りの性格（他車との間隔）：aggressive＝ギリギリまで寄せる、cautious＝大きめに避ける、それ以外はフェア
-const STYLE = { nr_timo: 'aggressive', nr_hanna: 'cautious', sk_douji: 'aggressive', yk_gonzo: 'aggressive', yk_akira: 'aggressive', yk_hikari: 'cautious', sk_saki: 'cautious', c1o_gen: 'aggressive', c1o_taiga: 'aggressive', c1i_bunta: 'aggressive', c1i_mitsuki: 'cautious', c1o_shion: 'cautious', gou: 'aggressive', kenji: 'aggressive', ryuu: 'aggressive', zero: 'aggressive', yuuri: 'cautious', kanade: 'cautious', sakura: 'cautious', mio: 'cautious', kaede: 'cautious' };
+const STYLE = { am_shota: 'aggressive', am_ran: 'aggressive', am_genzo: 'cautious', am_kei: 'cautious', nr_timo: 'aggressive', nr_hanna: 'cautious', sk_douji: 'aggressive', yk_gonzo: 'aggressive', yk_akira: 'aggressive', yk_hikari: 'cautious', sk_saki: 'cautious', c1o_gen: 'aggressive', c1o_taiga: 'aggressive', c1i_bunta: 'aggressive', c1i_mitsuki: 'cautious', c1o_shion: 'cautious', gou: 'aggressive', kenji: 'aggressive', ryuu: 'aggressive', zero: 'aggressive', yuuri: 'cautious', kanade: 'cautious', sakura: 'cautious', mio: 'cautious', kaede: 'cautious' };
 for (const r of ALL_RIVALS) { r.style = STYLE[r.id] || 'fair'; r.margin = { aggressive: 0.35, cautious: 1.4, fair: 0.8 }[r.style]; }
 // 安定性 calm（0〜1）：白熱（サーキットの決勝。ai_race.js の HEAT_*）のしやすさ。低い＝すぐ白熱してミスも増える、高い＝なかなか熱くならず崩れない。0.5 が標準
 // サーキットに出る人は台詞と物語（カナタは「熱くなりやすい」、ノアは安定して速い）から 1 人ずつ。ほかは走りの性格から
-const CALM = { minato: 0.15, souma: 0.35, jin: 0.6, reina: 0.7, gou: 0.1, kyou: 0.65, akira: 0.3, misaki: 0.4, masamune: 0.85, hibiki: 0.6, zero: 0.45, riku: 0.25, daichi: 0.45, tetsu: 0.55, rui: 0.75, kenji: 0.15,
+const CALM = { am_hachi: 0.55, am_nagi: 0.45, am_genzo: 0.9, am_shota: 0.15, am_fumie: 0.65, am_kei: 0.75, am_ran: 0.1, am_kotetsu: 0.8,
+  minato: 0.15, souma: 0.35, jin: 0.6, reina: 0.7, gou: 0.1, kyou: 0.65, akira: 0.3, misaki: 0.4, masamune: 0.85, hibiki: 0.6, zero: 0.45, riku: 0.25, daichi: 0.45, tetsu: 0.55, rui: 0.75, kenji: 0.15,
   noa: 0.95, sena: 0.8, gai: 0.75, tetsu_h: 0.4, akane: 0.2, ryuu: 0.3, daichi_h: 0.2, shin: 0.85, kanata: 0.1, yuuri: 0.7, kanade: 0.5, sakura: 0.35, kaede: 0.8, mio: 0.95 };
 for (const r of ALL_RIVALS) r.calm = CALM[r.id] ?? { aggressive: 0.2, cautious: 0.8, fair: 0.5 }[r.style];
 export const calmLabel = (c) => (c <= 0.3 ? '熱くなりやすい' : c >= 0.7 ? '冷静' : '');

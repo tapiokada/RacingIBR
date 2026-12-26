@@ -131,12 +131,15 @@ export const partLabel = (n) => (n > 8 ? '全八部 完' : `第${'一二三四�
 // ---------------- エリアの解放 ----------------
 export const harunaOpen = (st) => zeroDefeated(st) || !!prog(st).legacy.haruna; // 第二部（榛名山の主）から
 export const shutoOpen = (st) => hasLicense(st, 'B') || !!prog(st).legacy.shuto; // 国内Bライセンスで首都高へ
+// 尼崎（第四部の寄り道「関西遠征」）：第四部に入ったら。先の部へ進んだあと・それより前に第四部を過ぎていたセーブでも開いている
+export const kansaiOpen = (st) => storyPart(st) >= 4;
 export function areaOpen(st, area) {
+  if (area === 'amagasaki') return kansaiOpen(st);
   if (area === 'haruna') return harunaOpen(st);
   if (['c1', 'shinkan', 'yokohama'].includes(area)) return shutoOpen(st);
   return true;
 }
-export const areaLockText = (area) => (area === 'haruna' ? '不知火ゼロに勝つと解放（第二部）' : '国内Bライセンスで解放（第三部）');
+export const areaLockText = (area) => (area === 'amagasaki' ? '第四部「マシン製作編」で解放（関西遠征）' : area === 'haruna' ? '不知火ゼロに勝つと解放（第二部）' : '国内Bライセンスで解放（第三部）');
 // ライバルの出現に使う勝利数：関門で開いたエリアは、以前の解放勝利数まで足して数える（勝利数が少なくても峠・首都高に相手がいる）
 // B6：関門で開いたエリア（榛名山・首都高と南横浜）は、全体の勝利数ではなく「そのエリアで倒した相手の数」で次の相手が出てくる
 //   （以前は全体の勝利数を使ったので、勝ち進んでから開くと、一度に十数人〜41人全員が出ていた）
@@ -150,6 +153,7 @@ export function rivalWins(st, area) {
   const w = defeatedCount(st); // 撃破数（再戦では増えない）
   if (area === 'haruna' && harunaOpen(st)) return 10 + areaBeaten(st, ['haruna']);
   if (SHUTO_GROUP.includes(area) && shutoOpen(st)) return 12 + areaBeaten(st, SHUTO_GROUP);
+  if (area === 'amagasaki') return kansaiOpen(st) ? 14 + areaBeaten(st, ['amagasaki']) : 0; // 尼崎：そのエリアで倒した相手の数で次が出てくる（minWins 14〜20）
   if (TOWN_PAIR[area]) return Math.max((st.winsB6 || 0), areaBeaten(st, [area]) + Math.floor(areaBeaten(st, [TOWN_PAIR[area]]) / 2));
   return w;
 }
@@ -183,6 +187,7 @@ export function rivalNeed(st, r) {
   if (rivalOpen(st, r)) return 0;
   if (TOWN_PAIR[r.area]) return Math.max(1, townStep(r) - rivalWins(st, r.area));
   if (SHUTO_GROUP.includes(r.area)) return shutoOpen(st) ? Math.max(1, Math.ceil((shutoOrder().indexOf(r.id) + 1 - shutoOpenCount(st)) / SHUTO_PER)) : null;
+  if (r.area === 'amagasaki' && !kansaiOpen(st)) return null;
   return Math.max(1, r.minWins - rivalWins(st, r.area));
 }
 // まだ手がかりを聞いていない噂の相手（ゼロに勝つまで）：{ r, open, need }。開いている相手が先、次に近い順

@@ -281,6 +281,7 @@ export function questReward(q, res) {
   switch (q.type) {
     case 'tt': case 'airport': r = base + res.remain * 500; note = `残り ${res.remain.toFixed(1)} 秒のボーナス`; break;
     case 'taxi': { const tip = res.remain * QUEST_RULES.taxi.tipPerSec * Math.max(0, 1 - res.hits * QUEST_RULES.taxi.hitTip); r = base + tip; note = `チップ ${fmtMoney(Math.round(tip / 100) * 100)}${res.hits ? `（接触 ${res.hits} 回で減額）` : ''}`; break; }
+    case 'tour': r = base * (0.6 + 0.4 * res.gauge / 100) + res.remain * 200; note = `${QUEST_TYPES.tour.gauge} ${res.gauge.toFixed(0)}%・残り ${res.remain.toFixed(0)} 秒`; break;
     case 'delivery': case 'daiko': r = base * (0.5 + 0.5 * res.gauge / 100); note = `${QUEST_TYPES[q.type].gauge} ${res.gauge.toFixed(0)}%`; break;
     case 'uver': { const stars = res.gauge >= 80 ? 3 : res.gauge >= 50 ? 2 : 1; res.stars = stars; r = base * (0.4 + 0.2 * stars) + (stars === 3 ? 5000 : 0); note = `お客様の評価 ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}${stars === 3 ? '（チップ ¥5,000）' : ''}`; break; }
     default: break;
@@ -297,7 +298,7 @@ export function applyQuestResult(st, q, res) {
 // 依頼の評価（街の人気に足す点）：UVER は★、配達・代行はゲージ、タクシーは残り時間
 export function questScore(q, res) {
   if (q.type === 'uver') return res.stars || 1;
-  if (q.type === 'delivery' || q.type === 'daiko') return 3 * (res.gauge ?? 50) / 100;
+  if (q.type === 'delivery' || q.type === 'daiko' || q.type === 'tour') return 3 * (res.gauge ?? 50) / 100;
   if (q.type === 'taxi') return 1 + Math.min(2, (res.remain || 0) / 20);
   return 2;
 }

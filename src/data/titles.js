@@ -1,5 +1,5 @@
 // 称号（第6段階 第3章）：「接頭語（経験）＋本体（走り方）」の組み合わせ（選べるのは 12 × 17 ＝ 204通り。最初から持っている「走り屋」・おふざけの「暴れ馬」も入れて）と、
-// 組み合わせ全体を置き換える特別称号 8つ。DOM を使わない（node のテストから読み込む）。
+// 組み合わせ全体を置き換える特別称号 9つ。DOM を使わない（node のテストから読み込む）。
 //
 // 記録（st.stats：生涯の累計）
 //   T.log（チームの記録）は直近200件で切れ、第五部のシーズン中は一部の戦が入らないので、別に数える。
@@ -19,6 +19,7 @@ import { ALL_RIVALS, isBoss } from './rivals.js';
 import { defeatedCount, totalWins } from './record.js';
 import { licenseMedals } from './team.js';
 import { storyPart } from './storyparts.js';
+import { SIGHTS, SIGHT_N } from './sights.js';
 
 const MAX_ODO_STEP = 300; // 1回の確かめで数える距離の上限（km）。車の入れ替わりで距離計がとんでも数えない
 
@@ -100,6 +101,7 @@ export const SPECIALS = [
   { id: 's_green', name: '緑の地獄の住人', hint: '緑の地獄の走り屋を、すべて倒せ', items: (S, st) => [it('撃破', beatIn(st, 'nring'), areaN('nring'), '人')] },
   { id: 's_shiranui', name: '不知火を越えた者', hint: '池袋の亡霊に、一度ではなく何度でも', items: (S, st) => [it('勝った回数', st.defeated?.zero || 0, 3, '回')] },
   { id: 's_west', name: '西池袋の頂点', hint: '西池袋の走り屋を、ひとり残らず', items: (S, st) => [it('撃破', beatIn(st, 'west'), areaN('west'), '人')] },
+  { id: 's_sights', name: '街を知る者', hint: '二つの港町の名所を、ひとつ残らず', items: (S, st) => [it('めぐった名所', Object.values(SIGHTS).flat().filter((x) => st.sights?.[x.id]).length, SIGHT_N, 'か所')] },
 ];
 for (const d of PREFIXES) d.kind = 'p';
 for (const d of NOUNS) d.kind = 'n';
