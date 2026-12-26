@@ -26,6 +26,16 @@ export function lazySmoothLine(path) {
 // きつい曲がり（半径 12m 未満）では、向きを変えはじめる遅れの分だけ遅く入る（曲率を大きめに見る）
 export const tightK = (path, k) => (path.smooth ? k * (1 + TIGHT * Math.max(0, Math.min(1, (Math.abs(k) - 0.08) / 0.08))) : k);
 const TIGHT = 0.5;
+// 街の狭い通り（片側 3.5m 未満）の角：曲がりが急に強くなる所は、ハンドルを切り終えるまでの遅れの分だけ遅く入る。半径 7m 前後の角は、横G でなく切れ角の限りで決まる
+export const narrow = (path, i) => path.smooth && path.hw[i] < 3.5;
+export function narrowCap(path, v) {
+  const n = path.n; if (!path.smooth) return;
+  for (let i = 0; i < n; i++) {
+    if (!narrow(path, i)) continue;
+    const dk = Math.abs(path.curv[(i + 2) % n] - path.curv[(i - 1 + n) % n]) / 6, k = Math.abs(path.curv[i]);
+    v[i] = Math.min(v[i], Math.max(3.5, 0.6 / Math.max(dk, 1e-3)), Math.max(3.5, Math.sqrt(6 / Math.max(1e-3, k))));
+  }
+}
 
 const H = 2;
 export function smoothLineOffsets(path, { margin = 2.6, len = 0, iters = 60, rounds = 6, keep = 1.2, hair = 3.5 } = {}) {
@@ -116,5 +126,8 @@ export function smoothLineOffsets(path, { margin = 2.6, len = 0, iters = 60, rou
     if (best == null) best = prev ?? 0; else k0 = bk;
     off[i] = prev = best;
   }
+  // 狭い通り：線を引き直した分のわずかなはみ出しを戻す（前後 6 点へならして、線を折らない）
+  const cut = new Float32Array(n); for (let i = 0; i < n; i++) if (path.hw[i] < 3.5) { const e = Math.abs(off[i]) - Math.max(0, path.hw[i] - 1.22); if (e > 0) for (let k = -6; k <= 6; k++) { const j = (i + k + n) % n, w = e * 0.5 * (1 + Math.cos((k * Math.PI) / 7)); if (off[j] * off[i] > 0) cut[j] = Math.max(cut[j], w); } }
+  for (let i = 0; i < n; i++) off[i] -= Math.sign(off[i]) * Math.min(Math.abs(off[i]), cut[i]);
   return off;
 }

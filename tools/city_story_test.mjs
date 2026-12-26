@@ -148,7 +148,8 @@ for (const a of AREAS2) {
 {
   const { kansaiField, kansaiMatch, raceAdvice } = await import('../src/data/kansaiRace.js'), { kansaiResult, kansaiInvite } = await import('../src/modes/kansai.js'), { race, BUILDS } = await import('./kansai_race.mjs'), { PART_BY_ID } = await import('../src/data/parts.js');
   for (const n of [1, 2, 9]) { const F = kansaiField(n); ok(F.length === 7 && new Set(F).size === 7 && F.includes(K.KANSAI_BOSS) && F.every((id) => RIVAL_BY_ID[id].area === 'amagasaki'), `招待レースの相手（${n}回目）：全員 尼崎の走り屋（${F.map((id) => RIVAL_BY_ID[id].name).join('・')}）`); }
-  for (const lap of [160, 178, 201, 215]) { const M = kansaiMatch(kansaiField(1), lap), v = Object.values(M).map((x) => x.lap); ok(Math.abs(M.am_kotetsu.lap / lap - 1) < 0.005 && Math.min(...v) === M.am_kotetsu.lap && Math.max(...v) < lap * 1.27, `自分の目安 ${lap}秒 → コテツ ${M.am_kotetsu.lap.toFixed(1)}秒（いちばん速い）・最後尾 ${Math.max(...v).toFixed(1)}秒`); }
+  // 目安の範囲：道を実測の幅にして SAKABE のラップが約1割遅くなったので、前の 160〜215 秒と同じ速さの車の範囲（1.11倍）にした
+  for (const lap of [178, 198, 222, 238]) { const M = kansaiMatch(kansaiField(1), lap), v = Object.values(M).map((x) => x.lap); ok(Math.abs(M.am_kotetsu.lap / lap - 1) < 0.005 && Math.min(...v) === M.am_kotetsu.lap && Math.max(...v) < lap * 1.27, `自分の目安 ${lap}秒 → コテツ ${M.am_kotetsu.lap.toFixed(1)}秒（いちばん速い）・最後尾 ${Math.max(...v).toFixed(1)}秒`); }
   { const a = kansaiMatch(kansaiField(1), 180, 200).am_kotetsu.lap; ok(a > 181 && a < 200, `初めての受付から 20秒速くしても、コテツは ${(200 - a).toFixed(1)}秒しか速くならない`); }
   const lo = race(BUILDS[0], 0.9, 1), hi = race(BUILDS[0], 0.95, 1);
   ok(lo.pos > lo.boss && hi.pos < hi.boss, `${BUILDS[0][0]}：腕前 0.90 は ${lo.pos}位（コテツ ${lo.boss}位・${lo.gap.toFixed(1)}秒）、0.95 は ${hi.pos}位（${hi.gap.toFixed(1)}秒）`);
