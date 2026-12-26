@@ -48,7 +48,7 @@ export function buildCity(kit, list) {
   kit.tick('bld'); let n = 0, shops = 0; const kinds = {};
   for (const B of list) {
     let P = B.pts; const S = area(P), A = Math.abs(S); if (A < 4) continue; if (S < 0) P = [...P].reverse(); // 反時計回り（x,z の面積が正）→ 外向きの法線は (dz, -dx)
-    const m = P.length, st = B.style || kit.style(B.cx, B.cz), r = hash(B.cx * 0.37, B.cz * 0.73), r2 = hash(B.cz * 0.91, B.cx * 0.19), base = B.base || 0;
+    const m = P.length, st = B.style || kit.style(B.cx, B.cz), [gx, gz] = B.R ? [B.R.group * 1.37, B.R.group * 0.61] : [B.cx, B.cz], r = hash(gx * 0.37, gz * 0.73), r2 = hash(gz * 0.91, gx * 0.19), base = B.base || 0;
     // 道に面した壁
     const E = []; let front = null, bf = 0;
     for (let j = 0; j < m; j++) { const a = P[j], b = P[(j + 1) % m], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.05) continue; const nx = (b[1] - a[1]) / l, nz = -(b[0] - a[0]) / l, e = { a, b, l, nx, nz, road: 0 }; E.push(e);
