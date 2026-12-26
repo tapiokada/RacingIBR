@@ -8,7 +8,7 @@ from shapely.geometry import LineString, Point, box
 from shapely.strtree import STRtree
 cfg, segf, edgef, bldf, outf = sys.argv[1:6]
 C = json.load(open(cfg)); SEG = json.load(open(segf)); EDG = json.load(open(edgef)); BLD = [p.buffer(0) for t, p in pickle.load(open(bldf, 'rb')) if '無壁' not in t]
-X0, Z0, X1, Z1 = C['box']; H = math.hypot
+BX = C.get('boxes') or [C['box']]; X0, Z0, X1, Z1 = min(b[0] for b in BX), min(b[1] for b in BX), max(b[2] for b in BX), max(b[3] for b in BX); H = math.hypot; inbox = lambda x, z, m: any(a - m < x < c + m and b - m < z < d + m for a, b, c, d in BX)
 MAIN = {'primary': 3, 'secondary': 3, 'tertiary': 2, 'trunk': 3}; ROAD = {**MAIN, 'unclassified': 1, 'residential': 1, 'service': 0}
 CAP = {3: 20, 2: 15, 1: 8, 0: 8}
 KP = {}
@@ -24,6 +24,9 @@ def at(P, s, d):
         if d <= s[i + 1] or i == len(P) - 2:
             t = (d - s[i]) / ((s[i + 1] - s[i]) or 1); return [P[i][0] + (P[i + 1][0] - P[i][0]) * t, P[i][1] + (P[i + 1][1] - P[i][1]) * t]
 def sub(P, s, a, b): return [at(P, s, a)] + [P[i] for i in range(len(P)) if a + .05 < s[i] < b - .05] + [at(P, s, b)]
+def ls(e):  # 線の形（点を差し替えたら作り直す）
+    if e.get('_p') is not e['p']: e['_p'], e['_l'] = e['p'], LineString(e['p'])
+    return e['_l']
 # ---- 1 グラフ ----
 nodes, edges = {}, []  # 番号 → [x,z] / {a,b,p,c:階級,id,ow,up}
 for g in SEG:
@@ -32,7 +35,7 @@ for g in SEG:
     fl = [v for e in (g['fl'] or []) for v in e['values']]
     if i8 not in keep and (g['sc'] in ('parking_aisle', 'driveway') or 'is_tunnel' in fl or any(e['value'] < 0 for e in (g['lv'] or []))): continue
     if g['sc'] == 'link' and i8 not in keep: continue
-    if not any(X0 - 60 < x < X1 + 60 and Z0 - 60 < z < Z1 + 60 for x, z in g['p']): continue
+    if not any(inbox(x, z, 60) for x, z in g['p']): continue
     s = arc(g['p']); L = s[-1]; cn = sorted((c[1], c[0]) for c in g['cn']); up = [(e.get('between') or [0, 1]) for e in (g['lv'] or []) if e['value'] > 0]
     for (u, a), (v, b) in zip(cn, cn[1:]):
         if (v - u) * L < .05: continue
@@ -85,7 +88,7 @@ if LA and LB:
     onB = {n for e in LB if e['dead'] for n in (e['a'], e['b'])}; onA = {n for e in LA if e.get('dual') for n in (e['a'], e['b'])}
     # 片方の線の上の接続点を、まとめた線の上へ移す（近くに点があればそれと同じに。なければ線をそこで切る）
     ren = {}; SN = C.get('snap', 9)
-    for n in onB - onA:
+    for n in sorted(onB - onA):
         q = Point(nodes[n]); best = min(((LineString(e['p']).distance(q), i) for i, e in enumerate(live) if e.get('dual')), default=None)
         if best is None or best[0] > 22: continue
         e = live[best[1]]; s = arc(e['p']); d = LineString(e['p']).project(q)
@@ -99,13 +102,13 @@ if LA and LB:
     print('まとめた上下線', ndead, '本'); edges = out
 # ---- 実在の線の無い所に足す道（公園の中のコースなど）。端は近くの道の点か線へつなぐ ----
 def tie(p, name):
-    q = Point(p); n = min(((H(v[0] - p[0], v[1] - p[1]), k) for k, v in nodes.items() if any(e['a'] == k or e['b'] == k for e in edges)), default=(9e9, 0))
+    q = Point(p); us = {n for e in edges for n in (e['a'], e['b'])}; n = min(((H(nodes[k][0] - p[0], nodes[k][1] - p[1]), k) for k in us), default=(9e9, 0))
     if n[0] < 3: return n[1]
-    d, i = min((LineString(e['p']).distance(q), i) for i, e in enumerate(edges))
-    if d > 6: nodes[name] = list(p); return name
+    d, i = min(((LineString(e['p']).distance(q), i) for i, e in enumerate(edges) if min(v[0] for v in e['p']) - 16 < p[0] < max(v[0] for v in e['p']) + 16 and min(v[1] for v in e['p']) - 16 < p[1] < max(v[1] for v in e['p']) + 16), default=(9e9, 0))
+    if d > C.get('tie', 6): nodes[name] = list(p); return name
     e = edges[i]; s = arc(e['p']); t = LineString(e['p']).project(q); nodes[name] = at(e['p'], s, t); f = dict(e); f['p'] = sub(e['p'], s, t, s[-1]); f['a'] = name; e['p'] = sub(e['p'], s, 0, t); e['b'] = name; edges.append(f); return name
 for i, g in enumerate(C.get('add', [])):
-    a, b = tie(g['p'][0], f'add{i}a'), tie(g['p'][-1], f'add{i}b'); e = dict(a=a, b=b, p=[list(p) for p in g['p']], k=g.get('k', 1), id=g['id'], ow=False, n=g.get('n'), up=False, sv=False, keep=True, soil=g.get('soil', 0)); e['p'][0], e['p'][-1] = nodes[a][:], nodes[b][:]; edges.append(e)
+    a, b = tie(g['p'][0], f'add{i}a'), tie(g['p'][-1], f'add{i}b'); e = dict(a=a, b=b, p=[list(p) for p in g['p']], k=g.get('k', 1), id=g['id'], ow=False, n=g.get('n'), up=False, sv=False, keep=True, soil=g.get('soil', 0), hwd=g.get('hw')); e['p'][0], e['p'][-1] = nodes[a][:], nodes[b][:]; edges.append(e)
 # ---- 3 短い区間をつぶす・同じ区間の重複を外す ----
 par = {}; SH = C.get('short', 4.5)
 def root(n):
@@ -135,6 +138,38 @@ for e in sorted(edges, key=lambda e: not e.get('dual')):
     if any(k == key and H(m[0] - x, m[1] - z) < 14 for k, x, z in seen): continue
     seen.append((key, *m)); out.append(e)
 edges = out
+# ---- 3.5 上下線をまとめた後などに、交差点の中で切れたままの端を、進む向きの先の道へつなぐ ----
+def stitch():
+    new = []
+    BT0 = STRtree(BLD); ns = 0; deg = collections.Counter(n for e in edges for n in (e['a'], e['b'])); T0 = STRtree([ls(e) for e in edges]); E0 = edges[:]; cutat = collections.defaultdict(list)
+    for e in E0:
+        for k in ('a', 'b'):
+            n = e[k]
+            if deg[n] != 1 or not inbox(nodes[n][0], nodes[n][1], 0): continue
+            P = e['p'] if k == 'b' else e['p'][::-1]; q = P[-1]; b = at(P, arc(P), max(0, arc(P)[-1] - 8)); l = H(q[0] - b[0], q[1] - b[1]) or 1; ux, uz = (q[0] - b[0]) / l, (q[1] - b[1]) / l; best = None; S = C['stitch'] if e['k'] >= 2 else 12
+            for j in T0.query(Point(q).buffer(S)):
+                f = E0[j]
+                if f is e or e['up'] != f['up'] and e['k'] < 2: continue
+                t = ls(f).project(Point(q)); m = ls(f).interpolate(t); d = H(m.x - q[0], m.y - q[1])
+                if d > S: continue
+                c = ((m.x - q[0]) * ux + (m.y - q[1]) * uz) / (d or 1)
+                if d > 9 and c < 0: continue
+                w = d * (2 - c)
+                if best is None or w < best[0]: best = (w, f, t, m, d)
+            if not best: continue
+            _, f, t, m, d = best; ln = LineString([q, (m.x, m.y)]) if d > .05 else None
+            if ln and sum(ln.intersection(BLD[j]).length for j in BT0.query(ln)) > 1: continue
+            L = ls(f).length
+            if min(t, L - t) < 5: v = f['a'] if t < L - t else f['b']
+            else: v = f"st{len(nodes)}_{ns}"; nodes[v] = [m.x, m.y]; cutat[id(f)].append((t, v))
+            ns += 1
+            if v != n: edges.append(dict(e, a=n, b=v, p=[q[:], nodes[v][:]], keep=True, dual=False, sep=None)); new.append(edges[-1])
+    for f in E0:
+        if id(f) not in cutat: continue
+        s = arc(f['p']); P0 = f['p']; edges.remove(f); a, na = 0, f['a']
+        for t, v in sorted(cutat[id(f)]) + [(s[-1], f['b'])]: edges.append(dict(f, a=na, b=v, p=sub(P0, s, a, t))); edges[-1]['p'][0] = nodes[na][:]; edges[-1]['p'][-1] = nodes[v][:]; new.append(edges[-1]); a, na = t, v; new.append(edges[-1])
+    print('つないだ端', ns); return new
+if C.get('stitch'): stitch()
 # ---- 4 測る ----
 EG = 5; grid = collections.defaultdict(list)
 for i, (ax, az, bx, bz, k) in enumerate(EDG):
@@ -175,21 +210,26 @@ def build(e):
     M, o = measure(e); e['raw'] = [q for q, *_ in M]; ok = [m for *_, m in M if m]; e['frac'] = len(ok) / len(M); W = [(m[0] + m[1]) / 2 for m in ok]; e['nomeas'] = False
     if o and isinstance(o['hw'], str): o = {**o, 'hw': round(med(e['sep']) / 2 + float(o['hw']), 1) if e.get('sep') else float(o['hw']) + 4.5}  # "4.5"：上下線の間隔の半分 ＋ 4.5m
     if o: e['hw'] = o['hw']; w0 = o.get('walk', 0); e['pts'] = [[q[0], q[1], o['hw'], w0, 3 if w0 else 0, .3] for q, *_ in M]; e['frac'] = 1; e['ph'] = True; return
+    if e.get('hwd') and e['frac'] < .5: e['hw'] = e['hwd']; e['pts'] = [[q[0], q[1], e['hwd'], 0, 0, .3] for q, *_ in M]; return  # 道路縁の無い所（ふ頭の構内）：設定の半幅
     mw = med(W) if W else CLS[e['k']] + (med(e['sep']) / 2 if e.get('sep') else 0); e['hw'] = mw; e['nomeas'] = not W; bits = [0, 0]; ws = []; o = []
     for j in (2, 3):
         v = [m[j] for m in ok if m[j] > 0]
         if ok and len(v) > .5 * len(ok) and med(v) >= .8: bits[j - 2] = 1; ws.append(med(v))
     wk = sum(ws) / len(ws) if ws else 0; b = bits[1] | bits[0] << 1
     for q, nx, nz, m in M:
-        if m and abs((m[0] + m[1]) / 2 - mw) < max(1.2, .35 * mw): c = max(-2.5, min(2.5, (m[0] - m[1]) / 2)); o.append([q[0] + nx * c, q[1] + nz * c, (m[0] + m[1]) / 2, wk, b, 1])
+        if m and abs((m[0] + m[1]) / 2 - mw) < max(1.2, .35 * mw): cl = max(2.5, C.get('shift', 0) * mw); c = max(-cl, min(cl, (m[0] - m[1]) / 2)); o.append([q[0] + nx * c, q[1] + nz * c, (m[0] + m[1]) / 2, wk, b, 1])
         else: o.append([q[0], q[1], mw, wk, b, .05 if ok else .3])
     e['pts'] = o
 for e in edges: build(e)
 # ---- 5 外す道 ----
 W1, W0 = C.get('minRes', 1.9), C.get('minSrv', 2.2)
-bad = lambda e: not e['keep'] and ((e['k'] <= 1 and e['hw'] < (W0 if e['sv'] else W1)) or (e['k'] <= 1 and e['nomeas'] and (arc(e['p'])[-1] > 45 or e['inb'] > 3 or e['sv'])) or (e['sv'] and e['frac'] < .4))
+FN = C.get('fine'); fw = lambda e: (W0 if e['sv'] else W1) if not FN or not any(a < e['p'][0][0] < c and b < e['p'][0][1] < d for a, b, c, d in FN['boxes']) else W0 if e['sv'] else FN['min']  # fine：細い道まで入れる範囲
+bad = lambda e: not e['keep'] and ((e['k'] <= 1 and e['hw'] < fw(e)) or (e['k'] <= 1 and e['nomeas'] and (arc(e['p'])[-1] > 45 or e['inb'] > 3 or e['sv'])) or (e['sv'] and e['frac'] < .4))
 n0 = len(edges); edges = [e for e in edges if not bad(e)]; n1 = len(edges)
-inb = lambda q: X0 - 5 < q[0] < X1 + 5 and Z0 - 5 < q[1] < Z1 + 5
+if C.get('stitch'):  # 細い道を外して切れた端も
+    for e in stitch(): build(e)
+    n1 = len(edges)
+inb = lambda q: inbox(q[0], q[1], 5)
 while True:
     deg = collections.Counter(n for e in edges for n in (e['a'], e['b'])); rm = set()
     for e in edges:
