@@ -69,6 +69,8 @@ import { GLB_CREDITS } from '../render/glbCars.js';
 // 地図・標高データの出典（国土地理院は出典の明示が利用の条件。OSM は ODbL の表示）
 const DATA_CREDITS = [
   '国内の道路・建物・地形：出典 国土地理院（地理院タイル ベクトルタイル・標高タイル、基盤地図情報 数値標高モデル）を加工して作成',
+  '南横浜・尼崎の建物・地面・木・店の位置：国土地理院「基盤地図情報」「全国最新写真（シームレス）」から読み取り（写真そのものは使っていない）／© OpenStreetMap contributors（ODbL 1.0）／Overture Maps Foundation を加工して作成。店・会社・施設の名前は架空',
+  '尼崎の建物の高さと屋根の形：兵庫県「兵庫県_全域DSM（2010年度〜2018年度）」（CC BY 4.0  https://creativecommons.org/licenses/by/4.0/）を加工して作成',
   'ニュルブルクリンクのコース中心線：© OpenStreetMap contributors（ODbL 1.0  https://www.openstreetmap.org/copyright）',
   'ニュルブルクリンク周辺の標高：AWS Terrain Tiles（EU-DEM・SRTM ほか由来）',
 ];
