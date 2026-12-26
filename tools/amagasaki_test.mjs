@@ -8,14 +8,16 @@ import { Vehicle } from '../src/physics/vehicle.js';
 const dt = 1 / 500, corr = amagasakiCorridor();
 // 折れ線をたどる簡単な運転（前方 lookahead の点へ向ける・一定速度）
 // 左側通行：中心線から車道の半幅の半分だけ左の線（中央分離帯や対向車線の中心を走らない）
-const keepLeft = (Q) => Q.map((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = -(q[2] || 4) / 3; return [q[0] + (-(b[1] - a[1]) / l) * o, q[1] + ((b[0] - a[0]) / l) * o]; });
+// 道の点は曲がりに合わせて間引いてあるので（最大 9.5m おき）、3m おきに並べ直してから使う。車 1 台分の路地（半幅 2.4m 未満）では、まん中を通る
+const dense = (Q) => Q.flatMap((q, i) => { const r = Q[i + 1]; if (!r) return [q]; const n = Math.max(1, Math.round(Math.hypot(r[0] - q[0], r[1] - q[1]) / 3)); return Array.from({ length: n }, (_, k) => q.map((v, c) => (typeof r[c] === 'number' ? v + ((r[c] - v) * k) / n : v))); });
+const keepLeft = (Q0) => dense(Q0).map((q, i, Q) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = q[2] < 2.4 ? 0 : -(q[2] || 4) / (q[2] < 4 ? 3 : 2); return [q[0] + (-(b[1] - a[1]) / l) * o, q[1] + ((b[0] - a[0]) / l) * o, q[2]]; });
 function drive(P, kmh, label) {
   const car = new Vehicle(buildSpec('86-GR', stockEquip('86-GR')), { auto: true, ground: new AmaGround() });
   const h0 = Math.atan2(P[1][0] - P[0][0], P[1][1] - P[0][1]);
   car.place(P[0][0], P[0][1], h0, kmh / 3.6);
   let k = 0, hits = 0, maxY = 0, t = 0, first = null, air = 0;
-  while (k < P.length - 3 && t < 180) {
-    while (k < P.length - 1 && Math.hypot(P[k][0] - car.x, P[k][1] - car.z) < 7) k++;
+  while (k < P.length - 3 && t < 120) {
+    while (k < P.length - 1 && Math.hypot(P[k][0] - car.x, P[k][1] - car.z) < (P[k][2] < 3.2 ? 4.5 : 7)) k++;
     const dx = P[k][0] - car.x, dz = P[k][1] - car.z, f0 = Math.sin(car.h), f1 = Math.cos(car.h);
     const lat = dx * -f1 + dz * f0, fwd = dx * f0 + dz * f1;
     car.input.steer = Math.max(-0.8, Math.min(0.8, Math.atan2(lat, fwd) * 1.2));
@@ -59,9 +61,7 @@ for (const R of ups) {
   for (const v of [100, 130]) { if (!drive(keepLeft(P), v, `  ${v}km/h`)) fail++; if (!drive(keepLeft(P.slice().reverse()), v, `  ${v}km/h 逆向き`)) fail++; }
 }
 // 長い地上の道路を何本か走る
-// 実在の路地の、車 1 台分しか無い直角の角（半幅 3m 未満で 9m のうちに 45°を超えて曲がる）は、この簡単な運転では切り返しが要るので外す
-const crank = (R) => R.p.some((q, i) => { const P = R.p; if (i < 1 || q[2] > 2.4) return false; let t = 0, d = 0; for (let j = i; j < P.length - 1 && d < 9; j++) { const a = P[j - 1], b = P[j], c = P[j + 1], u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]]; t += Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]); d += Math.hypot(...v); } return Math.abs(t) > 0.6; });
-const ground = AMA.roads.filter((R) => !R.p.some((q) => q[4] > 0.05) && !crank(R)).map((R) => ({ R, L: R.p.length * 3 })).sort((a, b) => b.L - a.L).slice(0, 12);
+const ground = AMA.roads.filter((R) => !R.p.some((q) => q[4] > 0.05)).map((R) => ({ R, L: R.p.length * 3 })).sort((a, b) => b.L - a.L).slice(0, 12);
 for (const { R, L } of ground) {
   if (!drive(keepLeft(R.p), 50, `道路 ${R.w} ${L}m`)) fail++;
   if (!drive(keepLeft(R.p.slice().reverse()), 50, '  逆向き')) fail++;
