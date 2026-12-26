@@ -10,6 +10,7 @@ else: D = Dsm(C, name)
 W = pickle.load(open(f'{REAL}/{name}_cand.pkl', 'rb')); fg, ov = W['fg'], W['ov']
 FIX = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f'fix_{name}.json')))  # 目で見て決めた物 {drop:[[x,z,理由]], keep:[[x,z,理由]], h:[[x,z,高さ,理由]]}
 def near(L, q): return next((f for f in L if q.contains(Point(f[0], f[1]))), None)
+def cleared(q): c = q.representative_point(); return any(r[0] < c.x < r[2] and r[1] < c.y < r[3] for r in FIX.get('clear', []))  # 建て替わって、写真から描き直した所
 log = collections.Counter(); drops = []; HI = 1.9
 osm = [o for o in ov if o['src'] == 'Ope']; To = STRtree([o['q'] for o in osm])
 def drop(why, b): log[why] += 1; drops.append((why, b['q'], b['h'], b['p'])); return False
@@ -18,14 +19,14 @@ def okF(b):
     q, h, p, c, sm = b['q'], b['h'], b['p'], b['c'], b['q'].area < 25
     if near(FIX['keep'], q): return True
     c0 = q.representative_point()
-    if near(FIX['drop'], q) or any(r[0] < c0.x < r[2] and r[1] < c0.y < r[3] for r in FIX.get('dropF', [])): return drop('目で見て除く', b)
+    if cleared(q) or near(FIX['drop'], q) or any(r[0] < c0.x < r[2] and r[1] < c0.y < r[3] for r in FIX.get('dropF', [])): return drop('目で見て除く', b)
     if '無壁' in b['t']: return True if (h > 1.5 and p > .15) or (c > .6 and p > .2) or p > .75 else drop('無壁舎：根拠なし', b)
     if h >= HI: return True if p >= (.06 if c > .6 else .22) else drop('写真に無い（解体済み）', b)
     if c > .6: return True if p > .5 else drop('低く、写真も屋根でない', b)
     return drop('高さが無い（解体済み）', b)
 F = [b for b in fg if okF(b)]
 # --- 1b) 建て替わった所：基盤地図情報の輪と OSM の輪が大きく食い違うとき、写真の縁・屋根らしさ・高さによく合う方の組を採る
-Q0 = [b for b in F]; O0 = [o for o in osm if o['q'].area >= 12 and not near(FIX['drop'] + FIX.get('dropO', []), o['q'])]; tq = STRtree([o['q'] for o in O0]); pa = list(range(len(Q0) + len(O0)))
+Q0 = [b for b in F]; O0 = [o for o in osm if o['q'].area >= 12 and not cleared(o['q']) and not near(FIX['drop'] + FIX.get('dropO', []), o['q'])]; tq = STRtree([o['q'] for o in O0]); pa = list(range(len(Q0) + len(O0)))
 def fd(i):
     while pa[i] != i: pa[i] = pa[pa[i]]; i = pa[i]
     return i
@@ -62,7 +63,8 @@ F = [b for i, b in enumerate(F) if i not in dead]
 # --- 3) OSM だけにある建物（新しい建物、輪の違う物）を足す
 def okO(o, cov):
     q, h, p = o['q'], o['h'], o['p']
-    if near(FIX['keep'], q): return True
+    if cleared(q): return drop('目で見て除く', o)
+    if near(FIX['keep'] + FIX.get('keepO', []), q): return True
     if near(FIX['drop'], q) or near(FIX.get('dropO', []), q): return drop('目で見て除く', o)
     if o['src'] == 'Ope':
         if q.area < 12: return False

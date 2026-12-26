@@ -14,7 +14,7 @@ import { citySpot } from '../physics/cityspot.js';
 import { roomEnv } from './roomEnv.js';
 import REAL from '../data/amagasaki_real.js';
 import { RealCity } from './cityReal.js';
-import { buildAmaReal, paintParks } from './amaReal.js';
+import { buildAmaReal, paintParks, splitMarket } from './amaReal.js';
 
 export const AMA_LM = AMA.landmarks;
 // 施設（位置は国土地理院の建物データ・地図の画像から。名称は架空）
@@ -215,7 +215,7 @@ export class AmagasakiWorld {
     S.add(new THREE.HemisphereLight(0xb2b4be, 0x5a5248, 2.1));
     const moon = new THREE.DirectionalLight(0xc4ccdf, 0.42); moon.position.set(-300, 500, -200); S.add(moon);
     // 実在のデータ（data/amagasaki_real.js）どおりに、地面・建物・木・駐車場を描く（render/cityReal.js・amaReal.js）
-    const R = (this.real = new RealCity(K, REAL)); paintParks(R); R.shade(); R.groundMaterial();
+    const R = (this.real = new RealCity(K, REAL)); R.pave(AMA.rails); paintParks(R); R.shade(); R.groundMaterial();
     this.buildGround();
     K.surfaces(); K.junctions();
     this.buildRoads();
@@ -293,7 +293,7 @@ export class AmagasakiWorld {
     for (let k = 0, id = 0; k < n; id++) {
       const t = I[k], h = I[k + 1] / 10, m = I[k + 2]; k += 3; const pts = []; let cx = 0, cz = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let j = 0; j < m; j++, k += 2) { const x = I[k] / 10, z = I[k + 1] / 10; pts.push([x, z]); cx += x / m; cz += z / m; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
       if (m < 3) continue; // 点数 0：道に重なって残らなかった物の印（順番と数は amagasaki_real.js と同じ）
-      const B = { t, h, base: 0, pts, cx, cz, x0, x1, z0, z1, style: districtOf('amagasaki', cx, cz).style, R: this.real.building(id), noOcc: true }; if ((x1 - x0) * (z1 - z0) < 700 && Math.abs(cx - 203) < 40 && pts.some((p) => this.shimosakabe(p[0], p[1]) < 7)) { B.mall = true; if (h > 4.5 && (x1 - x0) * (z1 - z0) < 400) B.kind = 'shophouse'; } K.rasterPoly(pts, 1); list.push(B);
+      const B = { t, h, base: 0, pts, cx, cz, x0, x1, z0, z1, style: districtOf('amagasaki', cx, cz).style, R: this.real.building(id), noOcc: true }; if ((x1 - x0) * (z1 - z0) < 700 && Math.abs(cx - 203) < 40 && pts.some((p) => this.shimosakabe(p[0], p[1]) < 7)) { B.mall = true; if (h > 4.5 && (x1 - x0) * (z1 - z0) < 400) B.kind = 'shophouse'; } for (const b of splitMarket(B)) { K.rasterPoly(b.pts, 1); list.push(b); }
     }
     this.buildingCount = buildCity(K, list); this.realInfo = buildAmaReal(K, this.real, list);
   }

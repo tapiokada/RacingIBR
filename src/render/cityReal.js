@@ -42,6 +42,15 @@ export class RealCity {
     return n;
   }
   // 地面の材質（K.mat.ground）に、種類の格子を読ませる。格子の角ばりは、まわり 4 マスの重みで曲線にならす
+  // 明るい舗装を土・砂利と読んだ所を舗装に戻す：公園・農地・空き地などの面と線路のまわりの外で、小さい塊か、道のすぐ近くの塊（写真で本当に茶色いのは 1〜2 割だけ）
+  pave(rails) {
+    const G = this.D.ground, { w, h, cell } = G, c = this.cls, keep = new Uint8Array(w * h), ix = (x) => Math.floor((x - G.x0) / cell), iz = (z) => Math.floor((z - G.z0) / cell);
+    for (const a of this.areas) if (a.k !== 'parking' && a.k !== 'rooftop_parking' && a.k !== 'pool' && a.k !== 'water') { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < a.p.length; i += 2) { x0 = Math.min(x0, a.p[i]); x1 = Math.max(x1, a.p[i]); z0 = Math.min(z0, a.p[i + 1]); z1 = Math.max(z1, a.p[i + 1]); } for (let j = Math.max(0, iz(z0)); j <= Math.min(h - 1, iz(z1)); j++) for (let i = Math.max(0, ix(x0)); i <= Math.min(w - 1, ix(x1)); i++) if (!keep[j * w + i] && inPoly(a.p, G.x0 + (i + 0.5) * cell, G.z0 + (j + 0.5) * cell)) keep[j * w + i] = 1; }
+    for (const r of rails || []) for (let q = 0; q < r.length - 1; q++) { const [ax, az] = r[q], [bx, bz] = r[q + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 2) || 1; for (let k = 0; k <= n; k++) { const i = ix(ax + ((bx - ax) * k) / n), j = iz(az + ((bz - az) * k) / n); for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) if (i + u >= 0 && i + u < w && j + v >= 0 && j + v < h) keep[(j + v) * w + i + u] = 1; } }
+    const seen = new Uint8Array(w * h); let N = 0; for (let s = 0; s < c.length; s++) { const k = c[s]; if ((k !== 1 && k !== 4) || keep[s] || seen[s]) continue; const Q = [s]; seen[s] = 1; for (let q = 0; q < Q.length; q++) { const o = Q[q], i = o % w; for (const t of [i ? o - 1 : -1, i < w - 1 ? o + 1 : -1, o - w, o + w]) if (t >= 0 && t < c.length && c[t] === k && !keep[t] && !seen[t]) { seen[t] = 1; Q.push(t); } }
+      let go = Q.length < (k === 4 ? 100 : 30); if (!go) { let n = 0, m = 0; for (let q = 0; q < Q.length; q += 7) { m++; if (this.K.corridor.query(G.x0 + ((Q[q] % w) + 0.5) * cell, G.z0 + (Math.floor(Q[q] / w) + 0.5) * cell).d < 9) n++; } go = n > m * 0.5; } if (go) { for (const o of Q) c[o] = 0; N += Q.length; } }
+    this.stats.paved = N * cell * cell;
+  }
   // 樹冠の下の草は、木の下の色に
   shade() { if (!this.D.trees.pos) return; const G = this.D.ground; for (const [x, z, r] of this.treeList()) { const q = r + 1.2; for (let j = Math.floor((z - q - G.z0) / G.cell); j <= (z + q - G.z0) / G.cell; j++) for (let i = Math.floor((x - q - G.x0) / G.cell); i <= (x + q - G.x0) / G.cell; i++) if (i >= 0 && j >= 0 && i < G.w && j < G.h && this.cls[j * G.w + i] === 2 && Math.hypot(G.x0 + (i + 0.5) * G.cell - x, G.z0 + (j + 0.5) * G.cell - z) < q) this.cls[j * G.w + i] = 3; } }
   groundMaterial() {
