@@ -11,7 +11,7 @@ import BLD from '../data/c1_buildings.js';
 import { CARS } from '../data/cars.js';
 import { buildCarModel } from './carModel.js';
 import { canvasTex, asphaltTex, textSprite, signMat, rng } from './world.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { roomEnv } from './roomEnv.js';
 
 const DECK = 2.2; // 床版＋桁の厚さ
 
@@ -93,8 +93,7 @@ export class C1World {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x05070f);
     this.scene.fog = new THREE.Fog(0x0b1020, 120, 1500);
-    const pm = new THREE.PMREMGenerator(renderer);
-    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = roomEnv(renderer);
     this.scene.environmentIntensity = 0.3;
     this.C = CIRCUITS[this.areaDef.circuit];
     this.lanes = [CIRCUITS.c1_outer, CIRCUITS.c1_inner, SHUTO5.U, SHUTO5.D, SHUTO5.UO, SHUTO5.UI, SHUTO5.DO, SHUTO5.DI, ...SHINKAN_LANES];

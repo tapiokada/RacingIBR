@@ -15,7 +15,7 @@ import { openLicenseCenter } from './license.js';
 import { powerGraph } from '../ui/graph.js';
 import { tireLifeText } from './tires.js';
 import { canvasTex } from '../render/world.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { roomEnv } from '../render/roomEnv.js';
 
 const DRIVE_NAME = { FR: 'FR（後輪駆動）', FF: 'FF（前輪駆動）', AWD: 'AWD（四輪駆動）' };
 const VIEWS = { Digit1: [0, 0.15, '前'], Digit2: [Math.PI, 0.15, '後'], Digit3: [Math.PI / 2, 0.12, '左'], Digit4: [-Math.PI / 2, 0.12, '右'], Digit5: [0.6, 1.45, '真上'], Digit6: [0.6, -0.5, '真下'] };
@@ -48,8 +48,7 @@ export class GarageMode {
   buildScene() {
     const S = (this.scene = new THREE.Scene());
     S.background = new THREE.Color(0x0b0d12);
-    const pm = new THREE.PMREMGenerator(this.game.renderer);
-    S.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    S.environment = roomEnv(this.game.renderer);
     S.environmentIntensity = 0.6;
     S.add(new THREE.HemisphereLight(0xdfe8ff, 0x303038, 1.4));
     for (const [x, z] of [[-5, -5], [5, -5], [0, 6]]) {

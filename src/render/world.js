@@ -6,7 +6,7 @@ import { WestExit } from './westExit.js';
 import { EastSide, buildSunshineTower } from './eastSide.js';
 import { townCorridor, boxClearOfCourse, courseClearance, townCornerPads } from '../physics/track.js';
 import { buildEdges } from './edges.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { roomEnv } from './roomEnv.js';
 
 export function rng(seed) {
   let s = seed >>> 0;
@@ -151,8 +151,7 @@ export class World {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x070a14);
     this.scene.fog = new THREE.Fog(0x0b1020, 80, 820);
-    const pm = new THREE.PMREMGenerator(renderer);
-    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = roomEnv(renderer);
     this.scene.environmentIntensity = 0.35;
     this.corridor = townCorridor(area);
     this.renderer = renderer;

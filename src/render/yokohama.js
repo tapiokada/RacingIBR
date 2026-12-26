@@ -16,7 +16,7 @@ import { buildCity } from './cityBuild.js';
 import { buildRails } from './cityRail.js';
 import { hash } from './cityGeo.js';
 import { districtOf } from '../data/cityDistricts.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { roomEnv } from './roomEnv.js';
 
 // 施設（位置は国土地理院の地図データから。名称は架空）
 export const YOKO_PLACES = {
@@ -469,8 +469,7 @@ export class YokohamaWorld {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x241f2c);
     this.scene.fog = new THREE.Fog(0x251d26, 200, 2300);
-    const pm = new THREE.PMREMGenerator(renderer);
-    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = roomEnv(renderer);
     this.scene.environmentIntensity = 0.3;
     this.corridor = yokohamaCorridor();
     this.ground = new YokoGround();

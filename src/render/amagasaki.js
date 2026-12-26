@@ -11,7 +11,7 @@ import { buildRails } from './cityRail.js';
 import { hash } from './cityGeo.js';
 import { districtOf } from '../data/cityDistricts.js';
 import { citySpot } from '../physics/cityspot.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { roomEnv } from './roomEnv.js';
 
 export const AMA_LM = AMA.landmarks;
 // 施設（位置は国土地理院の建物データ・地図の画像から。名称は架空）
@@ -196,8 +196,7 @@ export class AmagasakiWorld {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x241f2c);
     this.scene.fog = new THREE.Fog(0x251d26, 180, 1600);
-    const pm = new THREE.PMREMGenerator(renderer);
-    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = roomEnv(renderer);
     this.scene.environmentIntensity = 0.3;
     this.corridor = amagasakiCorridor();
     this.ground = new AmaGround(); // 平坦（尼崎の市街地は海抜0〜5m）＋跨線橋

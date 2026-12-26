@@ -10,7 +10,7 @@ import { canvasTex, asphaltTex, textSprite as textTex, rng } from './world.js';
 
 // 文字の看板の絵（signBacks が裏側を無地にする目印を付ける）
 const textSprite = (...a) => { const t = textTex(...a); t.userData.sign = true; return t; };
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { roomEnv } from './roomEnv.js';
 
 // 構築中のサーキット（CircuitWorld の構築時に設定）
 let C = null, N = 0, L = 0;
@@ -134,8 +134,7 @@ export class CircuitWorld {
     this.scene = new THREE.Scene();
     this.ring = /^nring/.test(AREAS[area].circuit); // ニュルブルクリンク：広い・森の中
     this.scene.fog = new THREE.Fog(0x2a2440, 200, area === 'tsukuba' ? 1100 : this.ring ? 2600 : 1900);
-    const pm = new THREE.PMREMGenerator(renderer);
-    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = roomEnv(renderer);
     this.scene.environmentIntensity = 0.45;
     C = this.C = CIRCUITS[this.areaDef.circuit]; N = C.n; L = C.length;
     this.corridor = circuitCorridor(C);

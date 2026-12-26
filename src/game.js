@@ -29,7 +29,6 @@ function disposeWorld(w) {
       free(m);
     }
   });
-  free(w.scene.environment);
   w.dispose?.();
 }
 // 読み込み中のヒント
