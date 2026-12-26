@@ -12,7 +12,7 @@ import { SHINKAN, lanePose } from '../physics/circuit.js';
 import { TitleMode } from './title.js';
 import { ShutoFreeMode, paPose, c1StartPose } from './shutofree.js';
 import { MAX_HWY_RIVALS } from './rivalbattle.js';
-import { applyCityBattle, cityTracks, CityLife } from './cityStory.js';
+import { applyCityBattle, cityTracks, CityLife, CITY_LEGEND } from './cityStory.js';
 import { el } from '../ui/ui.js';
 import { CARS, PLAYER } from '../data/cars.js';
 import { fmtMoney, recordHtml, recordText } from '../save.js';
@@ -76,7 +76,7 @@ export class YokoFreeMode {
     g.rig.reset();
     this.hud = new Hud(g.ui);
     this.city = new CityGuide(this, { area: 'yokohama', courses: cityCourses('yokohama', (L) => L.course.ykBattle), spots: YOKO_SPOTS, places: YOKO_SIGHTS, extra: yokohamaMapLines().slice(CITY_DATA.yokohama.roads.length), rivals: !!o.story }); // 地図・地区名と通り名・行き先ナビ・コースの案内
-    if (o.story) this.hud.setLegend([[MAP_COLORS.self, '自車'], [MAP_COLORS.fresh, '未対戦'], [MAP_COLORS.defeated, '倒した'], [MAP_COLORS.lost, '負けた'], ['#6bff9a', '首都高入口'], ['#ff8c1a', '目標', 'ring'], [COURSE_COL, 'バトルコース', 'line'], [ROUTE_COL, '道順', 'line']], keysOf('mapZoom', g.settings)); // マップの凡例（B4）
+    if (o.story) this.hud.setLegend([[MAP_COLORS.self, '自車'], [MAP_COLORS.fresh, '未対戦'], [MAP_COLORS.defeated, '倒した'], [MAP_COLORS.lost, '負けた'], ['#6bff9a', '首都高入口'], ['#ff8c1a', '目標', 'ring'], [COURSE_COL, 'バトルコース', 'line'], [ROUTE_COL, '道順', 'line'], ...CITY_LEGEND], keysOf('mapZoom', g.settings)); // マップの凡例（B4）
     else this.hud.setLegend([[MAP_COLORS.self, '自車'], ['#6bff9a', '首都高入口'], [COURSE_COL, 'コース', 'line'], [ROUTE_COL, '道順', 'line']], keysOf('mapZoom', g.settings));
     this.session.onReset = () => this.hud.flash('RESET', 0.8);
     this.hud.flash(o.message || '南横浜', 2, o.story ? `バトルコース（地図の紫の線）に現れるライバルの後ろでパッシング（${keyName(g, 'flash')}）してバトル` : o.pose ? '首都高 新山下出口' : 'FREE RUN　山下・元町・山手・本牧を自由に走行（新山下入口から首都高 新環状へ）　Escでメニュー');
@@ -94,6 +94,7 @@ export class YokoFreeMode {
 
   // ===== 街の共通処理（cityStory.js）：ライバル・バトル・店・依頼・名所 =====
   get cityArea() { return 'yokohama'; }
+  get guideCtx() { return this.opts.story ? 'town' : 'free'; } // 操作ガイド：ストーリーではパッシング・決定も
   remake(o) { return new YokoFreeMode(this.game, { ...this.carOpts(), ...o }); }
 
   // 今いる所（地区名／通り名。空にはならない）
@@ -104,14 +105,15 @@ export class YokoFreeMode {
     const C = YOKO_ENTRY.C, car = this.P.car;
     let bi = -1, bd = 1e9;
     for (let i = 0; i < C.n; i += 2) { const d = Math.hypot(C.x[i] - car.x, C.z[i] - car.z); if (d < bd) { bd = d; bi = i; } }
+    this.entryNear = bd < 45; // 依頼の間だけ「中止になります」と出す（cityStory.js）
     if (bi < 0 || bd > C.hw[bi] + 1 || Math.abs(C.y[bi] - car.y) > 2) return;
     if (C.s[bi] > YOKO_ENTRY.switchAt * C.length && car.speed > 1) {
       if (this.bt) this.endBattle('draw', 'バトル終了：首都高に乗った（引き分け）');
       this.leaving = true;
-      this.life.abortQuest('首都高に乗った');
+      const quit = this.life.abortQuest('首都高に乗った');
       const g = this.game, pose = { ...lanePose(C, C.s[bi]), y: car.y }, speed = car.speed;
       this.hud.flash('首都高 新環状', 1);
-      g.transition(() => g.setMode(new ShutoFreeMode(g, { ...this.carOpts(), area: 'shinkan', pose, speed })), 300);
+      g.transition(() => g.setMode(new ShutoFreeMode(g, { ...this.carOpts(), area: 'shinkan', pose, speed, ...(quit ? { message: '依頼を中止しました', sub: `首都高に乗ったため「${quit}」は中止です。依頼は南横浜の地図に残っています` } : {}) })), 300);
     }
   }
 

@@ -152,7 +152,8 @@ export class ShutoFreeMode {
     if (o.story) this.buildQuestMarkers();
     this.laneName = '';
     const title = this.area === 'c1' ? LANE_NAME[o.lane] : this.area === 'shinkan' ? '首都高 新環状' : '首都高速5号池袋線';
-    if (!o.battle) this.hud.flash(title, 2, o.story ? (this.area === 'c1' ? `ライバルの後ろでパッシング（${keyName(g, 'flash')}）してバトルを挑め！` : '') : o.speed ? '' : 'FREE RUN　Escでメニュー');
+    if (o.message) this.hud.flash(o.message, 4, o.sub || '');
+    else if (!o.battle) this.hud.flash(title, 2, o.story ? (this.area === 'c1' ? `ライバルの後ろでパッシング（${keyName(g, 'flash')}）してバトルを挑め！` : '') : o.speed ? '' : 'FREE RUN　Escでメニュー');
   }
 
   mapLines() {

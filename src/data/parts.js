@@ -279,6 +279,7 @@ export const PARTS = [
   P({ id: 'brk_pad', cat: 'brake', name: 'スポーツパッド', rank: 1, price: 50000, weight: 0, desc: '制動力112%。熱に強いパッド（約520°Cまでフェードしない）', torque: 1.12, cap: 1.0, cool: 1.0, pad: { cold: 0.92, warm: 120, fade: 520, end: 780, min: 0.65 } }),
   P({ id: 'brk_big', cat: 'brake', name: 'ビッグキャリパーキット', rank: 4, price: null, weight: 3, desc: '制動力128%。大径ローターで熱がたまりにくい', torque: 1.28, cap: 1.45, cool: 1.25, pad: { cold: 0.95, warm: 110, fade: 520, end: 780, min: 0.65 } }),
   P({ id: 'brk_race', cat: 'brake', name: 'レース用ブレーキ', rank: 5, price: null, race: true, weight: 2, desc: 'モノブロックキャリパー・大径ローター・レース用パッド・冷却ダクト。制動力145%基準。冷えている（150°C 未満）と効きが少し弱い。バランスと力を調整可', torque: 1.45, custom: true, cap: 1.8, cool: 1.7, pad: { cold: 0.9, warm: 150, fade: 720, end: 950, min: 0.7 } }),
+  P({ id: 'brk_bayside', cat: 'brake', name: 'ベイサイドスペシャル ブレーキ', rank: 5, price: null, weight: 1, desc: '横浜最速の限定品（非売品）。ビッグキャリパーより軽く、制動力130%。熱がたまりにくい', torque: 1.30, cap: 1.5, cool: 1.35, pad: { cold: 0.95, warm: 110, fade: 540, end: 800, min: 0.65 } }),
   P({ id: 'brk_full', cat: 'brake', name: 'フルカスタマイズブレーキキット', rank: 5, price: 520000, weight: 3, desc: '制動力132%基準。大径ローター・スポーツパッドで熱に強い。ブレーキバランスとブレーキ力を調整可能', torque: 1.32, custom: true, cap: 1.5, cool: 1.35, pad: { cold: 0.92, warm: 120, fade: 560, end: 820, min: 0.65 } }),
 
   // ---------------- トランスミッション ----------------
@@ -311,6 +312,7 @@ export const PARTS = [
   P({ id: 'wh_plus1', cat: 'wheel', name: 'インチアップ +1インチ', rank: 2, price: 120000, weight: 0, desc: '扁平タイヤで横剛性↑・グリップ+1.5%、応答が鋭くなる。1輪+1.6kg、回転慣性+12%', inch: 1, wmass: 1.6, inertia: 1.12 }),
   P({ id: 'wh_plus2', cat: 'wheel', name: 'インチアップ +2インチ', rank: 3, price: 200000, weight: 0, desc: 'さらに扁平。グリップ+2.5%、応答最速。1輪+3.4kg、回転慣性+26%', inch: 2, wmass: 3.4, inertia: 1.26 }),
   P({ id: 'wh_plus1_forged', cat: 'wheel', name: '軽量鍛造ホイール +1インチ', rank: 4, price: 280000, weight: 0, desc: '+1インチの性能で重量増なし（1輪−0.3kg、回転慣性−2%）', inch: 1, wmass: -0.3, inertia: 0.98 }),
+  P({ id: 'wh_takoshima', cat: 'wheel', name: '蛸島ハブ＋鍛造ホイール +1インチ', rank: 5, price: null, weight: 0, desc: '関西遠征の限定品（非売品）。蛸島ベアリングの精密ハブつき。1輪−1.2kg、回転慣性−12%', inch: 1, wmass: -1.2, inertia: 0.88 }),
   P({ id: 'wh_plus2_forged', cat: 'wheel', name: '軽量鍛造ホイール +2インチ', rank: 4, price: 380000, weight: 0, desc: '+2インチの性能で重量増を最小限に（1輪+0.8kg、回転慣性+6%）', inch: 2, wmass: 0.8, inertia: 1.06 }),
 
   // ---------------- エンジンチューン（エンジン内部） ----------------

@@ -168,6 +168,9 @@ export function questTalk(g, q, info, onAccept, onDecline) {
   return dlg;
 }
 
+// 壁の接触でゲージが減る量：実際の速度変化 dv[m/s] に比例（正面から当たると重い、こする程度なら軽い）
+export const HIT_GAP = 0.5; // 続けて数えない間隔[s]（この間に、もっと強く当たったら差の分だけ足す）
+export const questHitLoss = (rule, dv) => (rule.hit || 0) * (0.4 + 1.2 * dv);
 // 依頼の走行中の判定（タイム・ゲージ・ひとこと・HUD）
 // opts：{ entry（自車）, hud, goal:{x,z}, limit, passGoal?:()=>bool（首都高）, route? }
 export class QuestRunner {
@@ -185,7 +188,8 @@ export class QuestRunner {
     this.bubble = el('div', { class: 'q-bubble' });
     opts.hud.root.appendChild(this.bubble);
     this.bubbleT = 0;
-    opts.entry.impact = 0;
+    opts.entry.impact = 0; opts.entry.impactDv = 0;
+    this.hitT = 0; this.hitDv = 0;
     this.chat(null, q.accept);
   }
 
@@ -210,12 +214,14 @@ export class QuestRunner {
     for (const k in this.chatCool) this.chatCool[k] -= dt;
     if (this.bubbleT > 0) { this.bubbleT -= dt; if (this.bubbleT <= 0) this.bubble.classList.remove('on'); }
     // 壁への接触
+    this.hitT -= dt;
     if (e.impact > 2) {
-      this.hits++;
-      if (R.hit) this.gauge -= R.hit * e.impact;
+      const dv = e.impactDv || 0;
+      if (this.hitT <= 0) { this.hits++; this.hitT = HIT_GAP; this.hitDv = dv; if (R.hit) this.gauge -= questHitLoss(R, dv); }
+      else if (dv > this.hitDv) { if (R.hit) this.gauge -= questHitLoss(R, dv) - questHitLoss(R, this.hitDv); this.hitDv = dv; }
       if (this.chatCool.hit <= 0) { this.chat('hit'); this.chatCool.hit = 3; }
     }
-    e.impact = 0;
+    e.impact = 0; e.impactDv = 0;
     // 横G・急ブレーキ（ゆっくり平均）。横Gは約0.6秒でならす：キーボードのハンドルは押した瞬間にいっぱいまで切れて
     // 一瞬だけ横Gが跳ねるので、その瞬間の値で判定すると短い修正舵でも減ってしまう。長く強く曲がったときだけ減らす
     const v = car.vu;
@@ -258,7 +264,7 @@ export class QuestRunner {
     const hud = this.o.hud, car = this.o.entry.car;
     const remain = Math.max(0, this.limit - this.t);
     const d = this.goalDist();
-    const stopHint = this.T.stop && d < 60 ? '<div class="q-stop">目的地で停車！</div>' : '';
+    const stopHint = !this.T.stop || d >= 60 ? '' : d < QUEST_GOAL_R ? '<div class="q-stop in">枠の中です　停車！</div>' : '<div class="q-stop">光の枠の中で停車！</div>';
     hud.tc.innerHTML = `<div class="lap">${this.T.name}</div><div class="time ${remain < 15 ? 'q-low' : ''}">${fmtTime(remain)}</div>${stopHint}`;
     // 目的地の方向（車の向きに対して）
     const [f0, f1] = car.fwd();
