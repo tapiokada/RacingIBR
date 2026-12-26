@@ -3,11 +3,13 @@
 import * as THREE from 'three';
 import { LAYER, CELL, shopUV, vsignUV, boardUV } from './cityTex.js';
 import { hash } from './cityGeo.js';
+import { shopsFor } from './cityReal.js';
 
 const TINT = {
   house: [0xe8dcc4, 0xd8d4cc, 0xc8b090, 0xe0e0dc, 0xb8a48c, 0xa8a49c, 0xd0c0a0, 0xc4ccd0, 0xb89880], roof: [0x5c5e64, 0x4a4240, 0x6a4a3a, 0x3e464e, 0x7a4a34, 0x50564c, 0x44484c],
   mansion: [0xd8cebc, 0xe4e0d8, 0xb89c80, 0xc8c8c8, 0xa88468, 0xd4c4a8, 0xb4bcc0], office: [0xc4ccd4, 0xd4d4d0, 0xa8b4c0, 0xb8b0a4, 0xd8dce0], tile: [0xd0c0a8, 0xb89478, 0xc8c8c4, 0xe0d8c8, 0x9a8878, 0xb0b8bc, 0xc09880], stone: [0xd8ccb0, 0xccc4b4, 0xe0d8c4, 0xc0b49c], metal: [0xa4b0b4, 0xc0c4c0, 0x8ea4a0, 0xb4a890, 0x9098a0, 0xc8ccc8], factory: [0xa8aca4, 0xb8b0a0, 0x98a4a0, 0xc0c4c0], brick: [0xffffff], curtain: [0xb8ccdc, 0xa8c4d0, 0xc8d0d8],
 };
+const CALM = [0xc9c0ae, 0xbdb6aa, 0xb3a690, 0xc6c4be, 0xa39a8c, 0x9b9892, 0xb8ab94, 0xaeb0ae, 0x8f877b]; // 実在データの家の壁：落ち着いた色
 const pick = (a, r) => a[Math.min(a.length - 1, Math.floor(r * a.length))];
 export function area(P) { let a = 0; for (let i = 0, n = P.length; i < n; i++) { const p = P[i], q = P[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; }
 // 一番長い辺に沿った外接の長方形
@@ -31,57 +33,76 @@ function classify(B, st, A, r, front) {
   if (A < 170) return front && r < (st === 'station' ? 0.45 : 0.16) ? 'shophouse' : 'house'; if (A < 420) return st === 'factory' ? (r < 0.7 ? 'factory' : 'apart') : r < 0.62 ? 'apart' : r < 0.85 ? 'house' : 'factory'; return st === 'factory' ? 'factory' : r < 0.45 ? 'ware' : r < 0.75 ? 'plainOffice' : 'factory';
 }
 
+// 実在データの建物：屋根（平ら／瓦）・実測の高さ・広さ・堅ろうかどうかから種類を決める（用途は推定）
+function classifyReal(B, st, A, r, box) {
+  const { t, h, R } = B; if (B.kind) return B.kind; if (t === 9) return 'brick'; if (t === 2) return 'canopy'; if (A > 2500 && h < 45 && R.poi && R.poi.some((p) => /mall|department|supermarket/.test(p.c || ''))) return 'mall'; const thin = box.L / Math.max(1, box.W), home = st === 'residential' || st === 'hill' || st === 'shopping';
+  const u = R.use; if (u === 5 || u === 6 || u === 11) return A < 60 ? 'shed' : u === 6 && !R.flat ? 'ware' : 'factory'; if (u === 2 && A > 60) return h > 8.5 || R.flat ? 'mansion' : 'apart'; if (u === 1 && h < 13) return A < 14 ? 'shed' : 'house'; if ((u === 7 || u === 8 || u === 13 || u === 4) && A > 90) return h > 8 && u === 4 && r < 0.4 ? 'office' : 'plainOffice';
+  if (R.flat || t === 1) { if (h > 60) return r < 0.6 ? 'mansion' : 'curtain'; if (A > 1400 && h < 16 && (st === 'factory' || st === 'port')) return 'factory'; if (h > 8.5 && box.W < 19 && (home || r < 0.5)) return 'mansion'; if (A < 90) return h < 7 ? 'house' : 'tile'; return h > 8 ? (r < 0.65 ? 'office' : 'mansion') : A < 220 ? 'house' : 'plainOffice'; }
+  if (A < 14) return 'shed'; if (A > 420) return home && box.W < 13 ? 'apart' : 'factory'; if (A > 150) return st === 'factory' && r < 0.6 ? 'factory' : thin > 1.9 && h > 6.4 ? 'apart' : 'house'; return 'house';
+}
+// 棟の向き（実測）に合わせて、外接の長方形の長い向きを取り直す
+function alongRidge(o, a) { const c = Math.abs(o.ux * Math.cos(a) + o.uz * Math.sin(a)); const q = c > 0.7 ? o : { x: o.x, z: o.z, ux: -o.uz, uz: o.ux, L: o.W, W: o.L }; return q.ux * Math.cos(a) + q.uz * Math.sin(a) < 0 ? { ...q, ux: -q.ux, uz: -q.uz } : q; } // 向きの正負もそろえる（片流れの高い側）
 export function buildCity(kit, list) {
   kit.tick('bldPrep');
   const C = kit.C; for (const B of list) { if (!B.noOcc) kit.rasterPoly(B.pts, 1); }
   kit.tick('bld'); let n = 0, shops = 0; const kinds = {};
   for (const B of list) {
     let P = B.pts; const S = area(P), A = Math.abs(S); if (A < 4) continue; if (S < 0) P = [...P].reverse(); // 反時計回り（x,z の面積が正）→ 外向きの法線は (dz, -dx)
-    const m = P.length, st = B.style || kit.style(B.cx, B.cz), r = hash(B.cx * 0.37, B.cz * 0.73), r2 = hash(B.cz * 0.91, B.cx * 0.19), base = B.base || 0;
+    const m = P.length, st = B.style || kit.style(B.cx, B.cz), [gx, gz] = B.R ? [B.R.group * 1.37, B.R.group * 0.61] : [B.cx, B.cz], r = hash(gx * 0.37, gz * 0.73), r2 = hash(gz * 0.91, gx * 0.19), base = B.base || 0;
     // 道に面した壁
     const E = []; let front = null, bf = 0;
     for (let j = 0; j < m; j++) { const a = P[j], b = P[(j + 1) % m], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.05) continue; const nx = (b[1] - a[1]) / l, nz = -(b[0] - a[0]) / l, e = { a, b, l, nx, nz, road: 0 }; E.push(e);
       if (l < 2.4) continue; const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; for (const d of [2, 4, 6, 8.5]) { const v = kit.look(mx + nx * d, mz + nz * d); if (v & 2) { e.road = d; break; } if ((v & 1) && d > 2) break; } if (e.road && l > bf) { bf = l; front = e; } }
-    const kind = classify(B, st, A, r, front); kinds[kind] = (kinds[kind] || 0) + 1; n++;
-    let h = B.h; const g = C.at(B.h > 17 ? 'bldT' : 'bld', B.cx, B.cz); g.e1 = Math.floor(r * 251);
-    const box = kind === 'house' || kind === 'apart' || kind === 'shophouse' || kind === 'factory' || kind === 'ware' || kind === 'shed' || kind === 'mansion' ? obb(P) : null, fill = box ? A / (box.L * box.W) : 0;
+    const RL = B.R; let bx0 = RL ? obb(P) : null; const kind = RL ? classifyReal(B, st, A, r, bx0) : classify(B, st, A, r, front); kinds[kind] = (kinds[kind] || 0) + 1; n++;
+    if (kind === 'canopy') { kit.real.canopy(B, P, base, B.h, RL.roof); continue; }
+    if (RL && RL.ridge != null) bx0 = alongRidge(bx0, RL.ridge); let h = B.h; const g = C.at(B.h > 17 ? 'bldT' : 'bld', B.cx, B.cz); g.e1 = Math.floor(r * 251);
+    const box = RL ? bx0 : kind === 'house' || kind === 'apart' || kind === 'shophouse' || kind === 'factory' || kind === 'ware' || kind === 'shed' || kind === 'mansion' ? obb(P) : null, fill = box ? A / (box.L * box.W) : 0;
     let roof = 'flat'; if ((kind === 'house' || kind === 'apart') && fill > 0.8 && box.W < 14) roof = r2 < 0.42 ? 'gable' : r2 < 0.82 ? 'hip' : 'shed'; else if (kind === 'shed' && fill > 0.85) roof = 'shed'; else if (kind === 'factory' && fill > 0.82 && box.L > 14) roof = r2 < 0.55 || st === 'factory' ? 'saw' : 'gable'; else if (kind === 'ware' && fill > 0.82) roof = 'gable';
-    if (kind === 'house' && h < 6) h = 5.6; if (roof !== 'flat' && kind === 'house') h -= 1.1;
-    const tint = pick(TINT[{ house: 'house', shophouse: 'tile', apart: 'house', shed: 'metal', ware: 'metal', factory: 'factory', plainOffice: 'office' }[kind] || kind] || TINT.office, r2 * 0.6 + r * 0.4); g.rgb(tint, 0.82 + r * 0.25);
+    if (RL) roof = kind === 'brick' ? 'gable' : RL.flat ? 'flat' : fill < 0.86 ? 'inset' : RL.shape || (kind === 'factory' || kind === 'ware' || kind === 'apart' || box.L / box.W > 1.9 ? 'gable' : r2 < 0.5 ? 'gable' : 'hip'); // 屋根の形は実測
+    if (RL) { if (roof !== 'flat') h = Math.max(2.4, h - (RL.rise || 1.2)); } else { if (kind === 'house' && h < 6) h = 5.6; if (roof !== 'flat' && kind === 'house') h -= 1.1; }
+    const tint = RL && (kind === 'house' || kind === 'shophouse' || kind === 'apart') ? pick(CALM, r2) : pick(TINT[{ house: 'house', shophouse: 'tile', apart: 'house', shed: 'metal', ware: 'metal', factory: 'factory', plainOffice: 'office' }[kind] || kind] || TINT.office, r2 * 0.6 + r * 0.4); g.rgb(tint, 0.82 + r * 0.25);
     // 面ごとの層。マンション・アパートはベランダ側（南寄りの長い面）と廊下側（反対）
     const lit = B.lit ?? { house: 95, apart: 105, mansion: 112, office: 88, plainOffice: 70, curtain: 96, tile: 92, shophouse: 90, stone: 105, ware: 0, factory: 40, shed: 0, brick: 238 }[kind] * (0.8 + r2 * 0.45);
     let by = 0, bx2 = 0; if (box && (kind === 'mansion' || kind === 'apart')) { by = box.ux; bx2 = -box.uz; if (by < 0) { by = -by; bx2 = -bx2; } } // 南＝+z
     const layerOf = (e) => { if (h < 5.5 && !e.road && (kind === 'office' || kind === 'plainOffice' || kind === 'curtain')) return 'side'; switch (kind) {
       case 'house': return r < 0.5 ? 'houseA' : 'houseB'; case 'apart': case 'mansion': { const d = e.nx * bx2 + e.nz * by; return e.l < 3.4 && m < 8 ? 'side' : d > 0.7 ? 'balcony' : d < -0.7 ? (r2 < 0.75 ? 'corridor' : 'balcony') : 'side'; }
-      case 'office': case 'plainOffice': return r2 < 0.8 || e.road ? 'office' : 'side'; case 'curtain': return 'curtain'; case 'tile': case 'shophouse': return e.road || e.l < 3 ? 'tile' : r2 < 0.5 ? 'side' : 'tile'; case 'stone': return 'stone'; case 'ware': return 'metal'; case 'shed': return 'metal'; case 'factory': return 'factory'; case 'brick': return 'brick'; default: return 'plain'; } };
+      case 'office': case 'plainOffice': return r2 < 0.8 || e.road ? 'office' : 'side'; case 'curtain': return 'curtain'; case 'tile': case 'shophouse': return e.road || e.l < 3 ? 'tile' : r2 < 0.5 ? 'side' : 'tile'; case 'stone': return 'stone'; case 'ware': return 'metal'; case 'mall': return h > 13 ? 'office' : 'plain'; case 'shed': return 'metal'; case 'factory': return 'factory'; case 'brick': return 'brick'; default: return 'plain'; } };
     for (const e of E) {
-      const { a, b, l, nx, nz } = e, ln = l < 1.5 ? 'plain' : layerOf(e), c = CELL[ln], bays = Math.max(1, Math.round(l / c[0])), fl = Math.max(1, Math.round(h / c[1])), u0 = Math.floor(hash(a[0], a[1]) * 60) * 4 + (ln === 'side' ? 1 : 0); g.e0 = LAYER[ln]; g.e2 = Math.min(255, ln === 'corridor' ? 235 : ln === 'side' && kind !== 'house' ? lit * 0.6 : lit); e.ln = ln;
+      const { a, b, l, nx, nz } = e, ln = l < 1.5 ? 'plain' : layerOf(e), c = CELL[ln], bays = Math.max(1, Math.round(l / c[0])), fl = Math.max(1, RL ? Math.ceil(h / c[1] - 0.32) : Math.round(h / c[1])), u0 = Math.floor(hash(a[0], a[1]) * 60) * 4 + (ln === 'side' ? 1 : 0); g.e0 = LAYER[ln]; g.e2 = Math.min(255, ln === 'corridor' ? 235 : ln === 'side' && kind !== 'house' ? lit * 0.6 : lit); e.ln = ln;
       g.quad(a[0], base - (kind === 'house' ? 0.5 : 0.8), a[1], b[0], base - (kind === 'house' ? 0.5 : 0.8), b[1], b[0], base + h, b[1], a[0], base + h, a[1], nx, 0, nz, u0, 0, u0 + bays, fl, 0, h);
     }
-    if (front) { const W = kind === 'ware' || kind === 'factory' || kind === 'shed'; for (const e of E) if (W ? e.road : e.ln === 'side') wallFit(kit, B, e, kind, base, h, tint, r); }
+    if (front && !RL) { const W = kind === 'ware' || kind === 'factory' || kind === 'shed'; for (const e of E) if (W ? e.road : e.ln === 'side') wallFit(kit, B, e, kind, base, h, tint, r); }
     // 屋根
-    const top = base + h; g.e2 = 0; const flat = (y, dark) => { let T; if (m === 4 && fill4(P)) T = [[0, 1, 2], [0, 2, 3]]; else try { T = THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), []); } catch { T = []; } g.e0 = LAYER.plain; g.rgb(dark); g.need(m, T.length * 3); const k = g.n; for (const p of P) g.v(p[0], y, p[1], 0, 1, 0, p[0] * 0.25, p[1] * 0.25, 255); for (const t of T) g.i3(k + t[0], k + t[2], k + t[1]); };
-    if (roof === 'flat') { const par = kind === 'mansion' || kind === 'office' || kind === 'tile' || kind === 'stone' || kind === 'shophouse' || kind === 'curtain' || kind === 'brick'; flat(top, 0x6a6a6c); if (par) { g.e0 = LAYER.plain; g.rgb(tint, 0.95); for (const e of E) if (e.l > 1) { const { a, b, nx, nz } = e, o = kind === 'stone' || kind === 'brick' ? 0.4 : 0.06, p = kind === 'stone' ? 1.0 : 0.85; g.quad(a[0] + nx * o, top - (o > 0.1 ? 0.5 : 0), a[1] + nz * o, b[0] + nx * o, top - (o > 0.1 ? 0.5 : 0), b[1] + nz * o, b[0] + nx * o, top + p, b[1] + nz * o, a[0] + nx * o, top + p, a[1] + nz * o, nx, 0, nz, 0, 0, e.l / 4, 0.3, 255, 255); g.quad(a[0], top, a[1], b[0], top, b[1], b[0], top + p, b[1], a[0], top + p, a[1], -nx, 0, -nz, 0, 0, e.l / 4, 0.3, 255, 255); } } }
-    else pitched(g, box, base, top, roof, kind, tint, r, r2);
+    const top = base + h; g.e2 = 0; const flat = (y, dark) => { let T; if (m === 4 && fill4(P)) T = [[0, 1, 2], [0, 2, 3]]; else try { T = THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), []); } catch { T = []; } g.e0 = LAYER.plain; g.rgb(dark, RL ? 1.7 : 1); g.need(m, T.length * 3); const k = g.n; for (const p of P) g.v(p[0], y, p[1], 0, 1, 0, p[0] * 0.25, p[1] * 0.25, 255); for (const t of T) g.i3(k + t[0], k + t[2], k + t[1]); };
+    if (roof === 'inset') inset(g, P, top, RL.roof, kind, RL.rise);
+    else if (roof === 'flat') { const par = kind === 'mansion' || kind === 'office' || kind === 'tile' || kind === 'stone' || kind === 'shophouse' || kind === 'curtain' || kind === 'brick'; flat(top, RL ? RL.roof : 0x6a6a6c); if (par) { g.e0 = LAYER.plain; g.rgb(tint, 0.95); for (const e of E) if (e.l > 1) { const { a, b, nx, nz } = e, o = kind === 'stone' || kind === 'brick' ? 0.4 : 0.06, p = kind === 'stone' ? 1.0 : 0.85; g.quad(a[0] + nx * o, top - (o > 0.1 ? 0.5 : 0), a[1] + nz * o, b[0] + nx * o, top - (o > 0.1 ? 0.5 : 0), b[1] + nz * o, b[0] + nx * o, top + p, b[1] + nz * o, a[0] + nx * o, top + p, a[1] + nz * o, nx, 0, nz, 0, 0, e.l / 4, 0.3, 255, 255); g.quad(a[0], top, a[1], b[0], top, b[1], b[0], top + p, b[1], a[0], top + p, a[1], -nx, 0, -nz, 0, 0, e.l / 4, 0.3, 255, 255); } } }
+    else pitched(g, box, base, top, roof, kind, tint, r, r2, RL);
     // 屋上：階段室・水槽・室外機
     if (roof === 'flat' && kind !== 'shed' && h > 8.5 && A > 90) { const G = C.at(h > 26 ? 'big' : 'tree', B.cx, B.cz); G.rgb(tint, 0.8); const o = box || obb(P), rot = Math.atan2(-o.uz, o.ux), k = Math.min(1, Math.sqrt(A) / 26); if (o.W > 7 && A / (o.L * o.W) > 0.6) { G.box(o.x + o.ux * o.L * 0.2, top, o.z + o.uz * o.L * 0.2, 5.5 * k + 1, 2.9, 4 * k + 1, rot); G.rgb(0xb8bcbe); if (r2 < 0.6) G.box(o.x - o.ux * o.L * 0.22, top, o.z - o.uz * o.L * 0.22, 2.4, 2.1, 2, rot); if (kind !== 'mansion') for (let q = -1; q < 2; q++) G.box(o.x + q * 2.2 * o.ux, top, o.z + q * 2.2 * o.uz, 1.4, 1.2, 0.9, rot);
       if (h > 60) { const e = C.at('glow', o.x, o.z); e.rgb(0xff2a20); if (r < 0.7) kit.red?.(o.x, top + 4.2, o.z); }
-      if (h > 9 && h < 40 && front && bf > 7 && r2 > 0.62 && ['station', 'shopping', 'china', 'office', 'factory', 'residential'].includes(st)) billboard(kit, front, top, r); } }
+      if (!RL && h > 9 && h < 40 && front && bf > 7 && r2 > 0.62 && ['station', 'shopping', 'china', 'office', 'factory', 'residential'].includes(st)) billboard(kit, front, top, r); } }
     // 1 階
-    if (front && !B.noShop) shops += street(kit, B, E, kind, st, base, h, r, r2);
+    if (RL) shops += realFront(kit, B, E, kind, st, base, h, r); else if (front && !B.noShop) shops += street(kit, B, E, kind, st, base, h, r, r2);
   }
   kit.tick('bldEnd'); kit.bldKinds = kinds; kit.shopN = shops; return n;
 }
 // 傾いた屋根（切妻・寄棟・片流れ・のこぎり）
-function pitched(g, o, base, y, roof, kind, wall, r, r2) {
-  const ov = kind === 'house' ? 0.5 : kind === 'apart' ? 0.45 : 0.25, L = o.L / 2 + ov, W = o.W / 2 + ov, metal = kind === 'ware' || kind === 'factory' || kind === 'shed', H = metal ? Math.min(2.6, o.W * 0.13) : Math.max(1.1, Math.min(2.7, o.W * 0.25)), col = metal ? pick([0x7a868a, 0x5e6e74, 0x86807a, 0x6a7a70], r2) : pick(TINT.roof, r), P = (a, h, b) => [o.x + o.ux * a - o.uz * b, y + h, o.z + o.uz * a + o.ux * b], N = (a, h, b) => { const l = Math.hypot(a, h, b) || 1; return [(o.ux * a - o.uz * b) / l, h / l, (o.uz * a + o.ux * b) / l]; };
+// 四角でない家：軒から内側へ寄せた寄棟ふうの屋根（外形のとおり）
+function inset(g, P, y, col, kind, rise) {
+  const n = P.length, metal = kind === 'factory' || kind === 'ware' || kind === 'shed', A = Math.abs(area(P)); let per = 0; for (let i = 0; i < n; i++) per += Math.hypot(P[(i + 1) % n][0] - P[i][0], P[(i + 1) % n][1] - P[i][1]); const N = P.map((p, i) => { const q = P[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[1] - p[1]) / l, -(q[0] - p[0]) / l]; });
+  let d = Math.min(3.6, (A / per) * 1.1), Q = null; for (let k = 0; k < 5; k++, d *= 0.6) { const T = P.map((p, i) => { const a = N[(i + n - 1) % n], b = N[i], c = 1 + a[0] * b[0] + a[1] * b[1], f = d / Math.max(0.35, c); return [p[0] - (a[0] + b[0]) * f, p[1] - (a[1] + b[1]) * f]; }); if (area(T) > A * 0.03 && T.every((p, i) => { const q = T[(i + 1) % n], a = P[i], b = P[(i + 1) % n]; return (q[0] - p[0]) * (b[0] - a[0]) + (q[1] - p[1]) * (b[1] - a[1]) >= -0.01; })) { Q = T; break; } }
+  const lift = metal ? 1.9 : 2.1; /* 屋根の絵の暗さの分を持ち上げる */ g.e2 = 0; g.e0 = metal ? LAYER.metal : LAYER.roof; g.rgb(col, lift); if (!Q) { Q = P; d = 0; } const H = d ? Math.min(d * 0.7, rise || d * 0.5) : 0; if (d) for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], c = Q[(i + 1) % n], e = Q[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.05) continue; g.quad(a[0] + N[i][0] * 0.3, y - 0.1, a[1] + N[i][1] * 0.3, b[0] + N[i][0] * 0.3, y - 0.1, b[1] + N[i][1] * 0.3, c[0], y + H, c[1], e[0], y + H, e[1], N[i][0] * 0.45, 0.89, N[i][1] * 0.45, 0, 0, l / 3.6, d / 3.6, 255, 255); }
+  let T = []; try { T = THREE.ShapeUtils.triangulateShape(Q.map((p) => new THREE.Vector2(p[0], p[1])), []); } catch { T = []; } g.rgb(col, lift * 0.94); for (const [a, b, c] of T) g.tri(Q[a][0], y + H, Q[a][1], Q[b][0], y + H, Q[b][1], Q[c][0], y + H, Q[c][1], 0, 1, 0, [Q[a][0] / 3.6, Q[a][1] / 3.6, Q[b][0] / 3.6, Q[b][1] / 3.6, Q[c][0] / 3.6, Q[c][1] / 3.6]);
+}
+function pitched(g, o, base, y, roof, kind, wall, r, r2, R = null) {
+  const ov = R ? (kind === 'house' || kind === 'apart' ? 0.3 : 0.2) : kind === 'house' ? 0.5 : kind === 'apart' ? 0.45 : 0.25, L = o.L / 2 + ov, W = o.W / 2 + ov, metal = kind === 'ware' || kind === 'factory' || kind === 'shed', H = R && R.rise > 0.3 ? Math.min(R.rise, o.W * 0.42) : metal ? Math.min(2.6, o.W * 0.13) : Math.max(1.1, Math.min(2.7, o.W * 0.25)), col = R ? R.roof : metal ? pick([0x7a868a, 0x5e6e74, 0x86807a, 0x6a7a70], r2) : pick(TINT.roof, r), P = (a, h, b) => [o.x + o.ux * a - o.uz * b, y + h, o.z + o.uz * a + o.ux * b], N = (a, h, b) => { const l = Math.hypot(a, h, b) || 1; return [(o.ux * a - o.uz * b) / l, h / l, (o.uz * a + o.ux * b) / l]; };
   const q = (A, B, C, D, n, u, v) => g.quad(...A, ...B, ...C, ...D, ...n, 0, 0, u / 3.6, v / 3.6, 255, 255), t = (A, B, C, n) => { g.tri(...A, ...B, ...C, ...n); }, RL = metal ? LAYER.metal : LAYER.roof;
   const eave = () => { g.rgb(0x8a8680, 0.8); g.e0 = LAYER.plain; for (const s of [-1, 1]) q(P(-L, -0.16, s * W), P(L, -0.16, s * W), P(L, 0.02, s * W), P(-L, 0.02, s * W), N(0, 0, s), 2 * L, 0.2); for (const s of [-1, 1]) q(P(s * L, -0.16, -W), P(s * L, -0.16, W), P(s * L, 0.02, W), P(s * L, 0.02, -W), N(s, 0, 0), 2 * W, 0.2); g.quad(...P(-L, -0.16, -W), ...P(L, -0.16, -W), ...P(L, -0.16, W), ...P(-L, -0.16, W), 0, -1, 0, 0, 0, 1, 1, 255, 255); };
-  g.e0 = RL; g.rgb(col);
+  g.e0 = RL; g.rgb(col, R ? (metal ? 1.9 : 2.1) : 1);
   if (roof === 'saw') { // のこぎり屋根：北向きの明かり取り
     const n = Math.max(2, Math.round(o.L / 7)), d = o.L / n, h = 2.6, G0 = o.L / 2, w = o.W / 2 + 0.2; for (let k = 0; k < n; k++) { const a = -G0 + k * d, b = a + d; g.e0 = LAYER.metal; g.e2 = 0; g.rgb(col); q(P(a, 0, -w), P(a, 0, w), P(b, h, w), P(b, h, -w), N(-h, d, 0), o.W, d); g.e0 = LAYER.factory; g.e2 = 130; g.rgb(0xb0b4b0); const bays = Math.max(1, Math.round(o.W / 4.4)), u0 = Math.floor(r * 40) * 4; g.quad(...P(b, 0, -w), ...P(b, 0, w), ...P(b, h, w), ...P(b, h, -w), ...N(1, 0, 0), u0, 1.32, u0 + bays, 1.76, 255, 255); g.e2 = 0; g.e0 = LAYER.metal; g.rgb(wall, 0.8); for (const s of [-1, 1]) t(P(a, 0, s * w), P(b, 0, s * w), P(b, h, s * w), N(0, 0, s)); } return;
   }
-  if (roof === 'shed') { const h = Math.min(1.6, o.W * 0.16); q(P(-L, 0, -W), P(L, 0, -W), P(L, h, W), P(-L, h, W), N(0, 2 * W, -h), 2 * L, 2 * W); g.e0 = LAYER.plain; g.rgb(wall, 0.85); q(P(-L + ov, 0, W - ov), P(L - ov, 0, W - ov), P(L - ov, h, W - ov), P(-L + ov, h, W - ov), N(0, 0, 1), 2 * L, h); for (const s of [-1, 1]) t(P(s * (L - ov), 0, -W + ov), P(s * (L - ov), 0, W - ov), P(s * (L - ov), h, W - ov), N(s, 0, 0)); return; }
+  if (roof === 'shed') { const h = R && R.rise ? Math.min(R.rise, o.W * 0.4) : Math.min(1.6, o.W * 0.16); q(P(-L, 0, -W), P(L, 0, -W), P(L, h, W), P(-L, h, W), N(0, 2 * W, -h), 2 * L, 2 * W); g.e0 = LAYER.plain; g.rgb(wall, 0.85); q(P(-L + ov, 0, W - ov), P(L - ov, 0, W - ov), P(L - ov, h, W - ov), P(-L + ov, h, W - ov), N(0, 0, 1), 2 * L, h); for (const s of [-1, 1]) t(P(s * (L - ov), 0, -W + ov), P(s * (L - ov), 0, W - ov), P(s * (L - ov), h, W - ov), N(s, 0, 0)); return; }
   const rl = roof === 'hip' ? Math.max(0, L - W) : L, sl = Math.hypot(W, H); for (const s of [-1, 1]) q(P(-L, 0, s * W), P(L, 0, s * W), P(rl, H, 0), P(-rl, H, 0), N(0, W, s * H), 2 * L, sl);
   if (roof === 'hip') for (const s of [-1, 1]) t(P(s * L, 0, -W), P(s * L, 0, W), P(s * rl, H, 0), N(s * H, W, 0)); else { g.e0 = metal ? LAYER.metal : LAYER.plain; g.rgb(wall, 0.9); for (const s of [-1, 1]) t(P(s * (L - ov), 0, -W + ov * 0.6), P(s * (L - ov), 0, W - ov * 0.6), P(s * (L - ov), H * 0.96, 0), N(s, 0, 0)); }
   if (!metal) eave();
@@ -165,4 +186,21 @@ export function vending(kit, x, z, y, nx, nz, q) {
   if (kit.onAny(x + nx * 0.4, z + nz * 0.4, 1, null)) return;
   const g = kit.C.at('tree', x, z), e = kit.C.at('glow', x, z), tx = nz, tz = -nx, rot = Math.atan2(nx, nz), col = pick([0xc01c1c, 0xe8ecf0, 0x1c4aa8], q * 17 % 1); g.rgb(col); g.box(x, y, z, 1.05, 1.85, 0.7, rot); const Q = (a0, a1, h0, h1, c, k = 1) => { e.rgb(c, k); e.quad(x + tx * a0 + nx * 0.36, y + h0, z + tz * a0 + nz * 0.36, x + tx * a1 + nx * 0.36, y + h0, z + tz * a1 + nz * 0.36, x + tx * a1 + nx * 0.36, y + h1, z + tz * a1 + nz * 0.36, x + tx * a0 + nx * 0.36, y + h1, z + tz * a0 + nz * 0.36, nx, 0, nz); };
   Q(-0.46, 0.46, 0.85, 1.75, 0xf4faff, 0.9); for (let j = 0; j < 3; j++) for (let k = 0; k < 6; k++) { e.rgb([0xd83a2a, 0x2a7ad8, 0x3aa85a, 0xe8b820, 0x5a3a2a][(j * 5 + k * 3) % 5]); const a = -0.4 + k * 0.14, h = 0.92 + j * 0.28; e.quad(x + tx * a + nx * 0.37, y + h, z + tz * a + nz * 0.37, x + tx * (a + 0.09) + nx * 0.37, y + h, z + tz * (a + 0.09) + nz * 0.37, x + tx * (a + 0.09) + nx * 0.37, y + h + 0.18, z + tz * (a + 0.09) + nz * 0.37, x + tx * a + nx * 0.37, y + h + 0.18, z + tz * a + nz * 0.37, nx, 0, nz); } kit.pool(x + nx * 1.3, z + nz * 1.3, tx, tz, 4.5, 4, 0xe8f4ff, 0.45);
+}
+
+// 実在データの 1 階：店は、実在の店のある建物だけに、同じ業種・架空の名前で。ほかは玄関だけ。商店街の並び（B.mall）は閉まったシャッターも
+function realFront(kit, B, E, kind, st, base, h, r) {
+  const { shops: S, by } = kit.shops, F = E.filter((e) => e.road && e.road <= 6 && e.l > 2.4).sort((a, b) => b.l - a.l); if (!F.length || kind === 'shed') return 0; let n = 0;
+  const poi = (B.R.poi || []).map((p) => [p, shopsFor(kit, p.c)]).filter((q) => q[1].length);
+  const unit = (e, s, w, id, sign) => {
+    const sx = -(e.b[0] - e.a[0]) / e.l, sz = -(e.b[1] - e.a[1]) / e.l, x = e.b[0] + sx * s, z = e.b[1] + sz * s, yb = Math.max(base, kit.gnd(x + e.nx, z + e.nz) + 0.02), G = kit.C.at('shop', x, z), [type, , , , li, , same] = S[id], uv = same === undefined ? shopUV(id) : { sign: shopUV(id).sign, body: shopUV(same).body }, H = Math.min(3.3, h - 0.3), shop = !!S[id][1], dark = !shop && type !== 'door' && type !== 'entrance' && type !== 'lobby';
+    const Q = (u, y0, y1, o) => G.quad(x - sx * w / 2 + e.nx * o, y0, z - sz * w / 2 + e.nz * o, x + sx * w / 2 + e.nx * o, y0, z + sz * w / 2 + e.nz * o, x + sx * w / 2 + e.nx * o, y1, z + sz * w / 2 + e.nz * o, x - sx * w / 2 + e.nx * o, y1, z - sz * w / 2 + e.nz * o, e.nx, 0, e.nz, ...u);
+    G.rgb(0xffffff, dark ? 0.16 : shop ? 0.5 : 0.34); if (shop) { Q(uv.body, yb - 0.1, yb + H - 0.75, 0.06); if (sign) { G.rgb(0xffffff, 0.52); Q(uv.sign, yb + H - 0.75, yb + H, 0.12); } kit.pool(x + e.nx * 2.2, z + e.nz * 2.2, sx, sz, w * 1.4, 6, new THREE.Color(li || '#ffe0b0').getHex(), 0.16); } else Q(uv.all, yb - 0.1, yb + Math.min(2.7, H), 0.06);
+  };
+  const slots = []; for (const e of F) { const m = Math.max(1, Math.floor(e.l / 4.2)), w = Math.min(4.6, e.l / m), c0 = e.l / 2 - (w * (m - 1)) / 2; for (let k = 0; k < m; k++) { const s = c0 + w * k, x = e.b[0] - ((e.b[0] - e.a[0]) / e.l) * s, z = e.b[1] - ((e.b[1] - e.a[1]) / e.l) * s; kit.corridor.levelY = base; if (kit.corridor.query(x + e.nx * 0.13, z + e.nz * 0.13).d > -0.3) slots.push([e, s, w * 0.94, x, z]); } }
+  for (const [p, ids] of poi) { if (!slots.length) break; let bi = 0, bd = 1e9; slots.forEach(([e, , , x, z], i) => { const d = Math.hypot(x - p.x, z - p.z) - Math.min(20, e.l) * 0.2; if (d < bd) { bd = d; bi = i; } }); const [e, s, w] = slots.splice(bi, 1)[0], j = pickShop(kit, ids, ids[Math.floor(hash(p.x, p.z) * ids.length) % ids.length], p.x, p.z), id = j >= 0 ? j : ids[Math.floor(hash(p.z, p.x) * ids.length) % ids.length]; unit(e, s, w, id, j >= 0); if (j >= 0) n++; (kit.realShops || (kit.realShops = [])).push([p.x, p.z, p.c, S[id][1], j >= 0]); }
+  if (kind === 'mall') for (const [e, s, w] of slots) unit(e, s, w, by.lobby[0]); // 大きな店：道側の 1 階はガラス（推定）
+  else if (B.mall) { for (const [e, s, w] of slots) if (e === F[0] || e.l > 3.5) unit(e, s, w, hash(s + e.a[0], e.a[1]) < 0.72 ? by.closed[Math.floor(hash(e.a[1], s) * 2) % 2] : by.entrance[0]); }
+  else if (!poi.length && slots.length) { const [e, s, w] = slots[Math.floor(r * Math.min(2, slots.length))]; if (kind === 'house' || kind === 'apart') unit(e, s, Math.min(w, 2.8), by.door[0]); else if (kind === 'mansion') unit(e, s, w, by.entrance[0]); else if (kind === 'office' || kind === 'curtain' || kind === 'plainOffice') unit(e, s, w, by.lobby[0]); }
+  return n;
 }

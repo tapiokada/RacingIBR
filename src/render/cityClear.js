@@ -38,7 +38,9 @@ export class Drivable {
   sweep(pos, idx, m = idx.length) {
     let n = 0; const P = (v, a) => pos[v * 3 + a];
     for (let i = 0; i + 2 < m; i += 3) {
-      const a = idx[i], b = idx[i + 1], c = idx[i + 2]; if (a === b) continue; const y0 = Math.min(P(a, 1), P(b, 1), P(c, 1)), y1 = Math.max(P(a, 1), P(b, 1), P(c, 1)); let on = false;
+      const a = idx[i], b = idx[i + 1], c = idx[i + 2]; if (a === b) continue;
+      const ci = Math.floor((pos[a * 3] - this.x0) / 8), cj = Math.floor((pos[a * 3 + 2] - this.z0) / 8); if (!this.fine[cj * this.cw + ci] && ci === Math.floor((pos[b * 3] - this.x0) / 8) && ci === Math.floor((pos[c * 3] - this.x0) / 8) && cj === Math.floor((pos[b * 3 + 2] - this.z0) / 8) && cj === Math.floor((pos[c * 3 + 2] - this.z0) / 8)) continue; // 3 点とも道のない同じます目：早く飛ばす
+      const y0 = Math.min(P(a, 1), P(b, 1), P(c, 1)), y1 = Math.max(P(a, 1), P(b, 1), P(c, 1)); let on = false;
       const L = Math.max(Math.hypot(P(a, 0) - P(b, 0), P(a, 2) - P(b, 2)), Math.hypot(P(b, 0) - P(c, 0), P(b, 2) - P(c, 2)), Math.hypot(P(c, 0) - P(a, 0), P(c, 2) - P(a, 2))), q = Math.min(24, Math.max(1, Math.ceil(L / 1.2))); if (L > 40) continue;
       for (const [u, v] of [[a, b], [b, c], [c, a]]) { for (let k = 0; k < q && !on; k++) { const t = k / q; on = this.hit(P(u, 0) + (P(v, 0) - P(u, 0)) * t, P(u, 2) + (P(v, 2) - P(u, 2)) * t, y0, y1); } if (on) break; }
       if (!on) continue; n++; idx[i + 1] = idx[i + 2] = a; // 同じ四角形のもう片方も
