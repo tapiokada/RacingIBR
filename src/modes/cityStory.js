@@ -132,6 +132,7 @@ export class CityLife {
   enter() {
     const g = this.h.game, st = this.st;
     this.pois = CITY_POIS[this.area].map((p) => ({ ...p, ...citySpot(this.area, p), name: p.name }));
+    if (this.h.city) this.h.city.pois = () => this.pois.map((p) => ({ label: p.name, sub: p.type === 'shop' ? 'パーツ・中古車' : '給油・セーブ', x: p.x, z: p.z })); // 行き先ナビ（ui/cityGuide.js）の「GS・ショップ」
     this.markers = this.pois.map((p) => this.addMarker(p.short, POI_COLOR[p.type], p, 4));
     this.sights = SIGHTS[this.area].map((s) => ({ ...s, name: sightName(this.area, s), ...citySpot(this.area, sightAnchor(this.area, s)) }));
     this.qMarkers = []; this.cool = 0.5; this.h.quest = null; this.h.poiCool = 0;
@@ -286,6 +287,7 @@ export class CityLife {
       this.goalMarker = this.addMarker(s.label, QUEST_TYPES[q.type].color, p, 5);
       rq.goal = { ...s, x: p.x, z: p.z, label: stops.length > 1 ? `${s.label}（${k + 1}/${stops.length}）` : s.label };
       from = s;
+      h.city?.nav.setTarget({ x: p.x, z: p.z, label: s.label }); // 行き先ナビ：道順と次の曲がり角
       return rq.goal;
     };
     setGoal();
@@ -309,7 +311,7 @@ export class CityLife {
   endQuest(res) {
     const h = this.h, Q = h.quest;
     h.quest = null;
-    Q.runner.dispose();
+    Q.runner.dispose(); h.city?.nav.clear();
     disposeMarker(this.goalMarker); this.goalMarker = null;
     h.hud.tc.innerHTML = ''; h.hud.tr.innerHTML = '';
     if (h.leaving) { showQuestResult(h.game, Q.src, res, () => {}); return; }
@@ -375,7 +377,7 @@ export class CityLife {
     const h = this.h, seen = seenSights(), c = h.P.car;
     const out = this.pois.map((p) => ({ x: p.x, z: p.z, color: POI_COLOR[p.type], label: p.type === 'shop' ? 'SHOP' : 'GS' }));
     for (const s of this.sights) if (!seen[s.id] && Math.hypot(s.x - c.x, s.z - c.z) < 400) out.push({ x: s.x, z: s.z, color: SIGHT_COLOR, label: '？' });
-    if (h.quest) out.push({ x: h.quest.goal.x, z: h.quest.goal.z, color: QUEST_TYPES[h.quest.src.type].color, label: 'GOAL' });
+    if (h.quest) { if (!h.city?.nav.active) out.push({ x: h.quest.goal.x, z: h.quest.goal.z, color: QUEST_TYPES[h.quest.src.type].color, label: 'GOAL' }); } // ナビの案内中は、ナビが目的地の印を出す
     else for (const m of this.qMarkers) out.push({ x: m.x, z: m.z, color: STAR_COLOR, label: '★依頼' });
     if (this.kMarker && !h.quest) out.push({ x: this.kMarker.x, z: this.kMarker.z, color: KANSAI_COLOR, label: '招待レース' });
     return out;

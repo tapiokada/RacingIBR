@@ -7,7 +7,7 @@ import { VIEW_NAMES } from '../render/cameras.js';
 import { subMenuItem, groupedPause, goalHtml, goalPoi } from './common.js';
 import { openSetup } from '../ui/setup.js';
 import { savePracticeSetup, activeCar, fuelState, fmtTime } from '../save.js';
-import { yokohamaMapLines, yokoNearestRoad, yokoSpawn, YOKO_PLACES, YOKO_ENTRY } from '../render/yokohama.js';
+import { yokohamaMapLines, yokoSpawn, YOKO_PLACES, YOKO_ENTRY } from '../render/yokohama.js';
 import { SHINKAN, lanePose } from '../physics/circuit.js';
 import { TitleMode } from './title.js';
 import { ShutoFreeMode, paPose, c1StartPose } from './shutofree.js';
@@ -24,24 +24,29 @@ import { GarageMode } from './garage.js';
 import { freePauseItems } from './story.js';
 import { nringAreaItem } from './nringfree.js';
 import { amaAreaItem } from './amafree.js';
+import { CityGuide, cityCourses } from '../ui/cityGuide.js';
+import { COURSE_COL, ROUTE_COL } from '../ui/cityMap.js';
+import { CITY_DATA } from '../ui/cityNav.js';
 
 // ストーリー：ライバルは公道バトル用のコース（本牧ホーム・山下ふ頭・港華街〜山手・新山下・本牧ふ頭・みなとみらい。順走・逆走）を流している。
 // プレイヤーがそのコースを同じ向きに走っているときに現れ、パッシングすると池袋と同じスタンディングスタートのレース（BattleMode）。コースはライバルが流していたコース（cityStory.js）
 
-// 主な出発地点（その地点に一番近い道路の上。向きは道路に沿って flip で反転）
+// 主な出発地点（その地点に一番近い道路の上。向きは道路に沿って flip で反転）。名前は、着いた所の表示（地区名・通り名）で始める（試験：tools/city_nav_test.mjs）
 export const YOKO_SPOTS = [
-  { label: '山下公園通り', sub: '海沿いの並木道（係留船・展望塔の前）', x: -9560, z: 25010 },
+  { label: '山下公園通り', sub: '海沿いの並木道（係留船・展望塔の前）', x: -9640, z: 24993 },
   { label: '山下ふ頭（ラグーンタワー）', sub: '架空の超高層ビル群の足元', x: -9050, z: 25040 },
-  { label: '元町', sub: '商店街のアーチの前', x: -9416, z: 25672 },
-  { label: '山手の丘', sub: '港を見下ろす丘の上の道', x: -9450, z: 25900 },
+  { label: '元町', sub: '川と丘の間の商店街', x: -9530, z: 25585 },
+  { label: '山手本通り', sub: '港を見下ろす丘の上の道', x: -9450, z: 25945 },
   { label: '新山下（首都高の出入口）', sub: '新環状の新山下入口の前の街路', x: -8300, z: 25880, flip: true },
   { label: '本牧ふ頭', sub: 'コンテナターミナル', x: -7300, z: 26300 },
-  { label: '本牧通り', sub: '本牧の住宅街を南北に通る道', x: -8000, z: 27000 },
-  { label: '本牧十二天（本牧ホームコース）', sub: 'ホームコースのスタートの近く', x: -7677, z: 27218 },
+  { label: '本牧通り', sub: '本牧の住宅街を南北に通る道', x: -8048, z: 27400 },
+  { label: '本牧（本牧ホームコース）', sub: 'ホームコースのスタートの近く', x: -7677, z: 27218 },
   { label: 'みなとみらい', sub: '超高層ビル・大観覧車の大通り', x: -10950, z: 23930 },
   { label: '新港（港レンガ館）', sub: 'レンガ倉庫の前', x: -10240, z: 24300 },
-  { label: '馬車通り（横浜GPコース）', sub: 'GPコースのスタートの近く', x: -10612, z: 24524 },
+  { label: '馬車道（横浜GPコース）', sub: 'GPコースのスタートの近く（万国橋通り）', x: -10612, z: 24524 },
 ];
+// 行き先ナビの「名所」（通りや地区と同じ名前のものは除く）
+const YOKO_SIGHTS = ['park', 'ship', 'tower', 'hill', 'lagoon', 'honmokuPier', 'mmTower', 'wheel', 'brick', 'kisha', 'sail'].map((k) => ({ label: YOKO_PLACES[k].name, x: YOKO_PLACES[k].x, z: YOKO_PLACES[k].z }));
 
 // ストーリーでほかのエリアから来たときの出発地点（新山下）
 export const YOKO_STORY_SPOT = YOKO_SPOTS.findIndex((s) => s.label.startsWith('新山下'));
@@ -70,10 +75,11 @@ export class YokoFreeMode {
     if (g.rig.mode === 'gallery') g.rig.mode = 'chase';
     g.rig.reset();
     this.hud = new Hud(g.ui);
-    this.hud.setMapLines(yokohamaMapLines());
-    if (o.story) this.hud.setLegend([[MAP_COLORS.self, '自車'], [MAP_COLORS.fresh, '未対戦'], [MAP_COLORS.defeated, '倒した'], [MAP_COLORS.lost, '負けた'], ['#6bff9a', '首都高入口'], ['#ff8c1a', '目標', 'ring']], keysOf('mapZoom', g.settings)); // マップの凡例（B4）
+    this.city = new CityGuide(this, { area: 'yokohama', courses: cityCourses('yokohama', (L) => L.course.ykBattle), spots: YOKO_SPOTS, places: YOKO_SIGHTS, extra: yokohamaMapLines().slice(CITY_DATA.yokohama.roads.length), rivals: !!o.story }); // 地図・地区名と通り名・行き先ナビ・コースの案内
+    if (o.story) this.hud.setLegend([[MAP_COLORS.self, '自車'], [MAP_COLORS.fresh, '未対戦'], [MAP_COLORS.defeated, '倒した'], [MAP_COLORS.lost, '負けた'], ['#6bff9a', '首都高入口'], ['#ff8c1a', '目標', 'ring'], [COURSE_COL, 'バトルコース', 'line'], [ROUTE_COL, '道順', 'line']], keysOf('mapZoom', g.settings)); // マップの凡例（B4）
+    else this.hud.setLegend([[MAP_COLORS.self, '自車'], ['#6bff9a', '首都高入口'], [COURSE_COL, 'コース', 'line'], [ROUTE_COL, '道順', 'line']], keysOf('mapZoom', g.settings));
     this.session.onReset = () => this.hud.flash('RESET', 0.8);
-    this.hud.flash(o.message || '南横浜', 2, o.story ? `バトルコースを流すライバルの後ろでパッシング（${keyName(g, 'flash')}）してバトル` : o.pose ? '首都高 新山下出口' : 'FREE RUN　山下・元町・山手・本牧を自由に走行（新山下入口から首都高 新環状へ）　Escでメニュー');
+    this.hud.flash(o.message || '南横浜', 2, o.story ? `バトルコース（地図の紫の線）に現れるライバルの後ろでパッシング（${keyName(g, 'flash')}）してバトル` : o.pose ? '首都高 新山下出口' : 'FREE RUN　山下・元町・山手・本牧を自由に走行（新山下入口から首都高 新環状へ）　Escでメニュー');
     this.leaving = false;
     this.t = 0;
     // ストーリー：ライバル・バトル（rivalbattle.js）
@@ -82,21 +88,16 @@ export class YokoFreeMode {
     this.bt = null; this.dialog = null; this.spawnT = 0;
     this.tracks = o.story ? cityTracks('yokohama') : [];
     if (o.story) for (let i = 0; i < MAX_HWY_RIVALS; i++) this.spawnRival(true);
-    this.city = new CityLife(this, 'yokohama'); // 店・依頼・名所めぐり（cityStory.js）
-    this.city.enter();
+    this.life = new CityLife(this, 'yokohama'); // 店・依頼・名所めぐり（cityStory.js）
+    this.life.enter();
   }
 
   // ===== 街の共通処理（cityStory.js）：ライバル・バトル・店・依頼・名所 =====
   get cityArea() { return 'yokohama'; }
   remake(o) { return new YokoFreeMode(this.game, { ...this.carOpts(), ...o }); }
 
-  // 近くのランドマーク（HUD 表示用）
-  nearPlace() {
-    const c = this.P.car;
-    let best = null;
-    for (const P of Object.values(YOKO_PLACES)) { const d = Math.hypot(P.x - c.x, P.z - c.z); if (d < 220 && (!best || d < best.d)) best = { d, name: P.name }; }
-    return best ? best.name : '';
-  }
+  // 今いる所（地区名／通り名。空にはならない）
+  nearPlace() { return this.city.placeText(); }
 
   // 新山下入口の連絡路を上って、走れる範囲の途中（switchAt）を過ぎたら新環状へ
   checkEntry() {
@@ -107,7 +108,7 @@ export class YokoFreeMode {
     if (C.s[bi] > YOKO_ENTRY.switchAt * C.length && car.speed > 1) {
       if (this.bt) this.endBattle('draw', 'バトル終了：首都高に乗った（引き分け）');
       this.leaving = true;
-      this.city.abortQuest('首都高に乗った');
+      this.life.abortQuest('首都高に乗った');
       const g = this.game, pose = { ...lanePose(C, C.s[bi]), y: car.y }, speed = car.speed;
       this.hud.flash('首都高 新環状', 1);
       g.transition(() => g.setMode(new ShutoFreeMode(g, { ...this.carOpts(), area: 'shinkan', pose, speed })), 300);
@@ -135,7 +136,7 @@ export class YokoFreeMode {
     this.session.update(dt);
     if (!this.leaving && !this.dialog) this.checkEntry();
     if (story && !this.leaving && !this.quest && (!this.dialog || this.bt)) this.updateRivalBattle(dt);
-    this.city.update(dt);
+    this.life.update(dt);
     this.checkOffRoad(dt);
     if (g.input.hit('view')) this.hud.setView(VIEW_NAMES[g.rig.cycle(['chase', 'near', 'cockpit', 'hood'])]);
     if (g.input.hit('mirror')) g.mirrorOn = !g.mirrorOn;
@@ -143,20 +144,21 @@ export class YokoFreeMode {
     g.rig.update(dt, this.P.model, this.P.car);
     this.session.updateAudio(this.P);
     this.hud.update(dt);
+    this.city.update(dt);
     this.hud.drawTach(this.P.car);
     if (story) {
-      this.goal = this.bt ? null : this.city.goal(); // 今の目標（B4。バトル中は出さない）
-      this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[this.P.carId].name}</span></div>${st.titles ? `<div class="who-title">『${titleText(st)}』</div>` : ''}<div>南横浜　${this.nearPlace()}</div><div>所持金 <b>${fmtMoney(st.money)}</b></div><div>${recordHtml(st)}</div>${goalHtml(this.goal, this.P.car)}${this.bt ? '' : this.city.sideGoal()}`;
+      this.goal = this.bt ? null : this.life.goal(); // 今の目標（B4。バトル中は出さない）
+      this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[this.P.carId].name}</span></div>${st.titles ? `<div class="who-title">『${titleText(st)}』</div>` : ''}${this.city.placeHtml()}<div>所持金 <b>${fmtMoney(st.money)}</b></div><div>${recordHtml(st)}</div>${goalHtml(this.goal, this.P.car)}${this.bt ? '' : this.life.sideGoal()}${this.city.courseHtml()}`;
       const inRace = this.bt && this.bt.phase === 'race';
       if (!this.quest) this.hud.tc.innerHTML = inRace ? `<div class="lap">BATTLE</div><div class="time">${fmtTime(this.bt.t)}</div>` : '';
       const tr = inRace ? this.gaugeHtml() : '';
       if (!this.quest && this.hud.tr.innerHTML !== tr) this.hud.tr.innerHTML = tr;
-      this.city.drawHud();
-    } else this.hud.tl.innerHTML = `<div class="who">南横浜</div><div>${this.nearPlace()}</div><div class="hint">FREE RUN　R:リセット　Esc:メニュー</div>`;
-    this.hud.mapZoom = this.bt ? 500 : 1100; this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
+      this.life.drawHud();
+    } else this.hud.tl.innerHTML = `<div class="who">南横浜</div>${this.city.placeHtml()}${this.city.courseHtml()}<div class="hint">FREE RUN　R:リセット　Esc:メニュー</div>`;
+    this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
     const C = SHINKAN.SYI;
     const dots = this.session.entries.filter((e) => e.rival).map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, color: rivalMapColor(this.game.story, e.rival.id) }));
-    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }], [{ x: C.x[0], z: C.z[0], color: '#6bff9a', label: '首都高入口' }, ...this.city.mapPois(), ...(story ? goalPoi(this.goal) : [])]);
+    this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }], [{ x: C.x[0], z: C.z[0], color: '#6bff9a', label: '首都高入口' }, ...this.city.mapPois(), ...this.life.mapPois(), ...(story ? goalPoi(this.goal) : [])]);
     this.updateLabels();
   }
 
@@ -178,8 +180,9 @@ export class YokoFreeMode {
       reopen, select, onResume,
       info: [story ? `所持金 ${fmtMoney(st.money)}　/　${recordText(st)}　称号『${titleText(st)}』　/　現在地：南横浜 ${this.nearPlace()}　／　セーブは GS（緑の印）` : `FREE RUN（南横浜）　${this.nearPlace()}`],
       groups: [
-        { id: 'run', sub: '南横浜の中で移動・エリア切り替え', items: [
-          ...this.city.questItem(),
+        { id: 'run', sub: '行き先を選ぶ・南横浜の中で移動・エリア切り替え', items: [
+          ...this.life.questItem(),
+          this.city.destItem(reopen),
           subMenuItem(g, {
             label: '南横浜の中で移動', sub: '山下公園通り・元町・本牧・みなとみらい・GPコースなど', reopen, disabled: !!this.quest,
             items: YOKO_SPOTS.map((sp, k) => ({ label: sp.label, sub: sp.sub, action: () => g.transition(() => g.setMode(new YokoFreeMode(g, { ...base, spot: k }))) })),
@@ -203,7 +206,7 @@ export class YokoFreeMode {
           }),
         ] },
         { id: 'team', sub: story ? 'ガレージ・セッティング・チーム運営' : 'セッティング', items: [...(FP ? FP.team.slice(0, 1) : []), { label: 'セッティング', sub: '足回り・ブレーキ・ギア比・LSD・ダウンフォース・ECUの調整とパワー/トルク曲線', action: () => this.openSetting() }, ...(FP ? FP.team.slice(1) : [])] },
-        { id: 'story', sub: '本編・回想・依頼・名所めぐり', items: [...(FP ? FP.story : []), this.city.sightItem(reopen)] },
+        { id: 'story', sub: '本編・回想・依頼・名所めぐり', items: [...(FP ? FP.story : []), this.life.sightItem(reopen)] },
         { id: 'sys', sub: story ? '操作一覧・タイトルへ（共通設定はいちばん上）' : '操作一覧・PRACTICE メニューへ（共通設定はいちばん上）', items: [
           story ? { label: 'タイトルへ戻る', sub: `未セーブの進行は失われます　（所持金 ${fmtMoney(st.money)}　${recordText(st)}）`, action: () => go(() => new TitleMode(g)) }
             : { label: 'PRACTICEメニューへ', action: () => g.transition(() => g.setMode(new TitleMode(g, 'practice'))) },
@@ -230,7 +233,8 @@ export class YokoFreeMode {
   exit() {
     this.dialog?.remove?.();
     this.labels?.remove();
-    this.city?.exit();
+    this.life?.exit();
+    this.city.destroy();
     this.session.dispose();
     this.hud.destroy();
     this.game.mirrorModel = null;

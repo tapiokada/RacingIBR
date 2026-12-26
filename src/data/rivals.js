@@ -248,7 +248,7 @@ export const YOKOHAMA_RIVALS = [
   R('yk_hikari', '灯ヒカリ', '元町ガールズ', 'EK9-CTR', 0xf1f0e8, 12, 0.88, 260000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_sport', aero: 'aero_lip' }, null,
     { meet: 'VTEC、入ったら止まらないよ。', win: '…回しきれなかった。', lose: '8000回転の先、見たことある？' }),
   R('yk_daichi', '大地ダイチ', '本牧ストリート', '180-SX', 0x1a1a1a, 13, 0.88, 300000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_sport', turbo: 'tb_large', intercooler: 'ic_large' }, null,
-    { meet: '本牧通りの直線、こいつで一気に行く。', win: 'ターボが掛かる前に…やられた。', lose: 'ワンエイティは、横浜の走り屋の基本だぜ。' }),
+    { meet: '本牧の直線、こいつで一気に行く。', win: 'ターボが掛かる前に…やられた。', lose: 'ワンエイティは、横浜の走り屋の基本だぜ。' }),
   R('yk_sena', '瀬名セナ', '山手ヒルクライマーズ', 'S2K-AP', 0xc8102e, 13, 0.89, 320000, { tire: 'tire_high', suspension: 'sus_circuit', muffler: 'muf_sport', brake: 'brk_pad' }, null,
     { meet: '街の中でも、オープンは気持ちいいよ。', win: '…髪が乱れただけね。', lose: '風を感じる余裕、なかったでしょ？' }),
   R('yk_gonzo', '権藤ゴンゾウ', '新山下ドック', 'R30-RS', 0x1a1a1a, 14, 0.89, 340000, { tire: 'tire_high', suspension: 'sus_street', muffler: 'muf_straight', turbo: 'tb_large', intercooler: 'ic_large' }, null,

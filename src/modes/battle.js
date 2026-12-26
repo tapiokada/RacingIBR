@@ -179,7 +179,7 @@ export class BattleMode {
       <div class="rival">${this.opts.rival.name}（${CARS[this.opts.rival.car].name}）</div>`;
     this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">${this.sd ? `本編：${this.sd.label}` : this.run ? `${this.run}本目／${this.run === 3 ? '3（サドンデス）' : 2}　${runLeader(this.run) === 'player' ? `先行：${this.followGap}m 以上引き離す` : `後追い：抜く／${this.followGap}m 以内についていく`}` : `${this.snapGap}m引き離しで勝利`}</div>`;
     // バトル中はマップを自車中心に約300m四方へ拡大
-    this.hud.mapZoom = 300; this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
+    this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
     this.hud.drawMap([
       { x: this.R.car.x, z: this.R.car.z, h: this.R.car.h, color: rivalMapColor(this.game.story, this.opts.rival.id) },
       { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true },
