@@ -35,8 +35,8 @@ function classify(B, st, A, r, front) {
 
 // 実在データの建物：屋根（平ら／瓦）・実測の高さ・広さ・堅ろうかどうかから種類を決める（用途は推定）
 function classifyReal(B, st, A, r, box) {
-  const { t, h, R } = B; if (B.kind) return B.kind; if (t === 2) return 'canopy'; const thin = box.L / Math.max(1, box.W), home = st === 'residential' || st === 'hill' || st === 'shopping';
-  if (R.flat || t === 1) { if (h > 60) return r < 0.6 ? 'mansion' : 'curtain'; if (A > 1400 && h < 16 && (st === 'factory' || st === 'port')) return 'factory'; if (A > 2500 && h < 45) return 'mall'; if (h > 8.5 && box.W < 19 && (home || r < 0.5)) return 'mansion'; if (A < 90) return h < 7 ? 'house' : 'tile'; return h > 8 ? (r < 0.65 ? 'office' : 'mansion') : A < 220 ? 'house' : 'plainOffice'; }
+  const { t, h, R } = B; if (B.kind) return B.kind; if (t === 9) return 'brick'; if (t === 2) return 'canopy'; if (A > 2500 && h < 45 && R.poi && R.poi.some((p) => /mall|department|supermarket/.test(p.c || ''))) return 'mall'; const thin = box.L / Math.max(1, box.W), home = st === 'residential' || st === 'hill' || st === 'shopping';
+  if (R.flat || t === 1) { if (h > 60) return r < 0.6 ? 'mansion' : 'curtain'; if (A > 1400 && h < 16 && (st === 'factory' || st === 'port')) return 'factory'; if (h > 8.5 && box.W < 19 && (home || r < 0.5)) return 'mansion'; if (A < 90) return h < 7 ? 'house' : 'tile'; return h > 8 ? (r < 0.65 ? 'office' : 'mansion') : A < 220 ? 'house' : 'plainOffice'; }
   if (A < 14) return 'shed'; if (A > 420) return home && box.W < 13 ? 'apart' : 'factory'; if (A > 150) return st === 'factory' && r < 0.6 ? 'factory' : thin > 1.9 && h > 6.4 ? 'apart' : 'house'; return 'house';
 }
 // 棟の向き（実測）に合わせて、外接の長方形の長い向きを取り直す
@@ -57,7 +57,7 @@ export function buildCity(kit, list) {
     if (RL && RL.ridge != null) bx0 = alongRidge(bx0, RL.ridge); let h = B.h; const g = C.at(B.h > 17 ? 'bldT' : 'bld', B.cx, B.cz); g.e1 = Math.floor(r * 251);
     const box = RL ? bx0 : kind === 'house' || kind === 'apart' || kind === 'shophouse' || kind === 'factory' || kind === 'ware' || kind === 'shed' || kind === 'mansion' ? obb(P) : null, fill = box ? A / (box.L * box.W) : 0;
     let roof = 'flat'; if ((kind === 'house' || kind === 'apart') && fill > 0.8 && box.W < 14) roof = r2 < 0.42 ? 'gable' : r2 < 0.82 ? 'hip' : 'shed'; else if (kind === 'shed' && fill > 0.85) roof = 'shed'; else if (kind === 'factory' && fill > 0.82 && box.L > 14) roof = r2 < 0.55 || st === 'factory' ? 'saw' : 'gable'; else if (kind === 'ware' && fill > 0.82) roof = 'gable';
-    if (RL) roof = RL.flat ? 'flat' : fill < 0.86 ? 'inset' : RL.shape || (kind === 'factory' || kind === 'ware' || kind === 'apart' || box.L / box.W > 1.9 ? 'gable' : r2 < 0.5 ? 'gable' : 'hip'); // 屋根の形は実測
+    if (RL) roof = kind === 'brick' ? 'gable' : RL.flat ? 'flat' : fill < 0.86 ? 'inset' : RL.shape || (kind === 'factory' || kind === 'ware' || kind === 'apart' || box.L / box.W > 1.9 ? 'gable' : r2 < 0.5 ? 'gable' : 'hip'); // 屋根の形は実測
     if (RL) { if (roof !== 'flat') h = Math.max(2.4, h - (RL.rise || 1.2)); } else { if (kind === 'house' && h < 6) h = 5.6; if (roof !== 'flat' && kind === 'house') h -= 1.1; }
     const tint = RL && (kind === 'house' || kind === 'shophouse' || kind === 'apart') ? pick(CALM, r2) : pick(TINT[{ house: 'house', shophouse: 'tile', apart: 'house', shed: 'metal', ware: 'metal', factory: 'factory', plainOffice: 'office' }[kind] || kind] || TINT.office, r2 * 0.6 + r * 0.4); g.rgb(tint, 0.82 + r * 0.25);
     // 面ごとの層。マンション・アパートはベランダ側（南寄りの長い面）と廊下側（反対）
@@ -72,7 +72,7 @@ export function buildCity(kit, list) {
     }
     if (front && !RL) { const W = kind === 'ware' || kind === 'factory' || kind === 'shed'; for (const e of E) if (W ? e.road : e.ln === 'side') wallFit(kit, B, e, kind, base, h, tint, r); }
     // 屋根
-    const top = base + h; g.e2 = 0; const flat = (y, dark) => { let T; if (m === 4 && fill4(P)) T = [[0, 1, 2], [0, 2, 3]]; else try { T = THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), []); } catch { T = []; } g.e0 = LAYER.plain; g.rgb(dark); g.need(m, T.length * 3); const k = g.n; for (const p of P) g.v(p[0], y, p[1], 0, 1, 0, p[0] * 0.25, p[1] * 0.25, 255); for (const t of T) g.i3(k + t[0], k + t[2], k + t[1]); };
+    const top = base + h; g.e2 = 0; const flat = (y, dark) => { let T; if (m === 4 && fill4(P)) T = [[0, 1, 2], [0, 2, 3]]; else try { T = THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), []); } catch { T = []; } g.e0 = LAYER.plain; g.rgb(dark, RL ? 1.7 : 1); g.need(m, T.length * 3); const k = g.n; for (const p of P) g.v(p[0], y, p[1], 0, 1, 0, p[0] * 0.25, p[1] * 0.25, 255); for (const t of T) g.i3(k + t[0], k + t[2], k + t[1]); };
     if (roof === 'inset') inset(g, P, top, RL.roof, kind, RL.rise);
     else if (roof === 'flat') { const par = kind === 'mansion' || kind === 'office' || kind === 'tile' || kind === 'stone' || kind === 'shophouse' || kind === 'curtain' || kind === 'brick'; flat(top, RL ? RL.roof : 0x6a6a6c); if (par) { g.e0 = LAYER.plain; g.rgb(tint, 0.95); for (const e of E) if (e.l > 1) { const { a, b, nx, nz } = e, o = kind === 'stone' || kind === 'brick' ? 0.4 : 0.06, p = kind === 'stone' ? 1.0 : 0.85; g.quad(a[0] + nx * o, top - (o > 0.1 ? 0.5 : 0), a[1] + nz * o, b[0] + nx * o, top - (o > 0.1 ? 0.5 : 0), b[1] + nz * o, b[0] + nx * o, top + p, b[1] + nz * o, a[0] + nx * o, top + p, a[1] + nz * o, nx, 0, nz, 0, 0, e.l / 4, 0.3, 255, 255); g.quad(a[0], top, a[1], b[0], top, b[1], b[0], top + p, b[1], a[0], top + p, a[1], -nx, 0, -nz, 0, 0, e.l / 4, 0.3, 255, 255); } } }
     else pitched(g, box, base, top, roof, kind, tint, r, r2, RL);
@@ -198,7 +198,8 @@ function realFront(kit, B, E, kind, st, base, h, r) {
   };
   const slots = []; for (const e of F) { const m = Math.max(1, Math.floor(e.l / 4.2)), w = Math.min(4.6, e.l / m), c0 = e.l / 2 - (w * (m - 1)) / 2; for (let k = 0; k < m; k++) { const s = c0 + w * k, x = e.b[0] - ((e.b[0] - e.a[0]) / e.l) * s, z = e.b[1] - ((e.b[1] - e.a[1]) / e.l) * s; if (!kit.onAny(x + e.nx * 0.1, z + e.nz * 0.1, 0.02, null)) slots.push([e, s, w * 0.94, x, z]); } }
   for (const [p, ids] of poi) { if (!slots.length) break; let bi = 0, bd = 1e9; slots.forEach(([e, , , x, z], i) => { const d = Math.hypot(x - p.x, z - p.z) - Math.min(20, e.l) * 0.2; if (d < bd) { bd = d; bi = i; } }); const [e, s, w] = slots.splice(bi, 1)[0], j = pickShop(kit, ids, ids[Math.floor(hash(p.x, p.z) * ids.length) % ids.length], p.x, p.z), id = j >= 0 ? j : ids[Math.floor(hash(p.z, p.x) * ids.length) % ids.length]; unit(e, s, w, id, j >= 0); if (j >= 0) n++; (kit.realShops || (kit.realShops = [])).push([p.x, p.z, p.c, S[id][1], j >= 0]); }
-  if (B.mall) { for (const [e, s, w] of slots) if (e === F[0] || e.l > 3.5) unit(e, s, w, hash(s + e.a[0], e.a[1]) < 0.72 ? by.closed[Math.floor(hash(e.a[1], s) * 2) % 2] : by.entrance[0]); }
+  if (kind === 'mall') for (const [e, s, w] of slots) unit(e, s, w, by.lobby[0]); // 大きな店：道側の 1 階はガラス（推定）
+  else if (B.mall) { for (const [e, s, w] of slots) if (e === F[0] || e.l > 3.5) unit(e, s, w, hash(s + e.a[0], e.a[1]) < 0.72 ? by.closed[Math.floor(hash(e.a[1], s) * 2) % 2] : by.entrance[0]); }
   else if (!poi.length && slots.length) { const [e, s, w] = slots[Math.floor(r * Math.min(2, slots.length))]; if (kind === 'house' || kind === 'apart') unit(e, s, Math.min(w, 2.8), by.door[0]); else if (kind === 'mansion') unit(e, s, w, by.entrance[0]); else if (kind === 'office' || kind === 'curtain' || kind === 'plainOffice') unit(e, s, w, by.lobby[0]); }
   return n;
 }

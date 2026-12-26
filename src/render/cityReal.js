@@ -3,6 +3,7 @@
 // 決まり：根拠（データか写真）のない物は置かない。壁と窓だけは推定
 import * as THREE from 'three';
 import { hash } from './cityGeo.js';
+import OBJ from '../data/real_objects.js';
 
 const EDGE = 0.6; // 縁石までのすき間（cityDetail.js と同じ）
 const b64 = (s) => { if (!s) return new Uint8Array(0); const b = atob(s), o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; };
@@ -22,7 +23,7 @@ export class RealCity {
     this.K = K; this.D = D; K.real = this; const G = D.ground;
     const raw = b64(G.data), cls = (this.cls = new Uint8Array(G.w * G.h)), map = G.classes.map((c) => Math.max(0, CLS.indexOf(c))); for (let i = 0, o = 0; i + 1 < raw.length; i += 2) { cls.fill(map[raw[i]] || 0, o, o + raw[i + 1]); o += raw[i + 1]; }
     this.roofs = b64(D.roofs); this.flat = b64(D.flat); this.lot = b64(D.lot); this.shape = b64(D.shape); this.poiOf = new Map(); for (const p of D.poi || []) if (p.b >= 0) (this.poiOf.get(p.b) || this.poiOf.set(p.b, []).get(p.b)).push(p);
-    for (const a of D.areas) a.bb = bbox(a.p); this.areas = D.areas; this.stats = {};
+    for (const a of D.areas) a.bb = bbox(a.p); const O = OBJ[K.area]; this.O = O; this.areas = [...D.areas, ...O.lots.map((p) => ({ k: 'parking', p, bb: bbox(p) }))]; this.stats = {};
   }
   kindAt(x, z) { const G = this.D.ground, i = Math.floor((x - G.x0) / G.cell), j = Math.floor((z - G.z0) / G.cell); return i < 0 || j < 0 || i >= G.w || j >= G.h ? 0 : this.cls[j * G.w + i]; }
   // 敷地 k の中か（公園・駐車場・校庭など）
@@ -66,16 +67,18 @@ export class RealCity {
   // 実在の木（道にかかる枝は K.tree が小さくする）。4 つ目：0 広葉 1 針葉、または 10 以上なら実測の高さ dm
   trees(yOf) {
     const K = this.K; K.tick('trees'); const b = b64(this.D.trees), I = new Int16Array(b.buffer, 0, b.length >> 1); let n = 0;
-    for (let k = 0; k + 3 < I.length; k += 4) { const x = I[k] / 10, z = I[k + 1] / 10, r = I[k + 2] / 10, q = I[k + 3], h = q >= 10 ? Math.min(16, q / 10) : Math.min(11, 2.6 + r * 1.9); if (K.look(x, z) & 67 || K.onAny(x, z, 0.8, null)) continue; if (h < 2) K.bush(x, z, yOf(x, z)); else K.tree(x, z, h, yOf(x, z), this.cherry?.some((p) => inPoly(p, x, z)) ? 'sakura' : 'leaf'); K.mark(x, z, 8); n++; }
+    for (let k = 0; k + 3 < I.length; k += 4) { const [ox, oz] = this.D.treeOrigin || [0, 0], x = ox + I[k] / 10, z = oz + I[k + 1] / 10, r = I[k + 2] / 10, q = I[k + 3], h = q >= 10 ? Math.min(16, q / 10) : Math.min(11, 2.6 + r * 1.9); if (K.look(x, z) & 67 || K.onAny(x, z, 0.8, null)) continue; if (h < 2) K.bush(x, z, yOf(x, z)); else K.tree(x, z, h, yOf(x, z), this.cherry?.some((p) => inPoly(p, x, z)) ? 'sakura' : 'leaf'); K.mark(x, z, 8); n++; }
     // 林：写真と測量で「木が茂っている」と分かる所（地面の種類 trees）は、木のデータのすき間も林でうめる
     const G = this.D.ground, near = (i, j) => { for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) if (this.cls[(j + b) * G.w + i + a] !== 3) return false; return true; };
     for (let j = 2; j < G.h - 2; j += 3) for (let i = 2; i < G.w - 2; i += 3) { const x = G.x0 + (i + 0.5 + hash(i, j) - 0.5) * G.cell, z = G.z0 + (j + 0.5 + hash(j, i) - 0.5) * G.cell; if (!near(i, j) || !K.free(x, z, 1.5, 75) || K.onAny(x, z, 1.5, null)) continue; K.tree(x, z, 5.5 + 3.5 * hash(x, z), yOf(x, z), this.cherry?.some((p) => inPoly(p, x, z)) ? 'sakura' : 'grove'); K.mark(x, z, 8); n++; }
     this.stats.trees = n;
   }
-  // 駐車場：白線だけ。車は写真で車が見える所（areas の c＝[x,z,向き,…]）だけ
+  objects(k) { const b = b64(this.O[k]); return new Int16Array(b.buffer, 0, b.length >> 1); }
+  // 駐車場：白線だけ。車は写真に写っている所（data/real_objects.js）だけ
   parking(yOf) {
     const K = this.K; K.tick('parking'); let n = 0, cars = 0; K.realParking = true;
-    for (const a of this.areas) if (a.k === 'parking') { n += this.stalls(a, yOf, (x, z) => K.look(x, z) & 3 || K.onAny(x, z, 0.4, null)); for (let i = 0; a.c && i + 2 < a.c.length; i += 3) { const x = a.c[i], z = a.c[i + 1]; if (K.look(x, z) & 1) continue; K.car(x, z, a.c[i + 2], yOf(x, z), hash(x, z)); cars++; } }
+    for (const a of this.areas) if (a.k === 'parking') { n += this.stalls(a, yOf, (x, z) => K.look(x, z) & 3 || K.onAny(x, z, 0.4, null)); }
+    const I = this.objects('cars'); for (let i = 0; i + 2 < I.length; i += 3) { const x = this.O.origin[0] + I[i] / 10, z = this.O.origin[1] + I[i + 1] / 10; if (K.look(x, z) & 75 || K.onAny(x, z, 2.4, null)) continue; K.car(x, z, I[i + 2] / 1000, yOf(x, z), hash(x, z)); cars++; }
     this.stats.stalls = n; this.stats.cars = cars;
   }
   // 敷地 a の中に、外形の長い辺に沿った枠（2.5×5m）を並べる。bad：線を引けない所

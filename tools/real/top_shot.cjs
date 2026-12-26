@@ -4,9 +4,9 @@
 const fs = require('fs'), path = require('path');
 const SPOTS = {
   amagasaki: { market: [-450, 200, 200], shioe: [75, 175, 180], shimosakabe: [203, -240, 140], station: [180, 860, 190], chikamatsu: [165, -815, 100], kamisakabe: [-575, -975, 140], yamate: [330, 60, 150], kinen: [-690, 990, 160] },
-  yokohama: { chinatown: [160, 560, 150], yamashita: [420, 200, 170], motomachi: [260, 760, 150], stadium: [-160, 330, 150], redbrick: [180, -520, 170], minatomirai: [-420, -880, 200], kannai: [-330, 60, 170], honmoku: [1100, 1500, 200] },
+  yokohama: { chinatown: [-9700, 25330, 150], yamashita: [-9590, 24930, 170], motomachi: [-9560, 25600, 150], hill: [-9330, 25800, 160], redbrick: [-10120, 24290, 170], minatomirai: [-11000, 23950, 200], nihonodori: [-10200, 24750, 170], pier: [-7300, 26100, 250] },
 };
-const BOX = { amagasaki: [-850, -1290, 1150, 950], yokohama: [-700, -1000, 1200, 1600] };
+const BOX = { amagasaki: [-850, -1290, 1150, 950], yokohama: [-11200, 23600, -7600, 27800] };
 module.exports = async (pg, OUT) => {
   const area = process.env.AREA || 'amagasaki', only = process.env.ONLY && process.env.ONLY.split(','), S = Object.entries(SPOTS[area]).map(([n, v]) => [n, ...v]), B = BOX[area];
   let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 10; i++) S.push([`r${i}`, Math.round(B[0] + 150 + rnd() * (B[2] - B[0] - 300)), Math.round(B[1] + 150 + rnd() * (B[3] - B[1] - 300)), 150]);
