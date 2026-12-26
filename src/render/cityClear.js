@@ -13,12 +13,17 @@ export class Drivable {
   near(x, z) { const i = Math.floor(x) - this.x0, j = Math.floor(z) - this.z0; return i >= 0 && j >= 0 && i < this.w && j < this.h && this.bits[j * this.w + i] === 1; }
   // (x,z) に y0〜y1 の高さの物があると車道にかかるか（m：端からの食い込み。負なら余裕を取る）
   hit(x, z, y0, y1, m = M) {
-    if (m >= M && !this.near(x, z)) return false; const c = this.c, L = this.fine[Math.floor((z - this.z0) / 8) * this.cw + Math.floor((x - this.x0) / 8)]; if (!L) return false; if (L.g === undefined) { const g = this.base((Math.floor((x - this.x0) / 8) + 0.5) * 8 + this.x0, (Math.floor((z - this.z0) / 8) + 0.5) * 8 + this.z0); L.g = L.some((s) => s.y != null && Math.abs(s.y - g) > 0.6) ? NaN : g; } if (this.flat ? y0 >= L.g + HI || y1 <= L.g + LO : y0 > L.g + 5.5 || y1 < L.g - 3) return false; const k = (Math.floor(x / c.cell) * 73856093) ^ (Math.floor(z / c.cell) * 19349663); let b = null, on = false;
+    if (m >= M && !this.near(x, z)) return false; const c = this.c, L = this.fine[Math.floor((z - this.z0) / 8) * this.cw + Math.floor((x - this.x0) / 8)]; if (!L) return false; if (L.g === undefined) { const g = this.base((Math.floor((x - this.x0) / 8) + 0.5) * 8 + this.x0, (Math.floor((z - this.z0) / 8) + 0.5) * 8 + this.z0); L.g = L.some((s) => s.y != null && Math.abs(s.y - g) > 0.6) ? NaN : g; } if (this.flat ? y0 >= L.g + HI || y1 <= L.g + LO : y0 > L.g + 5.5 || y1 < L.g - 3) return false; let b = null, on = false;
+    if (m === M) { // よく使う幅は、区間の値を並べておいて、まず平らな距離だけで外す（ほとんどは縁石の外）
+      let F = L.f; if (!F) { F = L.f = new Float64Array(L.length * 6); L.forEach((s, i) => { const dx = s.bx - s.ax, dz = s.bz - s.az, r = s.hw - M; F[i * 6] = s.ax; F[i * 6 + 1] = s.az; F[i * 6 + 2] = dx; F[i * 6 + 3] = dz; F[i * 6 + 4] = dx * dx + dz * dz; F[i * 6 + 5] = r < 0 ? -1 : r * r; }); }
+      let any = false; for (let i = 0; i < F.length; i += 6) { const px = x - F[i], pz = z - F[i + 1], dx = F[i + 2], dz = F[i + 3], l2 = F[i + 4]; let t = l2 ? (px * dx + pz * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - dx * t, ez = pz - dz * t; if (ex * ex + ez * ez <= F[i + 5]) { any = true; break; } }
+      if (!any) return false;
+    }
     for (const s of L) {
       const dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)) : 0, ex = x - s.ax - dx * t, ez = z - s.az - dz * t, r = s.hw - m; if (r < 0 || ex * ex + ez * ez > r * r) continue;
       if (b == null) b = this.base(x, z); const up = s.y != null && Math.abs(s.y - b) > 1, g = up ? s.y : b; if (y1 > g + (up ? LO + 0.2 : LO) && y0 < g + HI) { on = true; break; }
     }
-    if (!on) return false;
+    if (!on) return false; const k = (Math.floor(x / c.cell) * 73856093) ^ (Math.floor(z / c.cell) * 19349663);
     for (const i of c.ogrid.get(k) || []) { const s = c.obs[i], dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)) : 0; if (Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.hw + 0.35) return false; } // 中央分離帯・擁壁の上は当たりがある
     return true;
   }
@@ -38,7 +43,7 @@ export class Drivable {
   }
   // 頂点の並び（Merge・Geo）から、車道にかかる面だけを消す。1 つの面（四角形＝三角形 2 つ）ごとに見る。消した面の数を返す
   sweep(pos, idx, m = idx.length) {
-    let n = 0; const { x0, z0, cw, nb, bits, w, h } = this, ch = Math.floor(nb.length / cw);
+    let n = 0; const { x0, z0, cw, nb, bits, w, h } = this, ch = Math.floor(nb.length / cw); let lastI = -9, lastOn = false, ly0 = 0, ly1 = 0, lx0 = 0, lz0 = 0, lx1 = 0, lz1 = 0;
     for (let i = 0; i + 2 < m; i += 3) {
       const a = idx[i], b = idx[i + 1], c = idx[i + 2]; if (a === b) continue;
       const ax = pos[a * 3], az = pos[a * 3 + 2], bx = pos[b * 3], bz = pos[b * 3 + 2], cx = pos[c * 3], cz = pos[c * 3 + 2];
@@ -49,7 +54,12 @@ export class Drivable {
       }
       const L = Math.sqrt(Math.max((ax - bx) ** 2 + (az - bz) ** 2, (bx - cx) ** 2 + (bz - cz) ** 2, (cx - ax) ** 2 + (cz - az) ** 2)), q = Math.min(24, Math.max(1, Math.ceil(L / 1.2))); if (L > 40) continue;
       const ay = pos[a * 3 + 1], by = pos[b * 3 + 1], cy = pos[c * 3 + 1], y0 = Math.min(ay, by, cy), y1 = Math.max(ay, by, cy); let on = false;
-      for (let e = 0; e < 3 && !on; e++) {
+      // 縦の面は、真上から見ると 1 本の線：同じ点を何度も調べない。四角形のもう片方（同じ線・同じ高さの幅）も飛ばす
+      const v1 = ax === bx && az === bz, v2 = bx === cx && bz === cz, v3 = cx === ax && cz === az, wall = v1 || v2 || v3, pv = wall && !lastOn && lastI === i - 3 && y0 === ly0 && y1 === ly1 && ((ax === lx0 && az === lz0) || (ax === lx1 && az === lz1)) && ((bx === lx0 && bz === lz0) || (bx === lx1 && bz === lz1)) && ((cx === lx0 && cz === lz0) || (cx === lx1 && cz === lz1));
+      if (wall) { lastI = i; ly0 = y0; ly1 = y1; lx0 = ax; lz0 = az; lx1 = v1 ? cx : bx; lz1 = v1 ? cz : bz; }
+      if (pv) continue;
+      if (wall) { for (let k = 0; k <= q; k++) { const t = k / q, x = lx0 + (lx1 - lx0) * t, z = lz0 + (lz1 - lz0) * t, I = Math.floor(x) - x0, J = Math.floor(z) - z0; if (I >= 0 && J >= 0 && I < w && J < h && bits[J * w + I] === 1 && this.hit(x, z, y0, y1)) { on = true; break; } } lastOn = on; }
+      else for (let e = 0; e < 3 && !on; e++) {
         const ux = e === 0 ? ax : e === 1 ? bx : cx, uz = e === 0 ? az : e === 1 ? bz : cz, vx = e === 0 ? bx : e === 1 ? cx : ax, vz = e === 0 ? bz : e === 1 ? cz : az;
         for (let k = 0; k < q; k++) { const t = k / q, x = ux + (vx - ux) * t, z = uz + (vz - uz) * t, I = Math.floor(x) - x0, J = Math.floor(z) - z0; if (I >= 0 && J >= 0 && I < w && J < h && bits[J * w + I] === 1 && this.hit(x, z, y0, y1)) { on = true; break; } }
       }
