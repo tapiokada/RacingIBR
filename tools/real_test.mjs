@@ -1,0 +1,22 @@
+// 実在データとの照合（npm test）。元データは使わず、小さな照合表 tools/real/ref_<町>.json と比べる
+import fs from 'node:fs';
+const dec = (s) => Buffer.from(s, 'base64'); let ng = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'NG   ') + m); if (!c) ng++; };
+const inside = (P, x, z) => { let r = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i][1] > z !== P[j][1] > z && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) r = !r; return r; };
+const dist = (P, x, z) => { let b = 1e9; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const dx = P[i][0] - P[j][0], dz = P[i][1] - P[j][1], t = Math.max(0, Math.min(1, ((x - P[j][0]) * dx + (z - P[j][1]) * dz) / (dx * dx + dz * dz || 1))); b = Math.min(b, Math.hypot(x - P[j][0] - dx * t, z - P[j][1] - dz * t)); } return b; };
+export function buildings(D, yk) { const b = dec(D.buildings.data), I = new Int32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), o = []; for (let k = 0; k < I.length;) { const t = I[k], h = I[k + 1] / 10, y = yk ? I[k + 2] / 10 : 0; k += yk ? 3 : 2; const n = I[k++], P = []; for (let j = 0; j < n; j++, k += 2) P.push([I[k] / 10, I[k + 1] / 10]); o.push({ t, h, y, P }); } return o; }
+for (const [town, js] of [['ama', 'amagasaki'], ['yoko', 'yokohama']]) {
+  const rf = new URL(`./real/ref_${town}.json`, import.meta.url); if (!fs.existsSync(rf)) continue;
+  const R = JSON.parse(fs.readFileSync(rf)), D = (await import(`../src/data/${js}.js`)).default, X = (await import(`../src/data/${js}_real.js`)).default, B = buildings(D, town === 'yoko');
+  ok(X.count === B.length && ['shape', 'dir', 'flat', 'lot', 'use', 'est'].every((k) => dec(X[k]).length === B.length) && dec(X.roofs).length === 3 * B.length && dec(X.eave).length === 2 * B.length, `${js}：建物 ${B.length} と付録の数が同じ`);
+  const C = 40, g = new Map(); B.forEach((b, i) => { let a = 1e9, c = 1e9, d = -1e9, e = -1e9; for (const [x, z] of b.P) { a = Math.min(a, x); c = Math.min(c, z); d = Math.max(d, x); e = Math.max(e, z); } b.bb = [a, c, d, e]; for (let u = Math.floor((a - 2) / C); u <= Math.floor((d + 2) / C); u++) for (let v = Math.floor((c - 2) / C); v <= Math.floor((e + 2) / C); v++) { const k = u + ',' + v; (g.get(k) || g.set(k, []).get(k)).push(i); } });
+  const pb = dec(R.points), n = pb.length / 4; let hit = 0; for (let i = 0; i < n; i++) { const x = R.x0 + pb.readUInt16LE(4 * i) / 10, z = R.z0 + pb.readUInt16LE(4 * i + 2) / 10; if ((g.get(Math.floor(x / C) + ',' + Math.floor(z / C)) || []).some((k) => inside(B[k].P, x, z) || dist(B[k].P, x, z) < 2)) hit++; }
+  ok(hit / n >= 0.98, `${js}：実在の建物 ${n} のうち ${(100 * hit / n).toFixed(2)}% がある（98% 以上）`);
+  const M = dec(R.mask), at = (x, z) => { const u = Math.floor((x - R.x0) / R.cell), v = Math.floor((z - R.z0) / R.cell); if (u < 0 || v < 0 || u >= R.w || v >= R.h) return true; const i = v * R.w + u; return (M[i >> 3] >> (i & 7)) & 1; };
+  let bad = 0; const ex = []; for (const b of B) { let a = 0, c = 0; const [x0, z0, x1, z1] = b.bb, s = Math.max(0.8, Math.min(x1 - x0, z1 - z0) / 6); for (let x = x0 + s / 2; x < x1; x += s) for (let z = z0 + s / 2; z < z1; z += s) if (inside(b.P, x, z)) { a++; if (at(x, z)) c++; } if (a && c < a / 2) { bad++; if (ex.length < 5) ex.push(b.P[0].map(Math.round).join(',')); } }
+  ok(bad / B.length <= 0.01, `${js}：実在の根拠のない建物 ${bad}（1% 以下）${ex.join(' ')}`);
+  const hs = B.map((b) => b.h); ok(hs.every((h) => h >= 1.5 && h < 320), `${js}：高さ ${Math.min(...hs)}〜${Math.max(...hs)}m`);
+  if (X.ground) { const q = dec(X.ground.data); let k = 0, m = 0; while (k < q.length) { let L = q[k++] >> 4; if (!L) { let s = 0, c; do { c = q[k++]; L |= (c & 127) << s; s += 7; } while (c & 128); } m += L; } ok(m === X.ground.w * X.ground.h, `${js}：地面の升 ${m}`); }
+  if (X.trees) { const T = X.trees, p = dec(T.pos), un = town === 'yoko'; ok(p.length === 4 * T.count && dec(T.r).length === T.count, `${js}：木 ${T.count}`); let c = 0; for (let i = 0; i < T.count; i++) { const x = (un ? T.ox + p.readUInt16LE(4 * i) : p.readInt16LE(4 * i)) / 10, z = (un ? T.oz + p.readUInt16LE(4 * i + 2) : p.readInt16LE(4 * i + 2)) / 10; if ((g.get(Math.floor(x / C) + ',' + Math.floor(z / C)) || []).some((k) => B[k].t < 2 && inside(B[k].P, x, z) && dist(B[k].P, x, z) > 1)) c++; } ok(c < T.count * 0.01, `${js}：建物の中に立つ木 ${c}`); }
+  if (X.poi) ok(X.poi.every((p) => p.b >= 0 && p.b < B.length && dist(B[p.b].P, p.x, p.z) < 16 || inside(B[p.b].P, p.x, p.z)), `${js}：店 ${X.poi.length} はどれも実在の建物のそば`);
+}
+if (ng) { console.log('NG', ng); process.exit(1); } console.log('all ok');
