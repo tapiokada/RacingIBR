@@ -518,7 +518,7 @@ export class YokohamaWorld {
     K.onLot = (p, rot, n, q) => this.lotSign(p, rot, n, q);
     S.add(new THREE.HemisphereLight(0xb2b4be, 0x5a5248, 2.1));
     const moon = new THREE.DirectionalLight(0xc4ccdf, 0.42); moon.position.set(-300, 500, -200); S.add(moon);
-    K.C.kinds.leaf.far = K.C.kinds.leafF.near = 215; K.C.kinds.tree.far = 640; // 木と建物が多い街なので、細かい木は少し近くまで
+    K.C.kinds.leaf.far = K.C.kinds.leafF.near = 180; K.C.kinds.leafF.far = 950; K.C.kinds.tree.far = 520; // 木と建物が多い街なので、細かい木は少し近くまで
     K.stream = !globalThis.__noStream; // 仕上げは近い区画から、残りは走りながら（cityDetail.js の pump）
     const R = (this.real = new RealCity(K, REAL)); R.water(COAST); initPlaza(); R.paint([-10085.2,24095.7,-10026.8,24112.7,-9990.5,24285.5,-9949.2,24428.9,-10018.9,24428.9,-9990.5,24374.5,-9990.5,24294.0,-10005.8,24260.0,-10041.5,24247.5,-10058.5,24211.8,-10073.8,24146.7,-10099.3,24125.1], 'tiles', 'asphalt'); for (const a of REAL.areas) if (a.k === 'pool') R.paint(a.p, 'pool'); R.shade(); R.groundMaterial(); // 実在のデータ（data/yokohama_real.js）
     this.buildTerrain();
