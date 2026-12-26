@@ -27,6 +27,7 @@ import { amaAreaItem } from './amafree.js';
 import { CityGuide, cityCourses } from '../ui/cityGuide.js';
 import { COURSE_COL, ROUTE_COL } from '../ui/cityMap.js';
 import { CITY_DATA } from '../ui/cityNav.js';
+import { cityHas } from '../data/cityFeatures.js';
 
 // ストーリー：ライバルは公道バトル用のコース（本牧ホーム・山下ふ頭・中華街〜山手・新山下・本牧ふ頭・みなとみらい。順走・逆走）を流している。
 // プレイヤーがそのコースを同じ向きに走っているときに現れ、パッシングすると池袋と同じスタンディングスタートのレース（BattleMode）。コースはライバルが流していたコース（cityStory.js）
@@ -150,7 +151,7 @@ export class YokoFreeMode {
     this.hud.drawTach(this.P.car);
     if (story) {
       this.goal = this.bt ? null : this.life.goal(); // 今の目標（B4。バトル中は出さない）
-      this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[this.P.carId].name}</span></div>${st.titles ? `<div class="who-title">『${titleText(st)}』</div>` : ''}${this.city.placeHtml()}<div>所持金 <b>${fmtMoney(st.money)}</b></div><div>${recordHtml(st)}</div>${goalHtml(this.goal, this.P.car)}${this.bt ? '' : this.life.sideGoal()}${this.city.courseHtml()}`;
+      this.hud.tl.innerHTML = `<div class="who">${PLAYER.name}　<span>${CARS[this.P.carId].name}</span></div>${st.titles ? `<div class="who-title">『${titleText(st)}』</div>` : ''}${this.city.placeHtml()}<div>所持金 <b>${fmtMoney(st.money)}</b></div><div>${recordHtml(st)}</div>${this.bt ? '' : this.life.sideGoal()}${this.city.courseHtml()}${goalHtml(this.goal, this.P.car, { line: cityHas('yokohama', 'lines') })}`;
       const inRace = this.bt && this.bt.phase === 'race';
       if (!this.quest) this.hud.tc.innerHTML = inRace ? `<div class="lap">BATTLE</div><div class="time">${fmtTime(this.bt.t)}</div>` : '';
       const tr = inRace ? this.gaugeHtml() : '';

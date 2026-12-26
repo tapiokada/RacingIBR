@@ -27,6 +27,9 @@ import { kansaiGoal, kansaiState } from '../data/kansai.js';
 import { kansaiNotice, openKansaiRace, playScene, KANSAI_COLOR } from './kansai.js';
 import { rivalHint, hintBox } from '../data/hints.js';
 import { PART_BY_ID } from '../data/parts.js';
+import { cityHas } from '../data/cityFeatures.js';
+import { courseWidth, wideNames } from '../data/courseWidth.js';
+import { CHASE_GAP } from '../data/rivalmeta.js';
 import { CITY_SCENES, nextCityGoal, takeCityGoal, cityProgress } from '../data/cityGoals.js';
 
 // 止まる枠：判定（QUEST_GOAL_R）と同じ大きさの面。中に入ると緑になる（CityLife.drawHud）
@@ -90,6 +93,7 @@ export const CITY_BATTLE = {
     const g = this.game, e = this.bt.e, r = e.rival;
     this.bt.phase = 'dialog';
     const T = this.tracks.find((x) => x.path === e.track), layout = T.L;
+    const tight = cityHas(this.cityArea, 'tight') && courseWidth(T.path).tight, wide = tight ? wideNames(this.cityArea, T.path) : [];
     const box = panel(null,
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-car' }, `${CARS[r.car].name}　（${CARS[r.car].ref}）`),
@@ -101,11 +105,13 @@ export const CITY_BATTLE = {
         el('div', { class: 'vs' }, 'VS'),
         el('div', {}, el('small', {}, 'RIVAL'), el('b', {}, String(e.rating)))),
       el('div', { class: 'enc-course' }, `COURSE：${layout.name}　${layout.course.laps}周`, el('br'), el('small', {}, layout.course.desc)),
-      el('div', { class: 'hint' }, `先にゴールするか、${snapGapOf(T.path)}m以上引き離せば勝利（スタンディングスタート）`));
+      el('div', { class: 'hint' }, `先にゴールするか、${snapGapOf(T.path)}m以上引き離せば勝利（スタンディングスタート）`),
+      tight ? el('div', { class: 'hint tight-note' }, `道が狭く、抜きにくいコースです。${wide.length ? `追い抜ける広い所：${wide.map((w) => `${w.name}（約${Math.round(w.len / 10) * 10}m）`).join('・')}` : ''}`) : null);
     const dlg = el('div', { class: 'screen dialog encounter' }, box);
     const close = () => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; };
     const menu = new Menu(g, [
-      { label: 'バトル開始', sub: `${layout.name}のスタート地点へ移動`, action: () => { close(); this.startRace(e, layout); } },
+      ...(tight ? [{ label: '追走勝負（おすすめ）', sub: `相手が先に出る。ゴールまで離されず、${CHASE_GAP}m 以内にいれば勝ち（抜いても勝ち）`, action: () => { close(); this.startRace(e, layout, null, { chase: true }); } }] : []),
+      { label: tight ? '先着勝負' : 'バトル開始', sub: `${layout.name}のスタート地点へ移動`, action: () => { close(); this.startRace(e, layout); } },
       { label: 'やめておく', action: () => { close(); this.cancelBattle(); } },
     ], { onBack: () => { close(); this.cancelBattle(); } });
     box.appendChild(menu.root);
@@ -121,11 +127,11 @@ export const CITY_BATTLE = {
   },
 
   // レース（BattleMode）へ。終わったら同じ街のストーリーへ、レースが終わった場所から
-  startRace(e, layout, quest = null) {
+  startRace(e, layout, quest = null, extra = {}) {
     const g = this.game, c = this.P.car;
     this.leaving = true;
     const back = (pos, message) => this.remake({ story: true, pose: pos, speed: 0, message });
-    g.transition(() => g.setMode(new BattleMode(g, { rival: e.rival, layout, ...(quest ? { quest } : {}), returnPos: { x: c.x, z: c.z, h: c.h, y: c.y, area: this.cityArea }, backMode: back })));
+    g.transition(() => g.setMode(new BattleMode(g, { rival: e.rival, layout, ...extra, ...(quest ? { quest } : {}), returnPos: { x: c.x, z: c.z, h: c.h, y: c.y, area: this.cityArea }, backMode: back })));
   },
 };
 // クラスに混ぜる：街のバトル → 公道バトルの共通処理。クラスで定義したものは上書きしない（getter もそのまま写す）
