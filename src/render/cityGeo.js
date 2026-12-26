@@ -11,10 +11,15 @@ export function lin(hex) {
 }
 export const hash = (a, b = 0) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
 
+// 塊の形の sin・cos の表（分け方ごとに 1 回だけ計算）
+const BT = {};
+const blobT = (seg, rows) => { const k = seg * 64 + rows; if (BT[k]) return BT[k]; const T = new Float64Array((rows + 1) * (seg + 1) * 4); let o = 0; for (let j = 0; j <= rows; j++) { const p = (j / rows) * Math.PI, cy = -Math.cos(p), sy = Math.sin(p); for (let i = 0; i <= seg; i++) { const a = ((i + j * 0.5) / seg) * Math.PI * 2; T[o++] = Math.cos(a) * sy; T[o++] = cy; T[o++] = Math.sin(a) * sy; T[o++] = (i + j * 0.5) / seg; } } return (BT[k] = T); };
+// でこぼこ用の乱数の表（頂点ごとに計算しない）
+const RT = new Float32Array(1024); for (let k = 0; k < 1024; k++) RT[k] = hash(k * 1.37, k * 0.11);
 const grow = (A, n) => { const B = new A.constructor(n); B.set(A); return B; };
 
 // 余りが大きい入れ物は詰め直す（メモリを持ち続けない）
-const fit = (A, n) => (A.length > n * 1.5 ? A.slice(0, n) : A.subarray(0, n));
+const fit = (A, n) => (A.length > n * 2.2 ? A.slice(0, n) : A.subarray(0, n));
 
 // 頂点の入れ物（位置・法線・UV・色、建物用の追加 4 バイト）。面の向きは法線に合わせて自動でそろえる
 export class Geo {
@@ -26,8 +31,8 @@ export class Geo {
   }
   rgb(hex, k = 1) { const a = lin(hex); this.r = Math.min(255, a[0] * k); this.g = Math.min(255, a[1] * k); this.b = Math.min(255, a[2] * k); return this; }
   need(v, i) {
-    if (this.n + v > this.cap) { this.cap = Math.max(this.cap * 3, this.n + v); this.pos = grow(this.pos, this.cap * 3); this.nor = grow(this.nor, this.cap * 4); this.uv = grow(this.uv, this.cap * 2); this.col = grow(this.col, this.cap * 4); if (this.ex) this.ex = grow(this.ex, this.cap * 4); }
-    if (this.m + i > this.icap) { this.icap = Math.max(this.icap * 3, this.m + i); this.idx = grow(this.idx, this.icap); }
+    if (this.n + v > this.cap) { this.cap = Math.max(this.cap * 4, this.n + v); this.pos = grow(this.pos, this.cap * 3); this.nor = grow(this.nor, this.cap * 4); this.uv = grow(this.uv, this.cap * 2); this.col = grow(this.col, this.cap * 4); if (this.ex) this.ex = grow(this.ex, this.cap * 4); }
+    if (this.m + i > this.icap) { this.icap = Math.max(this.icap * 4, this.m + i); this.idx = grow(this.idx, this.icap); }
   }
   v(x, y, z, nx, ny, nz, u = 0, w = 0, e3 = 0) {
     const n = this.n++, a = n * 3, b = n * 4;
@@ -42,7 +47,11 @@ export class Geo {
   // 四角形 a→b→c→d（a,b が下、d,c が上。UV は a=(u0,v0) c=(u1,v1)）
   quad(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nx, ny, nz, u0 = 0, v0 = 0, u1 = 1, v1 = 1, h0 = 0, h1 = 0) {
     this.need(4, 6);
-    const k = this.v(ax, ay, az, nx, ny, nz, u0, v0, h0); this.v(bx, by, bz, nx, ny, nz, u1, v0, h0); this.v(cx, cy, cz, nx, ny, nz, u1, v1, h1); this.v(dx, dy, dz, nx, ny, nz, u0, v1, h1);
+    const k = this.n; this.n += 4; let a = k * 3; const P = this.pos; // v() を 4 回呼ぶのと同じ（数が多いので直接書く）
+    P[a++] = ax; P[a++] = ay; P[a++] = az; P[a++] = bx; P[a++] = by; P[a++] = bz; P[a++] = cx; P[a++] = cy; P[a++] = cz; P[a++] = dx; P[a++] = dy; P[a] = dz;
+    const T = this.uv; a = k * 2; T[a] = u0; T[a + 1] = v0; T[a + 2] = u1; T[a + 3] = v0; T[a + 4] = u1; T[a + 5] = v1; T[a + 6] = u0; T[a + 7] = v1;
+    const N = this.nor, C = this.col, X = nx * 127, Y = ny * 127, Z = nz * 127, r = this.r, g = this.g, b = this.b; for (let q = k * 4, e = q + 16; q < e; q += 4) { N[q] = X; N[q + 1] = Y; N[q + 2] = Z; C[q] = r; C[q + 1] = g; C[q + 2] = b; C[q + 3] = 255; }
+    if (this.ex) { const E = this.ex; h0 = Math.max(0, Math.min(255, h0)); h1 = Math.max(0, Math.min(255, h1)); for (let q = k * 4, j = 0; j < 4; j++, q += 4) { E[q] = this.e0; E[q + 1] = this.e1; E[q + 2] = this.e2; E[q + 3] = j < 2 ? h0 : h1; } }
     const ex = cx - ax, ey = cy - ay, ez = cz - az, fx = dx - bx, fy = dy - by, fz = dz - bz;
     if ((ey * fz - ez * fy) * nx + (ez * fx - ex * fz) * ny + (ex * fy - ey * fx) * nz >= 0) { this.i3(k, k + 1, k + 2); this.i3(k, k + 2, k + 3); } else { this.i3(k, k + 2, k + 1); this.i3(k, k + 3, k + 2); }
   }
@@ -77,12 +86,12 @@ export class Geo {
     for (let i = 0; i < seg; i++) { const a = k + i * 2; this.i3(a, a + 1, a + 2); this.i3(a + 1, a + 3, a + 2); }
     if (cap) { const c0 = this.v(x, y + h, z, 0, 1, 0); for (let i = 0; i < seg; i++) { const a = (i / seg) * Math.PI * 2; this.v(x + Math.cos(a) * r1, y + h, z + Math.sin(a) * r1, 0, 1, 0); } for (let i = 0; i < seg; i++) this.i3(c0, c0 + 1 + ((i + 1) % seg), c0 + 1 + i); }
   }
-  // 低ポリの丸い塊（木の葉・玉ぼんやり）。lo/hi：下と上の明るさ
-  blob(x, y, z, rx, ry, rz, lo = 1, hi = 1, seg = 6, rows = 3, jag = 0) {
-    const [r, g, b] = [this.r, this.g, this.b]; this.need((rows + 1) * (seg + 1), rows * seg * 6); const k = this.n;
+  // 低ポリの丸い塊（木の葉・玉ぼんやり）。tex：絵の細かさ（大きさに合わせて繰り返す）。lo/hi：下と上の明るさ
+  blob(x, y, z, rx, ry, rz, lo = 1, hi = 1, seg = 6, rows = 3, jag = 0, tex = 0) {
+    const r = this.r, g = this.g, b = this.b, rb = jag ? (Math.abs(x * 71.3 + z * 193.7) * 7) | 0 : 0, tu = tex ? Math.max(2, Math.round(rx * tex * 3.6)) : 1, tv = Math.max(0.8, ry * tex * 2); this.need((rows + 1) * (seg + 1), rows * seg * 6); const k = this.n, BL = blobT(seg, rows); let o = 0;
     for (let j = 0; j <= rows; j++) {
-      const p = (j / rows) * Math.PI, cy = -Math.cos(p), sy = Math.sin(p), f = lo + (hi - lo) * (j / rows); this.r = Math.min(255, r * f); this.g = Math.min(255, g * f); this.b = Math.min(255, b * f);
-      for (let i = 0; i <= seg; i++) { const a = ((i + j * 0.5) / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); let q = 1; if (jag) { const t = hash((i % seg) * 3.1 + x, j * 1.7 + z); q = 1 - jag + 2 * jag * t; const e = f * (0.72 + 0.56 * t); this.r = Math.min(255, r * e); this.g = Math.min(255, g * e); this.b = Math.min(255, b * e); } this.v(x + c * sy * rx * q, y + cy * ry * q, z + s * sy * rz * q, c * sy, cy, s * sy); }
+      const f = lo + (hi - lo) * (j / rows); this.r = Math.min(255, r * f); this.g = Math.min(255, g * f); this.b = Math.min(255, b * f);
+      for (let i = 0; i <= seg; i++) { const X = BL[o], cy = BL[o + 1], Z = BL[o + 2], ua = BL[o + 3]; o += 4; let q = 1; if (jag) { const t = RT[(rb + (i % seg) * 37 + j * 131) & 1023]; q = 1 - jag + 2 * jag * t; const e = f * (0.72 + 0.56 * t); this.r = Math.min(255, r * e); this.g = Math.min(255, g * e); this.b = Math.min(255, b * e); } this.v(x + X * rx * q, y + cy * ry * q, z + Z * rz * q, X, cy, Z, ua * tu, (j / rows) * tv); }
     }
     for (let j = 0; j < rows; j++) for (let i = 0; i < seg; i++) { const a = k + j * (seg + 1) + i, c = a + seg + 1; if (j > 0) this.i3(a, c, a + 1); if (j < rows - 1) this.i3(a + 1, c, c + 1); }
     this.r = r; this.g = g; this.b = b;
