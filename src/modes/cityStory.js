@@ -55,9 +55,12 @@ export const CITY_BATTLE = {
   // 出す所は共通（rivalbattle.js）。流す線は、街の縁石・中央分離帯に当たらない左車線の線（cityCruise.js）。線の計算は毎フレーム少しずつ進め、できてから出す
   spawnRival(initial = false) {
     const track = this.rivalTrack(), corr = this.game.world.corridor;
-    if (!track || !(initial || cruiseReady(track, corr, 4))) return;
+    if (!track) return;
+    if (!initial && !cruiseReady(track, corr, 0)) { this.cruiseJob = track; return; } // 続きは cruiseWork が毎フレーム進める（ここは 3 秒に1回しか呼ばれない）
     RIVAL_METHODS.spawnRival.call(this, initial);
   },
+  // 流す線の計算の続き（1フレーム 4ms まで）。できたら、すぐに出す
+  cruiseWork() { if (this.cruiseJob && cruiseReady(this.cruiseJob, this.game.world.corridor, 4)) { this.cruiseJob = null; this.spawnT = 0; } },
   cruiseAI(e, track, r, cruise) {
     const p = cruisePath(track, this.game.world.corridor), i = track.project(e.car.x, e.car.z, -1).i, ai = toCruise(new RaceAI(e.car, p, r.skill, { margin: r.margin, vmax: cruise }), p);
     e.car.place(p.lx[i], p.lz[i], Math.atan2(p.tx[i], p.tz[i]), Math.min(cruise, ai.profile[i]), p.y?.[i] ?? null); // 流す線の上から
@@ -178,6 +181,7 @@ export class CityLife {
     this.t = (this.t || 0) + dt; this.cool -= dt;
     if (this.prizeT > 0 && (this.prizeT -= dt) <= 0) this.notices();
     for (const m of [...this.markers, ...this.qMarkers.map((x) => x.group), this.kMarker?.group, this.goalMarker]) pulseMarker(m, this.t);
+    if (this.story) h.cruiseWork();
     if (h.leaving || h.dialog) return;
     this.checkSight();
     if (h.quest) {

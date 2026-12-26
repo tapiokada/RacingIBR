@@ -14,14 +14,14 @@ const Q = await import('../src/modes/quest.js');
 const { LAYOUTS } = await import('../src/data/map.js');
 const { CITY_POIS, SIGHTS, SIGHT_R, SIGHT_PRIZE, SIGHT_N, sightName, sightPlace, sightAnchor } = await import('../src/data/cityPoi.js');
 const CS = await import('../src/modes/citySights.js');
-const { citySpot, cityRoute } = await import('../src/modes/cityRoute.js');
+const { citySpot, cityRoute, cityCorridor } = await import('../src/modes/cityRoute.js');
 const K = await import('../src/data/kansai.js');
 const { SPEAKERS } = await import('../src/data/speakers.js');
 const { logTeamEvent } = await import('../src/modes/teamui.js');
 const { teamState, FUND_GOAL } = await import('../src/data/team.js');
 const TT = await import('../src/data/titles.js');
 const { goalInfo } = await import('../src/modes/common.js');
-const { cityTracks } = await import('../src/modes/cityStory.js');
+const { cityTracks, CITY_BATTLE } = await import('../src/modes/cityStory.js');
 const { driveQuest, driveRoute, STYLE } = await import('./city_drive.mjs');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
@@ -55,6 +55,16 @@ for (const p of [4, 5]) ok(SP.storyPart(mk(p)) === p && SP.areaOpen(mk(p), 'amag
   ok(cityTracks('amagasaki').length === 6 && cityTracks('yokohama').length === 12, 'バトルのコース：尼崎 6（3コースの順走・逆走）・南横浜 12');
   ok(AMAGASAKI_RIVALS.every((r) => r.lines.meet && r.lines.win && r.lines.lose && r.reward > 0 && Number.isFinite(r.calm) && REF_TIMES.ama_sakabe_f[r.id]), '台詞・賞金・安定性・SAKABE の参考ラップがそろっている');
   ok(!pickEntrants('A', 20, 3, { key: 'tsukuba_2000' }).some((id) => RIVAL_BY_ID[id].area === 'amagasaki'), '東京のサーキットのレースには尼崎のライバルは出ない');
+}
+
+// コースの外から入ったとき：流す線を計算しながら走り、数秒で最初のライバルが出る（計算が 3 秒に1回しか進まず、2分以上出なかったことがある）
+for (const a of ['yokohama', 'amagasaki']) {
+  const T = cityTracks(a)[0].path, q = T.posAt(300, 0), { RIVAL_METHODS } = await import('../src/modes/rivalbattle.js');
+  let made = 0; const orig = RIVAL_METHODS.spawnRival; RIVAL_METHODS.spawnRival = () => { made++; };
+  const h = Object.create(CITY_BATTLE, { rivalTrack: { value: () => T } }); Object.assign(h, { game: { world: { corridor: cityCorridor(a) } }, spawnT: 0, x: q.x });
+  let t = 0; for (; t < 60 && !made; t += 1 / 60) { if ((h.spawnT -= 1 / 60) <= 0) { h.spawnT = 3; h.spawnRival(); } h.cruiseWork(); }
+  RIVAL_METHODS.spawnRival = orig;
+  ok(made && t < 5, `${a}：コースに入って ${t.toFixed(1)}秒でライバルが出る`);
 }
 
 // ---- 店（D1） ----
