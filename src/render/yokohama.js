@@ -255,8 +255,10 @@ const bridgeFade = (x, z) => {
 const RX0 = Math.floor(rsegs.reduce((m, s) => Math.min(m, s.ax - s.reach), 1e9) / RG) - 1, RZ0 = Math.floor(rsegs.reduce((m, s) => Math.min(m, s.az - s.reach), 1e9) / RG) - 1, RNX = Math.floor(rsegs.reduce((m, s) => Math.max(m, s.bx + s.reach), -1e9) / RG) + 60 - RX0, RNZ = Math.floor(rsegs.reduce((m, s) => Math.max(m, s.bz + s.reach), -1e9) / RG) + 60 - RZ0, rcell = new Array(RNX * RNZ).fill(null), rsub = new Int32Array(RNX * RNZ * 4).fill(-2);
 // 20m のます目を 10m に分けて、届く区間の番号だけにする（届かない区間は計算に入らないので、値は同じ）
 // 番号は 1 本の長い配列 SP にためて、rsub にはその始まりだけを置く（-2：まだ、-1：なし。小さい配列を何万個も作らない）
-let SP = new Uint16Array(1 << 19), sn = 0; const sfill = (D, x, z, c) => { const cx = (Math.floor(x / 10) + 0.5) * 10, cz = (Math.floor(z / 10) + 0.5) * 10, m = D.length / 12, s0 = sn; if (sn + m + 1 > SP.length) { const q = new Uint16Array(SP.length * 2); q.set(SP); SP = q; } let n = sn + 1; for (let i = 0; i < D.length; i += 12) { const px = cx - D[i], pz = cz - D[i + 1]; let t = (px * D[i + 2] + pz * D[i + 3]) / D[i + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t; const a = px - D[i + 2] * t, b = pz - D[i + 3] * t, r = D[i + 5] + 7.1; if (a * a + b * b < r * r) SP[n++] = i; } if (n === s0 + 1) return (rsub[c] = -1); SP[s0] = n - s0 - 1; sn = n; return (rsub[c] = s0); };
-const rfill = (gx, gz, c) => { const arr = rgrid.get(gx * 7919 + gz); if (!arr) return (rcell[c] = false); const D = new Float64Array(arr.length * 12); arr.forEach((k, i) => { const s = rsegs[k], dx = s.bx - s.ax, dz = s.bz - s.az; D.set([s.ax, s.az, dx, dz, dx * dx + dz * dz || 1, s.reach, s.ha, s.hb - s.ha, s.ka, s.kb - s.ka, s.flat, 0], i * 12); }); return (rcell[c] = D); };
+// 道の区間の値（12 個ずつ）は 1 本の表 RS に置き、ます目には番号だけを持たせる
+let SP = new Uint32Array(1 << 18), sn = 0, RS = null; const rtab = () => { RS = new Float64Array(rsegs.length * 12); let i = 0; for (const s of rsegs) { const dx = s.bx - s.ax, dz = s.bz - s.az; RS[i] = s.ax; RS[i + 1] = s.az; RS[i + 2] = dx; RS[i + 3] = dz; RS[i + 4] = dx * dx + dz * dz || 1; RS[i + 5] = s.reach; RS[i + 6] = s.ha; RS[i + 7] = s.hb - s.ha; RS[i + 8] = s.ka; RS[i + 9] = s.kb - s.ka; RS[i + 10] = s.flat; i += 12; } };
+const sfill = (L, x, z, c) => { const cx = (Math.floor(x / 10) + 0.5) * 10, cz = (Math.floor(z / 10) + 0.5) * 10, D = RS, m = L.length, s0 = sn; if (sn + m + 1 > SP.length) { const q = new Uint32Array(SP.length * 2); q.set(SP); SP = q; } let n = sn + 1; for (let k = 0; k < m; k++) { const i = L[k] * 12, px = cx - D[i], pz = cz - D[i + 1]; let t = (px * D[i + 2] + pz * D[i + 3]) / D[i + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t; const a = px - D[i + 2] * t, b = pz - D[i + 3] * t, r = D[i + 5] + 7.1; if (a * a + b * b < r * r) SP[n++] = i; } if (n === s0 + 1) return (rsub[c] = -1); SP[s0] = n - s0 - 1; sn = n; return (rsub[c] = s0); };
+const rfill = (gx, gz, c) => { if (!RS) rtab(); return (rcell[c] = rgrid.get(gx * 7919 + gz) || false); };
 // 同じ点を続けて聞かれることが多い（隣り合う面の頂点）ので、直前の値を覚えておく
 const HN = 1 << 16, HX = new Float64Array(HN).fill(NaN), HZ = new Float64Array(HN), HV = new Float64Array(HN);
 // 山下公園の東の高い広場（駐車場の上の庭）。形と高さ（まわりの地面から h m）は実測（付録の areas の h）。扇の石畳は写真
@@ -267,9 +269,9 @@ const topH = (x, z) => (inPlaza(x, z) ? PLAZA.y : yokoH(x, z)); // 広場の上�
 export function yokoH(x, z) { const k = (Math.imul((x * 64) | 0, 73856093) ^ Math.imul((z * 64) | 0, 19349663)) >>> 16; if (HX[k] === x && HZ[k] === z) return HV[k]; const v = yokoH0(x, z); HX[k] = x; HZ[k] = z; return (HV[k] = v); }
 function yokoH0(x, z) {
   const b = baseH(x, z), gx = Math.floor(x / RG) - RX0, gz = Math.floor(z / RG) - RZ0; if (gx < 0 || gz < 0 || gx >= RNX || gz >= RNZ) return b;
-  const c = gx * RNZ + gz; let D = rcell[c]; if (D === null) D = rfill(gx + RX0, gz + RZ0, c); if (D === false) return b;
+  const c = gx * RNZ + gz; let L = rcell[c]; if (L === null) L = rfill(gx + RX0, gz + RZ0, c); if (L === false) return b; const D = RS;
   let sw = 0, sf = 0, wmax = 0, wf = 0;
-  const sc = c * 4 + ((Math.floor(x / 10) & 1) << 1) + (Math.floor(z / 10) & 1); let I = rsub[sc]; if (I === -2) I = sfill(D, x, z, sc); if (I === -1) return b;
+  const sc = c * 4 + ((Math.floor(x / 10) & 1) << 1) + (Math.floor(z / 10) & 1); let I = rsub[sc]; if (I === -2) I = sfill(L, x, z, sc); if (I === -1) return b;
   for (let q = I + 1, qe = I + SP[I]; q <= qe; q++) {
     const i = SP[q], px = x - D[i], pz = z - D[i + 1], dx = D[i + 2], dz = D[i + 3], reach = D[i + 5]; let t = (px * dx + pz * dz) / D[i + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t;
     const ex = px - dx * t, ez = pz - dz * t, o2 = ex * ex + ez * ez; if (o2 >= reach * reach) continue; const o = Math.sqrt(o2), flat = D[i + 10];
@@ -292,7 +294,7 @@ for (let t = 0; t < 2; t++) {
   easeGrades(L);
   HP.forEach((P, k) => P.forEach((q, i) => { const d = L[k].y[i] - Y[k][i]; if (isBridge(q)) { q[4] += d; q[6] += d; } else GRADES[k].y[i] += d; }));
   for (const g of rsegs) { g.ha = GRADES[g.ri].y[g.i]; g.hb = GRADES[g.ri].y[g.i + 1]; }
-  rcell.fill(null); rsub.fill(-2); sn = 0; HX.fill(NaN); // 格子にまとめた値を作り直す
+  rcell.fill(null); rsub.fill(-2); sn = 0; RS = null; HX.fill(NaN); // 格子にまとめた値を作り直す
 }
 const wetAt = (x, z) => { const i = Math.round((x - T.x0) / T.cell), j = Math.round((z - T.z0) / T.cell); return i >= 0 && j >= 0 && i < T.nx && j < T.nz && WET[j * T.nx + i] === 1; };
 // 路面の高さ：跨線橋（持ち上げのある点）は橋の路面の高さ、それ以外は地面の格子

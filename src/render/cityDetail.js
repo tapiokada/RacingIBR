@@ -494,7 +494,7 @@ export class CityKit {
 
   // ---- 街灯：道をまたいで通算した間隔。地区ごとに形と色を変え、光だまりは路面の傾きに沿わせる ----
   pool(x, z, tx, tz, L, W, hex, k, y = null) { // 中心・長い向き・長さ・幅
-    const g = this.C.at('pool', x, z); g.rgb(hex, k * 3); const n = 3, H = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const a = (i / n - 0.5) * L, b = (j / n - 0.5) * W, px = x + tx * a - tz * b, pz = z + tz * a + tx * b; H.push([px, (y ?? this.gndL(px, pz)) + 0.09, pz]); }
+    const g = this.C.at('pool', x, z); if (this.stream && !this.late) { (g.todo || (g.todo = [])).push([x, z, tx, tz, L, W, hex, k, y]); return; } g.rgb(hex, k * 3); const n = 3, H = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const a = (i / n - 0.5) * L, b = (j / n - 0.5) * W, px = x + tx * a - tz * b, pz = z + tz * a + tx * b; H.push([px, (y ?? this.gndL(px, pz)) + 0.09, pz]); }
     g.need(16, 54); const k0 = g.n; H.forEach((p, q) => g.v(p[0], p[1], p[2], 0, 1, 0, Math.floor(q / 4) / n, (q % 4) / n)); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = k0 + i * 4 + j; g.i3(a, a + 1, a + 4); g.i3(a + 1, a + 5, a + 4); }
     if (k > 0.23) { g.need(0, 54); for (let q = 0, m0 = g.m - 54; q < 54; q++) g.idx[g.m++] = g.idx[m0 + q]; } // 強い灯りは 2 度掛ける（1 回で 2 倍までしか明るくできない）
   }
@@ -681,6 +681,7 @@ export class CityKit {
   // 区画 1 つを end の時刻まで進める。終わったら true
   work(g, end) {
     const T = g.tile; if (T) { while (T.at < T.length) { T[T.at++](); if (performance.now() > end) return false; } g.tile = null; }
+    if (g.todo) { this.late = true; for (; g.at < g.todo.length; ) { this.pool(...g.todo[g.at++]); if (performance.now() > end) break; } this.late = false; if (g.at < g.todo.length) return false; g.todo = null; }
     if (SWEEP.has(g.kind)) while (g.at < g.m) { const n = this.clear.sweep(g.pos, g.idx, g.m, g.at, g.at + 3000); if (n) this.swept[g.kind] = (this.swept[g.kind] || 0) + n; g.at += 3000; if (performance.now() > end) return false; }
     this.C.one(g); return true;
   }
