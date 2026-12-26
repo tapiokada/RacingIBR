@@ -856,7 +856,7 @@ export class TitleMode {
   }
 
   // 街の絵（壁・看板など）を、タイトルの間に 1 枚ずつ作っておく。最初に街へ入るときの待ち時間を減らす
-  warm() { const idle = window.requestIdleCallback || ((f) => setTimeout(f, 60)); this.warming = true; const step = () => { if (this.warming && warmTex()) setTimeout(() => idle(step, { timeout: 1500 }), 40); }; setTimeout(() => idle(step, { timeout: 1500 }), 600); }
+  warm() { const idle = window.requestIdleCallback || ((f) => setTimeout(f, 60)); this.warming = true; const step = () => { if (this.warming && warmTex()) setTimeout(() => idle(step, { timeout: 250 }), 40); }; setTimeout(() => idle(step, { timeout: 250 }), 600); }
 
   exit() { this.warming = false; if (this.menu) this.menu.destroy(); this.carSel?.close(); this.cupMenu?.destroy(); this.cupDlg?.remove(); }
 }
