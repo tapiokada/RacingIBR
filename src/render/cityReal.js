@@ -22,7 +22,7 @@ export class RealCity {
   constructor(K, D) {
     this.K = K; this.D = D; K.real = this; const G = D.ground;
     const raw = b64(G.data), cls = (this.cls = new Uint8Array(G.w * G.h)), map = G.classes.map((c) => Math.max(0, CLS.indexOf(c))); for (let i = 0, o = 0; i + 1 < raw.length; i += 2) { cls.fill(map[raw[i]] || 0, o, o + raw[i + 1]); o += raw[i + 1]; }
-    this.roofs = b64(D.roofs); this.flat = b64(D.flat); this.lot = b64(D.lot); this.shape = b64(D.shape); this.poiOf = new Map(); for (const p of D.poi || []) if (p.b >= 0) (this.poiOf.get(p.b) || this.poiOf.set(p.b, []).get(p.b)).push(p);
+    this.roofs = b64(D.roofs); this.flat = b64(D.flat); this.lot = b64(D.lot); this.shape = b64(D.shape); this.dir = b64(D.dir); this.use = b64(D.use); const u16 = (v) => { const b = b64(v); return new Uint16Array(b.buffer, 0, b.length >> 1); }; this.eave = u16(D.eave); this.ridgeH = u16(D.ridge); this.group = u16(D.group); this.poiOf = new Map(); for (const p of D.poi || []) if (p.b >= 0) (this.poiOf.get(p.b) || this.poiOf.set(p.b, []).get(p.b)).push(p);
     for (const a of D.areas) a.bb = bbox(a.p); const O = OBJ[K.area]; this.O = O; this.areas = [...D.areas, ...O.lots.map((p) => ({ k: 'parking', p, bb: bbox(p) }))]; this.stats = {};
   }
   kindAt(x, z) { const G = this.D.ground, i = Math.floor((x - G.x0) / G.cell), j = Math.floor((z - G.z0) / G.cell); return i < 0 || j < 0 || i >= G.w || j >= G.h ? 0 : this.cls[j * G.w + i]; }
@@ -62,8 +62,11 @@ export class RealCity {
     for (let i = 0; i < L.n - 1; i++) { const w = (j) => P[j][2] + EDGE; band(i, 'terr', (j) => -w(j) - 1.2, (j) => -w(j), -0.13, y, 1); band(i, 'terr', (j) => w(j), (j) => w(j) + 1.2, y, -0.13, 1); // 縁はなだらかに地面へ
       const E = [-1, -0.62, -0.2, 0.2, 0.62, 1], K = [1, 0.74, 0.96, 0.74, 1]; for (let e = 0; e < 5; e++) band(i, 'terr', (j) => (e ? 1.6 * E[e] : -w(j)), (j) => (e < 4 ? 1.6 * E[e + 1] : w(j)), y, y, K[e]); }
   }
-  // 建物の番号 i の見た目。shape は 1 棟 3 バイト：[形 0 平ら 1 切妻 2 寄棟 3 片流れ 4 外形どおり, 棟の向き（0〜255＝0〜180°）, 軒から棟までの高さ dm]
-  building(i) { const [r, g, b] = [this.roofs[i * 3], this.roofs[i * 3 + 1], this.roofs[i * 3 + 2]], s = this.shape.length ? this.shape[i * 3] : null; return { roof: roofHex(r, g, b), lum: (r + g + b) / 3, flat: s != null ? s === 0 : !!this.flat[i], shape: s != null ? SHAPE[s] : null, ridge: s != null ? (this.shape[i * 3 + 1] / 256) * Math.PI : null, rise: s != null ? this.shape[i * 3 + 2] / 10 : 0, lot: this.lot[i] || 0, poi: this.poiOf.get(i) || null }; }
+  // 建物の番号 i の見た目：屋根の色・形・棟の向き・軒から棟までの高さは実測。use は用途（地図にある物だけ）
+  building(i) {
+    const [r, g, b] = [this.roofs[i * 3], this.roofs[i * 3 + 1], this.roofs[i * 3 + 2]], sh = this.shape, one = sh.length && this.dir.length, s = !sh.length ? null : one ? sh[i] : sh[i * 3];
+    return { roof: roofHex(r, g, b), lum: (r + g + b) / 3, flat: s != null ? s === 0 : !!this.flat[i], shape: s != null ? SHAPE[s] : null, ridge: s == null ? null : one ? (this.dir[i] * Math.PI) / 90 : (sh[i * 3 + 1] / 256) * Math.PI, rise: s == null ? 0 : one ? Math.max(0, this.ridgeH[i] - this.eave[i]) / 10 : sh[i * 3 + 2] / 10, lot: this.lot[i] || 0, use: this.use[i] || 0, group: this.group[i] ?? i, poi: this.poiOf.get(i) || null };
+  }
   // 実在の木（道にかかる枝は K.tree が小さくする）。4 つ目：0 広葉 1 針葉、または 10 以上なら実測の高さ dm
   trees(yOf) {
     const K = this.K; K.tick('trees'); const b = b64(this.D.trees), I = new Int16Array(b.buffer, 0, b.length >> 1); let n = 0;

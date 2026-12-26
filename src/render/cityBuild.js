@@ -36,11 +36,12 @@ function classify(B, st, A, r, front) {
 // 実在データの建物：屋根（平ら／瓦）・実測の高さ・広さ・堅ろうかどうかから種類を決める（用途は推定）
 function classifyReal(B, st, A, r, box) {
   const { t, h, R } = B; if (B.kind) return B.kind; if (t === 9) return 'brick'; if (t === 2) return 'canopy'; if (A > 2500 && h < 45 && R.poi && R.poi.some((p) => /mall|department|supermarket/.test(p.c || ''))) return 'mall'; const thin = box.L / Math.max(1, box.W), home = st === 'residential' || st === 'hill' || st === 'shopping';
+  const u = R.use; if (u === 5 || u === 6 || u === 11) return A < 60 ? 'shed' : u === 6 && !R.flat ? 'ware' : 'factory'; if (u === 2 && A > 60) return h > 8.5 || R.flat ? 'mansion' : 'apart'; if (u === 1 && h < 13) return A < 14 ? 'shed' : 'house'; if ((u === 7 || u === 8 || u === 13 || u === 4) && A > 90) return h > 8 && u === 4 && r < 0.4 ? 'office' : 'plainOffice';
   if (R.flat || t === 1) { if (h > 60) return r < 0.6 ? 'mansion' : 'curtain'; if (A > 1400 && h < 16 && (st === 'factory' || st === 'port')) return 'factory'; if (h > 8.5 && box.W < 19 && (home || r < 0.5)) return 'mansion'; if (A < 90) return h < 7 ? 'house' : 'tile'; return h > 8 ? (r < 0.65 ? 'office' : 'mansion') : A < 220 ? 'house' : 'plainOffice'; }
   if (A < 14) return 'shed'; if (A > 420) return home && box.W < 13 ? 'apart' : 'factory'; if (A > 150) return st === 'factory' && r < 0.6 ? 'factory' : thin > 1.9 && h > 6.4 ? 'apart' : 'house'; return 'house';
 }
 // 棟の向き（実測）に合わせて、外接の長方形の長い向きを取り直す
-function alongRidge(o, a) { const c = Math.abs(o.ux * Math.cos(a) + o.uz * Math.sin(a)); return c > 0.7 ? o : { x: o.x, z: o.z, ux: -o.uz, uz: o.ux, L: o.W, W: o.L }; }
+function alongRidge(o, a) { const c = Math.abs(o.ux * Math.cos(a) + o.uz * Math.sin(a)); const q = c > 0.7 ? o : { x: o.x, z: o.z, ux: -o.uz, uz: o.ux, L: o.W, W: o.L }; return q.ux * Math.cos(a) + q.uz * Math.sin(a) < 0 ? { ...q, ux: -q.ux, uz: -q.uz } : q; } // 向きの正負もそろえる（片流れの高い側）
 export function buildCity(kit, list) {
   kit.tick('bldPrep');
   const C = kit.C; for (const B of list) { if (!B.noOcc) kit.rasterPoly(B.pts, 1); }
