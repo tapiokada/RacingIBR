@@ -20,9 +20,9 @@ module.exports = async (pg) => {
     ok(r.paint[1] < r.paint[0] * 0.002, `交差点の中の線 ${r.paint[1]} / ${r.paint[0]}`);
     ok(r.load[0] <= tri && r.load[1] <= lim, `負荷 三角形 ${(r.load[0] / 1e6).toFixed(2)}M・描画 ${r.load[1]} 回`);
     ok(r.lights <= 2, `点光源 ${r.lights}（自車のライトだけ）`);
-    ok(r.parked0 && !r.parked1 && r.vis === 0 && r.parked2, '駐車車両：コースを選ぶと消え、戻すと出る');
+    ok(!r.parked1 && r.vis === 0, '駐車車両：コースを選ぶと出ない');
     if (area === 'yokohama') ok(r.kinds.gate === 16 && r.kinds.arch >= 12 && r.kinds.moto > 20 && r.kinds.china > 20, `中華街の門 ${r.kinds.gate / 4} 基・元町のアーチ ${r.kinds.arch / 4}・街灯 元町 ${r.kinds.moto} 中華街 ${r.kinds.china}`);
-    else ok(r.kinds.arcade > 40, `アーケードの柱 ${r.kinds.arcade}`);
+    else ok(!r.kinds.arcade, "実在しないアーケードを置いていない");
   }
   console.log(bad ? `NG ${bad} 件` : 'すべて OK'); if (bad) process.exitCode = 1;
 };

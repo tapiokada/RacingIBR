@@ -10,8 +10,6 @@ import { buildCity, pickShop, stall } from './cityBuild.js';
 import { buildRails } from './cityRail.js';
 import { Geo, hash } from './cityGeo.js';
 import { buildStation, markStation, stationFilter } from './amaStation.js';
-import { infill } from './cityInfill.js';
-import { buildShow } from './amaShow.js';
 import { districtOf } from '../data/cityDistricts.js';
 import { citySpot } from '../physics/cityspot.js';
 import { roomEnv } from './roomEnv.js';
@@ -224,7 +222,7 @@ export class AmagasakiWorld {
     this.buildRails();
     K.tick('landmarks');
     this.buildLandmarks();
-    K.lights(); K.streetTrees(); K.utility(); K.lots(); K.covers(); K.fill(); K.barriers();
+    K.lights(); K.streetTrees(); K.utility(); K.covers(); K.barriers();
     K.tick('expressway'); this.buildExpressway();
     K.finish(); this.stars = K.dome; this.lightCount = K.lampN; this.buildMs = K.time;
   }
@@ -329,7 +327,7 @@ export class AmagasakiWorld {
       this.bldList.push({ t, cx, cz, h, base: 0, pts, style: districtOf('amagasaki', cx, cz).style });
     }
     this.platforms = []; const list = this.bldList = this.bldList.filter((B) => stationFilter(B, this.platforms)), K = this.kit; for (const B of list) { K.rasterPoly(B.pts, 1); B.noOcc = true; }
-    K.noAds = (x, z) => Math.hypot(x - AMA_PLACES.hospital.x, z - AMA_PLACES.hospital.z) < 75; markStation(K); { const P = AMA_PLACES.inori, L = AMA_PLACES.shalom; for (const B of list) if (this.mallNear(B.cx, B.cz) < 26) { B.style = 'shopping'; if (B.t !== 1 && B.h < 11) B.kind = 'shophouse', B.h = Math.max(B.h, 6.4); } for (const Q of K.net.links) if (this.mallNear(Q.mx, Q.mz) < 11) Q.style = 'shopping'; this.show = buildShow(K, list); infill(K, list, (x, z) => Math.hypot(x - P.x, z - P.z) < 90 || Math.hypot(x - L.x, z - L.z) < 40 || Math.hypot(x - 180, z - 825) < 34 || Math.hypot(x - 160, z - 950) < 60); }
+    K.noAds = (x, z) => Math.hypot(x - AMA_PLACES.hospital.x, z - AMA_PLACES.hospital.z) < 75; markStation(K); { const P = AMA_PLACES.inori, L = AMA_PLACES.shalom;  }
     this.buildingCount = buildCity(this.kit, list); this.bldList = null;
   }
 
@@ -349,8 +347,6 @@ export class AmagasakiWorld {
     const facing = (P) => { const c = this.nearCourse(P.x, P.z); return Math.atan2(c.x - P.x, c.z - P.z); };
     // JR尼崎駅：橋上駅舎・ホーム・北口のロータリー（render/amaStation.js）
     this.stationFront(); buildStation(this.kit, S, this.platforms);
-    // 卸売市場：大屋根の上屋群と看板
-    this.sign('潮江中央市場', L.market.x + 40, 13, L.market.z + 30, facing(L.market), 18, 2.6, '#ffe9b0', 'rgba(40,20,10,0.92)', '#ffb347');
     // 潮江公園：タコの滑り台（低速S字の内側から見える位置）
     this.buildOctopus();
     this.sign('潮江公園', L.shioePark.x - 20, 3.2, L.shioePark.z + 40, facing(L.shioePark), 7, 1.2, '#dfffe0', 'rgba(10,40,20,0.92)', '#3ddc6a');
@@ -388,8 +384,6 @@ export class AmagasakiWorld {
       for (const a of [-W2, 0, W2]) { const p = at(a, D0); e.rgb(0xf8fcff); e.box(p[0], H + 0.2, p[1], 2.2, 0.55, 0.25, rot); K.haloAt(p[0], H + 0.4, p[1], 0xeaf4ff, 0.5); } K.pool(...at(0, -9), Z, -X, 34, 24, 0xe4f4ea, 0.4, 0); K.pool(...at(0, 9.5), Z, -X, 28, 8, 0xffe8c8, 0.4, 0);
       this.sign('バッティングセンター シャロン', ...((p) => [p[0], 6.6, p[1]])(at(0, 6.9)), rot, 15, 2, '#fff', 'rgba(24,44,70,0.97)', '#ffd24a');
     }
-    // 商店街（アーケードの街灯・提灯・入口のゲート）
-    for (const P of [L.aming, L.shimosakabe]) this.buildStreetMall(P);
     // 山手幹線の案内標識（門型）
     {
       const c = this.nearCourse(L.yamate.x, L.yamate.z);
@@ -433,7 +427,6 @@ export class AmagasakiWorld {
         for (const u of [-0.45, 0.45]) { e.rgb(0xfff4dc); e.beam(...pt(A, wa, u, -0.35), ...pt(B, wb, u, -0.35), 0.11); } K.pool((A.x + B.x) / 2, (A.z + B.z) / 2, A.nz, -A.nx, d * 2.1, 2 * wa + 5, 0xfff0d8, 0.22);
         if (k % 2 === 1) for (const u of [-0.5, 0, 0.5]) { const q = pt(A, wa, u), w = 0.62, tt = m++ % 5; for (const s of [1, -1]) bn.quad(q[0] - A.nx * w * s + A.nz * 0.01 * s, 4.75, q[2] - A.nz * w * s - A.nx * 0.01 * s, q[0] + A.nx * w * s + A.nz * 0.01 * s, 4.75, q[2] + A.nz * w * s - A.nx * 0.01 * s, q[0] + A.nx * w * s + A.nz * 0.01 * s, 6.0, q[2] + A.nz * w * s - A.nx * 0.01 * s, q[0] - A.nx * w * s + A.nz * 0.01 * s, 6.0, q[2] - A.nz * w * s - A.nx * 0.01 * s, -A.nz * s, 0, A.nx * s, tt / 5, 0, (tt + 1) / 5, 1); } // 文字入りの垂れ幕（両面とも正しく読める）
         // 建物のデータがない側：薄い店を並べて通りをふさぐ
-        for (const sd of [-1, 1]) { const M = K.net.at(L, 1.5 + (k + 0.5) * d), nx = M.nx * sd, nz = M.nz * sd, o = M.hw + EDGE + 2.0, at = (a, e2) => [M.x + nx * (o + e2) + M.nz * a, M.z + nz * (o + e2) - M.nx * a]; let ok = true; for (const a of [-0.45, 0, 0.45]) for (const e2 of [0.3, 1.4, 2.6]) { const p = at(a * d, e2); if (K.look(p[0], p[1]) & 87 || this.corridor.query(p[0], p[1]).d < 1) ok = false; } if (!ok) continue; const S2 = K.shops.by.shopping, p = at(0, 0), id = pickShop(K, S2, S2[Math.floor(hash(p[0], p[1]) * S2.length)], p[0], p[1]); stall(K, p[0], p[1], -nx, -nz, d - 0.1, id >= 0 ? id : S2[(k * 7) % S2.length]); for (let a = -0.5; a <= 0.5; a += 0.25) for (const e2 of [0.4, 1.6]) K.mark(...at(a * d, e2), 1); }
       }
       this.arcadeN = (this.arcadeN || 0) + n;
     }

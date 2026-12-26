@@ -14,7 +14,6 @@ import { easeJoints } from './cityJoints.js';
 import { CityKit } from './cityDetail.js';
 import { buildCity, obb } from './cityBuild.js';
 import { shipModel, clockFace, ropeStation, gondolaMesh } from './yokoMarks.js';
-import { infill } from './cityInfill.js';
 import { buildRails } from './cityRail.js';
 import { Geo, hash } from './cityGeo.js';
 import { districtOf } from '../data/cityDistricts.js';
@@ -507,7 +506,7 @@ export class YokohamaWorld {
     K.paint(); K.signals();
     this.buildBuildings();
     this.buildStreets();
-    K.lights((x, z) => underLagoon(x, z)); K.streetTrees(); K.utility(); K.lots(); K.covers(); K.fill(); K.barriers();
+    K.lights((x, z) => underLagoon(x, z)); K.streetTrees(); K.utility(); K.covers(); K.barriers();
     K.tick('landmarks');
     this.buildExpressway();
     this.buildPiers();
@@ -769,7 +768,6 @@ export class YokohamaWorld {
     // 赤レンガの倉庫の壁に接する小さな建物は描かない（名所の形をくずす）
     { const Q = list.filter((B) => B.t === 9).map((B) => obb(B.pts)); for (let i = list.length - 1; i >= 0; i--) { const B = list[i]; if (B.t !== 9 && Q.some((o) => { const dx = B.cx - o.x, dz = B.cz - o.z; return Math.abs(dx * o.ux + dz * o.uz) < o.L / 2 + 26 && Math.abs(-dx * o.uz + dz * o.ux) < o.W / 2 + 22; })) list.splice(i, 1); } }
     this.kit.tick('lanes'); for (const B of list) this.kit.rasterPoly(B.pts, 1); this.prepareLanes(); for (const B of list) B.noOcc = true;
-    { const L = YOKO_PLACES, out = [[L.hill, 120], [L.park, 150], [L.tower, 60], [LAGOON, LAGOON.r + 20], [L.brick, 170], [L.wheel, 90], [L.sail, 90]]; infill(this.kit, list, (x, z) => out.some(([q, r]) => Math.hypot(q.x - x, q.z - z) < r) || ROPEWAY_ENDS.some(([a, b]) => Math.hypot(a - x, b - z) < 45)); }
     this.tall = []; for (const B of list) if (B.h > 24) { let near = false; for (let k = 0; k < 8 && !near; k++) near = wetAt(B.cx + Math.cos(k * 0.785) * 170, B.cz + Math.sin(k * 0.785) * 170); if (near) this.tall.push([B.cx, B.cz, B.h, hash(B.cx, B.cz)]); }
     this.buildingCount = buildCity(this.kit, list);
     // 丘の木立（建物の中・道の上には立てない）
