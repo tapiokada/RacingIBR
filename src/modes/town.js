@@ -311,7 +311,7 @@ export class TownMode {
     else for (const m of this.qMarkers) { const clue = clueQuestOf(st, m.q); pois.push({ x: m.x, z: m.z, color: STAR_COLOR, label: clue ? '★手がかり' : '★依頼', ring: clue }); } // 手がかりの依頼は黄色の輪（B7）
     if (this.eqMarker && !this.quest) pois.push({ x: this.eqMarker.x, z: this.eqMarker.z, color: EQ_COLOR, label: '本編' });
     if (this.quest) this.quest.runner.drawHud();
-    this.hud.drawMap(cars, [...pois, ...goalPoi(this.goal)]);
+    this.hud.drawMap(cars, [...pois, ...goalPoi(this.goal, P.car)]);
     this.updateLabels();
   }
 

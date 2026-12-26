@@ -25,12 +25,13 @@ export function meshOnRoad({ W, base }, { lo = 0.35, hi = 1.9, margin = 0.45, sk
     for (const i of c.grid.get(k) || []) { const s = c.segs[i], dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)) : 0, d = s.hw - Math.hypot(x - s.ax - dx * t, z - s.az - dz * t); if (d <= best) continue; b ??= ground(x, z); const up = s.y != null && Math.abs(s.y - b) > 1, g = up ? s.y : b; if (y - g < (up ? lo + 0.3 : lo) || y - g > hi) continue; best = d; }
     return best > margin && !inObs(x, z, k) ? best : 0;
   };
+  // 四角の中に道があるか：累積和で 1 回で調べる
+  const sum = new Uint32Array((nw + 1) * (nh + 1)); for (let j = 0; j < nh; j++) { let r = 0; for (let i = 0; i < nw; i++) { r += bits[j * nw + i]; sum[(j + 1) * (nw + 1) + i + 1] = sum[j * (nw + 1) + i + 1] + r; } }
+  const cl = (v, n) => (v < 0 ? 0 : v > n ? n : v), any = (x0, z0, x1, z1) => { const a = cl(Math.floor(x0) - bx0, nw), b = cl(Math.floor(z0) - bz0, nh), c1 = cl(Math.floor(x1) - bx0 + 1, nw), d = cl(Math.floor(z1) - bz0 + 1, nh), w = nw + 1; return sum[d * w + c1] - sum[b * w + c1] - sum[d * w + a] + sum[b * w + a] > 0; };
   const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), m4 = new THREE.Matrix4();
   const tri = (name, col) => {
-    if (!near.has(A.x, A.z) && !near.has(B.x, B.z) && !near.has(C.x, C.z) && A.distanceTo(B) < 1 && B.distanceTo(C) < 1) return;
-    const lx = Math.min(A.x, B.x, C.x), hx = Math.max(A.x, B.x, C.x), lz = Math.min(A.z, B.z, C.z), hz = Math.max(A.z, B.z, C.z); if (hx - lx > 60 || hz - lz > 60) return;
+    const lx = Math.min(A.x, B.x, C.x), hx = Math.max(A.x, B.x, C.x), lz = Math.min(A.z, B.z, C.z), hz = Math.max(A.z, B.z, C.z); if (!any(lx, lz, hx, hz) || hx - lx > 60 || hz - lz > 60) return;
     const L = Math.max(A.distanceTo(B), B.distanceTo(C), C.distanceTo(A)), n = Math.min(80, Math.max(1, Math.ceil(L / 0.6))); let w = null;
-    if (L < 6) { let any = false; for (let x = lx - 1; x <= hx + 1 && !any; x++) for (let z = lz - 1; z <= hz + 1; z++) if (near.has(x, z)) { any = true; break; } if (!any) return; }
     for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) { const u = i / n, v = j / n, q = 1 - u - v, x = A.x * q + B.x * u + C.x * v, z = A.z * q + B.z * u + C.z * v, y = A.y * q + B.y * u + C.y * v, d = depth(x, y, z); if (d && (!w || d > w.d)) w = { x, y, z, d, name, col }; }
     if (w) hits.push(w);
   };

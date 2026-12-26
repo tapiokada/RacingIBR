@@ -6,9 +6,11 @@ import AMA from '../data/amagasaki.js';
 import { Corridor } from '../physics/track.js';
 import { canvasTex, textSprite, signMat, rng } from './world.js';
 import { CityKit } from './cityDetail.js';
-import { buildCity } from './cityBuild.js';
+import { buildCity, pickShop, stall } from './cityBuild.js';
 import { buildRails } from './cityRail.js';
-import { hash } from './cityGeo.js';
+import { Geo, hash } from './cityGeo.js';
+import { buildStation, markStation, stationFilter } from './amaStation.js';
+import { infill } from './cityInfill.js';
 import { districtOf } from '../data/cityDistricts.js';
 import { citySpot } from '../physics/cityspot.js';
 import { roomEnv } from './roomEnv.js';
@@ -101,13 +103,14 @@ const RAMP_Y = 0.3; // これより高い所は橋（高欄）
 const LEVEL_TOL = 0.5; // 立体交差：この高さの差までを同じ路面とみなす（走行範囲・路面の高さで共通）
 const BANK_Y0 = 1.0; // 跨線橋の坂がこの高さを超えた所から、地上の車に対して擁壁（障害物）
 // 中央分離帯の点の高さ（跨線橋の上の分離帯は橋の高さ）
-const roadY = (x, z) => { let best = 1e9, y = 0; for (const R of AMA.roads) for (const q of R.p) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < best) { best = d; y = q[4]; } } return y; };
+const RYG = 40, ryGrid = new Map(); for (const R of AMA.roads) for (const q of R.p) { const k = Math.floor(q[0] / RYG) * 7919 + Math.floor(q[1] / RYG); (ryGrid.get(k) || ryGrid.set(k, []).get(k)).push(q); }
+const roadY = (x, z) => { let best = 1e18, y = 0; const gx = Math.floor(x / RYG), gz = Math.floor(z / RYG); for (let r = 0; r < 60 && (r < 2 || best > ((r - 1) * RYG) ** 2); r++) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b += Math.abs(a) === r ? 1 : 2 * r || 1) for (const q of ryGrid.get((gx + a) * 7919 + gz + b) || []) { const dx = q[0] - x, dz = q[1] - z, d = dx * dx + dz * dz; if (d < best) { best = d; y = q[4]; } } return y; };
 let medY = null, medP = null;
 // 跨線橋の上の分離帯は位置が路面の中心線とそろわないので使わない（地上の分離帯だけ）
 const medians = () => medP || (medP = AMA.medians.filter((P) => P.every(([x, z]) => roadY(x, z) < 0.05)));
 const medianYs = () => medY || (medY = medians().map((P) => P.map(() => 0)));
 // pads：TIME ATTACK のコースが曲がり角の内側を通る所の隅切り（tools/amagasaki_smooth.mjs。交差点ではない）
-const junctionDiscs = () => [...AMA.junctions, ...(AMA.pads || [])].filter(([x, z]) => !AMA.roads.some((R) => R.p.some((q) => elevated(q) && Math.hypot(q[0] - x, q[1] - z) < 3)));
+let discs = null; const junctionDiscs = () => { if (discs) return discs; const up = AMA.roads.flatMap((R) => R.p.filter(elevated)); return (discs = [...AMA.junctions, ...(AMA.pads || [])].filter(([x, z]) => !up.some((q) => Math.abs(q[0] - x) < 3 && Math.hypot(q[0] - x, q[1] - z) < 3))); };
 export function amagasakiCorridor() {
   if (corrCache) return corrCache;
   const segs = [], obs = [];
@@ -220,7 +223,7 @@ export class AmagasakiWorld {
     this.buildRails();
     K.tick('landmarks');
     this.buildLandmarks();
-    K.lights(); K.streetTrees(); K.utility(); K.lots(); K.fill();
+    K.lights(); K.streetTrees(); K.utility(); K.lots(); K.covers(); K.fill(); K.barriers();
     K.tick('expressway'); this.buildExpressway();
     K.finish(); this.stars = K.dome; this.lightCount = K.lampN; this.buildMs = K.time;
   }
@@ -230,7 +233,7 @@ export class AmagasakiWorld {
 
   // ---- 地面（25m 格子・地区ごとの色。路面より 12cm 低い平らな面）----
   buildGround() {
-    this.kit.tick('terrain'); const COL = { station: 0xb4b0aa, residential: 0xa89f8e, shopping: 0xaaa298, factory: 0x9c978c }, [X0, Z0, X1, Z1] = AMA.box, D = 25, B = 16, C = this.kit.C, y = -0.12;
+    this.kit.tick('terrain'); const COL = { station: 0xcac6be, residential: 0xc0b8a6, shopping: 0xc4bcb0, factory: 0xb8b2a6 }, [X0, Z0, X1, Z1] = AMA.box, D = 25, B = 16, C = this.kit.C, y = -0.12;
     const col = (g, x, z) => { g.rgb(COL[this.kit.style(x, z)] || COL.residential, 0.9 + 0.2 * hash(x, z)); };
     for (let x0 = X0 - 100; x0 < X1 + 100; x0 += D * B) for (let z0 = Z0 - 100; z0 < Z1 + 100; z0 += D * B) { const g = C.at('terr', x0 + 1, z0 + 1), k = g.n; g.need((B + 1) ** 2, B * B * 6); for (let j = 0; j <= B; j++) for (let i = 0; i <= B; i++) { const x = x0 + i * D, z = z0 + j * D; col(g, x, z); g.v(x, y, z, 0, 1, 0, x / 13, z / 13); } for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { const a = k + j * (B + 1) + i; g.i3(a, a + B + 1, a + 1); g.i3(a + 1, a + B + 1, a + B + 2); } }
     const far = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0 + 5000, Z1 - Z0 + 5000), new THREE.MeshLambertMaterial({ color: 0x1c1a18 })); far.rotation.x = -Math.PI / 2; far.position.set((X0 + X1) / 2, -0.6, (Z0 + Z1) / 2); this.scene.add(far);
@@ -263,7 +266,7 @@ export class AmagasakiWorld {
     this.kit.tick('parks'); const K = this.kit;
     const parks = [[AMA_PLACES.shioePark.x + 25, AMA_PLACES.shioePark.z - 20, 62], [AMA_PLACES.chikamatsu.x, AMA_PLACES.chikamatsu.z, 58], [AMA_LM.kamisakabe_w_park[0], AMA_LM.kamisakabe_w_park[1] + 10, 45],
       [AMA_PLACES.ryokuyu.x, AMA_PLACES.ryokuyu.z, 52], [AMA_PLACES.inori.x, AMA_PLACES.inori.z, 34]];
-    for (const [x, z, r] of parks) { const g = K.C.at('terr', x, z), k = g.n; g.need(33, 96); g.rgb(0x4c6038); g.v(x, -0.05, z, 0, 1, 0, x / 9, z / 9); for (let i = 0; i < 32; i++) { const a = (i / 32) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; g.v(px, -0.05, pz, 0, 1, 0, px / 9, pz / 9); } for (let i = 0; i < 32; i++) g.i3(k, k + 1 + ((i + 1) % 32), k + 1 + i); }
+    for (const [x, z, r] of parks) { const g = K.C.at('terr', x, z), k = g.n; g.need(33, 96); g.rgb(0x6f8c4c); g.v(x, -0.05, z, 0, 1, 0, x / 9, z / 9); for (let i = 0; i < 32; i++) { const a = (i / 32) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; g.v(px, -0.05, pz, 0, 1, 0, px / 9, pz / 9); } for (let i = 0; i < 32; i++) g.i3(k, k + 1 + ((i + 1) % 32), k + 1 + i); }
     // 公園の中には駐車場や物置を置かない
     for (const [x, z, r] of parks) for (let a = -r; a <= r; a += 2) for (let b = -r; b <= r; b += 2) if (a * a + b * b < r * r && !(K.look(x + a, z + b) & 18)) K.mark(x + a, z + b, 8);
     const trees = [];
@@ -324,7 +327,8 @@ export class AmagasakiWorld {
       { const P = AMA_PLACES.shalom; if (pts.some(([x, z]) => Math.abs(x - P.x) < 17 && Math.abs(z - P.z) < 15)) continue; }
       this.bldList.push({ t, cx, cz, h, base: 0, pts, style: districtOf('amagasaki', cx, cz).style });
     }
-    const list = this.bldList; { const P = AMA_PLACES.station, x = P.x + 23.6, z = P.z - 24, a = Math.PI / 2 - 0.12, s = Math.sin(a), co = Math.cos(a), f = (u, v) => [x + u * co + v * s, z - u * s + v * co]; list.push({ t: 1, cx: x, cz: z, h: 13, base: 0, pts: [f(-43, -13), f(43, -13), f(43, 13), f(-43, 13)], style: 'station', kind: 'curtain', lit: 215 }); } // JR 尼崎駅の駅舎（線路をまたぐ南北に長い箱。南の端は駅前の道の手前まで）
+    this.platforms = []; const list = this.bldList = this.bldList.filter((B) => stationFilter(B, this.platforms)), K = this.kit; for (const B of list) { K.rasterPoly(B.pts, 1); B.noOcc = true; }
+    K.noAds = (x, z) => Math.hypot(x - AMA_PLACES.hospital.x, z - AMA_PLACES.hospital.z) < 75; markStation(K); { const P = AMA_PLACES.inori, L = AMA_PLACES.shalom; for (const B of list) if (this.mallNear(B.cx, B.cz) < 26) { B.style = 'shopping'; if (B.t !== 1 && B.h < 11) B.kind = 'shophouse', B.h = Math.max(B.h, 6.4); } for (const Q of K.net.links) if (this.mallNear(Q.mx, Q.mz) < 11) Q.style = 'shopping'; infill(K, list, (x, z) => Math.hypot(x - P.x, z - P.z) < 90 || Math.hypot(x - L.x, z - L.z) < 40 || Math.hypot(x - 180, z - 825) < 34 || Math.hypot(x - 160, z - 950) < 60); }
     this.buildingCount = buildCity(this.kit, list); this.bldList = null;
   }
 
@@ -342,15 +346,8 @@ export class AmagasakiWorld {
   buildLandmarks() {
     const S = this.scene, L = AMA_PLACES;
     const facing = (P) => { const c = this.nearCourse(P.x, P.z); return Math.atan2(c.x - P.x, c.z - P.z); };
-    // JR尼崎駅 北口：駅舎・ペデストリアンデッキ・ロータリーの照明
-    {
-      const st = new Merge();
-      st.box(205, 6.5, 868, 46, 0.8, 14, 0.25); // デッキ
-      for (const [x, z] of [[188, 862], [222, 873], [205, 880], [190, 875]]) st.box(x, 0, z, 0.9, 6.5, 0.9);
-      S.add(st.mesh(new THREE.MeshLambertMaterial({ color: 0xb8bcc4, emissive: 0x23262c })));
-      this.stationFront();
-      this.sign('JR 尼崎駅  北口', L.station.x + 30, 15.5, L.station.z - 8, Math.PI, 26, 3.2, '#fff', 'rgba(0,70,160,0.95)', '#7fb2ff');
-    }
+    // JR尼崎駅：橋上駅舎・ホーム・北口のロータリー（render/amaStation.js）
+    this.stationFront(); buildStation(this.kit, S, this.platforms);
     // 卸売市場：大屋根の上屋群と看板
     this.sign('潮江中央市場', L.market.x + 40, 13, L.market.z + 30, facing(L.market), 18, 2.6, '#ffe9b0', 'rgba(40,20,10,0.92)', '#ffb347');
     // 潮江公園：タコの滑り台（低速S字の内側から見える位置）
@@ -375,16 +372,20 @@ export class AmagasakiWorld {
     this.sign('カレーハウス ココ十番', L.coco.x, 7, L.coco.z, facing(L.coco), 12, 2, '#3a1f00', 'rgba(255,200,40,0.96)', '#ffd24a');
     this.sign('くるくる寿司', L.kura.x, 10, L.kura.z, facing(L.kura), 12, 2.2, '#fff', 'rgba(200,30,30,0.95)', '#ff6b6b');
     this.sign('ステラモール尼崎', L.stella.x, 21, L.stella.z, facing(L.stella), 24, 3.4, '#fff', 'rgba(130,20,120,0.95)', '#ff8cf0');
-    // バッティングセンター（黄色い建物・緑のネット）
+    // バッティングセンター：手前に入口の建物、奥に鉄骨の柱とネットの打席（夜間照明）
     {
-      const P = { ...L.shalom }, rot = facing(P);
-      Object.assign(P, this.kit.clear.fit(P.x, P.z, rot, -18, 18, -19, 9)); // 当たりの無い箱なので、道から離れた一番近い所へ
-      const b = new Merge();
-      b.box(P.x, 0, P.z, 30, 11, 17, rot);
-      S.add(b.mesh(new THREE.MeshLambertMaterial({ color: 0xf0d020, emissive: 0x3a3000 })));
-      const net = new Merge(); net.box(P.x - Math.sin(rot) * 14, 0, P.z - Math.cos(rot) * 14, 34, 15, 9, rot);
-      S.add(net.mesh(new THREE.MeshLambertMaterial({ color: 0x2f6a3a, transparent: true, opacity: 0.45, depthWrite: false })));
-      this.sign('バッティングセンター シャロン', P.x + Math.sin(rot) * 8.7, 8.5, P.z + Math.cos(rot) * 8.7, rot, 16, 2.2, '#1a1a1a', 'rgba(255,230,40,0.97)', '#fff36a');
+      const P = { ...L.shalom }, rot = facing(P), K = this.kit; Object.assign(P, K.clear.fit(P.x, P.z, rot, -15.5, 15.5, -19, 9)); // 道から離れた一番近い所へ
+      const X = Math.sin(rot), Z = Math.cos(rot), at = (a, d) => [P.x + Z * a + X * d, P.z - X * a + Z * d], g = K.C.at('big', P.x, P.z), e = K.C.at('glow', P.x, P.z), N = K.C.at('net', P.x, P.z), T = K.C.at('two', P.x, P.z), box = (G, a, y, d, w, h, t, b) => { const p = at(a, d); G.box(p[0], y, p[1], w, h, t, rot, b); };
+      g.rgb(0xcfc8ba); box(g, 0, -0.1, 3.4, 26, 4.6, 7); g.rgb(0x2c4a6a); box(g, 0, 4.5, 3.4, 26.4, 0.7, 7.4); g.rgb(0x6a6e70); box(g, 0, 5.2, 3.4, 25.6, 0.15, 6.8); g.rgb(0x3a3e42); box(g, 0, -0.1, 6.93, 26, 0.7, 0.08);
+      for (const [a, w] of [[-9, 6], [7.5, 9]]) { e.rgb(0xffe8c0, 0.8); box(e, a, 0.95, 6.92, w, 2.3, 0.06); g.rgb(0x4a5056); for (let q = -w / 2; q <= w / 2 + 0.01; q += w / 4) box(g, a + q, 0.9, 6.96, 0.12, 2.4, 0.1); box(g, a, 2.45, 6.96, w, 0.08, 0.1); } // 窓
+      e.rgb(0xfff4dc, 0.95); box(e, -1.4, 0, 6.92, 4.2, 2.9, 0.06); g.rgb(0x4a5056); for (const q of [-3.5, -1.4, 0.7]) box(g, q, 0, 6.97, 0.14, 2.95, 0.12); g.rgb(0xb8402c); box(g, -1.4, 3.05, 7.7, 5.4, 0.28, 1.7, true); // 入口とひさし
+      for (let k = 0; k < 3; k++) { g.rgb([0xb01c1c, 0xe0e4e8, 0x1c4a98][k]); box(g, 3.2 + k * 1.15 - 1.4, 0, 7.4, 1.05, 1.85, 0.7); e.rgb(0xf4faff, 0.8); box(e, 1.8 + k * 1.15, 0.85, 7.77, 0.85, 0.85, 0.04); }
+      const D0 = -0.1, D1 = -18, W2 = 14.6, H = 12.5; g.rgb(0x4e8068); box(g, 0, -0.1, (D0 + D1) / 2, 2 * W2, 0.13, D0 - D1); // 人工芝
+      const pole = (a, d) => { g.rgb(0x6a7a72); const p = at(a, d); g.cyl(p[0], 0, p[1], 0.17, 0.12, H, 6); }; for (let a = -W2; a <= W2 + 0.1; a += W2 / 2) { pole(a, D1); pole(a, D0); } for (const d of [D1 * 0.33, D1 * 0.66]) { pole(-W2, d); pole(W2, d); }
+      const net = (a0, d0, a1, d1, y0, y1, nx, nz) => { const p = at(a0, d0), q = at(a1, d1), l = Math.hypot(q[0] - p[0], q[1] - p[1]); N.rgb(0x5a9a74); N.quad(p[0], y0, p[1], q[0], y0, q[1], q[0], y1, q[1], p[0], y1, p[1], nx, 0.2, nz, 0, 0, l * 0.55, (y1 - y0) * 0.55); T.rgb(0x7a8a82); for (const y of [y0, (y0 + y1) / 2, y1]) T.quad(p[0], y, p[1], q[0], y, q[1], q[0], y + 0.12, q[1], p[0], y + 0.12, p[1], nx, 0.2, nz); };
+      net(-W2, D1, W2, D1, 0.2, H, X, Z); net(-W2, D0, -W2, D1, 0.2, H, Z, -X); net(W2, D0, W2, D1, 0.2, H, -Z, X); net(-W2, D0, W2, D0, 5.3, H, X, Z); { const A = at(-W2, D0), B = at(W2, D0), C2 = at(W2, D1), D = at(-W2, D1); N.rgb(0x5a9a74); N.quad(A[0], H, A[1], B[0], H, B[1], C2[0], H, C2[1], D[0], H, D[1], 0, 1, 0, 0, 0, 16, 10); }
+      for (const a of [-W2, 0, W2]) { const p = at(a, D0); e.rgb(0xf8fcff); e.box(p[0], H + 0.2, p[1], 2.2, 0.55, 0.25, rot); K.haloAt(p[0], H + 0.4, p[1], 0xeaf4ff, 0.5); } K.pool(...at(0, -9), Z, -X, 34, 24, 0xe4f4ea, 0.4, 0); K.pool(...at(0, 9.5), Z, -X, 28, 8, 0xffe8c8, 0.4, 0);
+      this.sign('バッティングセンター シャロン', ...((p) => [p[0], 6.6, p[1]])(at(0, 6.9)), rot, 15, 2, '#fff', 'rgba(24,44,70,0.97)', '#ffd24a');
     }
     // 商店街（アーケードの街灯・提灯・入口のゲート）
     for (const P of [L.aming, L.shimosakabe]) this.buildStreetMall(P);
@@ -417,10 +418,11 @@ export class AmagasakiWorld {
       }
     }
   }
+  mallNear(x, z) { let b = 1e9; for (const P of [AMA_PLACES.aming, AMA_PLACES.shimosakabe]) for (let k = 0; k < P.street.length - 1; k++) { const [ax, az] = P.street[k], [bx, bz] = P.street[k + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); b = Math.min(b, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return b; }
   // 商店街：通りにかかるアーケード（かまぼこ形の屋根・梁・蛍光灯の列・吊り看板）と、両端の名前の入ったゲート
   buildStreetMall(P) {
     const K = this.kit, C = K.C, near = (x, z) => { let b = 1e9; for (let k = 0; k < P.street.length - 1; k++) { const [ax, az] = P.street[k], [bx, bz] = P.street[k + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); b = Math.min(b, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return b; };
-    let m = 0; const cols = [0xc8402c, 0x2c7a58, 0x2c5a9a, 0xd09a28, 0x8a3a7a];
+    let m = 0; const bn = new Geo();
     for (const L of K.net.links) {
       if (L.inner || L.anyUp || L.len < 12 || L.hw > 5 || near(L.mx, L.mz) > 11 || near(L.P[0][0], L.P[0][1]) > 14 || near(L.P[L.n - 1][0], L.P[L.n - 1][1]) > 14) continue; const n = Math.max(1, Math.round((L.len - 3) / 6)), d = (L.len - 3) / n;
       for (let k = 0; k < n; k++) {
@@ -428,10 +430,13 @@ export class AmagasakiWorld {
         for (let j = 0; j < N; j++) { const u0 = -1 + (2 * j) / N, u1 = -1 + (2 * (j + 1)) / N, um = (u0 + u1) / 2; g.rgb(j === 2 || j === 3 ? 0xd8dcd4 : 0xb8c4bc, 1); g.quad(...pt(A, wa, u0), ...pt(B, wb, u0), ...pt(B, wb, u1), ...pt(A, wa, u1), -A.nx * um * 0.7, -0.8, -A.nz * um * 0.7); t.rgb(0xd4d8d6); t.beam(...pt(A, wa, u0, -0.06), ...pt(A, wa, u1, -0.06), 0.14); }
         t.rgb(0xc8ccca); t.beam(...pt(A, wa, -1, 0), ...pt(A, wa, 1, 0), 0.12); for (const sd of [-1, 1]) { const x = A.x + A.nx * wa * sd, z = A.z + A.nz * wa * sd; t.beam(...pt(A, wa, sd), ...pt(B, wb, sd), 0.16); this.corridor.levelY = 0; if (this.corridor.query(x, z).d > 0.2) { K.posts.push([x, z, 0, 'arcade']); t.box(x, 0, z, 0.22, 5.8, 0.22, Math.atan2(A.nx, A.nz)); K.mark(x, z, 8); } }
         for (const u of [-0.45, 0.45]) { e.rgb(0xfff4dc); e.beam(...pt(A, wa, u, -0.35), ...pt(B, wb, u, -0.35), 0.11); } K.pool((A.x + B.x) / 2, (A.z + B.z) / 2, A.nz, -A.nx, d * 2.1, 2 * wa + 5, 0xfff0d8, 0.22);
-        if (k % 2 === 1) { g.rgb(cols[m % 5]); const x = A.x, z = A.z; for (const u of [-0.55, 0, 0.55]) { const q = pt(A, wa, u); g.quad(q[0] - A.nx * 0.5, 4.9, q[2] - A.nz * 0.5, q[0] + A.nx * 0.5, 4.9, q[2] + A.nz * 0.5, q[0] + A.nx * 0.5, 5.75, q[2] + A.nz * 0.5, q[0] - A.nx * 0.5, 5.75, q[2] - A.nz * 0.5, A.nz, 0, -A.nx); } void x; void z; m++; }
+        if (k % 2 === 1) for (const u of [-0.5, 0, 0.5]) { const q = pt(A, wa, u), w = 0.62, tt = m++ % 5; for (const s of [1, -1]) bn.quad(q[0] - A.nx * w * s + A.nz * 0.01 * s, 4.75, q[2] - A.nz * w * s - A.nx * 0.01 * s, q[0] + A.nx * w * s + A.nz * 0.01 * s, 4.75, q[2] + A.nz * w * s - A.nx * 0.01 * s, q[0] + A.nx * w * s + A.nz * 0.01 * s, 6.0, q[2] + A.nz * w * s - A.nx * 0.01 * s, q[0] - A.nx * w * s + A.nz * 0.01 * s, 6.0, q[2] - A.nz * w * s - A.nx * 0.01 * s, -A.nz * s, 0, A.nx * s, tt / 5, 0, (tt + 1) / 5, 1); } // 文字入りの垂れ幕（両面とも正しく読める）
+        // 建物のデータがない側：薄い店を並べて通りをふさぐ
+        for (const sd of [-1, 1]) { const M = K.net.at(L, 1.5 + (k + 0.5) * d), nx = M.nx * sd, nz = M.nz * sd, o = M.hw + EDGE + 2.0, at = (a, e2) => [M.x + nx * (o + e2) + M.nz * a, M.z + nz * (o + e2) - M.nx * a]; let ok = true; for (const a of [-0.45, 0, 0.45]) for (const e2 of [0.3, 1.4, 2.6]) { const p = at(a * d, e2); if (K.look(p[0], p[1]) & 87 || this.corridor.query(p[0], p[1]).d < 1) ok = false; } if (!ok) continue; const S2 = K.shops.by.shopping, p = at(0, 0), id = pickShop(K, S2, S2[Math.floor(hash(p[0], p[1]) * S2.length)], p[0], p[1]); stall(K, p[0], p[1], -nx, -nz, d - 0.1, id >= 0 ? id : S2[(k * 7) % S2.length]); for (let a = -0.5; a <= 0.5; a += 0.25) for (const e2 of [0.4, 1.6]) K.mark(...at(a * d, e2), 1); }
       }
       this.arcadeN = (this.arcadeN || 0) + n;
     }
+    if (bn.m) { const map = canvasTex(640, 128, (c) => { [['大売出し', '#c8402c', '#fff'], ['ようこそ', '#2c7a58', '#ffe9a8'], ['お買得', '#d09a28', '#5a1408'], ['新鮮 毎日', '#2c5a9a', '#fff'], ['夜市', '#8a3a7a', '#ffe9a8']].forEach(([s, bg, fg], k) => { c.fillStyle = bg; c.fillRect(k * 128, 0, 128, 128); c.strokeStyle = fg; c.lineWidth = 4; c.strokeRect(k * 128 + 7, 7, 114, 114); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; const n = s.replace(' ', ''), r = n.length > 2 ? [n.slice(0, 2), n.slice(2)] : [n]; c.font = `900 ${r.length > 1 ? 50 : 54}px sans-serif`; r.forEach((q, j) => c.fillText(q, k * 128 + 64, r.length > 1 ? 37 + j * 54 : 66, 108)); }); }, false); K.C.add(new THREE.Mesh(bn.build(), new THREE.MeshBasicMaterial({ map, color: 0xd0d0d0 })), 260); }
     for (const q of [P.street[0], P.street.at(-1)]) {
       const p = K.clear.gate((x, z) => this.onRoad(x, z), q[0], q[1], (h) => [h + 1.7]), w = p.hw + 1.7, g = C.at('tree', p.x, p.z), rot = Math.atan2(-p.nz, p.nx); g.rgb(0xb03a28); for (const sd of [-1, 1]) g.box(p.x + p.nx * w * sd, 0, p.z + p.nz * w * sd, 0.45, 6.4, 0.45, rot); g.box(p.x, 6.2, p.z, 2 * w + 1, 0.35, 0.5, rot, true); g.box(p.x, 8.0, p.z, 2 * w + 1.4, 0.25, 0.8, rot, true);
       const bm = new THREE.MeshBasicMaterial({ map: textSprite(P.name, '#fff', 'rgba(150,40,30,0.98)', 92, '#ffb347') }), W = Math.min(10, 2 * w); for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(W, 1.45), bm); b.position.set(p.x + p.tx * 0.3 * s, 7.28, p.z + p.tz * 0.3 * s); b.rotation.y = Math.atan2(p.tx * s, p.tz * s); C.add(b, 700); b.updateMatrix(); b.updateMatrixWorld(); } K.haloAt(p.x, 7.3, p.z, 0xffb060, 0.6);

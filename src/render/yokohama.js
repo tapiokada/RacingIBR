@@ -12,9 +12,11 @@ import { Merge } from './amagasaki.js';
 import { easeGrades } from './cityGrade.js';
 import { easeJoints } from './cityJoints.js';
 import { CityKit } from './cityDetail.js';
-import { buildCity } from './cityBuild.js';
+import { buildCity, obb } from './cityBuild.js';
+import { shipModel, clockFace, ropeStation, gondolaMesh } from './yokoMarks.js';
+import { infill } from './cityInfill.js';
 import { buildRails } from './cityRail.js';
-import { hash } from './cityGeo.js';
+import { Geo, hash } from './cityGeo.js';
 import { districtOf } from '../data/cityDistricts.js';
 import { roomEnv } from './roomEnv.js';
 
@@ -61,6 +63,7 @@ function underLagoon(x, z, m = 2) {
 const SHIP = { a: [-9430, 24980], b: [-9340, 24851], w: 20 };
 // 大観覧車（中心・車輪の半径・向き）とロープウェイ（桜木町 → 運河の公園）
 const WHEEL = { x: -10662, z: 23967, r: 50, rot: 2.36 }; // 脚・車輪の真下が道路・水面にかからない位置と向き（道路縁から約14m）
+const ROPEWAY_ENDS = [[-11195, 24488], [-10570, 24165]];
 const ROPEWAY = { a: [-11195, 24488], b: [-10570, 24165], h: 38 };
 
 // ---- 地面の高さ（10m 格子の Catmull-Rom 補間。路面の点の高さも同じ）----
@@ -178,6 +181,7 @@ function baseH(x, z) {
   const fx = Math.max(0, Math.min(T.nx - 1.001, (x - T.x0) / T.cell)), fz = Math.max(0, Math.min(T.nz - 1.001, (z - T.z0) / T.cell));
   const i = Math.floor(fx), j = Math.floor(fz), n = T.nx;
   crw(fx - i, WU); crw(fz - j, WV);
+  if (i > 0 && j > 0 && i < n - 2 && j < T.nz - 2) { let q = (j - 1) * n + i - 1; const a = WU[0], b = WU[1], c = WU[2], d = WU[3]; let h = 0; for (let k = 0; k < 4; k++, q += n) { h += WV[k] * (0 + a * G[q] + b * G[q + 1] + c * G[q + 2] + d * G[q + 3]); } return h; } // 端でない所（ほとんど）
   let h = 0;
   for (let b = 0; b < 4; b++) {
     const jj = Math.max(0, Math.min(T.nz - 1, j - 1 + b)) * n;
@@ -248,28 +252,31 @@ const BF0 = 6, BF1 = 30, bgrid = new Map();
 for (const R of YK.roads) for (const q of R.p) if (isBridge(q)) {
   const key = Math.floor(q[0] / RG) * 7919 + Math.floor(q[1] / RG); (bgrid.get(key) || bgrid.set(key, []).get(key)).push(q);
 }
+const bnear = new Map(); // 格子ごとに、まわり 2 マスの橋の点をまとめておく
 const bridgeFade = (x, z) => {
-  let d2 = BF1 * BF1; const gx = Math.floor(x / RG), gz = Math.floor(z / RG);
-  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const a = bgrid.get((gx + i) * 7919 + gz + j); if (a) for (const q of a) { const e = (q[0] - x) ** 2 + (q[1] - z) ** 2; if (e < d2) d2 = e; } }
+  const gx = Math.floor(x / RG), gz = Math.floor(z / RG), key = gx * 7919 + gz; let A = bnear.get(key);
+  if (A === undefined) { const o = []; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const q of bgrid.get((gx + i) * 7919 + gz + j) || []) o.push(q[0], q[1]); bnear.set(key, (A = o.length ? Float64Array.from(o) : null)); }
+  if (!A) return 1; let d2 = BF1 * BF1; for (let i = 0; i < A.length; i += 2) { const dx = A[i] - x, dz = A[i + 1] - z, e = dx * dx + dz * dz; if (e < d2) d2 = e; }
   const t = Math.max(0, Math.min(1, (Math.sqrt(d2) - BF0) / (BF1 - BF0))); return t * t * (3 - 2 * t);
 };
+// 道の区間の値を格子のマスごとに 1 列に並べておく（1 区間 12 個。連想配列・オブジェクトをたどらない）
+const RX0 = Math.floor(rsegs.reduce((m, s) => Math.min(m, s.ax - s.reach), 1e9) / RG) - 1, RZ0 = Math.floor(rsegs.reduce((m, s) => Math.min(m, s.az - s.reach), 1e9) / RG) - 1, RNX = Math.floor(rsegs.reduce((m, s) => Math.max(m, s.bx + s.reach), -1e9) / RG) + 60 - RX0, RNZ = Math.floor(rsegs.reduce((m, s) => Math.max(m, s.bz + s.reach), -1e9) / RG) + 60 - RZ0, rcell = new Array(RNX * RNZ).fill(null);
+const rfill = (gx, gz, c) => { const arr = rgrid.get(gx * 7919 + gz); if (!arr) return (rcell[c] = false); const D = new Float64Array(arr.length * 12); arr.forEach((k, i) => { const s = rsegs[k], dx = s.bx - s.ax, dz = s.bz - s.az; D.set([s.ax, s.az, dx, dz, dx * dx + dz * dz || 1, s.reach, s.ha, s.hb - s.ha, s.ka, s.kb - s.ka, s.flat, 0], i * 12); }); return (rcell[c] = D); };
 export function yokoH(x, z) {
-  const b = baseH(x, z), arr = rgrid.get(Math.floor(x / RG) * 7919 + Math.floor(z / RG));
-  if (!arr) return b;
+  const b = baseH(x, z), gx = Math.floor(x / RG) - RX0, gz = Math.floor(z / RG) - RZ0; if (gx < 0 || gz < 0 || gx >= RNX || gz >= RNZ) return b;
+  const c = gx * RNZ + gz; let D = rcell[c]; if (D === null) D = rfill(gx + RX0, gz + RZ0, c); if (D === false) return b;
   let sw = 0, sf = 0, wmax = 0, wf = 0;
-  for (const k of arr) {
-    const sg = rsegs[k], dx = sg.bx - sg.ax, dz = sg.bz - sg.az, l2 = dx * dx + dz * dz || 1;
-    const t = Math.max(0, Math.min(1, ((x - sg.ax) * dx + (z - sg.az) * dz) / l2)), o = Math.hypot(x - sg.ax - dx * t, z - sg.az - dz * t);
-    if (o >= sg.reach) continue;
-    const hc = sg.ha + (sg.hb - sg.ha) * t, kf = sg.ka + (sg.kb - sg.ka) * t, lim = XS * Math.min(o, sg.flat) * kf;
-    const f = hc + Math.max(-lim, Math.min(lim, b - hc));
-    let w = o <= sg.flat ? 1 : 1 - (o - sg.flat) / RAMP; w = w * w * (3 - 2 * w);
+  for (let i = 0; i < D.length; i += 12) {
+    const px = x - D[i], pz = z - D[i + 1], dx = D[i + 2], dz = D[i + 3], reach = D[i + 5]; let t = (px * dx + pz * dz) / D[i + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const ex = px - dx * t, ez = pz - dz * t, o2 = ex * ex + ez * ez; if (o2 >= reach * reach) continue; const o = Math.sqrt(o2), flat = D[i + 10];
+    const hc = D[i + 6] + D[i + 7] * t, kf = D[i + 8] + D[i + 9] * t, lim = XS * (o < flat ? o : flat) * kf, e = b - hc, f = hc + (e < -lim ? -lim : e > lim ? lim : e);
+    let w = o <= flat ? 1 : 1 - (o - flat) / RAMP; w = w * w * (3 - 2 * w);
     if (w <= 0) continue;
     if (w > wmax) wmax = w;
-    const u = 1 - o / sg.flat, on = u > 0 ? 1 + 30 * u * u : 1; // 道の上では、その道の高さを重く（隣の低い道に引っ張られて、勾配が急に変わらないように）
-    const wk = kf < 1 ? w * (on + 8 * (1 - kf) * w ** 4) : w * on; // たもとの道路の上では、すぐ横の低い道路に引っ張られないよう重く
+    const u = 1 - o / flat, on = u > 0 ? 1 + 30 * u * u : 1; // 道の上では、その道の高さを重く（隣の低い道に引っ張られて、勾配が急に変わらないように）
+    const wk = kf < 1 ? w * (on + 8 * (1 - kf) * w * w * w * w) : w * on; // たもとの道路の上では、すぐ横の低い道路に引っ張られないよう重く
     sw += wk; sf += wk * f;
-    if (kf < 1) wf = Math.max(wf, w); // 橋のたもとの道路の上：補正を消さない（下の bf）
+    if (kf < 1 && w > wf) wf = w; // 橋のたもとの道路の上：補正を消さない（下の bf）
   }
   if (sw <= 0) return b;
   const bf = Math.max(wf, bridgeFade(x, z));
@@ -281,6 +288,7 @@ for (let t = 0; t < 2; t++) {
   easeGrades(L);
   HP.forEach((P, k) => P.forEach((q, i) => { const d = L[k].y[i] - Y[k][i]; if (isBridge(q)) { q[4] += d; q[6] += d; } else GRADES[k].y[i] += d; }));
   for (const g of rsegs) { g.ha = GRADES[g.ri].y[g.i]; g.hb = GRADES[g.ri].y[g.i + 1]; }
+  rcell.fill(null); // 格子にまとめた値を作り直す
 }
 const wetAt = (x, z) => { const i = Math.round((x - T.x0) / T.cell), j = Math.round((z - T.z0) / T.cell); return i >= 0 && j >= 0 && i < T.nx && j < T.nz && WET[j * T.nx + i] === 1; };
 // 路面の高さ：跨線橋（持ち上げのある点）は橋の路面の高さ、それ以外は地面の格子
@@ -313,7 +321,8 @@ export function yokohamaCorridor() {
   }
   for (const [x, z, r, y] of YK.junctions) segs.push({ ax: x, az: z, bx: x, bz: z, hw: r, y: isMulti(x, z) ? y : null, road: 'junction' });
   // 地上の街路の上（車線の内側）か：擁壁を置かない（街路が優先。連絡路は高さの違いで分かれる）
-  const onStreet = (x, z) => segs.some((s) => { if (s.road !== 'yoko' || Math.abs(s.ax - x) > 40 || Math.abs(s.az - z) > 40) return false; const dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)); return Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.hw + 0.5; });
+  const SG = 20, sg = new Map(); for (const s of segs) if (s.road === 'yoko') { const e = s.hw + 1; for (let gx = Math.floor((Math.min(s.ax, s.bx) - e) / SG); gx <= Math.floor((Math.max(s.ax, s.bx) + e) / SG); gx++) for (let gz = Math.floor((Math.min(s.az, s.bz) - e) / SG); gz <= Math.floor((Math.max(s.az, s.bz) + e) / SG); gz++) { const k = gx * 7919 + gz; (sg.get(k) || sg.set(k, []).get(k)).push(s); } }
+  const onStreet = (x, z) => (sg.get(Math.floor(x / SG) * 7919 + Math.floor(z / SG)) || []).some((s) => { if (Math.abs(s.ax - x) > 40 || Math.abs(s.az - z) > 40) return false; const dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)); return Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.hw + 0.5; });
   for (const R of RAMPS) {
     const C = R.C;
     for (let k = 0; k < R.idx.length - 1; k++) {
@@ -487,6 +496,7 @@ export class YokohamaWorld {
       seaNear: (x, z) => { for (const d of [30, 75, 130]) for (let k = 0; k < 8; k++) if (wetAt(x + Math.cos(k * 0.785) * d, z + Math.sin(k * 0.785) * d)) return true; return false; },
     });
     K.red = (x, y, z) => this.blink.push(this.redLight(x, y, z));
+    K.shopStyle = (x, z) => (districtOf('yokohama', x, z).id === 'noge' ? 'noge' : null);
     K.onLot = (p, rot, n, q) => this.lotSign(p, rot, n, q);
     S.add(new THREE.HemisphereLight(0xb2b4be, 0x5a5248, 2.1));
     const moon = new THREE.DirectionalLight(0xc4ccdf, 0.42); moon.position.set(-300, 500, -200); S.add(moon);
@@ -497,7 +507,7 @@ export class YokohamaWorld {
     K.paint(); K.signals();
     this.buildBuildings();
     this.buildStreets();
-    K.lights((x, z) => underLagoon(x, z)); K.streetTrees(); K.utility(); K.lots(); K.fill();
+    K.lights((x, z) => underLagoon(x, z)); K.streetTrees(); K.utility(); K.lots(); K.covers(); K.fill(); K.barriers();
     K.tick('landmarks');
     this.buildExpressway();
     this.buildPiers();
@@ -756,7 +766,10 @@ export class YokohamaWorld {
       if (Math.hypot(cx - LAGOON.x, cz - LAGOON.z) < LAGOON.r || inShip(cx, cz) || Math.hypot(cx - P.tower.x, cz - P.tower.z) < 22) continue;
       list.push({ t, h: h0, base, pts, cx, cz, style: districtOf('yokohama', cx, cz).style });
     }
+    // 赤レンガの倉庫の壁に接する小さな建物は描かない（名所の形をくずす）
+    { const Q = list.filter((B) => B.t === 9).map((B) => obb(B.pts)); for (let i = list.length - 1; i >= 0; i--) { const B = list[i]; if (B.t !== 9 && Q.some((o) => { const dx = B.cx - o.x, dz = B.cz - o.z; return Math.abs(dx * o.ux + dz * o.uz) < o.L / 2 + 26 && Math.abs(-dx * o.uz + dz * o.ux) < o.W / 2 + 22; })) list.splice(i, 1); } }
     this.kit.tick('lanes'); for (const B of list) this.kit.rasterPoly(B.pts, 1); this.prepareLanes(); for (const B of list) B.noOcc = true;
+    { const L = YOKO_PLACES, out = [[L.hill, 120], [L.park, 150], [L.tower, 60], [LAGOON, LAGOON.r + 20], [L.brick, 170], [L.wheel, 90], [L.sail, 90]]; infill(this.kit, list, (x, z) => out.some(([q, r]) => Math.hypot(q.x - x, q.z - z) < r) || ROPEWAY_ENDS.some(([a, b]) => Math.hypot(a - x, b - z) < 45)); }
     this.tall = []; for (const B of list) if (B.h > 24) { let near = false; for (let k = 0; k < 8 && !near; k++) near = wetAt(B.cx + Math.cos(k * 0.785) * 170, B.cz + Math.sin(k * 0.785) * 170); if (near) this.tall.push([B.cx, B.cz, B.h, hash(B.cx, B.cz)]); }
     this.buildingCount = buildCity(this.kit, list);
     // 丘の木立（建物の中・道の上には立てない）
@@ -857,10 +870,12 @@ export class YokohamaWorld {
     const facing = (P) => { const c = this.nearCourse(P.x, P.z); return Math.atan2(c.x - P.x, c.z - P.z); };
     // 海沿いの公園：芝生・並木・水辺の柵と街灯
     {
-      const green = new DMerge(), r = rng(41), trees = [], lamps = [];
+      const r = rng(41), trees = [], lamps = [];
       const edge = [[-9785, 24805], [-9700, 24840], [-9590, 24890], [-9480, 24950], [-9395, 25010]];
-      green.dribbon(edge, 26, (i, x, z) => yokoH(x, z) + 0.02, { off: 30 });
-      S.add(green.mesh(new THREE.MeshLambertMaterial({ color: 0x1d3a22 })));
+      { // 芝生：4m のます目で地面に沿わせ、車道・歩道・水面にはかけない
+        const K = this.kit, inL = (x, z) => { for (let k = 0; k < edge.length - 1; k++) { const [ax, az] = edge[k], [bx, bz] = edge[k + 1], l = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / l, tz = (bz - az) / l, u = (x - ax) * tx + (z - az) * tz, v = -(x - ax) * tz + (z - az) * tx; if (u >= -1 && u <= l + 1 && v > 4 && v < 56) return true; } return false; }, H = new Map(), hy = (x, z) => { const k = x * 65536 + z; let v = H.get(k); if (v === undefined) H.set(k, (v = yokoH(x, z) + 0.035)); return v; };
+        for (let x = -9812; x < -9380; x += 4) for (let z = 24800; z < 25064; z += 4) { if (!inL(x + 2, z + 2)) continue; let ok = true; for (const [a, b] of [[0.4, 0.4], [3.6, 0.4], [0.4, 3.6], [3.6, 3.6]]) if (K.look(x + a, z + b) & 6 || wetAt(x + a, z + b)) ok = false; if (!ok || K.onAny(x + 2, z + 2, 4.6, hy(x, z))) continue; const g = K.C.at('cover', x, z); g.rgb(0x7fa055, 0.9 + 0.2 * hash(x, z)); g.quad(x, hy(x, z), z, x + 4, hy(x + 4, z), z, x + 4, hy(x + 4, z + 4), z + 4, x, hy(x, z + 4), z + 4, 0, 1, 0, x * 0.14, z * 0.14, (x + 4) * 0.14, (z + 4) * 0.14); }
+      }
       for (let k = 0; k < edge.length - 1; k++) for (let t = 0; t < 1; t += 0.08) {
         const x = edge[k][0] + (edge[k + 1][0] - edge[k][0]) * t, z = edge[k][1] + (edge[k + 1][1] - edge[k][1]) * t;
         const dx = edge[k + 1][0] - edge[k][0], dz = edge[k + 1][1] - edge[k][1], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l;
@@ -873,7 +888,9 @@ export class YokohamaWorld {
       const m = new THREE.Matrix4();
       lamps.forEach(([x, z], i) => { const y = yokoH(x, z); m.makeTranslation(x, y, z); pl.setMatrixAt(i, m); m.makeTranslation(x, y + 4.2, z); lm.setMatrixAt(i, m); });
       S.add(lm, pl);
-      this.sign(L.park.name, L.park.x + 60, yokoH(L.park.x + 60, L.park.z + 50) + 3, L.park.z + 50, facing({ x: L.park.x + 60, z: L.park.z + 50 }), 12, 1.6, '#dfffe0', 'rgba(10,40,20,0.92)', '#3ddc6a');
+{ // 公園の名前の板（芝生の中・道から離して・柱つき）
+        const x = L.park.x + 48, z = L.park.z + 14, y = yokoH(x, z), a = facing({ x, z }), g = this.kit.C.at('tree', x, z); this.sign(L.park.name, x, y + 1.9, z, a, 7, 1.1, '#dfffe0', 'rgba(10,40,20,0.96)', '#3ddc6a'); g.rgb(0x5a4632); g.box(x - Math.sin(a) * 0.12, y - 0.2, z - Math.cos(a) * 0.12, 7.4, 2.8, 0.12, a); for (const s of [-1, 1]) g.box(x + Math.cos(a) * s * 3.5 - Math.sin(a) * 0.1, y - 0.3, z - Math.sin(a) * s * 3.5 - Math.cos(a) * 0.1, 0.35, 3.2, 0.35, a);
+      }
     }
     this.buildShip();
     this.buildHarborTower();
@@ -898,32 +915,7 @@ export class YokohamaWorld {
   // 係留された昔の客船（黒い船体・白い上部構造・煙突 1 本・マスト 2 本。夜は電飾）
   buildShip() {
     const [ax, az] = SHIP.a, [bx, bz] = SHIP.b, L = Math.hypot(bx - ax, bz - az), rot = Math.atan2(bx - ax, bz - az);
-    const g = new THREE.Group();
-    const hullShape = new THREE.Shape();
-    const hw = 10;
-    hullShape.moveTo(-L / 2, -hw * 0.8); hullShape.lineTo(L / 2 - 26, -hw); hullShape.quadraticCurveTo(L / 2 - 4, -hw * 0.6, L / 2, 0); hullShape.quadraticCurveTo(L / 2 - 4, hw * 0.6, L / 2 - 26, hw); hullShape.lineTo(-L / 2, hw * 0.8); hullShape.quadraticCurveTo(-L / 2 - 6, 0, -L / 2, -hw * 0.8);
-    const hull = new THREE.Mesh(new THREE.ExtrudeGeometry(hullShape, { depth: 12, bevelEnabled: false }), new THREE.MeshLambertMaterial({ color: 0x15161a, emissive: 0x050506 }));
-    hull.rotation.x = -Math.PI / 2; hull.position.y = -3; g.add(hull);
-    const red = new THREE.Mesh(new THREE.ExtrudeGeometry(hullShape, { depth: 1.5, bevelEnabled: false }), new THREE.MeshLambertMaterial({ color: 0x8a1a1a }));
-    red.rotation.x = -Math.PI / 2; red.position.y = -3.2; red.scale.set(0.99, 0.99, 1); g.add(red);
-    const white = new THREE.MeshLambertMaterial({ color: 0xe8e6e0, emissive: 0x2a2a28 });
-    const sup = [[-18, 9, 60, 16], [-14, 13, 40, 14], [-10, 16.5, 22, 12]];
-    for (const [x, y, w, d] of sup) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 3.6, d), white); b.position.set(x, y, 0); g.add(b); }
-    const funnel = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.2, 9, 14), new THREE.MeshLambertMaterial({ color: 0xd8c8a0, emissive: 0x2a2418 }));
-    funnel.position.set(-8, 23, 0); funnel.scale.set(1.3, 1, 1); g.add(funnel);
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(2.85, 2.95, 2.2, 14), new THREE.MeshLambertMaterial({ color: 0x15161a })); band.position.set(-8, 26.6, 0); band.scale.set(1.3, 1, 1); g.add(band);
-    const mastM = new THREE.MeshLambertMaterial({ color: 0x9a8a70 });
-    const masts = [[42, 30], [-52, 26]];
-    for (const [x, h] of masts) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, h, 6), mastM); m.position.set(x, 9 + h / 2, 0); g.add(m); }
-    // 電飾（船首 → マスト → 煙突 → マスト → 船尾の線に電球）
-    const pts = [[L / 2, 10], [42, 9 + 30], [-8, 28], [-52, 9 + 26], [-L / 2, 10]], bulbs = [];
-    for (let k = 0; k < pts.length - 1; k++) for (let t = 0; t < 1; t += 0.05) bulbs.push([pts[k][0] + (pts[k + 1][0] - pts[k][0]) * t, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * t - Math.sin(t * Math.PI) * 3]);
-    const bm = new THREE.InstancedMesh(new THREE.SphereGeometry(0.35, 6, 5), new THREE.MeshBasicMaterial({ color: 0xfff2b0 }), bulbs.length);
-    const m = new THREE.Matrix4(); bulbs.forEach(([x, y], i) => { m.makeTranslation(x, y, 0); bm.setMatrixAt(i, m); }); g.add(bm);
-    // 舷窓の明かり
-    const win = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.8, 0.6), new THREE.MeshBasicMaterial({ color: 0xffd890, side: THREE.DoubleSide }), 60);
-    for (let k = 0; k < 30; k++) for (const sd of [-1, 1]) { m.makeRotationY(Math.PI / 2).setPosition(-60 + k * 4, 6.5, sd * (hw * 0.82 + 0.05)); win.setMatrixAt(k * 2 + (sd > 0 ? 1 : 0), m); }
-    g.add(win);
+    const g = shipModel(L);
     g.position.set((ax + bx) / 2, 0, (az + bz) / 2); g.rotation.y = rot - Math.PI / 2;
     this.scene.add(g);
     this.sign(YOKO_PLACES.ship.name, (ax + bx) / 2 + 20, 5, (az + bz) / 2 + 26, rot, 10, 1.4, '#fff', 'rgba(10,20,50,0.92)', '#7fb2ff');
@@ -1037,7 +1029,7 @@ export class YokohamaWorld {
     // コンテナ（岸壁の後ろに 5 段まで）
     for (const [x, z, rot] of spots.slice(0, 26)) for (let k = 0; k < 14; k++) {
       const f = -40 - r() * 90, l = (r() - 0.5) * 80, c = Math.cos(rot), s = Math.sin(rot), px = x + s * f + c * l, pz = z + c * f - s * l;
-      if (this.corridor.query(px, pz).d < 3) continue;
+      if (this.corridor.query(px, pz).d < 7) continue; // 長さ 12m（向きによらず道に出ない）
       const n = 1 + Math.floor(r() * 5); for (let j = 0; j < n; j++) cont.push([px, yokoH(px, pz) + j * 2.6, pz, rot + Math.PI / 2, Math.floor(r() * 6)]);
     }
     this.scene.add(cr.mesh(new THREE.MeshLambertMaterial({ color: 0xc83030, emissive: 0x2a0808 })));
@@ -1135,13 +1127,10 @@ export class YokohamaWorld {
     {
       const W = WHEEL, y0 = yokoH(W.x, W.z), hub = y0 + W.r + 7, g = new THREE.Group();
       g.position.set(W.x, hub, W.z); g.rotation.y = W.rot; S.add(g);
-      const legs = new Merge();
-      for (const sd of [-1, 1]) for (const fx of [-1, 1]) { // 脚：中心から地面へ斜めに4本（車輪の前後に2本ずつ）
-        const bx = fx * 26, bz = sd * 9, L = Math.hypot(bx, hub - y0, bz), n = 12;
-        for (let k = 0; k < n; k++) { const t0 = k / n; legs.box(bx * t0, -(hub - y0) * t0 - L / n, bz * t0, 1.6, L / n + 0.4, 1.6, 0); }
-      }
-      const steel = new THREE.MeshLambertMaterial({ color: 0xc8ccd4, emissive: 0x20242c });
-      g.add(legs.mesh(steel));
+      const legs = new Geo(); legs.rgb(0xd4d8de); // 脚：中心から地面へ斜めに4本（車輪の前後に2本ずつ）と横のつなぎ
+      for (const sd of [-1, 1]) { for (const fx of [-1, 1]) legs.beam(0, 0, sd * 6, fx * 26, y0 - hub - 0.5, sd * 9, 1.9); for (const t of [0.45, 0.75]) legs.beam(-26 * t, (y0 - hub) * t, sd * (6 + 3 * t), 26 * t, (y0 - hub) * t, sd * (6 + 3 * t), 0.9); } legs.beam(0, 0, -6, 0, 0, 6, 2.4);
+      const steel = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x20242c });
+      g.add(new THREE.Mesh(legs.build(), steel));
       const wheel = new THREE.Group(); g.add(wheel); this.wheel = wheel;
       const rimMat = new THREE.MeshBasicMaterial({ color: 0x7fe0ff, fog: false });
       for (const dz of [-3.5, 3.5]) { const rim = new THREE.Mesh(new THREE.TorusGeometry(W.r, 0.5, 6, 96), rimMat); rim.position.z = dz; wheel.add(rim); }
@@ -1152,25 +1141,22 @@ export class YokohamaWorld {
       const gon = new Merge();
       for (let k = 0; k < 60; k++) { const a = (k / 60) * Math.PI * 2; gon.box(Math.cos(a) * (W.r + 2.2), Math.sin(a) * (W.r + 2.2) - 1.4, 0, 2.4, 2.8, 2.4, 0); }
       wheel.add(gon.mesh(new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffd9a0, emissiveIntensity: 0.6 })));
-      const clock = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#0a1a30'; c.beginPath(); c.arc(128, 128, 126, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#7fe0ff'; c.lineWidth = 6; c.stroke(); c.fillStyle = '#ffe9a8'; c.font = 'bold 72px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('21:45', 128, 128); }, false);
-      for (const dz of [-4.2, 4.2]) { const d = new THREE.Mesh(new THREE.CircleGeometry(11, 32), new THREE.MeshBasicMaterial({ map: clock, side: THREE.DoubleSide, fog: false })); d.position.z = dz; g.add(d); }
+      clockFace(g);
       this.blink.push(this.redLight(W.x, hub + W.r + 3, W.z));
     }
     // ロープウェイ：両端の駅・途中の支柱・ケーブル・ゴンドラ（ケーブルに沿って動く）
     {
       const R = ROPEWAY, [ax, az] = R.a, [bx, bz] = R.b, L = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L, nx = -tz, nz = tx, rot = Math.atan2(tx, tz);
-      const st = new Merge(), towers = new Merge();
-      for (const [x, z] of [R.a, R.b]) { const y = yokoH(x, z); st.box(x, y + R.h - 8, z, 14, 10, 22, rot); for (const sx of [-1, 1]) for (const sz of [-1, 1]) st.box(x + nx * sx * 6 + tx * sz * 9, y, z + nz * sx * 6 + tz * sz * 9, 1.4, R.h - 8, 1.4, rot); }
+      const towers = new Merge();
+      [R.a, R.b].forEach(([x, z], k) => ropeStation(S, x, yokoH(x, z), z, R.h, rot + (k ? Math.PI : 0), k ? '運河公園のりば' : '桜木町のりば'));
       for (const f of [0.33, 0.66]) { const x = ax + (bx - ax) * f, z = az + (bz - az) * f, y = yokoH(x, z); towers.box(x, y, z, 2.2, R.h + 4 - y + yokoH(ax, az), 2.2, rot); towers.box(x, y + R.h + 3 - y + yokoH(ax, az), z, 12, 1.2, 1.6, rot + Math.PI / 2); }
-      S.add(st.mesh(new THREE.MeshLambertMaterial({ color: 0xd6dbe2, emissive: 0x30343c })));
       S.add(towers.mesh(new THREE.MeshLambertMaterial({ color: 0xbfc4cc, emissive: 0x1c2026 })));
       const ya = yokoH(ax, az) + R.h, yb = yokoH(bx, bz) + R.h, cab = [];
       for (const sd of [-1, 1]) { const o = sd * 5; cab.push(ax + nx * o, ya + 2, az + nz * o, bx + nx * o, yb + 2, bz + nz * o); }
       const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cab, 3));
       S.add(new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ color: 0x9aa4b0 })));
-      const gm = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xfff0c8, emissiveIntensity: 0.5 }), gg = new THREE.BoxGeometry(2.6, 2.6, 2.6);
       this.gondolas = [];
-      for (let k = 0; k < 12; k++) { const m = new THREE.Mesh(gg, gm); S.add(m); this.gondolas.push({ m, f: k / 12, sd: k % 2 ? 1 : -1 }); }
+      for (let k = 0; k < 12; k++) { const m = gondolaMesh(k); S.add(m); this.gondolas.push({ m, f: k / 12, sd: k % 2 ? 1 : -1 }); }
       this.rope = { ax, az, bx, bz, ya, yb, nx, nz, rot };
     }
     // 一番高いタワー：屋上の航空障害灯と、名前の看板
@@ -1240,6 +1226,6 @@ export class YokohamaWorld {
     const on = t % 1.5 < 0.7;
     for (const m of this.blink) m.visible = on;
     if (this.wheel) this.wheel.rotation.z = -t * 0.012;
-    if (this.rope) { const R = this.rope; for (const G of this.gondolas) { let f = (G.f + t * 0.004) % 1; if (G.sd > 0) f = 1 - f; const o = G.sd * 5; G.m.position.set(R.ax + (R.bx - R.ax) * f + R.nx * o, R.ya + (R.yb - R.ya) * f - 1.6, R.az + (R.bz - R.az) * f + R.nz * o); G.m.rotation.y = R.rot; } }
+    if (this.rope) { const R = this.rope; for (const G of this.gondolas) { let f = (G.f + t * 0.004) % 1; if (G.sd > 0) f = 1 - f; const o = G.sd * 5; G.m.position.set(R.ax + (R.bx - R.ax) * f + R.nx * o, R.ya + (R.yb - R.ya) * f - 1.4, R.az + (R.bz - R.az) * f + R.nz * o); G.m.rotation.y = R.rot; } }
   }
 }
