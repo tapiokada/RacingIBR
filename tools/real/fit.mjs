@@ -73,7 +73,7 @@ for (const C of chains) {
   C.h = h.map((v) => Math.max(HMIN, v - EDGE));
 }
 // ---- 書き出す形の道に（曲がりの小さい細い道は点を間引く）----
-const LV = [], roads = old.map((P, r) => ({ w: ['5.5m未満', '5.5m未満', '5.5m-13m未満', '13m以上'][E0[r].k], lv: P.some((q) => q[4] > 0.3) ? 1 : 0, ...(E0[r].n ? { n: E0[r].n } : {}), ...(E0[r].soil ? { soil: 1 } : {}), id: E0[r].id, k: E0[r].k, p: P.map((q) => q.slice(0, 6)) }));
+const LV = [], roads = old.map((P, r) => ({ w: ['5.5m未満', '5.5m未満', '5.5m-13m未満', '13m以上'][E0[r].k], lv: P.some((q) => q[4] > 0.3) ? 1 : 0, ...(E0[r].n ? { n: E0[r].n } : {}), ...(E0[r].soil ? { soil: E0[r].soil } : {}), id: E0[r].id, k: E0[r].k, p: P.map((q) => q.slice(0, 6)) }));
 for (const C of chains) C.pts.forEach((p, i) => p.ref.forEach(([r, j]) => { const q = roads[r].p[j]; q[0] = C.nX[i]; q[1] = C.nZ[i]; q[2] = C.h[i]; }));
 for (const R of roads) for (const e of [0, R.p.length - 1]) { const nd = endOf(roads.indexOf(R), e ? 1 : 0).nd; if (nd.ends.length > 1) R.p[e][4] = nd.ends.length > 2 && nd.ends.some((x) => { const P = old[x.r]; return (x.e ? P.at(-1) : P[0])[4] < 0.05; }) ? 0 : R.p[e][4]; }
 let n0 = 0, n1 = 0;
@@ -133,7 +133,7 @@ for (const [id, G] of Object.entries(CFG.courses || {})) {
   const st = W.slice().sort((a, b) => a - b); console.log(id, '長さ', Math.round(lenP([...Q, Q[0]])), 'm（前', Math.round(lenP(src)), 'm）道', route.length, '半幅＋路肩 最小/10%/中央', [st[0], st[(N * 0.1) | 0], st[N >> 1]].map((v) => (v + EDGE).toFixed(2)).join(' '), '最小の半径', Math.min(...R).toFixed(1), '足した隅切り', g, '前の線からの最大のずれ', Math.max(...Q.map((q) => dr(q[0], q[1]))).toFixed(1));
 }
 // ---- 分離帯：まとめた上下線の間（土地が変わって実測の線が無い所）----
-for (const m of CFG.medians || []) A.medians.push(m);
+for (const m of CFG.medians || []) { const i = A.medians.findIndex((M) => m.at && H(M[0][0] - m.at[0], M[0][1] - m.at[1]) < 1); if (i >= 0) A.medians.splice(i, 1); A.medians.push(m.p); } // at：外周で入っていた島を、まん中の線に置き換える
 A.roads = roads.map(({ id, k, ...R }) => ({ ...R, p: R.p.map((q) => [r2(q[0]), r2(q[1]), r2(q[2]), Math.round(q[3] * 10) / 10, r2(q[4]), q[5]]) })); A.junctions = junctions; A.pads = pads; A.smooth = 2; if (CFG.source) A.source = CFG.source;
 if (process.env.META) fs.writeFileSync(process.env.META, JSON.stringify(roads.map((R) => ({ id: R.id, k: R.k }))));
 const head = fs.readFileSync(baseF, 'utf8').split('\n').filter((l) => l.startsWith('//')).map((l) => (l.startsWith('// 自動生成') ? `// 自動生成（道：tools/real/net.py → tools/real/fit.mjs、建物・分離帯の仕上げ：tools/city_clean.mjs）。${A.source}` : l)).join('\n');

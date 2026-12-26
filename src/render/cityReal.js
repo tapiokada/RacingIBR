@@ -65,8 +65,7 @@ export class RealCity {
     };
     m.customProgramCacheKey = () => 'realGround' + this.K.area; m.needsUpdate = true;
   }
-  // 公園の中を通るコース（this.soilPath：点の列）。その上の道は、舗装せずに土と芝のまま、轍だけを付ける
-  onSoil(L) { const S = this.soilPath; if (!S) return false; const near = (x, z) => S.some((q) => Math.hypot(q[0] - x, q[1] - z) < 4.5); let n = 0; for (let i = 0; i < L.n; i++) if (near(L.P[i][0], L.P[i][1])) n++; return n > L.n * 0.7; }
+  // 公園の中を通るコース（道のデータの soil:1）。舗装せずに土と芝のまま、轍だけを付ける
   soilRoad(L) {
     const C = this.K.C, P = L.P, y = 0.03, at = (i, o) => [P[i][0] + L.nx[i] * o, P[i][1] + L.nz[i] * o];
     const band = (i, kind, a0, a1, h0, h1, k) => { const g = C.at(kind, P[i][0], P[i][1]), A = at(i, a0(i)), B = at(i, a1(i)), D = at(i + 1, a1(i + 1)), E = at(i + 1, a0(i + 1)); g.rgb(0xffffff, k); g.quad(A[0], h0, A[1], B[0], h1, B[1], D[0], h1, D[1], E[0], h0, E[1], 0, 1, 0); };
