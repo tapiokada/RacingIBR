@@ -10,6 +10,7 @@ import {
   teamState, donate, donateRoom, DONATE_CAP, teamEval, recordEvent, refreshOffers, acceptOffer, declineOffer, contractEvents, condStatus, condText,
   SPONSOR_BY_ID, FOCUS_TEXT, MAX_SPONSORS, CONTRACT_EVENTS, FUND_GOAL, CF_ROUNDS, cfRound, startCF, fundPace, battleStats, moneyUses,
 } from '../data/team.js';
+import { kansaiAid, KANSAI_AID, KANSAI_SPONSOR } from '../data/kansai.js';
 
 const teamOpen = (st) => storyPart(st) >= 4;
 const hasLic = (st) => (id) => hasLicense(st, id);
@@ -27,9 +28,13 @@ export function logTeamEvent(g, ev) {
   const got = bumpStats(st, ev);
   if (got.length) notifyTitles(g, got.map((d) => d.name));
   const T = sync(st);
+  // 関西のスポンサーの援助（第四部の寄り道。data/kansai.js）：シーズン中も勝ちごとに
+  const aid = kansaiAid(st, ev), aidLine = aid ? `${KANSAI_SPONSOR}：援助 ¥${aid.toLocaleString()}（${st.kansai.aidN}/${KANSAI_AID.max}回）` : '';
   // 第五部のシーズン中：支援金・クラウドファンディングは「公式レース」の週のレースだけ（ほかの走りは人気だけ）
-  if (!seasonEvent(st, ev).pay) { T.popularity += (ev.win ? 1 : 0.3); return null; }
-  return recordEvent(st, ev, { hasLic: hasLic(st) });
+  if (!seasonEvent(st, ev).pay) { T.popularity += (ev.win ? 1 : 0.3); if (aid) T.inbox.push({ title: '関西からの援助', lines: [aidLine], fund: aid }); return null; }
+  const note = recordEvent(st, ev, { hasLic: hasLic(st) });
+  if (aid && note) { note.lines.push(aidLine); note.fund += aid; }
+  return note;
 }
 
 // 本編の課題（battle.js の storyResult・本編のレース）：称号の累計（st.stats）にだけ数える。

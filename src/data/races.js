@@ -64,7 +64,7 @@ export const FIELD_K = 0.03, GUEST = 2;
 export function pickEntrants(cls, wins, seed, { key = null, n = 7, withId = null } = {}) {
   const pw = rivalPwr();
   const r = seeded(seed * 7919 + cls.charCodeAt(0));
-  const POOL = ALL_RIVALS.filter((x) => !['c1', 'shinkan', 'yokohama', 'nring'].includes(x.area)); // 首都高・南横浜・ニュルのライバルはサーキットには出ない（参考タイムが無い）
+  const POOL = ALL_RIVALS.filter((x) => !['c1', 'shinkan', 'yokohama', 'nring', 'amagasaki'].includes(x.area)); // 首都高・南横浜・ニュル・尼崎のライバルはサーキットには出ない（参考タイムが無い）
   const sc = new Map(POOL.map((x) => [x, Math.abs((x.minWins || 0) - wins) * 0.25 + r() * 2.2]));
   const inCls = POOL.filter((x) => classOfPwr(pw[x.id]).id === cls).sort((a, b) => sc.get(a) - sc.get(b));
   let list = inCls.slice(0, n);

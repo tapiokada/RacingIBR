@@ -76,22 +76,22 @@ export function raceEntryItems(game, { returnPos, townMode, close, onCancel }) {
 }
 
 // 決まったレース（第五部のスケジュールの鈴鹿の1時間耐久など）のエントリー画面。extra：wk に足す（season など）
-export function openRaceEntry(game, layoutKey, min, { returnPos, townMode, onCancel, extra = null, title = null }) {
+export function openRaceEntry(game, layoutKey, min, { returnPos, townMode, onCancel, extra = null, title = null, free = false, withId = null }) { // free：参加費なし（招待）、withId：必ず出てくる相手
   const st = game.story;
   const mine = raceCar(st) || activeCar(st);
   const pwr = pwrOf(mine.carId, mine.equipped, mine.setup), cls = classOfPwr(pwr);
   const L = STORY_RACE_LAYOUTS.find((x) => x.key === layoutKey);
   let m = min ? enduranceMoney(cls.id, L.course.circuit, min) : raceMoney(cls.id, L.course.circuit);
-  if (extra?.season) m = { ...m, fee: 0 }; // スケジュールのレースの参加費はチームの予算（参戦資金とは別に、スポンサーが持つ）
-  openEntry(game, L, cls, pwr, m, { returnPos, townMode, onCancel, endurance: min ? { min } : null, extra, title });
+  if (extra?.season || free) m = { ...m, fee: 0 }; // スケジュールのレースの参加費はチームの予算（参戦資金とは別に、スポンサーが持つ）
+  openEntry(game, L, cls, pwr, m, { returnPos, townMode, onCancel, endurance: min ? { min } : null, extra, title, withId });
 }
 
-function openEntry(game, L, cls, pwr, money, { returnPos, townMode, onCancel, endurance = null, extra = null, title = null }) {
+function openEntry(game, L, cls, pwr, money, { returnPos, townMode, onCancel, endurance = null, extra = null, title = null, withId = null }) {
   const st = game.story;
   const rc = raceCar(st);
   const mine = rc || activeCar(st);
   const seed = (st.raceCount || 0) + 1;
-  const entrants = pickEntrants(cls.id, defeatedCount(st), seed + L.key.length * 31, { key: L.key });
+  const entrants = pickEntrants(cls.id, defeatedCount(st), seed + L.key.length * 31, { key: L.key, withId });
   const rows = entryRows(st, L, entrants, mine, pwr, !!rc);
   const E = endurance && ENDURANCE.find((x) => x.min === endurance.min);
   const box = panel(title || `${L.course.name}${E ? `　${E.name}` : ''} — エントリー`,
@@ -859,6 +859,7 @@ export class RaceWeekendMode {
       if (pos) { rec.best = Math.min(rec.best, pos); if (pos === 1) rec.wins++; }
       logTeamEvent(g, { kind: 'race', win: pos === 1, pos, n: rows.length, grid: (this.grid?.indexOf('player') ?? -1) + 1 || null, pen: this.pen?.list.length || 0, layout: wk.layout.key, endu: wk.endurance?.min || null, zero: !!this.zeroFinished });
     }
+    wk.onResult?.({ pos, n: rows.length }); // 関西遠征の招待レース（kansai.js）
     // 本編のレース：賞金・チームの記録には入れず、称号の累計（戦数・優勝・表彰台・上げた順位・耐久の完走）にだけ数える（第6段階）
     if (wk.story && !wk.arcade && !wk.spectate && g.story) countTitleEvent(g, { kind: 'race', story: 1, win: pos === 1, pos, n: rows.length, grid: (this.grid?.indexOf('player') ?? -1) + 1 || null, pen: this.pen?.list.length || 0, layout: wk.layout.key, endu: wk.endurance?.min || null });
     // ライセンス：国内A取得後の完走を「国内公認レース参戦」に数える

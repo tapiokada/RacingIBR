@@ -45,6 +45,7 @@ export function airportDist(ringS) {
 import { TitleMode } from './title.js';
 import { nringAreaItem } from './nringfree.js';
 import { YokoFreeMode, YOKO_STORY_SPOT } from './yokofree.js';
+import { amaAreaItem } from './amafree.js';
 import { RIVAL_METHODS, AUTO_V, MAX_HWY_RIVALS, SP_GAP, SP_WALL, spDrain, spWall, rivalTag, spBattleAI } from './rivalbattle.js';
 
 export const LINK_SPEED = 40 / 3.6; // 切り替え後の速度
@@ -463,7 +464,8 @@ export class ShutoFreeMode {
                 })),
                 { label: '首都高 新環状 大黒PA', sub: 'B湾岸線の大黒PA（GS・パーツショップ・中古車店）へ移動', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: paPose(), speed: 0 })) },
                 { label: '西池袋（北池袋出口から）', sub: '首都高を降りて川越街道へ（GSでセーブできます）', action: () => go(() => this.toWest(0)) },
-                { label: '南横浜（新山下出口から）', sub: '山下・元町・本牧の街。本牧・GPコースにライバルが流している（セーブは大黒PA）', action: () => go(() => new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })) },
+                { label: '南横浜（新山下出口から）', sub: '山下・元町・本牧の街。本牧・みなとみらいなどのコースをライバルが流している（GS・ショップ・依頼あり）', action: () => go(() => new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })) },
+                ...amaAreaItem(g),
                 ...Object.values(AREAS).filter((a) => a.id !== 'west' && !a.hidden && (a.id !== 'haruna' || areaOpen(st, a.id))).flatMap((a) => (a.starts || [null]).map((sp) => ({
                   label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id, sp?.id) })),
                 }))),
