@@ -11,7 +11,7 @@ import { YokohamaWorld } from './render/yokohama.js';
 import { AREAS } from './data/map.js';
 import { CameraRig } from './render/cameras.js';
 import { Input, loadSettings, saveSettings } from './input.js';
-import { setMapZoomLevel, nextMapZoomLevel, setMapUp, setLegendMode } from './ui/hud.js';
+import { setMapZoomLevel, stepMapZoom, setCityZoomLevel, setMapUp, setLegendMode } from './ui/hud.js';
 import { AudioSys } from './audio.js';
 import { el } from './ui/ui.js';
 
@@ -49,7 +49,7 @@ export class Game {
     setGuideSettings(this.settings);
     if (this.settings.aiLevel === 'ultra') this.settings.aiLevel = 'special'; // 以前の「超上級」＝特級
     setAiLevel(this.settings.aiLevel);
-    setMapZoomLevel(this.settings.mapZoomLv || 0);
+    setMapZoomLevel(this.settings.mapZoomLv || 0); setCityZoomLevel(this.settings.mapZoomCity || 0);
     setMapUp(this.settings.mapUp);
     setLegendMode(this.settings.mapLegend); // マップの凡例の出し方（B4）
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -146,7 +146,7 @@ export class Game {
     try {
       this.input.poll(now); // ゲームパッド（A2b）
       // 左下のマップの拡大率（走行画面でキーを押すたびに ×1（全体）→ ×2 → ×4 → ×8（広いマップはさらに）→ ×1。設定に保存）
-      if (this.mode?.hud && !this.mode.paused && this.input.hit('mapZoom')) { this.settings.mapZoomLv = nextMapZoomLevel(); saveSettings(this.settings); }
+      if (this.mode?.hud && !this.mode.paused && this.input.hit('mapZoom')) { stepMapZoom(this.mode.hud, this.settings); saveSettings(this.settings); }
       if (this.mode?.hud && !this.mode.paused && this.input.hit('mapUp')) { this.settings.mapUp = setMapUp(this.settings.mapUp === 'heading' ? 'north' : 'heading'); saveSettings(this.settings); this.mode.hud.flash?.('', 1.0, this.settings.mapUp === 'heading' ? 'マップ：進行方向が上' : 'マップ：北が上'); }
       if (this.mode && this.mode.update) this.mode.update(dt);
       this.audio.setEnginesPaused(!!this.mode?.paused); // ポーズ中・セッティング画面ではエンジン音を止める
