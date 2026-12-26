@@ -28,7 +28,7 @@ import { CityGuide, cityCourses } from '../ui/cityGuide.js';
 import { COURSE_COL, ROUTE_COL } from '../ui/cityMap.js';
 import { CITY_DATA } from '../ui/cityNav.js';
 
-// ストーリー：ライバルは公道バトル用のコース（本牧ホーム・山下ふ頭・港華街〜山手・新山下・本牧ふ頭・みなとみらい。順走・逆走）を流している。
+// ストーリー：ライバルは公道バトル用のコース（本牧ホーム・山下ふ頭・中華街〜山手・新山下・本牧ふ頭・みなとみらい。順走・逆走）を流している。
 // プレイヤーがそのコースを同じ向きに走っているときに現れ、パッシングすると池袋と同じスタンディングスタートのレース（BattleMode）。コースはライバルが流していたコース（cityStory.js）
 
 // 主な出発地点（その地点に一番近い道路の上。向きは道路に沿って flip で反転）。名前は、着いた所の表示（地区名・通り名）で始める（試験：tools/city_nav_test.mjs）
