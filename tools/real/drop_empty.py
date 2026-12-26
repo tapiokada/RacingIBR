@@ -9,6 +9,11 @@ while i < len(A):
 assert n == R['count']; new = {k: j for j, k in enumerate(keep)}
 for k, w in dict(roofs=3, shape=1, dir=1, eave=2, ridge=2, flat=1, lot=1, use=1, est=1, group=2).items(): u = base64.b64decode(R[k]); R[k] = base64.b64encode(b''.join(u[j * w:j * w + w] for j in keep)).decode()
 for p in R.get('poi', []): p['b'] = new.get(p.get('b'), -1)
+from shapely.geometry import Polygon, Point
+S = []; i = 0
+while i < len(o): m = o[i + 3]; S.append(Polygon([(o[i + 4 + 2 * j] / 10, o[i + 5 + 2 * j] / 10) for j in range(m)])); i += 4 + 2 * m
+R['poi'] = [p for p in R.get('poi', []) if p['b'] < 0 or S[p['b']].distance(Point(p['x'], p['z'])) < 15.5]  # 道で切れて、建物が遠くなった店は除く
+if 'poi' in R: R['poi'] = [p for p in R['poi'] if p['b'] >= 0]
 for a in R.get('areas', []):
     if 'b' in a: a['b'] = new.get(a['b'], -1)
 R['count'] = len(keep); D['buildings'] = dict(count=len(keep), data=base64.b64encode(struct.pack('<%di' % len(o), *o)).decode())
