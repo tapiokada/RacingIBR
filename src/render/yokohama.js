@@ -476,6 +476,17 @@ class DMerge extends Merge {
   }
 }
 
+// 長くつながった大きな形（高架）を 1.2km の区画に分け、視野の外と遠い所を描かないようにする
+function tiles(C, mesh, far, sz = 1200) {
+  const G = mesh.geometry, I = G.index.array, P = G.attributes.position.array, T = new Map();
+  for (let i = 0; i < I.length; i += 3) { const k = Math.floor(P[I[i] * 3] / sz) * 4096 + Math.floor(P[I[i] * 3 + 2] / sz); (T.get(k) || T.set(k, []).get(k)).push(I[i], I[i + 1], I[i + 2]); }
+  for (const L of T.values()) {
+    const m = new Map(), J = new Uint32Array(L.length), src = []; L.forEach((v, i) => { let q = m.get(v); if (q == null) { m.set(v, (q = src.length)); src.push(v); } J[i] = q; });
+    const g = new THREE.BufferGeometry(); for (const [n, A] of Object.entries(G.attributes)) { const w = A.itemSize, a = new A.array.constructor(src.length * w); src.forEach((v, i) => { for (let c = 0; c < w; c++) a[i * w + c] = A.array[v * w + c]; }); g.setAttribute(n, new THREE.BufferAttribute(a, w, A.normalized)); }
+    g.setIndex(new THREE.BufferAttribute(src.length < 65536 ? new Uint16Array(J) : J, 1)); C.add(new THREE.Mesh(g, mesh.material), far);
+  }
+}
+
 export class YokohamaWorld {
   constructor(renderer, area = 'yokohama') {
     this.area = area;
@@ -504,6 +515,7 @@ export class YokohamaWorld {
     K.onLot = (p, rot, n, q) => this.lotSign(p, rot, n, q);
     S.add(new THREE.HemisphereLight(0xb2b4be, 0x5a5248, 2.1));
     const moon = new THREE.DirectionalLight(0xc4ccdf, 0.42); moon.position.set(-300, 500, -200); S.add(moon);
+    K.C.kinds.leaf.far = K.C.kinds.leafF.near = 215; K.C.kinds.tree.far = 640; // 木と建物が多い街なので、細かい木は少し近くまで
     const R = (this.real = new RealCity(K, REAL)); R.water(COAST); R.groundMaterial(); // 実在のデータ（data/yokohama_real.js）
     this.buildTerrain();
     K.surfaces(); K.junctions();
@@ -813,11 +825,11 @@ export class YokohamaWorld {
         }
       }
     }
-    this.scene.add(deck.mesh(new THREE.MeshLambertMaterial({ color: 0x6e7178 })));
-    this.scene.add(wall.mesh(new THREE.MeshLambertMaterial({ color: 0x9a9ea6, emissive: 0x16181c })));
-    this.scene.add(pier.mesh(new THREE.MeshLambertMaterial({ color: 0x8a8d94 })));
-    this.scene.add(lamp.mesh(new THREE.MeshBasicMaterial({ color: 0xffd59a })));
-    this.scene.add(line.mesh(new THREE.MeshBasicMaterial({ color: 0xcfd0c8 })));
+    tiles(this.kit.C, deck.mesh(new THREE.MeshLambertMaterial({ color: 0x6e7178 })), 2600);
+    tiles(this.kit.C, wall.mesh(new THREE.MeshLambertMaterial({ color: 0x9a9ea6, emissive: 0x16181c })), 2200);
+    tiles(this.kit.C, pier.mesh(new THREE.MeshLambertMaterial({ color: 0x8a8d94 })), 2200);
+    tiles(this.kit.C, lamp.mesh(new THREE.MeshBasicMaterial({ color: 0xffd59a })), 2200);
+    tiles(this.kit.C, line.mesh(new THREE.MeshBasicMaterial({ color: 0xcfd0c8 })), 900);
     // 港の斜張橋（本牧の北。B湾岸線の一番高い所の前後に H 形の主塔 2 基と斜めのケーブル。夜は白くライトアップ）
     const C = SHINKAN.CW;
     let pk = -1;
