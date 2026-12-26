@@ -126,5 +126,8 @@ export function smoothLineOffsets(path, { margin = 2.6, len = 0, iters = 60, rou
     if (best == null) best = prev ?? 0; else k0 = bk;
     off[i] = prev = best;
   }
+  // 狭い通り：線を引き直した分のわずかなはみ出しを戻す（前後 6 点へならして、線を折らない）
+  const cut = new Float32Array(n); for (let i = 0; i < n; i++) if (path.hw[i] < 3.5) { const e = Math.abs(off[i]) - Math.max(0, path.hw[i] - 1.22); if (e > 0) for (let k = -6; k <= 6; k++) { const j = (i + k + n) % n, w = e * 0.5 * (1 + Math.cos((k * Math.PI) / 7)); if (off[j] * off[i] > 0) cut[j] = Math.max(cut[j], w); } }
+  for (let i = 0; i < n; i++) off[i] -= Math.sign(off[i]) * Math.min(Math.abs(off[i]), cut[i]);
   return off;
 }
