@@ -635,7 +635,7 @@ export class TownMode {
           // 南横浜：首都高の解放後（新環状の新山下出口から入る）
           {
             label: '南横浜', disabled: !shutoOpen(st),
-            sub: !shutoOpen(st) ? `首都高と同じく${areaLockText('yokohama')}` : '新山下（首都高 新環状の出入口）へ移動します。本牧・GPコースにライバルが流している（セーブは大黒PA）',
+            sub: !shutoOpen(st) ? `首都高と同じく${areaLockText('yokohama')}` : '新山下（首都高 新環状の出入口）へ移動します。本牧・山下・みなとみらいなどのバトルコースにライバルが現れます（セーブは大黒PA）',
             action: () => {
               this.paused = false; this.leaving = true; this.session.controlsEnabled = false;
               g.transition(() => g.setMode(new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })), 300);

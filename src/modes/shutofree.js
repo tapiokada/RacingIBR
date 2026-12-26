@@ -425,14 +425,13 @@ export class ShutoFreeMode {
       const tr = this.bt && this.bt.phase === 'race' ? this.gaugeHtml() : '';
       if (this.hud.tr.innerHTML !== tr) this.hud.tr.innerHTML = tr;
     } else this.hud.tl.innerHTML = `<div class="who">${name}</div><div class="hint">FREE RUN（首都高）　R:リセット　Esc:メニュー</div>`;
-    this.hud.mapZoom = this.bt ? 500 : 1200; this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
+    this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
     const st2 = story ? st : null;
     const dots = this.session.entries.filter((e) => e.rival).map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, color: rivalMapColor(this.game.story, e.rival.id) }));
     const pois = [];
     if (this.quest) { pois.push({ x: this.quest.goal.x, z: this.quest.goal.z, color: QUEST_TYPES[this.quest.q.type].color, label: 'GOAL' }); this.quest.runner.drawHud(); }
     else if (story && postedQuests(st, 'shinkan').length) { const p = paSpot('quest'); pois.push({ x: p.x, z: p.z, color: STAR_COLOR, label: '★依頼' }); }
     if (story && this.area === 'shinkan') for (const [k, label, color] of [['gs', 'GS', '#2fd3c8'], ['shop', 'SHOP', '#ff4d6d']]) { const p = paSpot(k); pois.push({ x: p.x, z: p.z, color, label }); }
-    if (this.quest) this.hud.mapZoom = 3000;
     this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }], story ? [...pois, ...goalPoi(this.goal)] : pois);
     this.updateLabels();
   }
@@ -463,7 +462,7 @@ export class ShutoFreeMode {
                 })),
                 { label: '首都高 新環状 大黒PA', sub: 'B湾岸線の大黒PA（GS・パーツショップ・中古車店）へ移動', action: () => go(() => new ShutoFreeMode(g, { story: true, area: 'shinkan', pose: paPose(), speed: 0 })) },
                 { label: '西池袋（北池袋出口から）', sub: '首都高を降りて川越街道へ（GSでセーブできます）', action: () => go(() => this.toWest(0)) },
-                { label: '南横浜（新山下出口から）', sub: '山下・元町・本牧の街。本牧・GPコースにライバルが流している（セーブは大黒PA）', action: () => go(() => new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })) },
+                { label: '南横浜（新山下出口から）', sub: '山下・元町・本牧の街。本牧・山下・みなとみらいなどのバトルコースにライバルが現れます（セーブは大黒PA）', action: () => go(() => new YokoFreeMode(g, { story: true, spot: YOKO_STORY_SPOT })) },
                 ...Object.values(AREAS).filter((a) => a.id !== 'west' && !a.hidden && (a.id !== 'haruna' || areaOpen(st, a.id))).flatMap((a) => (a.starts || [null]).map((sp) => ({
                   label: `${a.name}${sp ? `（${sp.name.replace(/（.*$/, '')}）` : ''}`, sub: sp ? `${sp.name}から始めます` : `${a.name}エリアの開始地点（GS前）へ移動します`, action: () => go(() => new TownMode(g, { area: a.id, returnPos: areaStart(a.id, sp?.id) })),
                 }))),

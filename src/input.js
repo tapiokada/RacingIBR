@@ -40,6 +40,7 @@ export const DEFAULT_SETTINGS = {
   mapUp: 'north', // 左下のマップの向き（north 北が上 / heading 進行方向が上）
   camShake: true, // カメラの揺れ（速さ・縁石・衝突。B13）
   mapZoomLv: 0, // 左下のマップの拡大率の段階（倍率 2^段階。0＝全体。走行中にキーで切り替え）
+  mapZoomCity: 0, // 街（南横浜・尼崎）の左下のマップの範囲の段階（0＝自車のまわり約1.2km、600m、300m、3＝全体。cityMap.js の CITY_SPANS）
   // ゲームパッド（A2b）
   padDeadzone: 4, // 左スティックのデッドゾーン（0〜10。×2.5%：4＝10%）
   padSteerCurve: 1.5, // ハンドルの感度（非線形。切れ角＝スティックの倒し量^この値。1＝直線、大きいほど中央付近が穏やか）
