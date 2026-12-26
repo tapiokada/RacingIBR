@@ -16,28 +16,39 @@ const BT = {};
 const blobT = (seg, rows) => { const k = seg * 64 + rows; if (BT[k]) return BT[k]; const T = new Float64Array((rows + 1) * (seg + 1) * 4); let o = 0; for (let j = 0; j <= rows; j++) { const p = (j / rows) * Math.PI, cy = -Math.cos(p), sy = Math.sin(p); for (let i = 0; i <= seg; i++) { const a = ((i + j * 0.5) / seg) * Math.PI * 2; T[o++] = Math.cos(a) * sy; T[o++] = cy; T[o++] = Math.sin(a) * sy; T[o++] = (i + j * 0.5) / seg; } } return (BT[k] = T); };
 // でこぼこ用の乱数の表（頂点ごとに計算しない）
 const RT = new Float32Array(1024); for (let k = 0; k < 1024; k++) RT[k] = hash(k * 1.37, k * 0.11);
-const grow = (A, n) => { const B = new A.constructor(n); B.set(A); return B; };
+// 組み立て用の配列は、伸ばした後・組み立て後に使い回す（作り直しと後片付けの時間を減らす。中身は使う分だけ必ず書くので消さなくてよい）
+const POOL = new Map(), take = (T, n) => { const L = POOL.get(T)?.get(n); return L?.length ? L.pop() : new T(n); };
+const give = (A) => { const T = A.constructor; let m = POOL.get(T); if (!m) POOL.set(T, (m = new Map())); const L = m.get(A.length); if (L) { if (L.length < 64) L.push(A); } else m.set(A.length, [A]); };
+// 外接の球（three の computeBoundingSphere と同じ値を、配列から直接）
+export function sphere(P) {
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, r = 0; const n = P.length;
+  for (let i = 0; i < n; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  const c = new THREE.Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5), { x, y, z } = c; for (let i = 0; i < n; i += 3) { const a = P[i] - x, b = P[i + 1] - y, d = P[i + 2] - z, q = a * a + b * b + d * d; if (q > r) r = q; }
+  return new THREE.Sphere(c, Math.sqrt(r));
+}
+export const dropPool = () => POOL.clear();
+const grow = (A, n, u) => { const B = take(A.constructor, n); B.set(u < A.length ? A.subarray(0, u) : A); give(A); return B; };
 
 // 余りが大きい入れ物は詰め直す（メモリを持ち続けない）
-const fit = (A, n) => (A.length > n * 2.2 ? A.slice(0, n) : A.subarray(0, n));
+const fit = (A, n) => { if (A.length <= n * 2.2) return A.subarray(0, n); const B = A.slice(0, n); give(A); return B; };
 
 // 頂点の入れ物（位置・法線・UV・色、建物用の追加 4 バイト）。面の向きは法線に合わせて自動でそろえる
 export class Geo {
   constructor(ex = false) {
     this.n = 0; this.m = 0; this.cap = 1024; this.icap = 2048;
-    this.pos = new Float32Array(1024 * 3); this.nor = new Int8Array(1024 * 4); this.uv = new Float32Array(1024 * 2); this.col = new Uint8Array(1024 * 4); this.idx = new Uint32Array(2048);
-    this.ex = ex ? new Uint8Array(1024 * 4) : null;
+    this.pos = take(Float32Array, 3072); this.nor = take(Int8Array, 4096); this.uv = take(Float32Array, 2048); this.col = take(Uint8Array, 4096); this.idx = take(Uint32Array, 2048);
+    this.ex = ex ? take(Uint8Array, 4096) : null;
     this.r = this.g = this.b = 255; this.e0 = this.e1 = this.e2 = 0;
   }
   rgb(hex, k = 1) { const a = lin(hex); this.r = Math.min(255, a[0] * k); this.g = Math.min(255, a[1] * k); this.b = Math.min(255, a[2] * k); return this; }
   need(v, i) {
-    if (this.n + v > this.cap) { this.cap = Math.max(this.cap * 4, this.n + v); this.pos = grow(this.pos, this.cap * 3); this.nor = grow(this.nor, this.cap * 4); this.uv = grow(this.uv, this.cap * 2); this.col = grow(this.col, this.cap * 4); if (this.ex) this.ex = grow(this.ex, this.cap * 4); }
-    if (this.m + i > this.icap) { this.icap = Math.max(this.icap * 4, this.m + i); this.idx = grow(this.idx, this.icap); }
+    if (this.n + v > this.cap) { this.cap = Math.max(this.cap * 4, this.n + v); const n = this.n; this.pos = grow(this.pos, this.cap * 3, n * 3); this.nor = grow(this.nor, this.cap * 4, n * 4); this.uv = grow(this.uv, this.cap * 2, n * 2); this.col = grow(this.col, this.cap * 4, n * 4); if (this.ex) this.ex = grow(this.ex, this.cap * 4, n * 4); }
+    if (this.m + i > this.icap) { this.icap = Math.max(this.icap * 4, this.m + i); this.idx = grow(this.idx, this.icap, this.m); }
   }
   v(x, y, z, nx, ny, nz, u = 0, w = 0, e3 = 0) {
     const n = this.n++, a = n * 3, b = n * 4;
     this.pos[a] = x; this.pos[a + 1] = y; this.pos[a + 2] = z;
-    this.nor[b] = nx * 127; this.nor[b + 1] = ny * 127; this.nor[b + 2] = nz * 127;
+    this.nor[b] = nx * 127; this.nor[b + 1] = ny * 127; this.nor[b + 2] = nz * 127; this.nor[b + 3] = 0;
     this.uv[n * 2] = u; this.uv[n * 2 + 1] = w;
     this.col[b] = this.r; this.col[b + 1] = this.g; this.col[b + 2] = this.b; this.col[b + 3] = 255;
     if (this.ex) { this.ex[b] = this.e0; this.ex[b + 1] = this.e1; this.ex[b + 2] = this.e2; this.ex[b + 3] = Math.max(0, Math.min(255, e3)); }
@@ -50,7 +61,7 @@ export class Geo {
     const k = this.n; this.n += 4; let a = k * 3; const P = this.pos; // v() を 4 回呼ぶのと同じ（数が多いので直接書く）
     P[a++] = ax; P[a++] = ay; P[a++] = az; P[a++] = bx; P[a++] = by; P[a++] = bz; P[a++] = cx; P[a++] = cy; P[a++] = cz; P[a++] = dx; P[a++] = dy; P[a] = dz;
     const T = this.uv; a = k * 2; T[a] = u0; T[a + 1] = v0; T[a + 2] = u1; T[a + 3] = v0; T[a + 4] = u1; T[a + 5] = v1; T[a + 6] = u0; T[a + 7] = v1;
-    const N = this.nor, C = this.col, X = nx * 127, Y = ny * 127, Z = nz * 127, r = this.r, g = this.g, b = this.b; for (let q = k * 4, e = q + 16; q < e; q += 4) { N[q] = X; N[q + 1] = Y; N[q + 2] = Z; C[q] = r; C[q + 1] = g; C[q + 2] = b; C[q + 3] = 255; }
+    const N = this.nor, C = this.col, X = nx * 127, Y = ny * 127, Z = nz * 127, r = this.r, g = this.g, b = this.b; for (let q = k * 4, e = q + 16; q < e; q += 4) { N[q] = X; N[q + 1] = Y; N[q + 2] = Z; N[q + 3] = 0; C[q] = r; C[q + 1] = g; C[q + 2] = b; C[q + 3] = 255; }
     if (this.ex) { const E = this.ex; h0 = Math.max(0, Math.min(255, h0)); h1 = Math.max(0, Math.min(255, h1)); for (let q = k * 4, j = 0; j < 4; j++, q += 4) { E[q] = this.e0; E[q + 1] = this.e1; E[q + 2] = this.e2; E[q + 3] = j < 2 ? h0 : h1; } }
     const ex = cx - ax, ey = cy - ay, ez = cz - az, fx = dx - bx, fy = dy - by, fz = dz - bz;
     if ((ey * fz - ez * fy) * nx + (ez * fx - ex * fz) * ny + (ex * fy - ey * fx) * nz >= 0) { this.i3(k, k + 1, k + 2); this.i3(k, k + 2, k + 3); } else { this.i3(k, k + 2, k + 1); this.i3(k, k + 3, k + 2); }
@@ -103,8 +114,8 @@ export class Geo {
     G.setAttribute('uv', new THREE.BufferAttribute(fit(this.uv, n * 2), 2));
     G.setAttribute('color', new THREE.BufferAttribute(fit(this.col, n * 4), 4, true));
     if (this.ex) G.setAttribute('aB', new THREE.BufferAttribute(fit(this.ex, n * 4), 4, false));
-    G.setIndex(new THREE.BufferAttribute(n < 65536 ? Uint16Array.from(this.idx.subarray(0, this.m)) : this.idx.subarray(0, this.m), 1));
-    G.computeBoundingSphere();
+    G.setIndex(new THREE.BufferAttribute(n < 65536 ? new Uint16Array(this.idx.subarray(0, this.m)) : this.idx.subarray(0, this.m), 1));
+    if (n < 65536) give(this.idx); G.boundingSphere = sphere(G.attributes.position.array); this.pos = this.nor = this.uv = this.col = this.idx = this.ex = null;
     return G;
   }
 }
