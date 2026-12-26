@@ -139,6 +139,8 @@ if not yk:
     gs = cv2.resize(((G == 1) | (G == 2)).astype(np.uint8), None, fx=2, fy=2, interpolation=0); soil_near = np.zeros((D.h, D.w), bool); y0, x0 = gz - D.z0, gx - D.x0; h_, w_ = min(gs.shape[0], D.h - y0), min(gs.shape[1], D.w - x0); soil_near[y0:y0 + h_, x0:x0 + w_] = gs[:h_, :w_] > 0; soil_near = nd.binary_dilation(soil_near, iterations=2); trees = add_trees()
 else:
     from ytrees import trees_from_photo; trees = trees_from_photo(C, ph, B, J, G, (gx, gz, cell))
+if yk:  # 緑色のプール・ハスや藻におおわれた池を、木と読み違えない：幹がまわりまで水の所は除く（岸の木は残す）
+    w_ = nd.binary_erosion(G == 5, np.ones((3, 3))); trees = [t for t in trees if not w_[int((t[1] - gz) / cell), int((t[0] - gx) / cell)]]
 # 木の樹冠の下（草・土でない所）は trees に
 if trees:
     tm = np.zeros((gh, gw), np.uint8)
@@ -191,4 +193,7 @@ for r, g in IN:
         for l in ([g] if g.geom_type == 'LineString' else g.geoms):
             if inbox(C, *l.centroid.coords[0]): line[r['class']].append([round(v, 1) for c_ in l.simplify(.3).coords for v in c_])
     elif k and g.area > 0 and inbox(C, *g.centroid.coords[0]): c_ = g.centroid; pts[k].append([round(c_.x, 1), round(c_.y, 1)])
+if yk:  # 本物の橋の上の信号などでも、その橋の道がゲームに無ければ水に浮いてしまうので出さない
+    w_ = nd.binary_erosion(G == 5, np.ones((3, 3))); RD = unary_union([LineString([(p[0], p[1]) for p in r['p']]).buffer(p_hw(r) + 6) for r in J['roads'] if len(r['p']) > 1])
+    for k in ('signal', 'crossing', 'bus_stop', 'vending', 'post_box'): pts[k] = [e for e in pts.get(k, []) if not w_[int((e[1] - gz) / cell), int((e[0] - gx) / cell)] or RD.contains(Point(e[0], e[1]))]
 save('points', dict(pts)); save('lines', dict(line)); print('点', {k: len(v) for k, v in pts.items()}, '線', {k: len(v) for k, v in line.items()})
