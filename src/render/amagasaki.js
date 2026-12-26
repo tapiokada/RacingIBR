@@ -9,6 +9,8 @@ import { CityKit } from './cityDetail.js';
 import { buildCity } from './cityBuild.js';
 import { buildRails } from './cityRail.js';
 import { hash } from './cityGeo.js';
+import { buildStation, markStation, stationFilter } from './amaStation.js';
+import { infill } from './cityInfill.js';
 import { districtOf } from '../data/cityDistricts.js';
 import { citySpot } from '../physics/cityspot.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -221,7 +223,7 @@ export class AmagasakiWorld {
     this.buildRails();
     K.tick('landmarks');
     this.buildLandmarks();
-    K.lights(); K.streetTrees(); K.utility(); K.lots(); K.fill();
+    K.lights(); K.streetTrees(); K.utility(); K.lots(); K.covers(); K.fill(); K.barriers();
     K.tick('expressway'); this.buildExpressway();
     K.finish(); this.stars = K.dome; this.lightCount = K.lampN; this.buildMs = K.time;
   }
@@ -231,7 +233,7 @@ export class AmagasakiWorld {
 
   // ---- 地面（25m 格子・地区ごとの色。路面より 12cm 低い平らな面）----
   buildGround() {
-    this.kit.tick('terrain'); const COL = { station: 0xb4b0aa, residential: 0xa89f8e, shopping: 0xaaa298, factory: 0x9c978c }, [X0, Z0, X1, Z1] = AMA.box, D = 25, B = 16, C = this.kit.C, y = -0.12;
+    this.kit.tick('terrain'); const COL = { station: 0xcac6be, residential: 0xc0b8a6, shopping: 0xc4bcb0, factory: 0xb8b2a6 }, [X0, Z0, X1, Z1] = AMA.box, D = 25, B = 16, C = this.kit.C, y = -0.12;
     const col = (g, x, z) => { g.rgb(COL[this.kit.style(x, z)] || COL.residential, 0.9 + 0.2 * hash(x, z)); };
     for (let x0 = X0 - 100; x0 < X1 + 100; x0 += D * B) for (let z0 = Z0 - 100; z0 < Z1 + 100; z0 += D * B) { const g = C.at('terr', x0 + 1, z0 + 1), k = g.n; g.need((B + 1) ** 2, B * B * 6); for (let j = 0; j <= B; j++) for (let i = 0; i <= B; i++) { const x = x0 + i * D, z = z0 + j * D; col(g, x, z); g.v(x, y, z, 0, 1, 0, x / 13, z / 13); } for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { const a = k + j * (B + 1) + i; g.i3(a, a + B + 1, a + 1); g.i3(a + 1, a + B + 1, a + B + 2); } }
     const far = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0 + 5000, Z1 - Z0 + 5000), new THREE.MeshLambertMaterial({ color: 0x1c1a18 })); far.rotation.x = -Math.PI / 2; far.position.set((X0 + X1) / 2, -0.6, (Z0 + Z1) / 2); this.scene.add(far);
@@ -325,7 +327,8 @@ export class AmagasakiWorld {
       { const P = AMA_PLACES.shalom; if (pts.some(([x, z]) => Math.abs(x - P.x) < 17 && Math.abs(z - P.z) < 15)) continue; }
       this.bldList.push({ t, cx, cz, h, base: 0, pts, style: districtOf('amagasaki', cx, cz).style });
     }
-    const list = this.bldList; { const P = AMA_PLACES.station, x = P.x + 23.6, z = P.z - 24, a = Math.PI / 2 - 0.12, s = Math.sin(a), co = Math.cos(a), f = (u, v) => [x + u * co + v * s, z - u * s + v * co]; list.push({ t: 1, cx: x, cz: z, h: 13, base: 0, pts: [f(-43, -13), f(43, -13), f(43, 13), f(-43, 13)], style: 'station', kind: 'curtain', lit: 215 }); } // JR 尼崎駅の駅舎（線路をまたぐ南北に長い箱。南の端は駅前の道の手前まで）
+    this.platforms = []; const list = this.bldList = this.bldList.filter((B) => stationFilter(B, this.platforms)), K = this.kit; for (const B of list) { K.rasterPoly(B.pts, 1); B.noOcc = true; }
+    markStation(K); { const P = AMA_PLACES.inori, L = AMA_PLACES.shalom; infill(K, list, (x, z) => Math.hypot(x - P.x, z - P.z) < 90 || Math.hypot(x - L.x, z - L.z) < 40 || Math.hypot(x - 180, z - 825) < 34 || Math.hypot(x - 160, z - 950) < 60); }
     this.buildingCount = buildCity(this.kit, list); this.bldList = null;
   }
 
@@ -343,15 +346,8 @@ export class AmagasakiWorld {
   buildLandmarks() {
     const S = this.scene, L = AMA_PLACES;
     const facing = (P) => { const c = this.nearCourse(P.x, P.z); return Math.atan2(c.x - P.x, c.z - P.z); };
-    // JR尼崎駅 北口：駅舎・ペデストリアンデッキ・ロータリーの照明
-    {
-      const st = new Merge();
-      st.box(205, 6.5, 868, 46, 0.8, 14, 0.25); // デッキ
-      for (const [x, z] of [[188, 862], [222, 873], [205, 880], [190, 875]]) st.box(x, 0, z, 0.9, 6.5, 0.9);
-      S.add(st.mesh(new THREE.MeshLambertMaterial({ color: 0xb8bcc4, emissive: 0x23262c })));
-      this.stationFront();
-      this.sign('JR 尼崎駅  北口', L.station.x + 30, 15.5, L.station.z - 8, Math.PI, 26, 3.2, '#fff', 'rgba(0,70,160,0.95)', '#7fb2ff');
-    }
+    // JR尼崎駅：橋上駅舎・ホーム・北口のロータリー（render/amaStation.js）
+    this.stationFront(); buildStation(this.kit, S, this.platforms);
     // 卸売市場：大屋根の上屋群と看板
     this.sign('潮江中央市場', L.market.x + 40, 13, L.market.z + 30, facing(L.market), 18, 2.6, '#ffe9b0', 'rgba(40,20,10,0.92)', '#ffb347');
     // 潮江公園：タコの滑り台（低速S字の内側から見える位置）

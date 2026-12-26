@@ -11,6 +11,7 @@ import { citySpot } from '../physics/cityspot.js';
 import { Merge } from './amagasaki.js';
 import { CityKit } from './cityDetail.js';
 import { buildCity } from './cityBuild.js';
+import { infill } from './cityInfill.js';
 import { buildRails } from './cityRail.js';
 import { hash } from './cityGeo.js';
 import { districtOf } from '../data/cityDistricts.js';
@@ -59,6 +60,7 @@ function underLagoon(x, z, m = 2) {
 const SHIP = { a: [-9430, 24980], b: [-9340, 24851], w: 20 };
 // 大観覧車（中心・車輪の半径・向き）とロープウェイ（桜木町 → 運河の公園）
 const WHEEL = { x: -10662, z: 23967, r: 50, rot: 2.36 }; // 脚・車輪の真下が道路・水面にかからない位置と向き（道路縁から約14m）
+const ROPEWAY_ENDS = [[-11195, 24488], [-10570, 24165]];
 const ROPEWAY = { a: [-11195, 24488], b: [-10570, 24165], h: 38 };
 
 // ---- 地面の高さ（10m 格子の Catmull-Rom 補間。路面の点の高さも同じ）----
@@ -469,6 +471,7 @@ export class YokohamaWorld {
       seaNear: (x, z) => { for (const d of [30, 75, 130]) for (let k = 0; k < 8; k++) if (wetAt(x + Math.cos(k * 0.785) * d, z + Math.sin(k * 0.785) * d)) return true; return false; },
     });
     K.red = (x, y, z) => this.blink.push(this.redLight(x, y, z));
+    K.shopStyle = (x, z) => (districtOf('yokohama', x, z).id === 'noge' ? 'noge' : null);
     K.onLot = (p, rot, n, q) => this.lotSign(p, rot, n, q);
     S.add(new THREE.HemisphereLight(0xb2b4be, 0x5a5248, 2.1));
     const moon = new THREE.DirectionalLight(0xc4ccdf, 0.42); moon.position.set(-300, 500, -200); S.add(moon);
@@ -479,7 +482,7 @@ export class YokohamaWorld {
     K.paint(); K.signals();
     this.buildBuildings();
     this.buildStreets();
-    K.lights((x, z) => underLagoon(x, z)); K.streetTrees(); K.utility(); K.lots(); K.fill();
+    K.lights((x, z) => underLagoon(x, z)); K.streetTrees(); K.utility(); K.lots(); K.covers(); K.fill(); K.barriers();
     K.tick('landmarks');
     this.buildExpressway();
     this.buildPiers();
@@ -737,6 +740,7 @@ export class YokohamaWorld {
       list.push({ t, h: h0, base, pts, cx, cz, style: districtOf('yokohama', cx, cz).style });
     }
     this.kit.tick('lanes'); for (const B of list) this.kit.rasterPoly(B.pts, 1); this.prepareLanes(); for (const B of list) B.noOcc = true;
+    { const L = YOKO_PLACES, out = [[L.hill, 120], [L.park, 150], [L.tower, 60], [LAGOON, LAGOON.r + 20], [L.brick, 170], [L.wheel, 90], [L.sail, 90]]; infill(this.kit, list, (x, z) => out.some(([q, r]) => Math.hypot(q.x - x, q.z - z) < r) || ROPEWAY_ENDS.some(([a, b]) => Math.hypot(a - x, b - z) < 45)); }
     this.tall = []; for (const B of list) if (B.h > 24) { let near = false; for (let k = 0; k < 8 && !near; k++) near = wetAt(B.cx + Math.cos(k * 0.785) * 170, B.cz + Math.sin(k * 0.785) * 170); if (near) this.tall.push([B.cx, B.cz, B.h, hash(B.cx, B.cz)]); }
     this.buildingCount = buildCity(this.kit, list);
     // 丘の木立（建物の中・道の上には立てない）

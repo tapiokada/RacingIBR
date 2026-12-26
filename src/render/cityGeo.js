@@ -77,12 +77,12 @@ export class Geo {
     for (let i = 0; i < seg; i++) { const a = k + i * 2; this.i3(a, a + 1, a + 2); this.i3(a + 1, a + 3, a + 2); }
     if (cap) { const c0 = this.v(x, y + h, z, 0, 1, 0); for (let i = 0; i < seg; i++) { const a = (i / seg) * Math.PI * 2; this.v(x + Math.cos(a) * r1, y + h, z + Math.sin(a) * r1, 0, 1, 0); } for (let i = 0; i < seg; i++) this.i3(c0, c0 + 1 + ((i + 1) % seg), c0 + 1 + i); }
   }
-  // 低ポリの丸い塊（木の葉・玉ぼんやり）。lo/hi：下と上の明るさ
-  blob(x, y, z, rx, ry, rz, lo = 1, hi = 1, seg = 6, rows = 3, jag = 0) {
+  // 低ポリの丸い塊（木の葉・玉ぼんやり）。tex：絵の繰り返し。lo/hi：下と上の明るさ
+  blob(x, y, z, rx, ry, rz, lo = 1, hi = 1, seg = 6, rows = 3, jag = 0, tex = 0) {
     const [r, g, b] = [this.r, this.g, this.b]; this.need((rows + 1) * (seg + 1), rows * seg * 6); const k = this.n;
     for (let j = 0; j <= rows; j++) {
       const p = (j / rows) * Math.PI, cy = -Math.cos(p), sy = Math.sin(p), f = lo + (hi - lo) * (j / rows); this.r = Math.min(255, r * f); this.g = Math.min(255, g * f); this.b = Math.min(255, b * f);
-      for (let i = 0; i <= seg; i++) { const a = ((i + j * 0.5) / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); let q = 1; if (jag) { const t = hash((i % seg) * 3.1 + x, j * 1.7 + z); q = 1 - jag + 2 * jag * t; const e = f * (0.72 + 0.56 * t); this.r = Math.min(255, r * e); this.g = Math.min(255, g * e); this.b = Math.min(255, b * e); } this.v(x + c * sy * rx * q, y + cy * ry * q, z + s * sy * rz * q, c * sy, cy, s * sy); }
+      for (let i = 0; i <= seg; i++) { const a = ((i + j * 0.5) / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); let q = 1; if (jag) { const t = hash((i % seg) * 3.1 + x, j * 1.7 + z); q = 1 - jag + 2 * jag * t; const e = f * (0.72 + 0.56 * t); this.r = Math.min(255, r * e); this.g = Math.min(255, g * e); this.b = Math.min(255, b * e); } this.v(x + c * sy * rx * q, y + cy * ry * q, z + s * sy * rz * q, c * sy, cy, s * sy, (i / seg) * tex, (j / rows) * tex * 0.6); }
     }
     for (let j = 0; j < rows; j++) for (let i = 0; i < seg; i++) { const a = k + j * (seg + 1) + i, c = a + seg + 1; if (j > 0) this.i3(a, c, a + 1); if (j < rows - 1) this.i3(a + 1, c, c + 1); }
     this.r = r; this.g = g; this.b = b;
