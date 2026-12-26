@@ -183,7 +183,7 @@ for (const a of AREAS2) {
 // ---- 依頼の道案内：止まるまで消えない ----
 {
   const { CityNav } = await import('../src/ui/cityNav.js');
-  const drive = (hold) => { const a = 'amagasaki', p = citySpot(a, CITY_POIS[a][0]), r = cityRoute(a, START[a], p), N = new CityNav(a); N.setTarget({ x: p.x, z: p.z, label: 'x', hold }); let ev = null, lost = null; for (const q of r.pts) { const d = Math.hypot(q.x - p.x, q.z - p.z); ev = N.update({ x: q.x, z: q.z, h: 0, y: q.y ?? 0 }, 1 / 60) || ev; if (!N.active && lost == null) lost = d; } N.update({ x: p.x, z: p.z, h: 0, y: 0 }, 1 / 60); return { N, ev, lost }; };
+  const drive = (hold) => { const a = 'amagasaki', p = citySpot(a, CITY_POIS[a][0]), r = cityRoute(a, START[a], p), N = new CityNav(a); N.setTarget({ x: p.x, z: p.z, label: 'x', hold }); let ev = null, lost = null; const S0 = r.pts[0]; N.update({ x: S0.x, z: S0.z, h: 0, y: S0.y ?? 0 }, 1 / 60); for (const q of N.route.pts.map(([x, z]) => ({ x, z }))) { /* ナビの道順どおりに走る */ const d = Math.hypot(q.x - p.x, q.z - p.z); ev = N.update({ x: q.x, z: q.z, h: 0, y: q.y ?? 0 }, 1 / 60) || ev; if (!N.active && lost == null) lost = d; } N.update({ x: p.x, z: p.z, h: 0, y: 0 }, 1 / 60); return { N, ev, lost }; };
   const a = drive(12), b = drive(0);
   ok(a.N.active && a.N.here && a.lost == null && a.ev !== 'arrive', '依頼の間：目的地の枠の中（12m）でも案内が出たまま「ここで停車」');
   ok(!b.N.active && b.ev === 'arrive', '行き先ナビ：着いたら終わる（今まで通り）');
