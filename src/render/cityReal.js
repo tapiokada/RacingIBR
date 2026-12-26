@@ -75,7 +75,7 @@ export class RealCity {
         float green = (gc > 1.5 && gc < 3.5) ? 1.0 : 0.0, soil = (gc == 1.0 || gc == 7.0 || gc == 4.0) ? 1.0 : 0.0;
         diffuseColor.rgb = gK(gc) * (0.62 + 0.76 * tB.g) * mix(0.78 + 0.44 * tA.g, 0.5 + 1.0 * tC.g, max(green, soil * 0.6));
         ${this.K.area === 'yokohama' ? `if (gc == 10.0) { vec2 q = vGw - vec2(-10047.0, 24139.4), a = vec2(dot(q, vec2(0.861, 0.509)), dot(q, vec2(-0.509, 0.861))) / 24.0, f = abs(fract(a + 0.5) - 0.5); float ln = 1.0 - smoothstep(0.045, 0.06, min(f.x, f.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.37, 0.33) * (0.7 + 0.5 * tC.g), ln * 0.7); } // 赤れんがの広場：桃色の地に薄茶の格子
-        if (gc == 11.0) diffuseColor.rgb = vec3(0.035, 0.27, 0.36) * (0.85 + 0.5 * tC.g);` : ''}
+        if (gc == 11.0) diffuseColor.rgb = vec3(0.022, 0.15, 0.20) * (0.85 + 0.5 * tC.g);` : ''}
         if (green + soil > 0.5) { // 土・砂利・芝：踏み固めた所と湿った所の大きな濃淡、粒（近くだけ。遠くはちらつくので消す）
           float tD = texture2D(map, vGw * 1.9 + 0.23).g, tE = texture2D(map, vGw.yx * 0.031 + 0.61).g, fd = clamp(1.0 - length(fwidth(vGw)) * 9.0, 0.0, 1.0);
           diffuseColor.rgb *= mix(0.8, 1.26, smoothstep(0.24, 0.44, tE)) * mix(0.8, 1.15, smoothstep(0.25, 0.45, tB.g)) * (1.0 + (tD - 0.34) * 1.6 * fd);

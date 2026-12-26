@@ -676,7 +676,7 @@ export class CityKit {
   later(x, z, f) { const k = Math.floor(x / 300) * 65536 + Math.floor(z / 300), M = this.tiles || (this.tiles = new Map()); let T = M.get(k); if (!T) { M.set(k, (T = [])); T.x = x; T.z = z; T.at = 0; } T.push(f); }
   queue() {
     const Q = (this.wait = []); for (const T of this.tiles?.values() || []) for (const k of ['tree', 'leaf', 'leafF', 'prop']) this.C.at(k, T.x, T.z).tile = T;
-    for (const g of this.C.map) { const s = this.C.kinds[g.kind].size || 300; g.r = s * 0.7; g.at = 0; Q.push(g); } this.tiles = null; this.pumped = 0;
+    for (const g of this.C.map) { const s = this.C.kinds[g.kind].size || 300; g.r = s * 0.7; if (s < 10 && g.m) { g.cx = g.pos[0]; g.cz = g.pos[2]; g.r = 500; } g.at = 0; Q.push(g); } // 地形は区画の番号が座標ではないので、頂点から this.tiles = null; this.pumped = 0;
   }
   // 区画 1 つを end の時刻まで進める。終わったら true
   work(g, end) {
