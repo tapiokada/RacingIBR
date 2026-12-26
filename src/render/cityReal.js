@@ -140,6 +140,14 @@ export class RealCity {
     const seg = (s0, t0, s1, t1) => { const w = 0.06, A = at(s0, t0), B = at(s1, t1), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = (-(B[1] - A[1]) / l) * w, nz = ((B[0] - A[0]) / l) * w, y = (q) => yOf(q[0], q[1]) + 0.03, g = C.at('paint', A[0], A[1]); g.rgb(0xc8c6bc); g.quad(A[0] - nx, y(A), A[1] - nz, B[0] - nx, y(B), B[1] - nz, B[0] + nx, y(B), B[1] + nz, A[0] + nx, y(A), A[1] + nz, 0, 1, 0); };
     let n = 0; for (const t of rows) { let run = null; for (let s = a0 + 0.5; s <= a1 - 0.4; s += 2.5) { const ok = [0.3, 2.5, 4.7].every((d) => { const q = at(s, t + d); return inPoly(p, q[0], q[1]) && !bad(q[0], q[1]); }); if (ok) { seg(s, t, s, t + 5); if (run != null) n++; run = s; } else run = null; } } return n;
   }
+  // 道の上を通る物（駅前デッキ・歩道橋・庇。データの buildings.over）：床板・手すり・屋根。脚は車道を外して立てる
+  deck(B, P, base, h, col) {
+    const C = this.K.C, g = C.at('two', B.cx, B.cz), t = C.at('tree', B.cx, B.cz), n = P.length, roof = h > 3; let T = []; try { T = THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), []); } catch { T = []; }
+    const slab = (y0, y1, c, k) => { g.rgb(c, k); for (const [y, u] of [[y1, 1], [y0, -1]]) for (const [a, b, c] of T) g.tri(P[a][0], y, P[a][1], P[b][0], y, P[b][1], P[c][0], y, P[c][1], 0, u, 0); g.rgb(c, k * 0.85); for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > 0.05) g.quad(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y1, a[1], (b[1] - a[1]) / l, 0, -(b[0] - a[0]) / l); } };
+    slab(base, base + Math.min(1, h - 0.2), 0xb4b2aa, 1); if (roof) slab(base + h - 0.3, base + h, col, 1); let acc = 5;
+    for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.05) continue; const nx = (b[1] - a[1]) / l, nz = -(b[0] - a[0]) / l, m = Math.max(1, Math.round(l / 5)); if (roof) { g.rgb(0xc6ccd0); g.quad(a[0], base + 1, a[1], b[0], base + 1, b[1], b[0], base + 2.1, b[1], a[0], base + 2.1, a[1], nx, 0, nz); }
+      for (let k = 0; k < m; k++) { const f = (k + 0.5) / m, x = a[0] + (b[0] - a[0]) * f - nx * 0.4, z = a[1] + (b[1] - a[1]) * f - nz * 0.4; if (roof) { t.rgb(0x9aa0a2); t.box(x, base + 1, z, 0.16, h - 1.3, 0.16); } acc += l / m; if (acc >= 9 && !this.K.onAny(x, z, 1, null)) { acc = 0; t.rgb(0xa2a09a); t.cyl(x, 0, z, 0.38, 0.38, base, 10); } } }
+  }
   // 壁のない屋根（無壁舎）：屋根板と柱
   canopy(B, P, base, h, col) {
     const C = this.K.C, g = C.at('two', B.cx, B.cz), t = C.at('tree', B.cx, B.cz); let T = []; try { T = THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), []); } catch { T = []; }

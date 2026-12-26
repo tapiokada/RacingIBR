@@ -172,7 +172,7 @@ def measure(e):
 med = lambda a: sorted(a)[len(a) // 2]
 CLS = {3: 7.5, 2: 5, 1: 2.6, 0: 2.6}
 def build(e):
-    M, o = measure(e); ok = [m for *_, m in M if m]; e['frac'] = len(ok) / len(M); W = [(m[0] + m[1]) / 2 for m in ok]; e['nomeas'] = False
+    M, o = measure(e); e['raw'] = [q for q, *_ in M]; ok = [m for *_, m in M if m]; e['frac'] = len(ok) / len(M); W = [(m[0] + m[1]) / 2 for m in ok]; e['nomeas'] = False
     if o and isinstance(o['hw'], str): o = {**o, 'hw': round(med(e['sep']) / 2 + float(o['hw']), 1) if e.get('sep') else float(o['hw']) + 4.5}  # "4.5"：上下線の間隔の半分 ＋ 4.5m
     if o: e['hw'] = o['hw']; w0 = o.get('walk', 0); e['pts'] = [[q[0], q[1], o['hw'], w0, 3 if w0 else 0, .3] for q, *_ in M]; e['frac'] = 1; e['ph'] = True; return
     mw = med(W) if W else CLS[e['k']] + (med(e['sep']) / 2 if e.get('sep') else 0); e['hw'] = mw; e['nomeas'] = not W; bits = [0, 0]; ws = []; o = []
@@ -240,22 +240,26 @@ if C.get('over'):
             p = e['pts'][i]
             if len(p) < 7: p.append(float(v))
         # 橋の幅と中心も DSM から：路面と 0.9m 以内の高さが続く所
+        for (e, i), v in zip(Q, y):  # 橋の下の道路縁で動いた中心を、元の線へ戻してから測る
+            if v >= .3 and len(e['raw']) == len(e['pts']): k = min(1, v / 1.5); p = e['pts'][i]; p[0] += (e['raw'][i][0] - p[0]) * k; p[1] += (e['raw'][i][1] - p[1]) * k
         rd = lambda x, z: float(G[int(z - gz0), int(x - gx0)]); wd = []
         for n, (e, i) in enumerate(Q):
-            if y[n] < 2 or n in (0, len(Q) - 1): wd.append(None); continue
-            a, b = Q[n - 1], Q[n + 1]; a, b = a[0]['pts'][a[1]], b[0]['pts'][b[1]]; l = H(b[0] - a[0], b[1] - a[1]) or 1; nx, nz = -(b[1] - a[1]) / l, (b[0] - a[0]) / l; q = e['pts'][i]; r = []
+            if y[n] < .3 or n in (0, len(Q) - 1): wd.append(None); continue
+            a, b = Q[max(0, n - 2)], Q[min(len(Q) - 1, n + 2)]; a, b = a[0]['pts'][a[1]], b[0]['pts'][b[1]]; l = H(b[0] - a[0], b[1] - a[1]) or 1; nx, nz = -(b[1] - a[1]) / l, (b[0] - a[0]) / l; q = e['pts'][i]; r = []
             for sd in (1, -1):
                 d = 0
                 while d < 14 and abs(rd(q[0] + nx * sd * (d + .5), q[1] + nz * sd * (d + .5)) - op[n]) < .9: d += .5
                 r.append(d)
             wd.append((r[0], r[1], nx, nz))
-        ok = [w for w in wd if w and 5 < w[0] + w[1] < 26]
+        ok = [w for w, v in zip(wd, y) if w and v > 2 and 5 < w[0] + w[1] < 26]
         if ok:
             hb = med([(w[0] + w[1]) / 2 for w in ok]) - .5; print('  橋の半幅', round(hb, 1), 'ずれ', round(med([(w[0] - w[1]) / 2 for w in ok]), 1), len(ok), '/', sum(w is not None for w in wd))
-            for (e, i), w, v in zip(Q, wd, y):
+            gd = [(v, (w[0] - w[1]) / 2, w) for v, w, u in zip(s, wd, y) if w and u > 2 and 5 < w[0] + w[1] < 26 and abs((w[0] + w[1]) / 2 - .5 - hb) < 1.2]; gs, gc = np.array([g[0] for g in gd]), np.clip([g[1] for g in gd], -4, 4)
+            for k, ((e, i), w, v) in enumerate(zip(Q, wd, y)):  # ずれは 0.5m 刻みで車や欄干の影響も受けるので、前後 20m でならす
                 p = e['pts'][i]
                 if v < .3: continue
-                if w and 5 < w[0] + w[1] < 26 and abs((w[0] + w[1]) / 2 - .5 - hb) < 1: c = max(-4, min(4, (w[0] - w[1]) / 2)); p[0] += w[2] * c; p[1] += w[3] * c; p[5] = 1
+                g = np.exp(-((gs - s[k]) / 20) ** 2) if len(gs) else np.zeros(1)
+                if w and g.sum() > .5: c = float((g * gc).sum() / g.sum()) * min(1, v / 2); p[0] += w[2] * c; p[1] += w[3] * c; p[5] = 1
                 else: p[5] = .05
                 p[2] = hb if v > 1 else min(p[2], hb + 1); p[3] = 0; p[4] = 0
         print('跨線橋', ids, '長さ', round(float((np.diff(s) * (y[1:] > 0)).sum())), 'm 高さ', round(y.max(), 1), '最大の勾配 %', round(max(abs(np.diff(y) / np.maximum(1, np.diff(s)))) * 100, 1), [round(float(v), 1) for v in y[::12]])

@@ -65,12 +65,13 @@ for (const n of ['yokohama', 'amagasaki'].filter((k) => !process.argv[2] || k ==
   ok(block.length <= 2, `ふさがれた車線の点 ${block.length} ${show(block)}`);
 
   // ---- 車道に重なる建物 ----
-  const bin = Buffer.from(D.buildings.data, 'base64'), I = new Int32Array(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length)), over = [], og = c.ogrid, lv = c.leveled; let nb = 0;
+  const bin = Buffer.from(D.buildings.data, 'base64'), I = new Int32Array(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length)), up = new Map(D.buildings.over || []), over = [], og = c.ogrid, lv = c.leveled; let nb = 0;
   c.ogrid = new Map(); c.leveled = false;
   for (let k = 0; k < I.length; nb++) {
     const m = I[k + (yk ? 3 : 2)]; k += yk ? 4 : 3; let w = 0, X, Z;
     for (let j = 0; j < m; j++) { const ax = I[k + 2 * j] / 10, az = I[k + 2 * j + 1] / 10, i = (j + 1) % m, bx = I[k + 2 * i] / 10, bz = I[k + 2 * i + 1] / 10, s = Math.max(1, Math.ceil(H(bx - ax, bz - az))); for (let u = 0; u < s; u++) { const x = ax + ((bx - ax) * u) / s, z = az + ((bz - az) * u) / s, d = -c.query(x, z).d; if (d > w) { w = d; X = x; Z = z; } } }
-    k += 2 * m; if (w > 0.5) over.push({ x: X, z: Z, v: w });
+    k += 2 * m; if (up.has(nb)) { if (up.get(nb) < 45) over.push({ x: X, z: Z, v: up.get(nb) / 10 }); continue; } // 道の上を通る物は、下が 4.5m 以上あいていること
+    if (w > 0.5) over.push({ x: X, z: Z, v: w });
   }
   c.ogrid = og; c.leveled = lv;
   ok(!over.length, `建物 ${nb}：車道に 0.5m 以上重なる ${over.length} ${show(over)}`);

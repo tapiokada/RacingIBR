@@ -54,6 +54,7 @@ export function buildCity(kit, list) {
     for (let j = 0; j < m; j++) { const a = P[j], b = P[(j + 1) % m], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.05) continue; const nx = (b[1] - a[1]) / l, nz = -(b[0] - a[0]) / l, e = { a, b, l, nx, nz, road: 0 }; E.push(e);
       if (l < 2.4) continue; const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; for (const d of [2, 4, 6, 8.5]) { const v = kit.look(mx + nx * d, mz + nz * d); if (v & 2) { e.road = d; break; } if ((v & 1) && d > 2) break; } if (e.road && l > bf) { bf = l; front = e; } }
     const RL = B.R; let bx0 = RL ? obb(P) : null; const kind = RL ? classifyReal(B, st, A, r, bx0) : classify(B, st, A, r, front); kinds[kind] = (kinds[kind] || 0) + 1; n++;
+    if (kind === 'deck') { kit.real.deck(B, P, base, B.h, RL.roof); continue; }
     if (kind === 'canopy') { kit.real.canopy(B, P, base, B.h, RL.roof); continue; }
     if (RL && RL.ridge != null) bx0 = alongRidge(bx0, RL.ridge); let h = B.h; const g = C.at(B.h > 17 ? 'bldT' : 'bld', B.cx, B.cz); g.e1 = Math.floor(r * 251);
     const box = RL ? bx0 : kind === 'house' || kind === 'apart' || kind === 'shophouse' || kind === 'factory' || kind === 'ware' || kind === 'shed' || kind === 'mansion' ? obb(P) : null, fill = box ? A / (box.L * box.W) : 0;
