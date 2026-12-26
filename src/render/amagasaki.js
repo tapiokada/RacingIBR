@@ -100,7 +100,8 @@ let medY = null, medP = null;
 // 跨線橋の上の分離帯は位置が路面の中心線とそろわないので使わない（地上の分離帯だけ）
 const medians = () => medP || (medP = AMA.medians.filter((P) => P.every(([x, z]) => roadY(x, z) < 0.05)));
 const medianYs = () => medY || (medY = medians().map((P) => P.map(() => 0)));
-const junctionDiscs = () => AMA.junctions.filter(([x, z]) => !AMA.roads.some((R) => R.p.some((q) => elevated(q) && Math.hypot(q[0] - x, q[1] - z) < 3)));
+// pads：TIME ATTACK のコースが曲がり角の内側を通る所の隅切り（tools/amagasaki_smooth.mjs。交差点ではない）
+const junctionDiscs = () => [...AMA.junctions, ...(AMA.pads || [])].filter(([x, z]) => !AMA.roads.some((R) => R.p.some((q) => elevated(q) && Math.hypot(q[0] - x, q[1] - z) < 3)));
 export function amagasakiCorridor() {
   if (corrCache) return corrCache;
   const segs = [], obs = [];
