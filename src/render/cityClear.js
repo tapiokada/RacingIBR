@@ -1,17 +1,19 @@
 // 街（南横浜・尼崎）：車が走れる範囲（corridor）の上に、ぶつかりそうな高さ（路面から 0.3〜2.1m）の物を描かないための共通の判定
 const LO = 0.3, HI = 2.1, M = 0.3; // 高さの範囲（車は 1.5m ほど。商店街の提灯のように上に渡した物は残す）と、車道の端からの許す食い込み [m]
 export class Drivable {
-  constructor(corridor, base) {
+  constructor(corridor, base, flat = false) { // flat：地面の高さがどこも同じ（高さが外れる物をすぐ外せる）
+    this.flat = flat;
     this.c = corridor; this.base = base; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const s of corridor.segs) { x0 = Math.min(x0, s.ax, s.bx); x1 = Math.max(x1, s.ax, s.bx); z0 = Math.min(z0, s.az, s.bz); z1 = Math.max(z1, s.az, s.bz); }
     this.x0 = Math.floor(x0) - 30; this.z0 = Math.floor(z0) - 30; this.w = Math.ceil(x1) + 30 - this.x0; this.h = Math.ceil(z1) + 30 - this.z0; const B = (this.bits = new Uint8Array(this.w * this.h));
     const cw = (this.cw = Math.ceil(this.w / 8)), F = (this.fine = []); // 細かい格子（8m）ごとの道の区間
     for (const s of corridor.segs) { const e = s.hw + 1; for (let j = Math.floor((Math.min(s.az, s.bz) - e - this.z0) / 8); j <= (Math.max(s.az, s.bz) + e - this.z0) / 8; j++) for (let i = Math.floor((Math.min(s.ax, s.bx) - e - this.x0) / 8); i <= (Math.max(s.ax, s.bx) + e - this.x0) / 8; i++) (F[j * cw + i] || (F[j * cw + i] = [])).push(s); }
-    for (const s of corridor.segs) { const r = s.hw - M + 0.71, dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz || 1; for (let z = Math.floor(Math.min(s.az, s.bz) - r); z <= Math.max(s.az, s.bz) + r; z++) for (let x = Math.floor(Math.min(s.ax, s.bx) - r); x <= Math.max(s.ax, s.bx) + r; x++) { const px = x + 0.5 - s.ax, pz = z + 0.5 - s.az, t = Math.max(0, Math.min(1, (px * dx + pz * dz) / l2)); if ((px - dx * t) ** 2 + (pz - dz * t) ** 2 < r * r) B[(z - this.z0) * this.w + x - this.x0] = 1; } }
+    for (const s of corridor.segs) { const r = s.hw - M + 0.71, dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz || 1, X0 = Math.floor(Math.min(s.ax, s.bx) - r), X1 = Math.max(s.ax, s.bx) + r, rr = r * r; const at = (x, pz) => { const px = x + 0.5 - s.ax, q = (px * dx + pz * dz) / l2, t = q < 0 ? 0 : q > 1 ? 1 : q, a = px - dx * t, b = pz - dz * t; return a * a + b * b < rr; }; for (let z = Math.floor(Math.min(s.az, s.bz) - r); z <= Math.max(s.az, s.bz) + r; z++) { const pz = z + 0.5 - s.az; let a = X0, b = Math.floor(X1); while (a <= b && !at(a, pz)) a++; if (a > b) continue; while (!at(b, pz)) b--; const o = (z - this.z0) * this.w - this.x0; B.fill(1, o + a, o + b + 1); } } // 外へふくらんだ形なので、行ごとに両端だけ調べて間を埋める
+    const N = (this.nb = new Uint8Array(cw * (Math.ceil(this.h / 8) + 1))); for (let j = 0; j < this.h; j++) for (let i = 0, o = j * this.w, q = (j >> 3) * cw; i < this.w; i++) if (B[o + i]) N[q + (i >> 3)] = 1; // 8m のます目の中に車道があるか
   }
   near(x, z) { const i = Math.floor(x) - this.x0, j = Math.floor(z) - this.z0; return i >= 0 && j >= 0 && i < this.w && j < this.h && this.bits[j * this.w + i] === 1; }
   // (x,z) に y0〜y1 の高さの物があると車道にかかるか（m：端からの食い込み。負なら余裕を取る）
   hit(x, z, y0, y1, m = M) {
-    if (m >= M && !this.near(x, z)) return false; const c = this.c, L = this.fine[Math.floor((z - this.z0) / 8) * this.cw + Math.floor((x - this.x0) / 8)]; if (!L) return false; const k = (Math.floor(x / c.cell) * 73856093) ^ (Math.floor(z / c.cell) * 19349663); let b = null, on = false;
+    if (m >= M && !this.near(x, z)) return false; const c = this.c, L = this.fine[Math.floor((z - this.z0) / 8) * this.cw + Math.floor((x - this.x0) / 8)]; if (!L) return false; if (L.g === undefined) { const g = this.base((Math.floor((x - this.x0) / 8) + 0.5) * 8 + this.x0, (Math.floor((z - this.z0) / 8) + 0.5) * 8 + this.z0); L.g = L.some((s) => s.y != null && Math.abs(s.y - g) > 0.6) ? NaN : g; } if (this.flat ? y0 >= L.g + HI || y1 <= L.g + LO : y0 > L.g + 5.5 || y1 < L.g - 3) return false; const k = (Math.floor(x / c.cell) * 73856093) ^ (Math.floor(z / c.cell) * 19349663); let b = null, on = false;
     for (const s of L) {
       const dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)) : 0, ex = x - s.ax - dx * t, ez = z - s.az - dz * t, r = s.hw - m; if (r < 0 || ex * ex + ez * ez > r * r) continue;
       if (b == null) b = this.base(x, z); const up = s.y != null && Math.abs(s.y - b) > 1, g = up ? s.y : b; if (y1 > g + (up ? LO + 0.2 : LO) && y0 < g + HI) { on = true; break; }
@@ -36,13 +38,21 @@ export class Drivable {
   }
   // 頂点の並び（Merge・Geo）から、車道にかかる面だけを消す。1 つの面（四角形＝三角形 2 つ）ごとに見る。消した面の数を返す
   sweep(pos, idx, m = idx.length) {
-    let n = 0; const P = (v, a) => pos[v * 3 + a];
+    let n = 0; const { x0, z0, cw, nb, bits, w, h } = this, ch = Math.floor(nb.length / cw);
     for (let i = 0; i + 2 < m; i += 3) {
       const a = idx[i], b = idx[i + 1], c = idx[i + 2]; if (a === b) continue;
-      const ci = Math.floor((pos[a * 3] - this.x0) / 8), cj = Math.floor((pos[a * 3 + 2] - this.z0) / 8); if (!this.fine[cj * this.cw + ci] && ci === Math.floor((pos[b * 3] - this.x0) / 8) && ci === Math.floor((pos[c * 3] - this.x0) / 8) && cj === Math.floor((pos[b * 3 + 2] - this.z0) / 8) && cj === Math.floor((pos[c * 3 + 2] - this.z0) / 8)) continue; // 3 点とも道のない同じます目：早く飛ばす
-      const y0 = Math.min(P(a, 1), P(b, 1), P(c, 1)), y1 = Math.max(P(a, 1), P(b, 1), P(c, 1)); let on = false;
-      const L = Math.max(Math.hypot(P(a, 0) - P(b, 0), P(a, 2) - P(b, 2)), Math.hypot(P(b, 0) - P(c, 0), P(b, 2) - P(c, 2)), Math.hypot(P(c, 0) - P(a, 0), P(c, 2) - P(a, 2))), q = Math.min(24, Math.max(1, Math.ceil(L / 1.2))); if (L > 40) continue;
-      for (const [u, v] of [[a, b], [b, c], [c, a]]) { for (let k = 0; k < q && !on; k++) { const t = k / q; on = this.hit(P(u, 0) + (P(v, 0) - P(u, 0)) * t, P(u, 2) + (P(v, 2) - P(u, 2)) * t, y0, y1); } if (on) break; }
+      const ax = pos[a * 3], az = pos[a * 3 + 2], bx = pos[b * 3], bz = pos[b * 3 + 2], cx = pos[c * 3], cz = pos[c * 3 + 2];
+      { // 車道のある 8m のます目にかからない面は早く飛ばす
+        const i0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - x0) / 8)), i1 = Math.min(cw - 1, Math.floor((Math.max(ax, bx, cx) - x0) / 8)), j0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - z0) / 8)), j1 = Math.min(ch - 1, Math.floor((Math.max(az, bz, cz) - z0) / 8)); let any = false;
+        for (let j = j0; j <= j1 && !any; j++) for (let k = i0; k <= i1; k++) if (nb[j * cw + k]) { any = true; break; }
+        if (!any) continue;
+      }
+      const L = Math.sqrt(Math.max((ax - bx) ** 2 + (az - bz) ** 2, (bx - cx) ** 2 + (bz - cz) ** 2, (cx - ax) ** 2 + (cz - az) ** 2)), q = Math.min(24, Math.max(1, Math.ceil(L / 1.2))); if (L > 40) continue;
+      const ay = pos[a * 3 + 1], by = pos[b * 3 + 1], cy = pos[c * 3 + 1], y0 = Math.min(ay, by, cy), y1 = Math.max(ay, by, cy); let on = false;
+      for (let e = 0; e < 3 && !on; e++) {
+        const ux = e === 0 ? ax : e === 1 ? bx : cx, uz = e === 0 ? az : e === 1 ? bz : cz, vx = e === 0 ? bx : e === 1 ? cx : ax, vz = e === 0 ? bz : e === 1 ? cz : az;
+        for (let k = 0; k < q; k++) { const t = k / q, x = ux + (vx - ux) * t, z = uz + (vz - uz) * t, I = Math.floor(x) - x0, J = Math.floor(z) - z0; if (I >= 0 && J >= 0 && I < w && J < h && bits[J * w + I] === 1 && this.hit(x, z, y0, y1)) { on = true; break; } }
+      }
       if (!on) continue; n++; idx[i + 1] = idx[i + 2] = a; // 同じ四角形のもう片方も
       for (const j of [i - 3, i + 3]) if (j >= 0 && j + 2 < m && [idx[j], idx[j + 1], idx[j + 2]].filter((v) => v === a || v === b || v === c).length === 2) idx[j + 1] = idx[j + 2] = idx[j];
     }

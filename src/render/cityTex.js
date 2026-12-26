@@ -6,7 +6,9 @@ const FONT = '"Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",sans-serif';
 const G = (v, d = 0) => `rgb(${v | 0},${(v + d) | 0},${(v + d * 2) | 0})`;
 
 // アスファルト：中性の灰色。ざらつき・薄いひび・補修の跡
-export function roadTex() {
+const KEEP = {}; // 一度描いた絵は、街を行き来しても描き直さない（捨てても次に使うときに GPU へ送り直される）
+export const roadTex = () => KEEP.roadTex || (KEEP.roadTex = roadTex0());
+function roadTex0() {
   const t = canvasTex(1024, 1024, (g, w, h) => {
     const r = rng(701); g.fillStyle = '#77787a'; g.fillRect(0, 0, w, h);
     for (let k = 0; k < 70; k++) { const x = r() * w, y = r() * h, q = 60 + r() * 170, v = r() < 0.5 ? 0 : 255, gr = g.createRadialGradient(x, y, 0, x, y, q); gr.addColorStop(0, `rgba(${v},${v},${v},0.05)`); gr.addColorStop(1, `rgba(${v},${v},${v},0)`); g.fillStyle = gr; g.fillRect(x - q, y - q, 2 * q, 2 * q); }
@@ -19,14 +21,16 @@ export function roadTex() {
   });
   t.anisotropy = 8; return t;
 }
-export function walkTex() {
+export const walkTex = () => KEEP.walkTex || (KEEP.walkTex = walkTex0());
+function walkTex0() {
   const t = canvasTex(256, 256, (g, w, h) => {
     const r = rng(31); g.fillStyle = '#5a5854'; g.fillRect(0, 0, w, h);
     for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) { const v = 118 + r() * 26; g.fillStyle = `rgb(${v},${v - 3},${v - 9})`; g.fillRect(x * 64 + (y % 2) * 32 + 1, y * 32 + 1, 62, 30); g.fillRect(x * 64 + (y % 2) * 32 - 255, y * 32 + 1, 62, 30); }
   }); t.anisotropy = 8; return t;
 }
 // 空き地・敷地：締まった土と砂利・コンクリートのむら
-export function groundTex() {
+export const groundTex = () => KEEP.groundTex || (KEEP.groundTex = groundTex0());
+function groundTex0() {
   return canvasTex(512, 512, (g, w, h) => {
     const r = rng(77); g.fillStyle = '#a19e96'; g.fillRect(0, 0, w, h);
     for (let k = 0; k < 90; k++) { const x = r() * w, y = r() * h, q = 30 + r() * 90, c = r() < 0.5 ? '96,95,90' : r() < 0.5 ? '190,186,176' : '128,134,112'; for (const ox of [0, w, -w]) for (const oy of [0, h, -h]) { const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, q); gr.addColorStop(0, `rgba(${c},0.22)`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(x + ox - q, y + oy - q, 2 * q, 2 * q); } }
@@ -157,7 +161,8 @@ export function shopSet(area) {
   const V = VSIGNS[area] || VSIGNS.yokohama; for (let j = 0; j < V.length; j += 2) for (const v of V[j]) { const i = vsigns.push(v) - 1; for (const k of V[j + 1].split(' ')) (vs[k] || (vs[k] = [])).push(i); }
   return (SETS[area] = { shops, by, vs, vsigns, nums, boards: BOARDS[area] || BOARDS.yokohama, P: vsigns.findIndex((v) => v[0] === 'P') });
 }
-export function shopAtlas(area) {
+export const shopAtlas = (area) => KEEP[area] || (KEEP[area] = shopAtlas0(area));
+function shopAtlas0(area) {
   const { shops, vsigns, boards } = shopSet(area);
   const t = canvasTex(AW, AH, (g) => {
     const r = rng(909), bx = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); }, any = (a) => a[(r() * a.length) | 0], disc = (x, y, q, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, q, 0, 7); g.fill(); }, poly = (c, ...p) => { g.fillStyle = c; g.beginPath(); g.moveTo(p[0], p[1]); for (let k = 2; k < p.length; k += 2) g.lineTo(p[k], p[k + 1]); g.fill(); };
@@ -245,7 +250,8 @@ export function shopAtlas(area) {
 }
 
 // 葉：こまかい葉の重なり（白っぽい絵に頂点の色を掛ける）。アルファ＝葉のすき間
-export function leafTex() {
+export const leafTex = () => KEEP.leafTex || (KEEP.leafTex = leafTex0());
+function leafTex0() {
   const t = canvasTex(256, 256, (g, w) => {
     const r = rng(515); g.clearRect(0, 0, w, w);
     for (let k = 0; k < 620; k++) { const x = r() * w, y = r() * w, a = r() * 6.28, s = 7 + r() * 8, v = 120 + (k / 620) * 90 + r() * 45, c = `rgb(${v | 0},${(v + 4) | 0},${(v - 12) | 0})`; for (const ox of [0, w, -w]) for (const oy of [0, w, -w]) { if (x + ox < -16 || x + ox > w + 16 || y + oy < -16 || y + oy > w + 16) continue; g.save(); g.translate(x + ox, y + oy); g.rotate(a); g.fillStyle = c; g.beginPath(); g.ellipse(0, 0, s, s * 0.46, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(-s, -0.6, 2 * s, 1.2); g.restore(); } }
@@ -254,12 +260,14 @@ export function leafTex() {
 }
 
 // 金網（ひし形）
-export function netTex() {
+export const netTex = () => KEEP.netTex || (KEEP.netTex = netTex0());
+function netTex0() {
   const t = canvasTex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); for (let k = -64; k < 128; k += 16) { g.moveTo(k, 0); g.lineTo(k + 64, 64); g.moveTo(k + 64, 0); g.lineTo(k, 64); } g.stroke(); });
   return t;
 }
 // 路面の文字と矢印（白い塗料。1 枚に 8 つ）：0 直進 1 左折 2 右折 3 直進＋左折 4 直進＋右折 5 止まれ 6 40 7 文字なし
-export function markTex() {
+export const markTex = () => KEEP.markTex || (KEEP.markTex = markTex0());
+function markTex0() {
   const t = canvasTex(1024, 512, (g) => {
     g.clearRect(0, 0, 1024, 512); g.fillStyle = g.strokeStyle = '#fff'; g.lineWidth = 15; g.lineJoin = 'round';
     const head = (x, y, a) => { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, -46); g.lineTo(-26, 28); g.lineTo(26, 28); g.closePath(); g.fill(); g.restore(); };
