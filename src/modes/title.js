@@ -50,6 +50,7 @@ import { CARS, PLAYER, CAR_IDS, CAR_COLORS } from '../data/cars.js';
 import { ShutoFreeMode } from './shutofree.js';
 import { AmaFreeMode } from './amafree.js';
 import { YokoFreeMode, YOKO_STORY_SPOT } from './yokofree.js';
+import { warmTex } from '../render/cityTex.js';
 import { getCoursePath } from '../physics/track.js';
 
 // PRACTICE のモード：首都高 C1 の FREE RUN は 5号・竹橋JCTへ行き来できる首都高専用のモード
@@ -121,6 +122,7 @@ export class TitleMode {
     else if (this.sub === 'arcadeTop') this.arcadeTop();
     else if (firstLaunch()) this.layoutChoice();
     else this.showMain();
+    this.warm();
   }
 
   // 初めて起動したとき（M1）：操作の配置を選ぶ。設定（端末ごと）に保存し、あとからポーズ・タイトルの設定（キー配置）で変えられる
@@ -853,5 +855,8 @@ export class TitleMode {
     cam.fov = 55; cam.updateProjectionMatrix();
   }
 
-  exit() { if (this.menu) this.menu.destroy(); this.carSel?.close(); this.cupMenu?.destroy(); this.cupDlg?.remove(); }
+  // 街の絵（壁・看板など）を、タイトルの間に 1 枚ずつ作っておく。最初に街へ入るときの待ち時間を減らす
+  warm() { const idle = window.requestIdleCallback || ((f) => setTimeout(f, 60)); this.warming = true; const step = () => { if (this.warming && warmTex()) setTimeout(() => idle(step, { timeout: 1500 }), 40); }; setTimeout(() => idle(step, { timeout: 1500 }), 600); }
+
+  exit() { this.warming = false; if (this.menu) this.menu.destroy(); this.carSel?.close(); this.cupMenu?.destroy(); this.cupDlg?.remove(); }
 }

@@ -9,7 +9,7 @@ const EDGE = 0.6; // 縁石までのすき間（cityDetail.js と同じ）
 const b64 = (s) => { if (!s) return new Uint8Array(0); const b = atob(s), o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; };
 const CLS = ['asphalt', 'soil', 'grass', 'trees', 'gravel', 'water', 'roof', 'field', 'court', 'track']; // シェーダーの色の並び
 // 夜の地面の色：アスファルト・土・芝・木の下・砂利・水・屋根の下・グラウンド・コート・陸上のトラック
-const COL = [0x6e6d69, 0xb8a582, 0x857f4e, 0x4f5c38, 0x9c968a, 0x16262a, 0x6e6d69, 0xb09a78, 0x5a8068, 0x9a4a42];
+const COL = [0x6e6d69, 0x9c8765, 0x726e44, 0x47532f, 0x8a857a, 0x16262a, 0x6e6d69, 0x957f5e, 0x5a8068, 0x9a4a42];
 const SHAPE = ['flat', 'gable', 'hip', 'shed', 'inset'];
 
 export const inPoly = (p, x, z) => { let c = false; for (let i = 0, n = p.length, j = n - 2; i < n; j = i, i += 2) { const az = p[i + 1], bz = p[j + 1]; if (az > z !== bz > z && x < p[i] + ((z - az) / (bz - az)) * (p[j] - p[i])) c = !c; } return c; };
@@ -73,7 +73,11 @@ export class RealCity {
         float gc = c0, gs = s0; if (s1 > gs) { gs = s1; gc = c1; } if (s2 > gs) { gs = s2; gc = c2; } if (s3 > gs) { gs = s3; gc = c3; }
         ${this.sea ? 'if (gc == 5.0) discard;' : ''}
         float green = (gc > 1.5 && gc < 3.5) ? 1.0 : 0.0, soil = (gc == 1.0 || gc == 7.0 || gc == 4.0) ? 1.0 : 0.0;
-        diffuseColor.rgb = gK(gc) * (0.62 + 0.76 * tB.g) * mix(0.78 + 0.44 * tA.g, 0.5 + 1.0 * tC.g, max(green, soil * 0.6));`);
+        diffuseColor.rgb = gK(gc) * (0.62 + 0.76 * tB.g) * mix(0.78 + 0.44 * tA.g, 0.5 + 1.0 * tC.g, max(green, soil * 0.6));
+        if (green + soil > 0.5) { // 土・砂利・芝：踏み固めた所と湿った所の大きな濃淡、粒（近くだけ。遠くはちらつくので消す）
+          float tD = texture2D(map, vGw * 1.9 + 0.23).g, tE = texture2D(map, vGw.yx * 0.031 + 0.61).g, fd = clamp(1.0 - length(fwidth(vGw)) * 9.0, 0.0, 1.0);
+          diffuseColor.rgb *= mix(0.8, 1.26, smoothstep(0.24, 0.44, tE)) * mix(0.8, 1.15, smoothstep(0.25, 0.45, tB.g)) * (1.0 + (tD - 0.34) * 1.6 * fd);
+        }`);
     };
     m.customProgramCacheKey = () => 'realGround' + this.K.area; m.needsUpdate = true;
   }
@@ -82,7 +86,7 @@ export class RealCity {
     const C = this.K.C, P = L.P, y = 0.03, at = (i, o) => [P[i][0] + L.nx[i] * o, P[i][1] + L.nz[i] * o];
     const band = (i, kind, a0, a1, h0, h1, k) => { const g = C.at(kind, P[i][0], P[i][1]), A = at(i, a0(i)), B = at(i, a1(i)), D = at(i + 1, a1(i + 1)), E = at(i + 1, a0(i + 1)); g.rgb(0xffffff, k); g.quad(A[0], h0, A[1], B[0], h1, B[1], D[0], h1, D[1], E[0], h0, E[1], 0, 1, 0); };
     for (let i = 0; i < L.n - 1; i++) { const w = (j) => P[j][2] + EDGE; band(i, 'terr', (j) => -w(j) - 1.2, (j) => -w(j), -0.13, y, 1); band(i, 'terr', (j) => w(j), (j) => w(j) + 1.2, y, -0.13, 1); // 縁はなだらかに地面へ
-      const E = [-1, -0.62, -0.2, 0.2, 0.62, 1], K = [1, 0.74, 0.96, 0.74, 1]; for (let e = 0; e < 5; e++) band(i, 'terr', (j) => (e ? 1.6 * E[e] : -w(j)), (j) => (e < 4 ? 1.6 * E[e + 1] : w(j)), y, y, K[e]); }
+      const E = [-1, -0.68, -0.6, -0.4, -0.3, 0.3, 0.4, 0.6, 0.68, 1], K = [1, 0.93, 0.85, 0.93, 0.98, 0.93, 0.85, 0.93, 1]; for (let e = 0; e < 9; e++) band(i, 'terr', (j) => (e ? 1.6 * E[e] : -w(j)), (j) => (e < 8 ? 1.6 * E[e + 1] : w(j)), y, y, K[e]); }
   }
   // 建物の番号 i の見た目：屋根の色・形・棟の向き・軒から棟までの高さは実測。use は用途（地図にある物だけ）
   building(i) {

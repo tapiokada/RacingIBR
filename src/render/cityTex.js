@@ -47,9 +47,23 @@ export function glowTex(pow = 1.6) {
 export const LAYER = { plain: 0, roof: 1, houseA: 2, houseB: 3, balcony: 4, corridor: 5, side: 6, office: 7, curtain: 8, tile: 9, stone: 10, metal: 11, factory: 12, brick: 13 };
 // 1 マスの大きさ [横 m, 高さ m]
 export const CELL = { plain: [4, 4], roof: [3.6, 3.6], houseA: [3.1, 2.8], houseB: [3.3, 2.8], balcony: [3.5, 2.95], corridor: [3.3, 2.95], side: [3.4, 2.95], office: [3.4, 3.7], curtain: [3, 3.9], tile: [3.1, 3.3], stone: [3.5, 4.1], metal: [4.2, 4.2], factory: [4.4, 3.6], brick: [4.2, 5.2] };
-let facadeData = null; // 一度描いた壁の絵は取っておく（街を行き来するたびに描き直さない）
+let facadeData = null, facadeDone = 0; // 一度描いた壁の絵は取っておく（街を行き来するたびに描き直さない）
+const FS = 512, FN = 14;
 export function facadeTex() {
-  const S = 512, C = S / 4, NL = 14, data = facadeData || new Uint8Array(S * S * 4 * NL);
+  drawFacade(FN); const t = new THREE.DataArrayTexture(facadeData, FS, FS, FN);
+  t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+  return t;
+}
+// 街の絵を 1 枚ずつ作る（タイトル画面の空いた時間に呼ぶ）。作り終えたら false
+export function warmTex() {
+  if (facadeDone < FN) { drawFacade(facadeDone + 1); return true; }
+  for (const f of [roadTex, groundTex, walkTex, leafTex, netTex, markTex, () => shopAtlas('amagasaki'), () => shopAtlas('yokohama')]) { const n = Object.keys(KEEP).length; f(); if (Object.keys(KEEP).length > n) return true; }
+  return false;
+}
+// 壁の絵を upTo 枚目まで描く（描いた分はそのまま）
+function drawFacade(upTo) {
+  if (facadeDone >= upTo) return;
+  const S = FS, C = S / 4, NL = FN, data = facadeData || (facadeData = new Uint8Array(S * S * 4 * NL));
   const mk = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c.getContext('2d', { willReadFrequently: true }); };
   const g = mk(), m = mk();
   const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
@@ -63,12 +77,13 @@ export function facadeTex() {
     if (o.bar) { box(x, y + h * o.bar, w, 3, o.frame || '#8d9094'); m.fillStyle = '#000'; m.fillRect(x, y + h * o.bar, w, 3); }
   };
   const ac = (x, y) => { box(x, y, 22, 16, '#b8bab8'); g.fillStyle = '#4a4c4c'; g.beginPath(); g.arc(x + 9, y + 8, 6, 0, 7); g.fill(); };
-  const noise = (r, base, amt, n = 900) => { g.fillStyle = G(base); g.fillRect(0, 0, S, S); for (let k = 0; k < n; k++) { const v = r() < 0.5 ? 0 : 255; g.fillStyle = `rgba(${v},${v},${v},${amt})`; g.fillRect(r() * S, r() * S, 4 + r() * 30, 3 + r() * 24); } };
+  const noise = (r, base, amt, n = 900) => { g.fillStyle = G(base); g.fillRect(0, 0, S, S); for (let k = 0; k < n; k++) { const v = r() < 0.5 ? 0 : 255; g.fillStyle = `rgba(${v},${v},${v},${amt})`; g.fillRect(r() * S, r() * S, 1 + r() * 2, 1 + r() * 2); } // 角ばったまだらは石積みに見えるので、細かい粒と、雨だれのごく薄い縦のむらだけにする
+    const q = rng(base * 7 + n); for (let k = 0; k < 16; k++) { const x = q() * S, w = 20 + q() * 60, v = q() < 0.6 ? '40,36,30' : '255,255,255', gr = g.createLinearGradient(x, 0, x + w, 0); gr.addColorStop(0, `rgba(${v},0)`); gr.addColorStop(0.5, `rgba(${v},${amt * 1.3})`); gr.addColorStop(1, `rgba(${v},0)`); g.fillStyle = gr; g.fillRect(x, 0, w, S); } };
   const each = (f) => { for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) f(i * C, j * C, i, j); };
   const P = {
     plain: (r) => noise(r, 176, 0.035),
     roof: (r) => { noise(r, 150, 0.05); for (let y = 0; y < S; y += 32) { box(0, y, S, 4, 'rgba(0,0,0,0.42)'); box(0, y + 4, S, 4, 'rgba(255,255,255,0.10)'); for (let x = (y / 32) % 2 ? 0 : 16; x < S; x += 32) box(x, y, 2, 32, 'rgba(0,0,0,0.22)'); } },
-    houseA: (r) => { noise(r, 188, 0.025); for (let y = 0; y < S; y += 10) box(0, y, S, 1.5, 'rgba(0,0,0,0.16)'); each((x, y, i, j) => { if ((i * 7 + j * 3) % 4 === 1) { glass(r, x + 46, y + 34, 34, 30, { mull: 0, curtain: false }); } else { glass(r, x + 26, y + 34, 74, 56, { frame: r() < 0.5 ? '#d8d8d4' : '#5a4a3c' }); if (r() < 0.5) box(x + 20, y + 26, 86, 5, 'rgba(255,255,255,0.35)'); } if (r() < 0.3) ac(x + 98, y + 92); }); },
+    houseA: (r) => { noise(r, 188, 0.025); for (let y = 0; y < S; y += 64 / 3) { box(0, y, S, 1.4, 'rgba(0,0,0,0.15)'); box(0, y + 1.4, S, 1, 'rgba(255,255,255,0.12)'); for (let q = 5.3; q < 20; q += 5.3) box(0, y + q, S, 1, 'rgba(0,0,0,0.045)'); } for (let x = C - 2; x < S; x += C) box(x, 0, 1.4, S, 'rgba(0,0,0,0.13)'); /* 窯業系サイディング：高さ 46cm の板を横張り、縦の目地は 3m ごと */ each((x, y, i, j) => { if ((i * 7 + j * 3) % 4 === 1) { glass(r, x + 46, y + 34, 34, 30, { mull: 0, curtain: false }); } else { glass(r, x + 26, y + 34, 74, 56, { frame: r() < 0.5 ? '#d8d8d4' : '#5a4a3c' }); if (r() < 0.5) box(x + 20, y + 26, 86, 5, 'rgba(255,255,255,0.35)'); } if (r() < 0.3) ac(x + 98, y + 92); }); },
     houseB: (r) => { noise(r, 196, 0.03, 1500); each((x, y, i, j) => { if ((i + j * 2) % 5 === 2) { box(x + 24, y + 30, 80, 60, '#6d665c'); for (let q = y + 32; q < y + 88; q += 6) box(x + 26, q, 76, 2, 'rgba(0,0,0,0.3)'); } else { const w = r() < 0.4 ? 50 : 80; glass(r, x + 64 - w / 2, y + 32, w, 54, { frame: '#e2ded6' }); if (r() < 0.35) { for (let q = x + 64 - w / 2; q <= x + 64 + w / 2; q += 9) box(q, y + 60, 2, 32, '#dcdad2'); box(x + 60 - w / 2, y + 58, w + 8, 3, '#dcdad2'); } } box(x, y + C - 3, C, 3, 'rgba(0,0,0,0.14)'); }); },
     balcony: (r) => { noise(r, 168, 0.02); each((x, y) => { box(x, y, C, 86, '#5c5d60'); glass(r, x + 12, y + 14, 58, 72, { mull: 1, frame: '#a0a4a8' }); if (r() < 0.5) glass(r, x + 78, y + 22, 34, 34, { mull: 0, frame: '#a0a4a8' }); else ac(x + 86, y + 66); if (r() < 0.3) { for (let q = 0; q < 4; q++) box(x + 18 + q * 15, y + 22, 11, 22 + r() * 10, ['#b8b4b0', '#7a8494', '#a08478', '#c8c4b8'][q]); }
       box(x, y + 80, C, 44, '#bcbcb8'); if (r() < 0.8) { for (let q = 0; q < C; q += 7) { box(x + q, y + 84, 2.5, 34, '#8a8c8e'); } } box(x, y + 78, C, 4, '#d8d8d4'); box(x, y + 120, C, 8, '#9a9a98'); box(x + C - 5, y, 5, C, '#a8a8a6'); m.fillStyle = '#000'; m.fillRect(x, y + 78, C, 50); }); },
@@ -77,20 +92,20 @@ export function facadeTex() {
     side: (r) => { noise(r, 178, 0.03); each((x, y, i, j) => { box(x, y + C - 3, C, 3, 'rgba(0,0,0,0.16)'); box(x, y + C - 1, C, 1, 'rgba(255,255,255,0.2)'); box(x + 126, y, 2, C, 'rgba(0,0,0,0.13)'); if (i !== 3) { const w = i === 1 ? 44 : 26; glass(r, x + (i === 1 ? 42 : 58), y + 42, w, i === 1 ? 46 : 30, { mull: i === 1 ? 1 : 0, curtain: i === 1, frame: '#c8c8c4' }); box(x + (i === 1 ? 38 : 54), y + (i === 1 ? 91 : 75), w + 8, 3, 'rgba(255,255,255,0.35)'); if (i === 1) for (let q = 0; q < w; q += 7) box(x + 42 + q, y + 68, 2, 24, '#b8bab8'); } else { box(x + 22, y, 6, C, '#94948f'); box(x + 28, y, 2, C, 'rgba(0,0,0,0.25)'); box(x + 19, y + 60, 12, 3, '#7c7c78'); if (j % 2) { ac(x + 60, y + 78); box(x + 70, y + 94, 3, 34, '#d0d0ca'); } else { box(x + 62, y + 30, 20, 16, '#8a8c8a'); for (let q = 0; q < 4; q++) box(x + 64, y + 32 + q * 4, 16, 1.5, 'rgba(0,0,0,0.4)'); } } }); for (let k = 0; k < 5; k++) { const x = r() * S, l = 40 + r() * 70, gr = g.createLinearGradient(0, 0, 0, l); gr.addColorStop(0, 'rgba(60,56,50,0.22)'); gr.addColorStop(1, 'rgba(60,56,50,0)'); g.fillStyle = gr; g.fillRect(x, 0, 14, l); } },
     office: (r) => { noise(r, 150, 0.02); each((x, y) => { glass(r, x + 1, y + 26, C - 2, 66, { mull: 2, curtain: false, frame: '#5a5e64' }); if (r() < 0.4) { m.fillStyle = 'rgba(0,0,0,0.45)'; m.fillRect(x, y + 26, C, 22 + r() * 30); } m.fillStyle = 'rgba(255,255,255,0.8)'; for (let q = 0; q < 3; q++) m.fillRect(x + 8 + q * 42, y + 30, 26, 3); box(x, y + 98, C, 3, 'rgba(0,0,0,0.25)'); box(x, y + 16, C, 4, 'rgba(255,255,255,0.18)'); }); },
     curtain: (r) => { noise(r, 96, 0.02); each((x, y) => { glass(r, x + 2, y + 4, C - 4, 100, { mull: 1, curtain: false, frame: '#3c434c' }); box(x, y + 106, C, 22, '#4a545e'); m.fillStyle = 'rgba(0,0,0,0.35)'; m.fillRect(x, y + 62, C, 46); m.fillStyle = '#fff'; m.fillRect(x + 14, y + 10, 40, 4); m.fillRect(x + 74, y + 10, 40, 4); }); },
-    tile: (r) => { noise(r, 176, 0.02); for (let y = 0; y < S; y += 8) box(0, y, S, 1, 'rgba(0,0,0,0.14)'); for (let x = 0; x < S; x += 16) box(x, 0, 1, S, 'rgba(0,0,0,0.10)'); each((x, y) => { const k = r(); glass(r, x + 20, y + 28, 88, 62, { mull: k < 0.5 ? 1 : 2, bar: k < 0.3 ? 0.7 : 0, frame: '#6a6c70' }); if (r() < 0.2) { m.fillStyle = 'rgba(0,0,0,0.3)'; m.fillRect(x + 20, y + 28, 88, 62); } }); },
+    tile: (r) => { noise(r, 176, 0.02); for (let y = 0; y < S; y += 4) box(0, y, S, 1, 'rgba(0,0,0,0.11)'); for (let x = 0; x < S; x += 8) box(x, 0, 1, S, 'rgba(0,0,0,0.07)'); /* 小口のタイル：約 19×10cm */ each((x, y) => { const k = r(); glass(r, x + 20, y + 28, 88, 62, { mull: k < 0.5 ? 1 : 2, bar: k < 0.3 ? 0.7 : 0, frame: '#6a6c70' }); if (r() < 0.2) { m.fillStyle = 'rgba(0,0,0,0.3)'; m.fillRect(x + 20, y + 28, 88, 62); } }); },
     stone: (r) => { noise(r, 184, 0.045, 1600); for (let y = 0; y < S; y += 21.33) { box(0, y, S, 1.6, 'rgba(0,0,0,0.22)'); } each((x, y, i, j) => { box(x + 4, y, 14, C, 'rgba(255,255,255,0.12)'); box(x + 110, y, 14, C, 'rgba(255,255,255,0.12)'); g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(x + 30, y + 20, 68, 92); glass(r, x + 40, y + 30, 48, 76, { mull: 1, bar: 0.3, frame: '#6e6250' }); if (j % 2) { g.fillStyle = '#c4c0b6'; g.beginPath(); g.moveTo(x + 28, y + 24); g.lineTo(x + 64, y + 8); g.lineTo(x + 100, y + 24); g.fill(); } box(x + 28, y + 110, 72, 6, 'rgba(255,255,255,0.35)'); box(x, y + 122, C, 6, 'rgba(255,255,255,0.22)'); }); },
     metal: (r) => { noise(r, 150, 0.03); for (let x = 0; x < S; x += 10) { box(x, 0, 4, S, 'rgba(0,0,0,0.20)'); box(x + 5, 0, 2, S, 'rgba(255,255,255,0.10)'); } for (let k = 0; k < 9; k++) { const x = r() * S, l = 60 + r() * 160; const gr = g.createLinearGradient(0, 0, 0, l); gr.addColorStop(0, 'rgba(96,58,34,0.4)'); gr.addColorStop(1, 'rgba(96,58,34,0)'); g.fillStyle = gr; g.fillRect(x, 0, 8 + r() * 16, l); } },
     factory: (r) => { noise(r, 146, 0.04); for (let x = 0; x < S; x += 8) box(x, 0, 2, S, 'rgba(0,0,0,0.18)'); each((x, y, i, j) => { if (j % 2 === 0) { glass(r, x + 8, y + 34, 112, 44, { mull: 4, bar: 0.5, curtain: false, frame: '#7a7c78' }); } else if (i === 2) { box(x + 14, y + 10, 100, 110, '#7e8488'); for (let q = y + 12; q < y + 118; q += 7) box(x + 14, q, 100, 2, 'rgba(0,0,0,0.3)'); } box(x, y + C - 4, C, 4, 'rgba(0,0,0,0.25)'); }); },
     brick: (r) => { g.fillStyle = '#6a4436'; g.fillRect(0, 0, S, S); for (let y = 0; y < S; y += 8) for (let x = ((y / 8) % 2) * 9 - 9; x < S; x += 18) { const v = r(); box(x + 1, y + 1, 16, 6, `rgb(${168 + v * 46},${92 + v * 30},${70 + v * 22})`); } each((x, y) => { g.fillStyle = '#d8cdb8'; g.beginPath(); g.arc(x + 64, y + 46, 27, Math.PI, 0); g.fill(); g.fillRect(x + 37, y + 46, 54, 62); g.fillStyle = '#1c1c20'; g.beginPath(); g.arc(x + 64, y + 46, 21, Math.PI, 0); g.fill(); g.fillRect(x + 43, y + 46, 42, 58); m.fillStyle = '#e8e8e8'; m.beginPath(); m.arc(x + 64, y + 46, 21, Math.PI, 0); m.fill(); m.fillRect(x + 43, y + 46, 42, 58); for (const q of [62, 0]) { box(x + 43 + (q ? 19 : 0), y + 26, q ? 3 : 0, 80, '#3a4a44'); } box(x + 43, y + 62, 42, 3, '#3a4a44'); box(x + 43, y + 84, 42, 3, '#3a4a44'); m.fillStyle = '#000'; m.fillRect(x + 62, y + 24, 3, 82); m.fillRect(x + 43, y + 62, 42, 3); m.fillRect(x + 43, y + 84, 42, 3); box(x + 33, y + 106, 62, 6, '#d8cdb8'); box(x, y + 118, C, 7, '#c8a890'); }); },
   };
-  if (!facadeData) for (const [name, L] of Object.entries(LAYER)) {
+  for (const [name, L] of Object.entries(LAYER)) {
+    if (L < facadeDone || L >= upTo) continue;
     m.fillStyle = '#000'; m.fillRect(0, 0, S, S); P[name](rng(100 + L * 17));
     const a = g.getImageData(0, 0, S, S).data, b = m.getImageData(0, 0, S, S).data, o = L * S * S * 4;
-    data.set(a, o); for (let k = 3; k < a.length; k += 4) data[o + k] = b[k - 3];
+    data.set(a, o); let s = L * 977 + 13; const am = L === 3 || !L ? 14 : L === 10 || L === 12 ? 9 : 6; // 吹き付けなどの細かい肌
+    for (let k = 3; k < a.length; k += 4) { data[o + k] = b[k - 3]; s = (s * 1103515245 + 12345) & 0x7fffffff; const v = (((s >> 16) & 255) / 255 - 0.5) * am; for (let c = 1; c < 4; c++) data[o + k - c] = Math.max(0, Math.min(255, data[o + k - c] + v)); }
   }
-  facadeData = data; const t = new THREE.DataArrayTexture(data, S, S, NL);
-  t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
-  return t;
+  facadeDone = upTo;
 }
 
 // ===== 店先と看板のアトラス（街ごとに 1 枚・2048×4096）=====

@@ -9,7 +9,7 @@ const TINT = {
   house: [0xe8dcc4, 0xd8d4cc, 0xc8b090, 0xe0e0dc, 0xb8a48c, 0xa8a49c, 0xd0c0a0, 0xc4ccd0, 0xb89880], roof: [0x5c5e64, 0x4a4240, 0x6a4a3a, 0x3e464e, 0x7a4a34, 0x50564c, 0x44484c],
   mansion: [0xd8cebc, 0xe4e0d8, 0xb89c80, 0xc8c8c8, 0xa88468, 0xd4c4a8, 0xb4bcc0], office: [0xc4ccd4, 0xd4d4d0, 0xa8b4c0, 0xb8b0a4, 0xd8dce0], tile: [0xd0c0a8, 0xb89478, 0xc8c8c4, 0xe0d8c8, 0x9a8878, 0xb0b8bc, 0xc09880], stone: [0xd8ccb0, 0xccc4b4, 0xe0d8c4, 0xc0b49c], metal: [0xa4b0b4, 0xc0c4c0, 0x8ea4a0, 0xb4a890, 0x9098a0, 0xc8ccc8], factory: [0xa8aca4, 0xb8b0a0, 0x98a4a0, 0xc0c4c0], brick: [0xffffff], curtain: [0xb8ccdc, 0xa8c4d0, 0xc8d0d8],
 };
-const CALM = [0xc9c0ae, 0xbdb6aa, 0xb3a690, 0xc6c4be, 0xa39a8c, 0x9b9892, 0xb8ab94, 0xaeb0ae, 0x8f877b]; // 実在データの家の壁：落ち着いた色
+const CALM = [0xd2cec4, 0xc9c0ae, 0xc2bdb4, 0xb3a690, 0xd4cfc2, 0xa8a296, 0x9b9892, 0xc4b8a2, 0xb4b8b8, 0x8f877b, 0xcac6be, 0x74706a, 0x7e6c5a]; // 実在データの家の壁：落ち着いた色
 const pick = (a, r) => a[Math.min(a.length - 1, Math.floor(r * a.length))];
 export function area(P) { let a = 0; for (let i = 0, n = P.length; i < n; i++) { const p = P[i], q = P[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; }
 // 一番長い辺に沿った外接の長方形
@@ -65,7 +65,8 @@ export function buildCity(kit, list) {
     const lit = B.lit ?? { house: 95, apart: 105, mansion: 112, office: 88, plainOffice: 70, curtain: 96, tile: 92, shophouse: 90, stone: 105, ware: 0, factory: 40, shed: 0, brick: 238 }[kind] * (0.8 + r2 * 0.45);
     let by = 0, bx2 = 0; if (box && (kind === 'mansion' || kind === 'apart')) { by = box.ux; bx2 = -box.uz; if (by < 0) { by = -by; bx2 = -bx2; } } // 南＝+z
     const layerOf = (e) => { if (h < 5.5 && !e.road && (kind === 'office' || kind === 'plainOffice' || kind === 'curtain')) return 'side'; switch (kind) {
-      case 'house': return r < 0.5 ? 'houseA' : 'houseB'; case 'apart': case 'mansion': { const d = e.nx * bx2 + e.nz * by; return e.l < 3.4 && m < 8 ? 'side' : d > 0.7 ? 'balcony' : d < -0.7 ? (r2 < 0.75 ? 'corridor' : 'balcony') : 'side'; }
+      case 'house': return r < 0.5 ? 'houseA' : r < 0.86 || (RL && !e.road) ? 'houseB' : RL ? 'tile' : 'houseB'; // 日本の戸建て：サイディング 5・モルタル 3.5・道側だけタイル 1.5
+      case 'apart': case 'mansion': { const d = e.nx * bx2 + e.nz * by; return e.l < 3.4 && m < 8 ? 'side' : d > 0.7 ? 'balcony' : d < -0.7 ? (r2 < 0.75 ? 'corridor' : 'balcony') : 'side'; }
       case 'office': case 'plainOffice': return r2 < 0.8 || e.road ? 'office' : 'side'; case 'curtain': return 'curtain'; case 'tile': case 'shophouse': return e.road || e.l < 3 ? 'tile' : r2 < 0.5 ? 'side' : 'tile'; case 'stone': return 'stone'; case 'ware': return 'metal'; case 'mall': return h > 13 ? 'office' : 'plain'; case 'shed': return 'metal'; case 'factory': return 'factory'; case 'brick': return 'brick'; default: return 'plain'; } };
     for (const e of E) {
       const { a, b, l, nx, nz } = e, ln = l < 1.5 ? 'plain' : layerOf(e), c = CELL[ln], bays = Math.max(1, Math.round(l / c[0])), fl = Math.max(1, RL ? Math.ceil(h / c[1] - 0.32) : Math.round(h / c[1])), u0 = Math.floor(hash(a[0], a[1]) * 60) * 4 + (ln === 'side' ? 1 : 0); g.e0 = LAYER[ln]; g.e2 = Math.min(255, ln === 'corridor' ? 235 : ln === 'side' && kind !== 'house' ? lit * 0.6 : lit); e.ln = ln;
