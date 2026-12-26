@@ -3,6 +3,7 @@
 //   道の網（Net）→ 路面・縁石・歩道・柵 → 区画線・横断歩道・停止線・矢印・信号 → 建物（cityBuild.js）→ 街灯・電柱・並木・駐車車両 → 空・星・海の映り込み
 import * as THREE from 'three';
 import { Chunks, hash } from './cityGeo.js';
+import { farCity } from './cityFar.js';
 import { roadTex, walkTex, groundTex, glowTex, facadeTex, shopAtlas, markTex, leafTex, netTex, shopSet, vsignUV, boardUV, PARK_BOARD } from './cityTex.js';
 import { districtOf } from '../data/cityDistricts.js';
 import { rng } from './world.js';
@@ -645,7 +646,7 @@ export class CityKit {
     const D = new THREE.Mesh(new THREE.SphereGeometry(2400, 32, 20), mat); D.frustumCulled = false; D.renderOrder = -10;
     const pos = [], c = [], r = rng(99); for (let i = 0; i < 900; i++) { const a = r() * Math.PI * 2, e = 0.1 + Math.pow(r(), 0.8) * 1.4, R = 2300, k = 0.25 + Math.pow(r(), 3) * 0.9; pos.push(Math.cos(a) * Math.cos(e) * R, Math.sin(e) * R, Math.sin(a) * Math.cos(e) * R); const w = r(), f = k * Math.min(1, 0.35 + e); c.push(f * (w < 0.2 ? 1 : 0.9), f * 0.92, f * (w > 0.6 ? 1 : 0.85)); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); this.stars = new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, size: 1.9, sizeAttenuation: false, fog: false, transparent: true, depthWrite: false })); this.stars.frustumCulled = false; this.stars.renderOrder = -9; D.add(this.stars);
-    this.scene.add(D); this.dome = D;
+    D.add(farCity(this.area)); this.scene.add(D); this.dome = D;
   }
   // 海：さざ波で揺れる暗い水面と、岸の明かり（街灯・ビル・観覧車など water に積んだ物）の縦長の映り込み
   sea() {
