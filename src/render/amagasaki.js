@@ -267,7 +267,7 @@ export class AmagasakiWorld {
     this.kit.tick('parks'); const K = this.kit;
     const parks = [[AMA_PLACES.shioePark.x + 25, AMA_PLACES.shioePark.z - 20, 62], [AMA_PLACES.chikamatsu.x, AMA_PLACES.chikamatsu.z, 58], [AMA_LM.kamisakabe_w_park[0], AMA_LM.kamisakabe_w_park[1] + 10, 45],
       [AMA_PLACES.ryokuyu.x, AMA_PLACES.ryokuyu.z, 52], [AMA_PLACES.inori.x, AMA_PLACES.inori.z, 34]];
-    for (const [x, z, r] of parks) { const g = K.C.at('terr', x, z), k = g.n; g.need(33, 96); g.rgb(0x4c6038); g.v(x, -0.05, z, 0, 1, 0, x / 9, z / 9); for (let i = 0; i < 32; i++) { const a = (i / 32) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; g.v(px, -0.05, pz, 0, 1, 0, px / 9, pz / 9); } for (let i = 0; i < 32; i++) g.i3(k, k + 1 + ((i + 1) % 32), k + 1 + i); }
+    for (const [x, z, r] of parks) { const g = K.C.at('terr', x, z), k = g.n; g.need(33, 96); g.rgb(0x6f8c4c); g.v(x, -0.05, z, 0, 1, 0, x / 9, z / 9); for (let i = 0; i < 32; i++) { const a = (i / 32) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; g.v(px, -0.05, pz, 0, 1, 0, px / 9, pz / 9); } for (let i = 0; i < 32; i++) g.i3(k, k + 1 + ((i + 1) % 32), k + 1 + i); }
     // 公園の中には駐車場や物置を置かない
     for (const [x, z, r] of parks) for (let a = -r; a <= r; a += 2) for (let b = -r; b <= r; b += 2) if (a * a + b * b < r * r && !(K.look(x + a, z + b) & 18)) K.mark(x + a, z + b, 8);
     const trees = [];

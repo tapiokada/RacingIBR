@@ -73,5 +73,6 @@ export function buildStation(K, scene, platforms) {
 }
 // 駅前の印：木・駐車場・家を置かない（道の上は除く）
 export function markStation(K) {
+  for (let x = 176; x <= 218; x += 2) for (let z = 812; z <= 858; z += 2) if (!(K.look(x, z) & 18)) K.mark(x, z, 8); // 出発の画面で駅を木がかくさないように
   for (let x = 200; x <= 270; x += 2) for (let z = 806; z <= 846; z += 2) if (!(K.look(x, z) & 18)) K.mark(x, z, 8); for (let a = A0 - 3; a <= A1 + 5; a += 1.5) for (let b = -7; b <= DEP + 1; b += 1.5) { const p = P(a, b); if (!(K.look(...p) & 2)) K.mark(...p, b > -1 ? 9 : 8); } for (let a = S0; a <= S1 + 12; a += 1.5) for (let b = DEP; b <= SB + 4; b += 1.5) { const p = P(a, b); if (!(K.look(...p) & 2)) K.mark(...p, 8); }
 }

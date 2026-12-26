@@ -848,10 +848,12 @@ export class YokohamaWorld {
     const facing = (P) => { const c = this.nearCourse(P.x, P.z); return Math.atan2(c.x - P.x, c.z - P.z); };
     // 海沿いの公園：芝生・並木・水辺の柵と街灯
     {
-      const green = new DMerge(), r = rng(41), trees = [], lamps = [];
+      const r = rng(41), trees = [], lamps = [];
       const edge = [[-9785, 24805], [-9700, 24840], [-9590, 24890], [-9480, 24950], [-9395, 25010]];
-      green.dribbon(edge, 26, (i, x, z) => yokoH(x, z) + 0.02, { off: 30 });
-      S.add(green.mesh(new THREE.MeshLambertMaterial({ color: 0x1d3a22 })));
+      { // 芝生：4m のます目で地面に沿わせ、車道・歩道・水面にはかけない
+        const K = this.kit, inL = (x, z) => { for (let k = 0; k < edge.length - 1; k++) { const [ax, az] = edge[k], [bx, bz] = edge[k + 1], l = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / l, tz = (bz - az) / l, u = (x - ax) * tx + (z - az) * tz, v = -(x - ax) * tz + (z - az) * tx; if (u >= -1 && u <= l + 1 && v > 4 && v < 56) return true; } return false; }, H = new Map(), hy = (x, z) => { const k = x * 65536 + z; let v = H.get(k); if (v === undefined) H.set(k, (v = yokoH(x, z) + 0.035)); return v; };
+        for (let x = -9812; x < -9380; x += 4) for (let z = 24800; z < 25064; z += 4) { if (!inL(x + 2, z + 2)) continue; let ok = true; for (const [a, b] of [[0.4, 0.4], [3.6, 0.4], [0.4, 3.6], [3.6, 3.6]]) if (K.look(x + a, z + b) & 6 || wetAt(x + a, z + b)) ok = false; if (!ok || K.onAny(x + 2, z + 2, 4.6, hy(x, z))) continue; const g = K.C.at('cover', x, z); g.rgb(0x7fa055, 0.9 + 0.2 * hash(x, z)); g.quad(x, hy(x, z), z, x + 4, hy(x + 4, z), z, x + 4, hy(x + 4, z + 4), z + 4, x, hy(x, z + 4), z + 4, 0, 1, 0, x * 0.14, z * 0.14, (x + 4) * 0.14, (z + 4) * 0.14); }
+      }
       for (let k = 0; k < edge.length - 1; k++) for (let t = 0; t < 1; t += 0.08) {
         const x = edge[k][0] + (edge[k + 1][0] - edge[k][0]) * t, z = edge[k][1] + (edge[k + 1][1] - edge[k][1]) * t;
         const dx = edge[k + 1][0] - edge[k][0], dz = edge[k + 1][1] - edge[k][1], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l;
@@ -864,7 +866,9 @@ export class YokohamaWorld {
       const m = new THREE.Matrix4();
       lamps.forEach(([x, z], i) => { const y = yokoH(x, z); m.makeTranslation(x, y, z); pl.setMatrixAt(i, m); m.makeTranslation(x, y + 4.2, z); lm.setMatrixAt(i, m); });
       S.add(lm, pl);
-      this.sign(L.park.name, L.park.x + 60, yokoH(L.park.x + 60, L.park.z + 50) + 3, L.park.z + 50, facing({ x: L.park.x + 60, z: L.park.z + 50 }), 12, 1.6, '#dfffe0', 'rgba(10,40,20,0.92)', '#3ddc6a');
+{ // 公園の名前の板（芝生の中・道から離して・柱つき）
+        const x = L.park.x + 48, z = L.park.z + 14, y = yokoH(x, z), a = facing({ x, z }), g = this.kit.C.at('tree', x, z); this.sign(L.park.name, x, y + 1.9, z, a, 7, 1.1, '#dfffe0', 'rgba(10,40,20,0.96)', '#3ddc6a'); g.rgb(0x5a4632); g.box(x - Math.sin(a) * 0.12, y - 0.2, z - Math.cos(a) * 0.12, 7.4, 2.8, 0.12, a); for (const s of [-1, 1]) g.box(x + Math.cos(a) * s * 3.5 - Math.sin(a) * 0.1, y - 0.3, z - Math.sin(a) * s * 3.5 - Math.cos(a) * 0.1, 0.35, 3.2, 0.35, a);
+      }
     }
     this.buildShip();
     this.buildHarborTower();
