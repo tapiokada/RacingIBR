@@ -236,7 +236,7 @@ export class CityKit {
   // 土のコースの薄い轍（左右 1 本ずつ）と、両端の石灰の線（とびとび）
   ruts(L) {
     const C = this.C, at = (i, o) => { const p = L.P[i], x = p[0] + L.nx[i] * o, z = p[1] + L.nz[i] * o; return [x, this.hy(L, i, x, z) + 0.034, z]; };
-    for (let i = 0; i < L.n - 1; i++) for (const [o, w, m, c] of [...(this.real ? [] : [[-0.8, 0.22, 'terr', RUT], [0.8, 0.22, 'terr', RUT]]), ...(i % 2 ? [] : [[-1, 0.05, 'paint', LIME], [1, 0.05, 'paint', LIME]])]) {
+    for (let i = 0; i < L.n - 1; i++) for (const [o, w, m, c] of [...(this.real ? [] : [[-0.8, 0.22, 'terr', RUT], [0.8, 0.22, 'terr', RUT]]), ...(i % 4 ? [] : [[-1, 0.05, 'paint', LIME], [1, 0.05, 'paint', LIME]])]) {
       const e = Math.abs(o) === 1 && m === 'paint', a = e ? o * (L.P[i][2] + EDGE - 0.25) : o, b = e ? o * (L.P[i + 1][2] + EDGE - 0.25) : o, g = C.at(m, L.P[i][0], L.P[i][1]); g.rgb(c); g.quad(...at(i, a - w), ...at(i, a + w), ...at(i + 1, b + w), ...at(i + 1, b - w), 0, 1, 0);
     }
   }
