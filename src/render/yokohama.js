@@ -421,8 +421,8 @@ export class YokohamaWorld {
   constructor(renderer, area = 'yokohama') {
     this.area = area;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x060914);
-    this.scene.fog = new THREE.Fog(0x0a1020, 160, 2200);
+    this.scene.background = new THREE.Color(0x241f2c);
+    this.scene.fog = new THREE.Fog(0x1c1822, 200, 2300);
     const pm = new THREE.PMREMGenerator(renderer);
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.3;
@@ -443,7 +443,7 @@ export class YokohamaWorld {
     });
     K.red = (x, y, z) => this.blink.push(this.redLight(x, y, z));
     K.onLot = (p, rot, n, q) => this.lotSign(p, rot, n, q);
-    S.add(new THREE.HemisphereLight(0xb2b4be, 0x4c463e, 1.6));
+    S.add(new THREE.HemisphereLight(0xb2b4be, 0x5a5248, 2.1));
     const moon = new THREE.DirectionalLight(0xc4ccdf, 0.42); moon.position.set(-300, 500, -200); S.add(moon);
     this.buildTerrain();
     K.surfaces(); K.junctions();
