@@ -3,10 +3,18 @@ import { el } from './ui.js';
 import { KeyGuide } from './guide.js';
 import { NODES, AREAS } from '../data/map.js';
 import { sideProximity, drawRadar, radarSetting } from './radar.js';
+import { CITY_SPANS, ROUTE_COL } from './cityMap.js';
 
 // 左下のマップの拡大率（全モード共通）
 // 段階 lv の倍率は 2^lv（×1 は常に全体）。段階の数はマップの広さで変わる（×8 まで、それでも一辺 250m より広ければさらに倍に）
 let mapZoomLv = 0, mapLevels = 4;
+let cityLv = 0; // 街（南横浜・尼崎。setMapCity）の段階：CITY_SPANS（0＝自車のまわり約1.2km → 600m → 300m → 全体）
+export function setCityZoomLevel(lv) { cityLv = Math.max(0, Math.min(CITY_SPANS.length - 1, lv | 0)); return cityLv; }
+// 「マップの拡大率」キー：今のマップに合う段階を1つ進めて、設定に入れる
+export function stepMapZoom(hud, settings) {
+  if (hud?.city) settings.mapZoomCity = setCityZoomLevel((cityLv + 1) % CITY_SPANS.length);
+  else settings.mapZoomLv = nextMapZoomLevel();
+}
 export function setMapZoomLevel(lv) { mapZoomLv = Math.max(0, Math.min(7, lv | 0)); return mapZoomLv; }
 // キーで次の段階へ（今のマップの最後の段階の次は ×1）
 // マップの向き：'north'＝北が上、'heading'＝進行方向が上
@@ -59,7 +67,7 @@ export class Hud {
   setLegend(items, key = 'M') {
     this.legend?.remove();
     this.legendFull = el('div', { class: 'legend-full' }, ...items.map(([c, t, k = 'dot']) => el('div', {}, el('i', { class: k, style: k === 'ring' ? { borderColor: c } : { background: c } }), t)));
-    this.legendMini = el('div', { class: 'legend-mini' }, `凡例：${key}（マップを拡大）`);
+    this.legendMini = el('div', { class: 'legend-mini' }, this.city ? `${key}：マップの範囲` : `凡例：${key}（マップを拡大）`);
     this.legend = el('div', { class: 'hud-legend' }, this.legendFull, this.legendMini);
     this.legendT = 0;
     this.root.appendChild(this.legend);
@@ -68,7 +76,7 @@ export class Hud {
   updateLegend(dt) {
     if (!this.legend) return;
     this.legendT += dt;
-    const full = legendMode === 'always' || (legendMode === 'auto' && (this.legendT < LEGEND_SECONDS || mapZoomLv > 0));
+    const full = legendMode === 'always' || (legendMode === 'auto' && (this.legendT < LEGEND_SECONDS || (!this.city && mapZoomLv > 0)));
     this.legend.style.display = legendMode === 'off' ? 'none' : '';
     this.legend.classList.toggle('mini', !full);
   }
@@ -205,6 +213,8 @@ export class Hud {
   // ミニマップ
   // 拡大率（全モード共通。走行中に「マップの拡大率」キーで切り替え、設定に保存）：×1 は常にマップ全体。×2 以上は自車を中心に、全体の表示をその倍率で拡大
   // 向き（「マップの向き」キー・共通設定）：北が上／進行方向が上（自車の向きに合わせて回す。×1 は全体を回しても枠に収まる大きさ）
+  // 街（南横浜・尼崎）の地図（ui/cityMap.js の CityMap）：最初は自車のまわり約1.2km。this.mapRoute：道順の [[x,z],...]、this.mapCur：今走っているコース
+  setMapCity(city) { this.city = city; this.mapLines = null; this.course = null; this.roads = []; this.mapBounds = null; }
   setMapCourse(path, area = 'west') { this.course = path; this.roads = AREAS[area].roads; this.mapBounds = null; }
   // 任意の折れ線群（首都高のネットワークなど）。[[x,z],...] の配列
   setMapLines(lines) { this.mapLines = lines; this.course = null; this.roads = []; this.mapBounds = null; }
@@ -227,6 +237,8 @@ export class Hud {
     const W = 240, H = 240;
     c.setTransform(2, 0, 0, 2, 0, 0);
     c.clearRect(0, 0, W, H);
+    const city = this.city;
+    if (city && !this.mapBounds) { const [x0, z0, x1, z1] = city.bounds; this.mapBounds = { sc: (W - 20) / Math.max(x1 - x0, z1 - z0), scR: (W - 10) / Math.hypot(x1 - x0, z1 - z0), cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 }; }
     if (!this.mapBounds) {
       let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
       const pts = this.mapLines ? this.mapLines.flat().map(([x, z]) => ({ x, z })) : this.course ? Array.from({ length: this.course.n }, (_, i) => ({ x: this.course.x[i], z: this.course.z[i] })) : this.roads.flatMap((r) => r.nodes.map((id) => NODES[id]));
@@ -251,19 +263,30 @@ export class Hud {
     let sc = heading ? this.mapBounds.scR : this.mapBounds.sc;
     const whole = Math.min(W, H) / sc;
     mapLevels = Math.max(4, Math.min(8, Math.ceil(Math.log2(Math.max(1, whole / 250))) + 1));
-    const kz = 2 ** Math.min(mapZoomLv, mapLevels - 1);
-    const centered = kz > 1 && self;
-    if (centered) sc *= kz;
+    const kz = 2 ** Math.min(mapZoomLv, mapLevels - 1), citySpan = city ? CITY_SPANS[cityLv] : 0;
+    const centered = (city ? citySpan > 0 : kz > 1) && self;
+    if (centered) sc = city ? W / citySpan : sc * kz;
     const px = centered ? self.x : this.mapBounds.cx, pz = centered ? self.z : this.mapBounds.cz; // 画面の中心に来る点
     const cr = Math.cos(rot), sr = Math.sin(rot);
     const P = (x, z) => { const dx = (x - px) * sc, dy = (z - pz) * sc; return [W / 2 + dx * cr - dy * sr, H / 2 + dx * sr + dy * cr]; };
     c.save();
     c.beginPath(); c.roundRect(0, 0, W, H, 14); c.clip();
     const lw = centered ? Math.max(4, 9 * sc) : 4; // 拡大時は実際の道幅に近い太さ
-    c.fillStyle = 'rgba(5,10,20,0.6)';
+    c.fillStyle = city ? 'rgba(12,20,34,0.88)' : 'rgba(5,10,20,0.6)'; // 街の地図は地形を塗るので、うしろの景色が透けないように
     c.beginPath(); c.roundRect(0, 0, W, H, 14); c.fill();
     c.lineCap = 'round'; c.lineJoin = 'round';
-    if (this.mapLines) {
+    if (city) {
+      city.draw(c, px, pz, sc, rot, this.mapCur || null);
+      if (this.mapRoute) { // 道順
+        const path = () => { c.beginPath(); this.mapRoute.forEach(([x, z], i) => { const [qx, qy] = P(x, z); i ? c.lineTo(qx, qy) : c.moveTo(qx, qy); }); c.stroke(); };
+        c.strokeStyle = 'rgba(30,20,0,0.9)'; c.lineWidth = centered ? 7.5 : 5; path();
+        c.strokeStyle = ROUTE_COL; c.lineWidth = centered ? 4.5 : 3; path();
+      }
+      if (centered && citySpan >= 600) { // 地区名（薄く）
+        c.font = 'bold 12px sans-serif'; c.textAlign = 'center'; c.lineWidth = 2.5; c.strokeStyle = 'rgba(5,10,20,0.75)'; c.fillStyle = 'rgba(160,214,255,0.85)';
+        for (const D of city.names) { const [x, y] = P(D.x, D.z); if (x < 18 || x > W - 18 || y < 12 || y > H - 18 || Math.hypot(x - W / 2, y - H / 2) < 22) continue; c.strokeText(D.name, x, y); c.fillText(D.name, x, y); }
+      }
+    } else if (this.mapLines) {
       c.strokeStyle = 'rgba(200,220,255,0.8)'; c.lineWidth = Math.max(2, lw * 0.6);
       for (const L of this.mapLines) { c.beginPath(); L.forEach(([x, z], i) => { const [px, py] = P(x, z); i ? c.lineTo(px, py) : c.moveTo(px, py); }); c.stroke(); }
     } else if (this.course && this.course.open) {
@@ -311,12 +334,12 @@ export class Hud {
           c.strokeStyle = p.color; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke();
           c.fillStyle = p.color; c.beginPath(); c.arc(x, y, 3, 0, Math.PI * 2); c.fill();
         }
-        c.fillStyle = '#ffd08a'; c.font = 'bold 10px sans-serif'; c.textAlign = 'center'; c.fillText(p.label, Math.max(16, Math.min(W - 16, x)), y > 20 ? y - 12 : y + 20);
+        c.fillStyle = '#ffd08a'; c.font = `bold ${city ? 12 : 10}px sans-serif`; c.textAlign = 'center'; const lm = city ? c.measureText(p.label).width / 2 + 5 : 16; if (city) { c.lineWidth = 3; c.strokeStyle = 'rgba(5,10,20,0.85)'; c.strokeText(p.label, Math.max(lm, Math.min(W - lm, x)), y > 20 ? y - 12 : y + 20); } c.fillText(p.label, Math.max(lm, Math.min(W - lm, x)), y > 20 ? y - 12 : y + 20);
         continue;
       }
       c.fillStyle = p.color; c.beginPath(); c.arc(x, y, 6, 0, Math.PI * 2); c.fill();
       if (p.ring) { c.strokeStyle = '#ffd54a'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 10, 0, Math.PI * 2); c.stroke(); } // 手がかりの依頼（B7。噂の相手と同じ黄色の輪）
-      c.fillStyle = '#fff'; c.font = 'bold 10px sans-serif'; c.textAlign = 'center'; c.fillText(p.label, x, y - (p.ring ? 13 : 9));
+      c.fillStyle = '#fff'; c.font = `bold ${city ? 12 : 10}px sans-serif`; c.textAlign = 'center'; if (city) { c.lineWidth = 3; c.strokeStyle = 'rgba(5,10,20,0.85)'; c.strokeText(p.label, x, y - (p.ring ? 13 : 9)); } c.fillText(p.label, x, y - (p.ring ? 13 : 9));
     }
     // 重なったときは、倒した相手がいちばん奥・未対戦が手前。自車（self）は最後に、大きく白い縁取りで
     const ord = (k) => (k.self ? 3 : k.color === MAP_COLORS.fresh ? 2 : k.color === MAP_COLORS.defeated ? 0 : 1);
@@ -337,11 +360,12 @@ export class Hud {
       c.fillStyle = '#dde'; c.font = 'bold 8px sans-serif'; c.textAlign = 'center'; c.fillText('N', 0, 8);
       c.restore();
     }
+    if (city && !centered) { c.fillStyle = 'rgba(220,230,255,0.75)'; c.font = '10px sans-serif'; c.textAlign = 'left'; c.fillText('街の全体', 10, H - 8); }
     if (centered) {
       // 表示している範囲（一辺の長さ）と倍率
       const span = Math.min(W, H) / sc, m = span >= 1000 ? `${(span / 1000).toFixed(span >= 10000 ? 0 : 1)}km` : `${Math.round(span / 10) * 10}m`;
       c.fillStyle = 'rgba(220,230,255,0.75)'; c.font = '10px sans-serif'; c.textAlign = 'right';
-      c.fillText(`×${kz}　${m}`, W - 10, H - 8);
+      if (city) { c.textAlign = 'left'; c.fillText(`幅 ${m}`, 10, H - 8); } else c.fillText(`×${kz}　${m}`, W - 10, H - 8);
     }
     c.restore();
   }

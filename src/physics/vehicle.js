@@ -443,8 +443,10 @@ export class Vehicle {
       loads[i] = F;
     }
     // スタビライザー
-    const aF = this.wheels[0].arb * (comp[0] - comp[1]);
-    const aR = this.wheels[2].arb * (comp[2] - comp[3]);
+    // 片輪だけ高い路面に当たり、もう片輪が宙にある（何 m も離れている）とき、差をそのまま使うと車が打ち上げられるので、伸び側は 0.5m まで
+    const dr = (c) => (c < -0.5 ? -0.5 : c);
+    const aF = this.wheels[0].arb * (dr(comp[0]) - dr(comp[1]));
+    const aR = this.wheels[2].arb * (dr(comp[2]) - dr(comp[3]));
     loads[0] += aF; loads[1] -= aF; loads[2] += aR; loads[3] -= aR;
     for (let i = 0; i < 4; i++) { if (loads[i] < 0) loads[i] = 0; sumN += loads[i]; }
     this.bottom = bump;

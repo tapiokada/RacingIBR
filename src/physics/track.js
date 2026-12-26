@@ -93,8 +93,14 @@ export class Corridor {
 }
 
 // 車両を壁から押し戻す
+// 発散の保護：1回の計算で押し戻すのは合わせて WALL_PUSH m まで、壁は車の運動エネルギーを増やさない。
+// 深くめり込んだとき（高い所から落ちた・狭いすき間で6つの角が互いに押し合う）に、腕の長さと速さが毎回増えて座標が NaN になるのを防ぐ
+const WALL_PUSH = 1.5;
+const energyOf = (c) => (c.m * (c.vu * c.vu + c.vv * c.vv) + c.Iz * c.w * c.w) / 2;
 export function resolveWalls(car, corridor) {
   let hit = 0;
+  if (!Number.isFinite(car.x + car.z + car.h + car.vu + car.vv + car.w)) return 0; // 壊れた値は広げない（session.js の watchdog が直前の位置へ戻す）
+  const x0 = car.x, z0 = car.z, e0 = energyOf(car);
   // 高さの目安は車の下の路面（跳ねて車体が浮いていても自分の路面を別の高さと取り違えない）
   if (corridor.leveled) corridor.levelY = car.yr && Number.isFinite(car.gy) && Math.abs(car.y - car.gy) < 6 ? car.gy : car.y;
   for (const [px, pz] of car.corners()) {
@@ -106,6 +112,9 @@ export function resolveWalls(car, corridor) {
       hit += imp;
     }
   }
+  const px = car.x - x0, pz = car.z - z0, p = Math.hypot(px, pz);
+  if (p > WALL_PUSH) { car.x = x0 + (px * WALL_PUSH) / p; car.z = z0 + (pz * WALL_PUSH) / p; }
+  if (hit > 0) { const e1 = energyOf(car); if (e1 > e0) { const k = Math.sqrt(e0 / e1); car.vu *= k; car.vv *= k; car.w *= k; } }
   return hit;
 }
 

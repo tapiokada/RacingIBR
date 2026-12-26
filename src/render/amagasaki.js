@@ -7,8 +7,10 @@ import { Corridor } from '../physics/track.js';
 import { canvasTex, textSprite, signMat, rng } from './world.js';
 import { CityKit } from './cityDetail.js';
 import { buildCity } from './cityBuild.js';
+import { buildRails } from './cityRail.js';
 import { hash } from './cityGeo.js';
 import { districtOf } from '../data/cityDistricts.js';
+import { citySpot } from '../physics/cityspot.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 export const AMA_LM = AMA.landmarks;
@@ -104,7 +106,8 @@ let medY = null, medP = null;
 // 跨線橋の上の分離帯は位置が路面の中心線とそろわないので使わない（地上の分離帯だけ）
 const medians = () => medP || (medP = AMA.medians.filter((P) => P.every(([x, z]) => roadY(x, z) < 0.05)));
 const medianYs = () => medY || (medY = medians().map((P) => P.map(() => 0)));
-const junctionDiscs = () => AMA.junctions.filter(([x, z]) => !AMA.roads.some((R) => R.p.some((q) => elevated(q) && Math.hypot(q[0] - x, q[1] - z) < 3)));
+// pads：TIME ATTACK のコースが曲がり角の内側を通る所の隅切り（tools/amagasaki_smooth.mjs。交差点ではない）
+const junctionDiscs = () => [...AMA.junctions, ...(AMA.pads || [])].filter(([x, z]) => !AMA.roads.some((R) => R.p.some((q) => elevated(q) && Math.hypot(q[0] - x, q[1] - z) < 3)));
 export function amagasakiCorridor() {
   if (corrCache) return corrCache;
   const segs = [], obs = [];
@@ -132,6 +135,7 @@ export function amagasakiCorridor() {
   // 立体交差：今の路面と高さが LEVEL_TOL 以内の路面だけ走れる（区間は約3m なので坂の途中でも隣の区間とは 0.3m 以内。
   // 側道と跨線橋の坂は、坂の高さが LEVEL_TOL を超えた所から別の路面＝境目は壁）
   c.leveled = true; c.levelTol = LEVEL_TOL;
+  c.city = true; // リセットの置き方（physics/cityspot.js）
   return (corrCache = c);
 }
 // 跨線橋の路面の高さ（Vehicle の ground）。refY＝車体の高さに近い路面を選び、なければ地面（0）
@@ -178,6 +182,12 @@ export function amaNearestRoad(x, z) {
   }
   const { R, i } = best, a = R.p[Math.max(0, i - 2)], b = R.p[Math.min(R.p.length - 1, i + 2)];
   return { d: best.d, x: R.p[i][0], z: R.p[i][1], hw: R.p[i][2], h: Math.atan2(b[0] - a[0], b[1] - a[1]) };
+}
+
+// 出発地点：一番近い道の左車線の中央（決め方は physics/cityspot.js。リセットと同じ）
+export function amaSpawn(x, z, flip = false) {
+  const p = amaNearestRoad(x, z), q = citySpot(amagasakiCorridor(), { x: p.x, z: p.z, y: 0, h: p.h + (flip ? Math.PI : 0) }, { ahead: 45 });
+  return { ...p, x: q.x, z: q.z, h: q.h, y: q.y ?? 0 };
 }
 
 export class AmagasakiWorld {
@@ -270,42 +280,8 @@ export class AmagasakiWorld {
 
   addTrees(list) { for (const [x, z, h] of list) if (!(this.kit.look(x, z) & 65)) this.kit.tree(x, z, h, -0.1); }
 
-  // ---- 鉄道（地上：バラスト・枕木の色・レール・架線）と、地上の道と交わる所の踏切（警報機・遮断機は上げたまま）----
-  buildRails() {
-    const K = this.kit, C = K.C, c = this.corridor; K.tick('rails'); let along = 0; this.crossings = [];
-    const onRoad = (x, z) => { if (!(K.look(x, z) & 16)) return false; c.levelY = 0; return c.query(x, z).d < 0.2; };
-    for (const R of AMA.rails) for (let i = 0; i < R.length - 1; i++) {
-      const [ax, az] = R[i], [bx, bz] = R[i + 1], l = Math.hypot(bx - ax, bz - az); if (l < 0.1) continue; const tx = (bx - ax) / l, tz = (bz - az) / l, nx = -tz, nz = tx, n = Math.max(1, Math.ceil(l / 6));
-      for (let k = 0; k < n; k++) {
-        const d0 = (l * k) / n, d1 = (l * (k + 1)) / n, x0 = ax + tx * d0, z0 = az + tz * d0, x1 = ax + tx * d1, z1 = az + tz * d1, on = onRoad((x0 + x1) / 2, (z0 + z1) / 2) || onRoad(x0, z0) || onRoad(x1, z1), y = on ? 0.05 : 0.06, g = C.at('walk', x0, z0), S2 = C.at('two', x0, z0), q = (G, o, w, h) => G.quad(x0 + nx * (o - w), h, z0 + nz * (o - w), x0 + nx * (o + w), h, z0 + nz * (o + w), x1 + nx * (o + w), h, z1 + nz * (o + w), x1 + nx * (o - w), h, z1 + nz * (o - w), 0, 1, 0, 0, d0 * 0.8, 2, d1 * 0.8);
-        if (!on) { g.rgb(0x6e6257); q(g, 0, 1.9, y); } S2.rgb(0xaab0b6); for (const o of [-0.72, 0.72]) q(S2, o, 0.05, on ? 0.052 : 0.2);
-        if (Math.floor((along + d1) / 45) > Math.floor((along + d0) / 45)) { const x = x0 + nx * 2.7, z = z0 + nz * 2.7; if (!onRoad(x, z) && !(K.look(x, z) & 1)) { const p = C.at('tree', x, z); p.rgb(0x7c7e80); p.cyl(x, 0, z, 0.16, 0.13, 7.4, 6); p.beam(x, 6.6, z, x - nx * 3.4, 6.9, z - nz * 3.4, 0.09); p.beam(x, 7.3, z, x - nx * 3.0, 6.9, z - nz * 3.0, 0.06); } }
-      }
-      along += l; const wk = Math.floor(ax / 300) + ',' + Math.floor(az / 300); if (!K.wires.has(wk)) K.wires.set(wk, []); K.wires.get(wk).push(ax, 5.6, az, bx, 5.6, bz, ax, 6.6, az, bx, 6.6, bz);
-    }
-    // 踏切：道の線と線路の交点を道ごとにまとめる（並んだ線路は 1 つの踏切）
-    const near = new Set(); for (const R of AMA.rails) for (let j = 0; j < R.length - 1; j++) { const a = R[j], b = R[j + 1], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10); for (let k = 0; k <= n; k++) { const gx = Math.floor((a[0] + ((b[0] - a[0]) * k) / (n || 1)) / 20), gz = Math.floor((a[1] + ((b[1] - a[1]) * k) / (n || 1)) / 20); for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) near.add((gx + u) * 7919 + gz + v); } }
-    for (const L of K.net.links) {
-      const X = []; for (let i = 0; i < L.n - 1; i++) { if (L.up[i] || L.up[i + 1]) continue; const p = L.P[i], q = L.P[i + 1]; if (!near.has(Math.floor(p[0] / 20) * 7919 + Math.floor(p[1] / 20)) && !near.has(Math.floor(q[0] / 20) * 7919 + Math.floor(q[1] / 20))) continue; const rx = q[0] - p[0], rz = q[1] - p[1]; for (const R of AMA.rails) for (let j = 0; j < R.length - 1; j++) { const a = R[j], b = R[j + 1], sx = b[0] - a[0], sz = b[1] - a[1], D = rx * sz - rz * sx; if (Math.abs(D) < 1e-6) continue; const t = ((a[0] - p[0]) * sz - (a[1] - p[1]) * sx) / D, u = ((a[0] - p[0]) * rz - (a[1] - p[1]) * rx) / D; if (t >= 0 && t < 1 && u >= 0 && u < 1) X.push(L.s[i] + t * (L.s[i + 1] - L.s[i])); } }
-      X.sort((a, b) => a - b); for (let i = 0; i < X.length;) { let j = i; while (j + 1 < X.length && X[j + 1] - X[j] < 22) j++; this.crossing(L, X[i], X[j]); i = j + 1; }
-    }
-  }
-  crossing(L, s0, s1) {
-    const K = this.kit, C = K.C, m = K.net.at(L, (s0 + s1) / 2), I = AMA_PLACES.inori; if (Math.hypot(m.x - I.x, m.z - I.z) < 110) return; this.crossings.push([m.x, m.z]);
-    { const g = C.at('paint', m.x, m.z); g.rgb(0x8a7a64); for (let s = s0 - 1.9; s < s1 + 1.9; s += 0.62) K.strip(g, L, s, s + 0.5, -m.hw, m.hw); } // 踏切板
-    for (const [s, f] of [[s0 - 4.2, 1], [s1 + 4.2, -1]]) { // f：線路へ向かう向き
-      if (s < 0.5 || s > L.len - 0.5) continue; const p = K.net.at(L, s), fx = p.nz * f, fz = -p.nx * f, st = C.at('paint', p.x, p.z); st.rgb(0xe4e2d8); if (f > 0) K.strip(st, L, s - 1.2, s - 0.8, -p.hw + 0.3, 0); else K.strip(st, L, s + 0.8, s + 1.2, 0, p.hw - 0.3);
-      for (const sd of [-1, 1]) {
-        const o = p.hw + EDGE + 0.75, x = p.x + p.nx * sd * o, z = p.z + p.nz * sd * o; this.corridor.levelY = 0; if (this.corridor.query(x, z).d < 0.2) continue;
-        const g = C.at('tree', x, z), e = C.at('glow', x, z), rot = Math.atan2(-fx, -fz); for (let k = 0; k < 6; k++) { g.rgb(k % 2 ? 0x18181a : 0xe8b010); g.cyl(x, k * 0.7, z, 0.1, 0.1, 0.7, 7); }
-        const bx = x - fx * 0.12, bz = z - fz * 0.12; for (const a of [0.78, -0.78]) { for (let k = 0; k < 6; k++) { const t0 = (k / 6 - 0.5) * 1.5, t1 = ((k + 1) / 6 - 0.5) * 1.5, ca = Math.cos(a), sa = Math.sin(a); g.rgb(k % 2 ? 0x18181a : 0xf0c020); g.beam(bx + p.nx * t0 * ca, 3.7 + t0 * sa, bz + p.nz * t0 * ca, bx + p.nx * t1 * ca, 3.7 + t1 * sa, bz + p.nz * t1 * ca, 0.16, 0.05); } }
-        for (const k of [-0.42, 0.42]) { g.rgb(0x141416); g.cyl(x + p.nx * k, 2.55, z + p.nz * k, 0.21, 0.21, 0.42, 8, true); e.rgb(0x5a0c08); e.blob(x + p.nx * k - fx * 0.2, 2.76, z + p.nz * k - fz * 0.2, 0.13, 0.13, 0.13, 1, 1, 7, 4); }
-        // 遮断機：竿は上げたまま
-        const gx = x + fx * 0.8, gz = z + fz * 0.8; g.rgb(0xe8b010); g.box(gx, 0, gz, 0.5, 1.15, 0.5, rot); for (let k = 0; k < 8; k++) { g.rgb(k % 2 ? 0x18181a : 0xf0c020); const h0 = 1 + k * 0.72, i0 = k * 0.05; g.beam(gx - p.nx * sd * i0, h0, gz - p.nz * sd * i0, gx - p.nx * sd * (i0 + 0.05), h0 + 0.72, gz - p.nz * sd * (i0 + 0.05), 0.09); }
-      }
-      K.pool(p.x, p.z, p.nx, p.nz, 2 * p.hw + 10, 14, 0xf0f4ff, 0.24);
-    }
-  }
+  // ---- 鉄道と踏切（render/cityRail.js）。北東の新幹線は高架。追悼の場の近くは踏切の設備を描かない ----
+  buildRails() { const I = AMA_PLACES.inori; this.crossings = buildRails(this.kit, AMA.rails, { up: (R) => R[0][0] > 930 && R[0][1] < 0, top: 11.5, quiet: (x, z) => Math.hypot(x - I.x, z - I.z) < 110 }); }
 
   // ---- 名神高速の高架橋：床版・桁・橋脚と、高い防音壁（支柱と曲がった上端）・照明の柱 ----
   buildExpressway() {
@@ -349,7 +325,7 @@ export class AmagasakiWorld {
       { const P = AMA_PLACES.shalom; if (pts.some(([x, z]) => Math.abs(x - P.x) < 17 && Math.abs(z - P.z) < 15)) continue; }
       this.bldList.push({ t, cx, cz, h, base: 0, pts, style: districtOf('amagasaki', cx, cz).style });
     }
-    const list = this.bldList; { const P = AMA_PLACES.station, x = P.x + 20, z = P.z + 6, a = Math.PI / 2 - 0.12, s = Math.sin(a), co = Math.cos(a), f = (u, v) => [x + u * co + v * s, z - u * s + v * co]; list.push({ t: 1, cx: x, cz: z, h: 13, base: 0, pts: [f(-13, -75), f(13, -75), f(13, 75), f(-13, 75)], style: 'station', kind: 'curtain', lit: 215 }); } // JR 尼崎駅の駅舎
+    const list = this.bldList; { const P = AMA_PLACES.station, x = P.x + 23.6, z = P.z - 24, a = Math.PI / 2 - 0.12, s = Math.sin(a), co = Math.cos(a), f = (u, v) => [x + u * co + v * s, z - u * s + v * co]; list.push({ t: 1, cx: x, cz: z, h: 13, base: 0, pts: [f(-43, -13), f(43, -13), f(43, 13), f(-43, 13)], style: 'station', kind: 'curtain', lit: 215 }); } // JR 尼崎駅の駅舎（線路をまたぐ南北に長い箱。南の端は駅前の道の手前まで）
     this.buildingCount = buildCity(this.kit, list); this.bldList = null;
   }
 
@@ -402,7 +378,8 @@ export class AmagasakiWorld {
     this.sign('ステラモール尼崎', L.stella.x, 21, L.stella.z, facing(L.stella), 24, 3.4, '#fff', 'rgba(130,20,120,0.95)', '#ff8cf0');
     // バッティングセンター（黄色い建物・緑のネット）
     {
-      const P = L.shalom, rot = facing(P);
+      const P = { ...L.shalom }, rot = facing(P);
+      P.x -= Math.sin(rot) * 1.5; P.z -= Math.cos(rot) * 1.5; // 前の道に 0.8m かかるので下げる
       const b = new Merge();
       b.box(P.x, 0, P.z, 30, 11, 17, rot);
       S.add(b.mesh(new THREE.MeshLambertMaterial({ color: 0xf0d020, emissive: 0x3a3000 })));

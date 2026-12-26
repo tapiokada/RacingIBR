@@ -196,7 +196,7 @@ export class NringFreeMode {
     this.hud.tc.innerHTML = inRace ? `<div class="lap">BATTLE</div><div class="time">${fmtTime(this.bt.t)}</div>` : '';
     const tr = inRace ? this.gaugeHtml() : '';
     if (this.hud.tr.innerHTML !== tr) this.hud.tr.innerHTML = tr;
-    this.hud.mapZoom = this.bt ? 600 : 2600; this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
+    this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
     const dots = this.session.entries.filter((e) => e.rival).map((e) => ({ x: e.car.x, z: e.car.z, h: e.car.h, color: rivalMapColor(this.game.story, e.rival.id) }));
     const t13 = lanePose(this.path.C, this.path.length - 60);
     this.hud.drawMap([...dots, { x: this.P.car.x, z: this.P.car.z, h: this.P.car.h, self: true }], [{ x: t13.x, z: t13.z, color: '#6bff9a', label: 'T13' }, ...goalPoi(this.goal)]);
