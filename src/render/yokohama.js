@@ -1164,57 +1164,55 @@ export class YokohamaWorld {
     this.sign(P.brick.name, P.brick.x, yokoH(P.brick.x, P.brick.z) + 6, P.brick.z, 0.27, 12, 1.8, '#fff3d8', 'rgba(90,30,20,0.95)', '#ffb070');
   }
 
-  // コースの柵の線（[x, z, 路面の高さ, コースの点の番号] の列の列）。走る側だけを描く：並んだ道の柵・S 字の先の柵の裏側が、手前の柵に重なって見えないように
-  courseFences(C, pc = C.corridor) {
-    // 当たりの線：コースの点 i から横 sd 側へ、走れる範囲が終わる所（無ければ null）
-    const wallAt = (i, sd) => { if (!pc) return null; const X = C.tz[i] * sd, Z = -C.tx[i] * sd; pc.levelY = C.y[i]; for (let k = 1; k < 16; k += 0.25) { const r = pc.query(C.x[i] + X * k, C.z[i] + Z * k); if (r.far || r.d > 0) return [C.x[i] + X * (k - 0.45), C.z[i] + Z * (k - 0.45), C.y[i], i]; } return null; };
-    const corr = this.corridor, N = C.n, all = []; this.fenceSkip = [];
-    // コースが自分と交わる・並ぶ所（横浜GPの U ターン・同じ交差点を2回通る所）は、コースの別の区間の路面の上にバリアを置かない
-    const CG = 12, cg = new Map();
-    for (let j = 0; j < N; j++) { const k = Math.floor(C.x[j] / CG) * 7919 + Math.floor(C.z[j] / CG); (cg.get(k) || cg.set(k, []).get(k)).push(j); }
-    const onOther = (px, pz, i) => { const gx = Math.floor(px / CG), gz = Math.floor(pz / CG); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of cg.get((gx + a) * 7919 + gz + b) || []) { const di = Math.abs(j - i), dc = Math.min(di, N - di); if (dc > 12 && Math.hypot(C.x[j] - px, C.z[j] - pz) < C.hw[j] + 0.5) return true; } return false; };
-    for (const sd of [-1, 1]) {
-      const open = [];
-      for (let i = 0; i < N; i++) {
-        const nx = C.tz[i] * sd, nz = -C.tx[i] * sd, o = C.hw[i] + 1.35, px = C.x[i] + nx * o, pz = C.z[i] + nz * o;
-        corr.levelY = C.y[i];
-        open.push(C.y[i] - yokoH(C.x[i], C.z[i]) < 1.5 && corr.query(px, pz).d < -0.3 && !onOther(px, pz, i)); // 橋の上は高欄があるので置かない
-      }
-      // 縁の点の列にして、コースの内側へ折れ返った点（きつい角の内側）を除き、1 本の線につなぐ。短い切れ端は置かない
-      const at = (i) => { const o = sd * (C.hw[i] + 0.15); return [C.x[i] + C.tz[i] * o, C.z[i] - C.tx[i] * o, C.y[i], i]; }, onCourse = (p) => { for (let k = -40; k <= 40; k++) { const j = (p[3] + k + N) % N; if (Math.hypot(C.x[j] - p[0], C.z[j] - p[1]) < C.hw[j] - 0.05) return true; } return false; };
-      const atBlock = ([px, pz]) => (C.blocks || []).some((B) => { const dx = B.bx - B.ax, dz = B.bz - B.az, t = Math.max(0, Math.min(1, ((px - B.ax) * dx + (pz - B.az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(B.ax + dx * t - px, B.az + dz * t - pz) < 1.3; }); // 仕切りに接する所は、仕切りだけを描く
-      const st = Math.max(0, open.findIndex((o, i) => !o && open[(i + 1) % N])), runs = []; let run = null, gap = 0;
-      for (let k = 1; k <= N; k++) { const i = (st + k) % N; if (!open[i]) { if (run && ++gap > 3) run = null; continue; } gap = 0; const p = at(i); if (atBlock(p)) { run = null; continue; } if (onCourse(p)) continue; if (!run) runs.push((run = [])); const q = run.at(-1); if (q && Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.7) continue; run.push(p); }
-      // 車道の途中で切れて浮いて見える端：コースを横切らずに縁石へ着く、いちばん短い向き（8m まで）へ延ばす
-      const free = (x, z) => { for (let j = 0; j < N; j++) if (Math.hypot(C.x[j] - x, C.z[j] - z) < C.hw[j] + 0.1) return false; return true; }, toKerb = (e, runs, me) => {
-        corr.levelY = e[2]; if (corr.query(e[0], e[1]).d > -2.4 || atBlock(e) || runs.some((R) => R !== me && R.length > 2 && [R[0], R.at(-1)].some((q) => (q[0] !== e[0] || q[1] !== e[1]) && q[3] !== e[3] && Math.hypot(q[0] - e[0], q[1] - e[1]) < 2.5))) return null;
-        let best = null; for (let a = 0; a < 32; a++) { const X = Math.cos(a * 0.19635), Z = Math.sin(a * 0.19635); for (let d = 0.5; d <= (best ? best[2] - 0.5 : 8); d += 0.5) { const x = e[0] + X * d, z = e[1] + Z * d; if (!free(x, z)) break; if (corr.query(x, z).d > -0.5) { best = [x, z, d]; break; } } } return best; };
-      // 端が車道の途中なら、当たりの線に沿って縁石・仕切り・ほかの柵まで延ばす（何も見えない所で当たらないように。直角に短く折れた柵も置かない）
-      const along = (e, dir) => { const A = []; let q = e; for (let k = 1; k < 90; k++) { const w = wallAt((e[3] + dir * k + N) % N, sd); if (!w) return null; const l = Math.hypot(w[0] - q[0], w[1] - q[1]); if (k === 1 && l > 3.5) return null; if (l > 4.5) return null; if (l < 0.7) continue; corr.levelY = w[2]; if (atBlock(w)) return A; A.push(w); q = w; if (corr.query(w[0], w[1]).d > -2.3) return A; if (runs.some((R) => R.length > 1 && R.some((v) => v[3] !== e[3] && Math.hypot(v[0] - w[0], v[1] - w[1]) < 1.6 && Math.abs(v[3] - e[3]) > 3 && !R.includes(e)))) return A; } return null; };
-      // すぐ隣の柵との切れ目（8m まで・間も車道・コースの外）はつないで 1 枚に
-      const len = (Q) => Q.reduce((a, q, k) => (k ? a + Math.hypot(q[0] - Q[k - 1][0], q[1] - Q[k - 1][1]) : 0), 0);
-      for (let i = 0; i < runs.length; i++) for (let k = 0; k < runs.length; k++) { const A = runs[i], B = runs[k]; if (i === k || !A || !B || A.length < 2 || B.length < 2) continue; const a = A.at(-1), b = B[0], d = Math.hypot(b[0] - a[0], b[1] - a[1]), di = (b[3] - a[3] + N) % N; if (d > 8 || di > 8) continue; let ok = true; for (let t = 0.1; t < 0.95; t += 0.1) { const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t; corr.levelY = a[2]; if (corr.query(x, z).d > -0.3 || !free(x, z) || atBlock([x, z])) ok = false; } if (ok) { A.push(...B); runs[k] = []; k = -1; } }
-      // 孤立した短い柵で、柵の外の車道が 2.2m も無い（すぐ外が縁石）物は置かない。当たり判定の線は縁石の手前 2m 以内に来る（ほかの縁と同じ見え方）
-      const side = (Q) => { let m = 0; for (const q of Q) { const X = C.tz[q[3]] * sd, Z = -C.tx[q[3]] * sd; corr.levelY = q[2]; let d = 0; while (d < 4 && corr.query(q[0] + X * d, q[1] + Z * d).d < 0) d += 0.2; for (const e of [0.6, 1.5, 3]) if (corr.query(q[0] + X * (d + e), q[1] + Z * (d + e)).d < 0.1) d = 9; /* 縁石のすぐ向こうがまた車道なら、柵が要る */ m = Math.max(m, d); } return m; };
-      for (let Q of runs) {
-        if (len(Q) < 12 && side(Q) <= 2.2) { if (len(Q) >= 5) this.fenceSkip.push(Q); continue; }
-        for (let it = 0; it < 3; it++) Q = Q.map((p, k) => { const a = Q[k - 1], b = Q[k + 1]; if (!a || !b) return p; const v = [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4, p[2], p[3]]; return onCourse(v) ? p : v; }); // 角をなめらかに
-        let L = 0; for (let k = 1; k < Q.length; k++) L += Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]); if (L < 5) continue; for (const f of [0, 1]) { const e = f ? Q.at(-1) : Q[0]; corr.levelY = e[2]; const far = corr.query(e[0], e[1]).d < -2.3 && !atBlock(e), A = far && along(e, f ? 1 : -1); if (A) { if (f) Q.push(...A); else Q.unshift(...A.reverse()); continue; } const add = toKerb(e, runs, Q); if (add) { const w = [add[0], add[1], e[2], e[3]]; if (f) Q.push(w); else Q.unshift(w); } }
-        if (sd < 0) Q.reverse(); all.push(Q); // 点の並びは、コースの側が表になる向き
-      }
-    }
-    // 同じ道を行きと帰りで 2 回通る所は、同じ縁に 2 枚が 0.2m ほどずれて重なる：長い方の 1 枚だけにする（残った切れ端は 3m 以上なら残す）
-    const L = (Q) => Q.reduce((a, q, k) => (k ? a + Math.hypot(q[0] - Q[k - 1][0], q[1] - Q[k - 1][1]) : 0), 0), out = [];
-    const dup = (q, dx, dz) => out.some((P) => { for (let k = 1; k < P.length; k++) { const a = P[k - 1], b = P[k], X = b[0] - a[0], Z = b[1] - a[1], l2 = X * X + Z * Z || 1, t = Math.max(0, Math.min(1, ((q[0] - a[0]) * X + (q[1] - a[1]) * Z) / l2)); if (Math.abs(a[2] - q[2]) < 1 && X * dx + Z * dz > 0 && Math.hypot(a[0] + X * t - q[0], a[1] + Z * t - q[1]) < 0.9) return true; } return false; });
-    for (const Q of all.sort((a, b) => L(b) - L(a))) { let part = [], cut = false; const add = []; Q.forEach((q, k) => { const a = Q[Math.max(0, k - 1)], b = Q[Math.min(Q.length - 1, k + 1)]; if (dup(q, b[0] - a[0], b[1] - a[1])) { cut = true; if (part.length) { part.push(q); add.push(part); part = []; } } else { if (!part.length && k && cut) part.push(Q[k - 1]); part.push(q); } }); if (part.length) add.push(part); for (const P of add) if (!cut || L(P) >= 3) out.push(P); }
-    return out;
+  // コースの点ごとの路面の高さ：車と同じように、前の点の高さから続く路面をたどる（万国橋では、コースのデータの高さが橋の下の地面に落ちている所がある）
+  courseY(C) { const M = this.cyMap || (this.cyMap = new WeakMap()); let Y = M.get(C); if (!Y) { Y = new Float64Array(C.n); let y = C.y[0]; for (let i = 0; i < C.n; i++) y = Y[i] = this.kit.surf(C.x[i], C.z[i], y + 0.3); M.set(C, Y); } return Y; }
+  // コースの当たりの線（走れる範囲 pc の端）から、見える物（縁石・仕切りの箱・出ている中央分離帯・橋の高欄・汽車道の縁）までの距離。(x, z) は当たりの線の上の点、y は路面の高さ
+  //   soft：交差点の角で、縁石だけを外へ丸めた所（当たりの線は街路の端のまま、縁石が 2.7m 以内）。見た目に自然なので柵は置かない
+  courseSeen(C) {
+    const K = this.kit, corr = this.corridor, near = new Set(), G = new Map(), key = (i, j) => i * 65536 + j, f = (v) => Math.floor(v / 6), PAD = 2.8;
+    for (let i = 0; i < C.n; i += 2) for (let a = -3; a < 4; a++) for (let b = -3; b < 4; b++) near.add(key(f(C.x[i]) + a, f(C.z[i]) + b));
+    const add = (ax, az, bx, bz, y, r) => { if (!near.has(key(f(ax), f(az))) && !near.has(key(f(bx), f(bz)))) return; for (let u = f(Math.min(ax, bx) - PAD); u <= f(Math.max(ax, bx) + PAD); u++) for (let v = f(Math.min(az, bz) - PAD); v <= f(Math.max(az, bz) + PAD); v++) { const q = key(u, v); (G.get(q) || G.set(q, []).get(q)).push([ax, az, bx, bz, y, r]); } };
+    for (const { V } of [...K.runs, ...K.arcs]) for (let k = 1; k < V.length; k++) add(V[k - 1].x, V[k - 1].z, V[k].x, V[k].z, V[k].y, 0);
+    for (const P of K.medY || []) { const off = K.medOff?.get(P); for (let i = 1; i < P.length; i++) if (!off?.[i - 1]) add(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], P[i][2] ?? yokoH(P[i][0], P[i][1]), 0.35); }
+    for (const R of YK.roads) for (let i = 1; i < R.p.length; i++) { const a = R.p[i - 1], b = R.p[i]; if (!R.pm && !isBridge(a) && !isBridge(b)) continue; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, X = -(b[1] - a[1]) / l, Z = (b[0] - a[0]) / l; for (const sd of [-1, 1]) { const u = sd * (a[2] + EDGE), v = sd * (b[2] + EDGE); add(a[0] + X * u, a[1] + Z * u, b[0] + X * v, b[1] + Z * v, b[4], 0); } }
+    const seg = (x, z, ax, az, bx, bz) => { const X = bx - ax, Z = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * X + (z - az) * Z) / (X * X + Z * Z || 1))); return Math.hypot(ax + X * t - x, az + Z * t - z); };
+    const dist = (x, z, y) => { let d = 9; for (const B of C.blocks || []) d = Math.min(d, Math.max(0, seg(x, z, B.ax, B.az, B.bx, B.bz) - B.hw - 0.1)); for (const q of G.get(key(f(x), f(z))) || []) if (Math.abs(q[4] - y) < 1.5) d = Math.min(d, Math.max(0, seg(x, z, q[0], q[1], q[2], q[3]) - q[5])); return d; };
+    const soft = (x, z, y, d) => { if (d > 2.7) return false; corr.levelY = y; return corr.query(x, z).d > -0.8; };
+    return { dist, soft };
   }
 
-  // コースの中の仕切り（赤白の樹脂の箱）で、走る所から当たりの線として届く物だけ：[x, z, 路面の高さ, 長さ, 向き, 何番目, 全部の数]
+  // コースの柵の線（[x, z, 路面の高さ, コースの点の番号] の列の列）。当たりの線（pc.query の d = 0）を 0.5m の格子で正確にたどり、見える物が 0.5m 以内に無い所だけに立てる。
+  // 当たりの線そのものに立てるので、見えない壁も、すり抜ける柵もできない。点の並びは、コースの側が表になる向き
+  courseFences(C, pc = C.corridor) {
+    const { dist: seen, soft } = this.courseSeen(C), Y = this.courseY(C), N = C.n, S = 0.5, D = new Map(), out = [], used = new Set(), key = (i, j) => i * 1048576 + j;
+    const val = (i, j) => { const k = key(i, j); let d = D.get(k); if (d === undefined) D.set(k, (d = pc.query(i * S, j * S).d || 1e-9)); return d; };
+    // 格子の 1 マスの中の線：辺 e（0 上 1 右 2 下 3 左）の、値が 0 になる点
+    const at = (i, j, e) => { const [a, b] = [[[0, 0], [1, 0]], [[1, 0], [1, 1]], [[0, 1], [1, 1]], [[0, 0], [0, 1]]][e], p = val(i + a[0], j + a[1]), q = val(i + b[0], j + b[1]); if (p < 0 === q < 0) return null; const t = p / (p - q); return [(i + a[0] + (b[0] - a[0]) * t) * S, (j + a[1] + (b[1] - a[1]) * t) * S]; }, OPP = [2, 3, 0, 1], DI = [0, 1, 0, -1], DJ = [-1, 0, 1, 0];
+    const spot = (p, h) => { let b = h, bd = 1e9; for (let k = -40; k <= 40; k++) { const i = (h + k + N) % N, d = (C.x[i] - p[0]) ** 2 + (C.z[i] - p[1]) ** 2 - C.hw[i] ** 2; if (d < bd) { bd = d; b = i; } } return b; };
+    const follow = (i, j, e, h) => { const L = []; for (let n = 0; n < 2000; n++) { // 辺 e から出て、となりのマスへ
+      const p = at(i, j, e), c = spot(p, h), q = [p[0], p[1], Y[c], c]; h = c; L.push(q); if (seen(p[0], p[1], Y[c]) <= 0.5) break; i += DI[e]; j += DJ[e]; const k = key(i, j), f = OPP[e]; if (used.has(k)) break; used.add(k);
+      let m = null, md = 9; for (let g = 0; g < 4; g++) if (g !== f) { const r = at(i, j, g); if (r) { const d = Math.hypot(r[0] - p[0], r[1] - p[1]); if (d < md) { md = d; m = g; } } } if (m === null) break; e = m; } return L; };
+    // 出発点：各区間の両側と、つなぎ目の丸（1m ごと）のうち、当たりの線の上にあって見える物から 1m を超えて離れた点
+    const from = (x, z, c) => {
+      if (Math.abs(pc.query(x, z).d) > 0.06 || seen(x, z, Y[c]) <= 1) return;
+      // この点のまわりで、線の通るマスを探す
+      let hit = null; const I = Math.floor(x / S), J = Math.floor(z / S); for (let R = 0; R < 3 && !hit; R++) for (let a = -R; a <= R && !hit; a++) for (let b = -R; b <= R && !hit; b++) { if (used.has(key(I + a, J + b))) { hit = 1; break; } const E = [0, 1, 2, 3].filter((e) => at(I + a, J + b, e)); if (E.length >= 2) hit = [I + a, J + b, E]; }
+      if (hit && hit !== 1) { const [i, j, E] = hit; used.add(key(i, j)); const A = follow(i, j, E[0], c), B = follow(i, j, E[1], c); out.push([...A.reverse(), ...B]); }
+    };
+    pc.segs.forEach((q, c) => { c = Math.min(c, N - 1); const X = q.bx - q.ax, Z = q.bz - q.az, l = Math.hypot(X, Z) || 1; for (const sd of [-1, 1]) for (let t = 0; t < l; t += 1) from(q.ax + (X * t - Z * sd * q.hw) / l, q.az + (Z * t + X * sd * q.hw) / l, c); for (let a = 0; a < 6.28; a += 1 / q.hw) from(q.bx + Math.cos(a) * q.hw, q.bz + Math.sin(a) * q.hw, c); });
+    // ごく短い点をまとめ、まっすぐな所の点を減らし、向きをそろえる。見える物から 1.4m を超えて離れる所が無い線は、縁石だけで足りるので置かない
+    const thin = (Q) => { const keep = new Uint8Array(Q.length); keep[0] = keep[Q.length - 1] = 1; const go = (a, b) => { let m = 0, w = 0; const X = Q[b][0] - Q[a][0], Z = Q[b][1] - Q[a][1], l = Math.hypot(X, Z) || 1e-6; for (let k = a + 1; k < b; k++) { const d = l < 0.01 ? Math.hypot(Q[k][0] - Q[a][0], Q[k][1] - Q[a][1]) : Math.abs((Q[k][0] - Q[a][0]) * Z - (Q[k][1] - Q[a][1]) * X) / l; if (d > m) { m = d; w = k; } } if (m > 0.04) { keep[w] = 1; go(a, w); go(w, b); } }; go(0, Q.length - 1); return Q.filter((q, k) => keep[k]); };
+    const twin = (Q) => out.some((P) => P !== Q && P.length > Q.length && Q.every((q) => P.some((v) => Math.abs(v[0] - q[0]) + Math.abs(v[1] - q[1]) < 0.3))); // 同じ線を 2 度たどった切れ端
+    return out.filter((Q) => Q.length > 2 && !twin(Q) && Q.some((q) => { const d = seen(q[0], q[1], q[2]); return d > 1.4 && !soft(q[0], q[1], q[2], d); })).map((Q) => { const m = Q.length >> 1, a = Q[m - 1], b = Q[m + 1], X = b[0] - a[0], Z = b[1] - a[1], l = Math.hypot(X, Z) || 1, T = thin(Q); return pc.query(Q[m][0] - (Z / l) * 0.4, Q[m][1] + (X / l) * 0.4).d < pc.query(Q[m][0] + (Z / l) * 0.4, Q[m][1] - (X / l) * 0.4).d ? T : T.reverse(); });
+  }
+
+  // コースの中の仕切り（赤白の樹脂の箱）で、走れる範囲に面している物だけ：[x, z, 路面の高さ, 長さ, 向き, 何番目, 全部の数, 幅]
   courseBlocks(C, pc = C.corridor) {
-    const hit = [], out = []; for (let i = 0; i < C.n; i++) for (const sd of [-1, 1]) { const X = C.tz[i] * sd, Z = -C.tx[i] * sd; pc.levelY = C.y[i]; for (let k = 1; k < 16; k += 0.25) { const x = C.x[i] + X * k, z = C.z[i] + Z * k, r = pc.query(x, z); if (r.far || r.d > 0) { hit.push([x, z, C.y[i]]); break; } } }
-    for (const B of C.blocks || []) { const L = Math.hypot(B.bx - B.ax, B.bz - B.az), n = Math.max(1, Math.round(L / 2)), rot = Math.atan2(B.bx - B.ax, B.bz - B.az), S = []; for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = B.ax + (B.bx - B.ax) * t, z = B.az + (B.bz - B.az) * t; let b = null, bd = 3.2; for (const h of hit) { const d = Math.hypot(h[0] - x, h[1] - z); if (d < bd) { bd = d; b = h; } } S.push(b && [x, z, b[2], L / n, rot, k, n]); }
-      const a = S.findIndex(Boolean), z = S.findLastIndex(Boolean); for (let k = Math.max(0, a); k <= z; k++) if (S[k]) out.push(S[k]); }
+    const out = [], Y = this.courseY(C);
+    for (const B of C.blocks || []) {
+      const L = Math.hypot(B.bx - B.ax, B.bz - B.az), n = Math.max(1, Math.round(L / 2)), X = (B.bx - B.ax) / (L || 1), Z = (B.bz - B.az) / (L || 1), rot = Math.atan2(X, Z), w = B.hw + 0.15;
+      for (let k = 0; k < n; k++) { const x = B.ax + X * L * (k + 0.5) / n, z = B.az + Z * L * (k + 0.5) / n, h = L / n / 2; if (![[0, 1], [0, -1], [h, 1], [h, -1], [-h, 1], [-h, -1], [h + w, 0], [-h - w, 0]].some(([a, b]) => pc.query(x + X * a - Z * b * w, z + Z * a + X * b * w).d < 0)) continue; let i = 0, bd = 1e9; for (let c = 0; c < C.n; c++) { const d = (C.x[c] - x) ** 2 + (C.z[c] - z) ** 2; if (d < bd) { bd = d; i = c; } } out.push([x, z, Y[i], L / n, rot, k, n, B.hw * 2]); }
+    }
     return out;
   }
 
@@ -1239,7 +1237,7 @@ export class YokohamaWorld {
     // コースの中のバリケード（横浜GPの万国橋の交差点の仕切りと、万国橋通りの中央の仕切り）：赤白の樹脂製の防護柵を並べる
     if (C.blocks && C.blocks.length) {
       const red = new Merge(), white = new Merge(), lamp = [];
-      for (const [px, pz, py, l, rot, k, n] of this.courseBlocks(C, path.corridor)) { red.box(px, py - 0.1, pz, 0.8, 0.95, l * 0.94, rot); white.box(px, py + 0.28, pz, 0.83, 0.3, l * 0.945, rot); if (k % 8 === 4 && n > 14) lamp.push([px, py + 1, pz]); }
+      for (const [px, pz, py, l, rot, k, n, w] of this.courseBlocks(C, path.corridor)) { red.box(px, py - 0.1, pz, w, 0.95, l * 0.94, rot); white.box(px, py + 0.28, pz, w + 0.03, 0.3, l * 0.945, rot); if (k % 8 === 4 && n > 14) lamp.push([px, py + 1, pz]); }
       for (const [m, color, emissive] of [[red, 0xd8282a, 0x401010], [white, 0xe4e4e4, 0x2a2a2a]]) if (m.pos.length) g.add(m.mesh(new THREE.MeshLambertMaterial({ color, emissive })));
       for (const p of lamp) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffa020 })); m.position.set(...p); g.add(m); } // 上の警告灯
     }
