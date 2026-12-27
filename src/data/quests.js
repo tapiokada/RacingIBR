@@ -38,7 +38,7 @@ export const QUEST_RULES = {
   taxi: { hit: 0, latG: 0, brakeG: 0, overKmh: 0, tipPerSec: 600, hitTip: 0.15 },
   daiko: { hit: 5.0, latG: 0.45, latRate: 45, brakeG: 0.5, brakeRate: 70, overKmh: 60, overRate: 8 },
   uver: { hit: 5.0, latG: 0.6, latRate: 35, brakeG: 0.6, brakeRate: 55, overKmh: 0 },
-  tour: { hit: 4.0, latG: 0.6, latRate: 28, brakeG: 0.65, brakeRate: 40, overKmh: 0 },
+  tour: { hit: 4.0, latG: 0.65, latRate: 20, brakeG: 0.8, brakeRate: 28, overKmh: 0 }, // キーボード（全開か 0 のブレーキ・ハンドル）で 55〜80km/h で走っても、半分以上残る
 };
 
 // イベントバトルの相手（街には流していない。依頼のときだけ現れる）
@@ -225,7 +225,7 @@ export const QUESTS = [
     chat: { idle: ['（電話越しに）いま、一発目の準備の音がした！', '（電話越しに）橋の上、見とれるなよ！'] },
   },
   {
-    id: 'y_tour_hana', area: 'yokohama', type: 'tour', title: '六十年ぶりの港めぐり', minWins: 13, reward: 320000, pace: 40, extra: 30,
+    id: 'y_tour_hana', area: 'yokohama', type: 'tour', title: '六十年ぶりの港めぐり', minWins: 13, reward: 320000, pace: 40, extra: 60,
     client: { name: '花村トミ', desc: '六十年ぶりに横浜へ来たおばあさん。昔、この港で船を見送った' },
     start: { x: -9537, z: 25459 }, goal: { x: -9337, z: 25221, label: '港の塔が見える通り' }, // 塔のすぐ下・山手の路地は道幅 3〜4m で動けなくなるので、広い通りだけをまわる
     stops: [
