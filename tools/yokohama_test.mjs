@@ -85,7 +85,8 @@ for (const { R, L } of ground) {
   const G = new AmaGround(), car = new Vehicle(buildSpec('86-GR', stockEquip('86-GR')), { auto: true, ground: G });
   for (const L of LAYOUTS.filter((l) => /^yk_/.test(l.key))) {
     const p = getCoursePath(L); let y = p.y[0], n = 0, mx = 0;
-    for (let s = 0; s < p.length; s++) { const q = p.posAt(s, 0); car.place(q.x, q.z, q.h, 0, y + 0.05); car.step(dt); y = car.y; const d = Math.abs(p.y[q.i] - y); mx = Math.max(mx, d); if (d > 0.6) n++; }
+    for (let s = 0; s < p.length; s++) { const q = p.posAt(s, 0); car.place(q.x, q.z, q.h, 0, y + 0.05); car.step(dt); y = car.y; const C = p.C, i = q.i, j = (i + 1) % C.n, l = Math.hypot(C.x[j] - C.x[i], C.z[j] - C.z[i]) || 1, u = Math.min(1, Math.hypot(q.x - C.x[i], q.z - C.z[i]) / l), d = Math.abs(p.y[i] + (p.y[j] - p.y[i]) * u - y); // 点の間は直線でつなぐ（坂では点の間隔 3m だけで 0.7m 違う）
+      mx = Math.max(mx, d); if (d > 0.6) n++; }
     if (n) fail++; console.log(`${n ? 'FAIL' : 'ok  '} コースの高さ ${L.key} 路面との差 最大 ${mx.toFixed(2)}m`);
   }
 }
