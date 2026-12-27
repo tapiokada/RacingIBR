@@ -225,7 +225,7 @@ export const QUESTS = [
     chat: { idle: ['（電話越しに）いま、一発目の準備の音がした！', '（電話越しに）橋の上、見とれるなよ！'] },
   },
   {
-    id: 'y_tour_hana', area: 'yokohama', type: 'tour', title: '六十年ぶりの港めぐり', minWins: 13, reward: 320000, pace: 40, extra: 45,
+    id: 'y_tour_hana', area: 'yokohama', type: 'tour', title: '六十年ぶりの港めぐり', minWins: 13, reward: 320000, pace: 40, extra: 30,
     client: { name: '花村トミ', desc: '六十年ぶりに横浜へ来たおばあさん。昔、この港で船を見送った' },
     start: { x: -9537, z: 25459 }, goal: { x: -9337, z: 25221, label: '港の塔が見える通り' }, // 塔のすぐ下・山手の路地は道幅 3〜4m で動けなくなるので、広い通りだけをまわる
     stops: [

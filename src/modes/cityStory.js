@@ -28,6 +28,7 @@ import { kansaiNotice, openKansaiRace, playScene, KANSAI_COLOR } from './kansai.
 import { rivalHint, hintBox } from '../data/hints.js';
 import { PART_BY_ID } from '../data/parts.js';
 import { cityHas } from '../data/cityFeatures.js';
+import { cityGraph as navGraph } from '../ui/cityNav.js';
 import { courseWidth, wideNames } from '../data/courseWidth.js';
 import { CHASE_GAP } from '../data/rivalmeta.js';
 import { CITY_SCENES, nextCityGoal, takeCityGoal, cityProgress } from '../data/cityGoals.js';
@@ -303,9 +304,11 @@ export class CityLife {
   // 走る道のり：始点 → （名所案内は途中の場所）→ 目的地
   route(q) {
     let from = q.start, dist = 0, last = null;
-    for (const s of q.stops || [q.goal]) { const r = cityRoute(this.area, from, s); if (!r) return null; dist += r.dist; last = r; from = s; }
+    for (const s of q.stops || [q.goal]) { const r = cityRoute(this.area, from, s); if (!r) return null; dist += Math.max(r.dist, this.navDist(from, s)); last = r; from = s; }
     return { dist, last };
   }
+  // ナビが案内する道のり（いま向いている方向は問わない）。一方の道が細い・中央分離帯があるなどで、最短の道より長いことがある
+  navDist(a, b) { if (!cityHas(this.area, 'navLimit')) return 0; const p = citySpot(this.area, a), g = citySpot(this.area, b), R = navGraph(this.area).route({ x: p.x, z: p.z, y: p.y }, g); return R ? R.len : 0; }
   openQuest(q) {
     const h = this.h, g = h.game;
     this.hold();
