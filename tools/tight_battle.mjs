@@ -1,5 +1,5 @@
 // 狭いコース（元町など）の街のバトル：1本勝負・追走勝負（battle.js の CHASE）・2本勝負（TWO=1）で、腕の差がどれだけ勝敗に出るかを AI どうしで測る
-//   KEYS=yk_motomachi_f,yk_motomachi_r D=-0.05,0,0.05 N=4 node tools/tight_battle.mjs　… D：自分役の腕前の差（skill）　N：相手の数
+//   KEYS=yk_motomachi_f,yk_motomachi_r D=-0.05,0,0.05 N=4 node tools/tight_battle.mjs　… D：自分役の腕前の差（skill）　N：戦の数（FROM 番目から）　CHASE=1：追走勝負だけ
 import { LAYOUTS } from '../src/data/map.js';
 import { getCoursePath, resolveWalls } from '../src/physics/track.js';
 import { buildSpec } from '../src/physics/spec.js';
@@ -7,7 +7,7 @@ import { Vehicle, collideCars } from '../src/physics/vehicle.js';
 import { updateDraft } from '../src/physics/draft.js';
 import { raceBattleAI } from '../src/modes/rivalbattle.js';
 import { ALL_RIVALS } from '../src/data/rivals.js';
-import { judgeRun, twoRunOutcome, runLeader, followGapFor, CHASE_GAP, CHASE_START } from '../src/data/rivalmeta.js';
+import { judgeRun, twoRunOutcome, runLeader, followGapFor, chaseWin, CHASE_START } from '../src/data/rivalmeta.js';
 
 const E = process.env, PH = 1 / 240, FR = 1 / 60, LAPS2 = +(E.LAPS2 || 1);
 const snapOf = (L) => Math.round(Math.max(120, Math.min(300, L * 0.07)) / 10) * 10; // battle.js の snapGapOf と同じ
@@ -37,9 +37,9 @@ if (process.argv[1]?.endsWith('tight_battle.mjs')) {
   const pool = ALL_RIVALS.filter((r) => r.area === 'yokohama'), N = +(E.N || 4);
   for (const key of (E.KEYS || 'yk_motomachi_f,yk_motomachi_r').split(',')) for (const d of (E.D || '-0.05,0,0.05').split(',').map(Number)) {
     const lay = LAYOUTS.find((l) => l.key === key), path = getCoursePath(lay), a = { w: 0, p: 0, t: 0 }, c = { w: 0, g: [] }, b = { w: 0, d: 0, p: 0, t: 0, s: [] };
-    for (let q = 0; q < N; q++) {
-      const r = pool[(q * 5 + 1) % pool.length], h = heat(path, r, d, { laps: lay.course.laps, seed: q + 1 }), H = heat(path, r, d, { laps: lay.course.laps, gp: CHASE_START, seed: q + 1 }), T = E.TWO ? twoRun(path, r, d, q + 1) : null;
-      c.w += H.gap >= -CHASE_GAP; c.g.push(H.gap.toFixed(0));
+    for (let q = +(E.FROM || 0), e = q + N; q < e; q++) {
+      const r = pool[(q * 5 + 1) % pool.length], h = E.CHASE ? { gap: 0, pass: 0, t: 0 } : heat(path, r, d, { laps: lay.course.laps, seed: q + 1 }), H = heat(path, r, d, { laps: lay.course.laps, gp: CHASE_START, seed: q + 1 }), T = E.TWO ? twoRun(path, r, d, q + 1) : null;
+      c.w += chaseWin(H.gap, lay); c.g.push(H.gap.toFixed(0));
       a.w += h.gap > 0; a.p += h.pass; a.t += h.t; if (!T) continue; b.w += T.win; b.d += T.draw; b.p += T.pass; b.t += T.t; b.s.push(T.log.map((x) => x.why).join('・'));
     }
     console.log(`${key} 自分の腕前 ${d >= 0 ? '+' : ''}${d}　1本勝負：勝ち ${a.w}/${N}・入れ替わり ${(a.p / N).toFixed(1)}・${(a.t / N).toFixed(0)}秒　追走勝負：勝ち ${c.w}/${N}（差 ${c.g.join('・')}m）${E.TWO ? `　2本勝負：勝ち ${b.w}・引き分け ${b.d}・負け ${N - b.w - b.d}・${(b.t / N).toFixed(0)}秒` : ''}${E.V ? `\n   ${b.s.join(' / ')}` : ''}`);

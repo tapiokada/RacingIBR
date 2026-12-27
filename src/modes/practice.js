@@ -16,6 +16,8 @@ import { LapTracker, Countdown, pauseMenu, subMenuItem } from './common.js';
 import { coursePath } from './town.js';
 import { areaOfLayout, AREAS } from '../data/map.js';
 import { TitleMode } from './title.js';
+import { cityHas } from '../data/cityFeatures.js';
+import { courseArrows } from '../render/courseArrows.js';
 import { ReplayMode } from './replay.js';
 import { eqDriveDone, eqFailDialog } from './story.js';
 import { goalText, goalCheck, GOAL_HIT_DV } from '../data/eventquest_setup.js';
@@ -66,6 +68,7 @@ export class PracticeMode {
     g.setArea(this.area);
     g.audio.playBgm(this.ta ? 'battle' : 'town');
     g.world.setCourse(path);
+    if (this.ta && cityHas(this.area, 'arrows')) this.arrows = courseArrows(g.world.scene, path); // 急な角の矢印（バトルと同じ。見た目だけで、当たり判定は無い）
     g.rig.setGallerySpots(path);
     this.session = new DriveSession(g, { corridor: path.corridor, path });
     const P = this.session.addCar({ carId, equipped, setup: this.opts.setup || null, color, isPlayer: true });
@@ -419,6 +422,7 @@ export class PracticeMode {
   exit() {
     this.ghostTok = (this.ghostTok || 0) + 1; // 読み込み中のゴーストを捨てる
     this.disposeGhost();
+    this.arrows?.dispose(); this.arrows = null;
     this.session.dispose();
     this.hud.destroy();
     this.game.world.setCourse(null);
