@@ -1,6 +1,6 @@
 // エンカウントバトル
 import { partDelta, deltaText } from '../ui/shop.js';
-import { rematchReward, recordRivalWin, judgeRun, twoRunOutcome, runLeader, followGapFor, CHASE_START, chaseGapOf, chaseWin, bonusPrize } from '../data/rivalmeta.js';
+import { rematchReward, recordRivalWin, judgeRun, twoRunOutcome, runLeader, followGapFor, CHASE_START, gridLat, chaseGapOf, chaseWin, bonusPrize } from '../data/rivalmeta.js';
 import { DriveSession } from '../session.js';
 import { Hud, rivalMapColor } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
@@ -71,7 +71,7 @@ export class BattleMode {
     const gapP = SD?.gap || (this.chase ? CHASE_START : 0) || (this.run && runLeader(this.run) === 'rival' ? RUN_GAP : 0), gapR = this.run && runLeader(this.run) === 'player' ? RUN_GAP : 0;
     const inLine = !!(gapP || gapR);
     const hw = path.hw[0];
-    const lat = Math.min(2.4, hw - 1.4);
+    const lat = gridLat(hw, layout.key);
     const s0 = path.open ? path.startS : 0;
     const pp = path.posAt(s0 - 9 - gapP, inLine ? 0 : lat), rp = path.posAt(s0 - 9 - gapR, inLine ? 0 : -lat);
     P.car.place(pp.x, pp.z, pp.h, 0);

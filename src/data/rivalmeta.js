@@ -30,9 +30,13 @@ export const rivalInfo = (st, r) => `強さ ${starText(rivalStars(r))}　賞金 
 //   勝ち +1・引き分け 0・負け −1 の合計で決着。2本で 0 なら3本目（サドンデス：自分が先行）。3本目も引き分けなら勝負は引き分け（#17）
 export const followGapFor = (snapGap) => Math.round(Math.max(25, Math.min(50, snapGap * 0.2)) / 5) * 5; // ちぎり判定の差（120〜300m）の 20%、25〜50m
 export const runLeader = (run) => (run === 2 ? 'rival' : 'player'); // 1本目・3本目は自分が先行
+// 並んで出るときの、道の中央から左右へのずれ [m]（hw：スタートの線の半幅）。狭い道（元町）でも車体が重ならないよう 1.02m は空ける
+const GRID_LEFT = new Set(['yk_motomachi_f']); // 自分が左に並ぶコース：元町は抜けないので、最初の曲がり角の内側を自分が取る（右だと、同じ腕前で 32 戦中 3 勝しかできない）
+export const gridLat = (hw, key) => Math.max(1.02, Math.min(2.4, hw - 1.4)) * (GRID_LEFT.has(key) ? -1 : 1);
 // 追走勝負（抜けない狭いコース。街の元町など）：相手が CHASE_START m 前から先行。ゴールのとき chaseGapOf(コース) m 以内にいれば（抜いても）勝ち
-//   AI どうし各32戦（tools/tight_battle.mjs）の勝ち。腕の差 −0.04／0／+0.04：元町 順走 40m で 22／53／63%、逆走 40m で 19／25／41%・45m で 28／47／69% → 逆走は 45m
-export const CHASE_START = 12, CHASE_GAP = 40, CHASE_GAPS = { yk_motomachi_r: 45 };
+//   元町はスタートの線が広い通りの下り（高架下）にあり、狭い道の出口より差の距離が伸びるので、ほかより長く取る
+//   AI どうし各32戦（tools/tight_battle.mjs）の勝ち。腕の差 −0.04／0／+0.04：順走 65m で 38／44／72%、逆走 58m で 28／47／56%
+export const CHASE_START = 12, CHASE_GAP = 40, CHASE_GAPS = { yk_motomachi_f: 65, yk_motomachi_r: 58 };
 export const chaseGapOf = (layout) => CHASE_GAPS[layout?.key] ?? CHASE_GAP;
 export const chaseWin = (gap, layout) => gap >= -chaseGapOf(layout);
 // 狭いコースの先着勝負は抜きにくいので、賞金を上乗せ（modes/cityStory.js → battle.js の opts.bonus）

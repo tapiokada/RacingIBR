@@ -7,14 +7,14 @@ import { Vehicle, collideCars } from '../src/physics/vehicle.js';
 import { updateDraft } from '../src/physics/draft.js';
 import { raceBattleAI } from '../src/modes/rivalbattle.js';
 import { ALL_RIVALS } from '../src/data/rivals.js';
-import { judgeRun, twoRunOutcome, runLeader, followGapFor, chaseWin, CHASE_START } from '../src/data/rivalmeta.js';
+import { judgeRun, twoRunOutcome, runLeader, followGapFor, chaseWin, gridLat, CHASE_START } from '../src/data/rivalmeta.js';
 
 const E = process.env, PH = 1 / 240, FR = 1 / 60, LAPS2 = +(E.LAPS2 || 1);
 const snapOf = (L) => Math.round(Math.max(120, Math.min(300, L * 0.07)) / 10) * 10; // battle.js の snapGapOf と同じ
 const seeded = (s) => () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
 // 1 回走る。gp・gr：発進のときの後ろへの下がり。戻り値：差 [m]（+ 自分が前）・時間・前後の入れ替わり
-export function heat(path, r, d, { laps, gp = 0, gr = 0, seed = 1 }) {
-  const mk = () => new Vehicle(buildSpec(r.car, r.parts, r.setup || null), { auto: true }), P = mk(), R = mk(), line = gp || gr, lat = line ? 0 : Math.min(2.4, path.hw[0] - 1.4), L = path.length;
+export function heat(path, r, d, { laps, gp = 0, gr = 0, seed = 1, key = null }) {
+  const mk = () => new Vehicle(buildSpec(r.car, r.parts, r.setup || null), { auto: true }), P = mk(), R = mk(), line = gp || gr, lat = line ? 0 : gridLat(path.hw[0], key), L = path.length;
   for (const [c, b, x] of [[P, gp, lat], [R, gr, -lat]]) { const p = path.posAt(-9 - b, x); c.place(p.x, p.z, p.h, 0); }
   const rand = seeded(seed * 97 + 7), aP = raceBattleAI(P, path, { ...r, id: undefined, skill: r.skill + d }, { rand, heat: false }), aR = raceBattleAI(R, path, r, { rand });
   const A = [[P, gp], [R, gr]].map(([c, b]) => ({ c, h: -1, s: ((-9 - b) % L + L) % L, d: -9 - b })), snap = snapOf(L);
@@ -38,7 +38,7 @@ if (process.argv[1]?.endsWith('tight_battle.mjs')) {
   for (const key of (E.KEYS || 'yk_motomachi_f,yk_motomachi_r').split(',')) for (const d of (E.D || '-0.05,0,0.05').split(',').map(Number)) {
     const lay = LAYOUTS.find((l) => l.key === key), path = getCoursePath(lay), a = { w: 0, p: 0, t: 0 }, c = { w: 0, g: [] }, b = { w: 0, d: 0, p: 0, t: 0, s: [] };
     for (let q = +(E.FROM || 0), e = q + N; q < e; q++) {
-      const r = pool[(q * 5 + 1) % pool.length], h = E.CHASE ? { gap: 0, pass: 0, t: 0 } : heat(path, r, d, { laps: lay.course.laps, seed: q + 1 }), H = heat(path, r, d, { laps: lay.course.laps, gp: CHASE_START, seed: q + 1 }), T = E.TWO ? twoRun(path, r, d, q + 1) : null;
+      const r = pool[(q * 5 + 1) % pool.length], h = E.CHASE ? { gap: 0, pass: 0, t: 0 } : heat(path, r, d, { laps: lay.course.laps, seed: q + 1, key }), H = heat(path, r, d, { laps: lay.course.laps, gp: CHASE_START, seed: q + 1 }), T = E.TWO ? twoRun(path, r, d, q + 1) : null;
       c.w += chaseWin(H.gap, lay); c.g.push(H.gap.toFixed(0));
       a.w += h.gap > 0; a.p += h.pass; a.t += h.t; if (!T) continue; b.w += T.win; b.d += T.draw; b.p += T.pass; b.t += T.t; b.s.push(T.log.map((x) => x.why).join('・'));
     }

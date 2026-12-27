@@ -6,7 +6,7 @@ import { LAYOUTS } from '../src/data/map.js';
 import { getCoursePath } from '../src/physics/track.js';
 import { courseWidth, wideNames } from '../src/data/courseWidth.js';
 import { CITY_FEATURES } from '../src/data/cityFeatures.js';
-import { chaseWin } from '../src/data/rivalmeta.js';
+import { chaseWin, gridLat } from '../src/data/rivalmeta.js';
 let bad = 0; const ok = (c, t) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${t}`); if (!c) bad++; };
 { // 北（−z）へ走って東（+x）へ：右。画面と同じ向き
   const sq = [[0, 0], [0, -100], [100, -100], [100, 0]], T = courseTurns(sq);
@@ -25,9 +25,24 @@ for (const L of LAYOUTS.filter((l) => /^yk_/.test(l.key))) {
   const sharp = courseTurns(Array.from({ length: p.n }, (_, i) => [p.x[i], p.z[i]]), { minAng: 55, maxR: 34 }).length;
   ok(!side && !face && !off && !gap && B.length < 110 && T.size >= sharp * 0.7, `${L.key.padEnd(16)} 角 ${T.size}/${sharp}・矢印 ${B.length}枚（${B.length * 4}三角形）　向き違い ${side}・裏 ${face}・壁から外れ ${off}・道の中 ${gap}`);
 }
+// スタートの線（順走・逆走とも同じ）：前後 100m がまっすぐ（向きの変化 8°以内）・列の 30m 手前から先 60m まで半幅 4m 以上（元町は道が狭いので、前後 60m がまっすぐ・2台の並ぶ所の半幅 4m 以上。広い所は高架下の交差点だけ）・交差点の中でない
+for (const L of LAYOUTS.filter((l) => /^yk_/.test(l.key))) {
+  const p = getCoursePath(L), N = p.length, h0 = p.posAt(0, 0).h, dev = (s) => { const h = p.posAt((s + N) % N, 0).h; return Math.abs(Math.atan2(Math.sin(h - h0), Math.cos(h - h0))) * 57.3; };
+  const f = /motomachi/.test(L.key), Z = f ? 60 : 100, [z0, z1] = f ? [-14, 6] : [-30, 60];
+  let turn = 0, hw = 99, up = 0; for (let s = -Z; s <= Z; s += 2) turn = Math.max(turn, dev(s)); for (let s = z0; s <= z1; s += 2) { const i = p.posAt((s + N) % N, 0).i; hw = Math.min(hw, p.hw[i]); up = Math.max(up, Math.abs(p.y[i] - p.y[p.posAt((s + 4 + N) % N, 0).i]) / 4); }
+  const c = p.posAt(0, 0); let cross = 0; // 線を横切る道（向きが 30°以上ちがい、8m 以内）
+  for (const R of YK.roads) for (let i = 1; i < R.p.length; i++) { const a = R.p[i - 1], b = R.p[i], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, t = Math.max(0, Math.min(1, ((c.x - a[0]) * dx + (c.z - a[1]) * dz) / l / l)), s = Math.abs((dx * Math.sin(h0) + dz * Math.cos(h0)) / l); if (s < 0.86 && l > 0.5 && Math.hypot(a[0] + dx * t - c.x, a[1] + dz * t - c.z) < 8 && Math.abs((a[4] || 0) - p.y[0]) < 3) cross++; }
+  ok(turn <= 8 && hw >= 4 && (f || !cross) && up < (f ? 0.055 : 0.05), `${L.key.padEnd(16)} スタート (${c.x.toFixed(0)},${c.z.toFixed(0)}) 前後${Z}mの曲がり ${turn.toFixed(1)}°・半幅 ${hw.toFixed(1)}m・交差する道 ${cross}・勾配 ${(up * 100).toFixed(1)}%`);
+}
+// 走れる幅は 1m につき 0.07m までしか変わらない
+for (const [id, P] of Object.entries(YK.courses)) { let m = 0; P.forEach((q, i) => { const r = P[(i + 1) % P.length]; m = Math.max(m, Math.abs(r[2] - q[2]) / (Math.hypot(r[0] - q[0], r[1] - q[1]) || 1)); }); ok(m <= 0.07, `${id.padEnd(10)} 幅の変わり方 最大 ${m.toFixed(3)} m/m`); }
 const M = getCoursePath(LAYOUTS.find((l) => l.key === 'yk_motomachi_f')), W = courseWidth(M), n = wideNames('yokohama', M);
 ok(W.tight && n.length > 0, `元町：狭いコース（中央値 ${W.mid.toFixed(1)}m）・広い所 ${n.map((x) => `${x.name} ${x.len}m`).join('・')}`);
 ok(LAYOUTS.filter((l) => /^yk_/.test(l.key) && courseWidth(getCoursePath(l)).tight).every((l) => /motomachi/.test(l.key)), 'ほかの南横浜のコースは狭いコースではない');
+for (const L of LAYOUTS.filter((l) => /^yk_/.test(l.key))) { // 並んで出る 2 台（幅 1.9m まで）が、互いに・道の縁と重ならない
+  const p = getCoursePath(L), a = gridLat(p.hw[0]); let d = -9; for (const s of [-11, -9, -7]) for (const e of [-1, 1]) { const q = p.posAt((s + p.length) % p.length, e * (a + 0.95)); p.corridor.levelY = p.y[q.i]; d = Math.max(d, p.corridor.query(q.x, q.z).d); }
+  ok(a * 2 >= 1.95 && d < 0, `${L.key.padEnd(16)} 並んで出る：横の間隔 ${(a * 2).toFixed(2)}m・縁まで ${(-d).toFixed(2)}m`);
+}
 ok(chaseWin(-39) && chaseWin(5) && !chaseWin(-41), '追走勝負：40m 以内・抜いたら勝ち');
 ok(!Object.values(CITY_FEATURES.amagasaki).some(Boolean) && Object.values(YK.courses).length > 0, '尼崎は変えない');
 console.log(bad ? `${bad} FAIL` : 'all ok'); process.exit(bad ? 1 : 0);

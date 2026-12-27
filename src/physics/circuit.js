@@ -75,17 +75,18 @@ export function buildCircuit(id, D) {
   for (let i = 0; i < N; i++) { let m = 0, mi = 0; for (let k = -15; k <= 10; k++) { const v = C.curv[w(i + k)]; if (Math.abs(v) > Math.abs(m)) { m = v; mi = k; } } kS[i] = m; }
   // 近傍探索用グリッド
   const G = 12, grid = new Map();
-  for (let i = 0; i < N; i++) { const k = Math.floor(C.x[i] / G) * 7919 + Math.floor(C.z[i] / G); let a = grid.get(k); if (!a) grid.set(k, (a = [])); a.push(i); }
+  for (let i = 0; i < N; i++) { const k = Math.floor(C.x[i] / G) * 7919 + Math.floor(C.z[i] / G); let a = grid.get(k); if (!a) { grid.set(k, (a = [])); a.s0 = a.s1 = C.s[i]; } a.push(i); if (C.s[i] < a.s0) a.s0 = C.s[i]; if (C.s[i] > a.s1) a.s1 = C.s[i]; }
   // 点(x,z)から、s が離れた別区間のコース端までの距離
   const otherGap = (x, z, si) => {
     const gx = Math.floor(x / G), gz = Math.floor(z / G);
     let best = 1e9;
     for (let ix = gx - 3; ix <= gx + 3; ix++) for (let iz = gz - 3; iz <= gz + 3; iz++) {
-      const a = grid.get(ix * 7919 + iz); if (!a) continue;
+      const a = grid.get(ix * 7919 + iz); if (!a || (a.s0 > C.s[si] - 60 && a.s1 < C.s[si] + 60)) continue; // 自分の前後 60m だけのます目は見ない
       for (const j of a) {
         let ds = Math.abs(C.s[j] - C.s[si]); ds = Math.min(ds, C.length - ds);
         if (ds < 60) continue;
-        const d = Math.hypot(C.x[j] - x, C.z[j] - z) - C.hw[j];
+        const dx = C.x[j] - x, dz = C.z[j] - z, m = best + C.hw[j]; if (m > 0 && dx * dx + dz * dz > m * m * 1.000001) continue; // 今の値より近くならない点は、平方根を取らずに飛ばす
+        const d = Math.hypot(dx, dz) - C.hw[j];
         if (d < best) best = d;
       }
     }
@@ -637,7 +638,7 @@ for (const [id, P] of Object.entries(YK.courses || {})) {
     const Q = d === 'f' ? P : [P[0], ...P.slice(1).reverse()];
     const key = `yk_${id}_${d}`;
     const blocks = ((YK.courseBlocks || {})[id] || []).map(([ax, az, bx, bz, hw]) => ({ ax, az, bx, bz, hw })); // コースの中のバリケード（壁）
-    CIRCUITS[key] = buildHighwayLane(key, Q.map(([x, z, , y]) => [x, z, y || 0, 0, 0]), { hw: (i) => Q[i][2], run: 0.6, extra: { highway: false, street: true, blocks, ...(id === 'gp' ? { lineHold: [[-10343.5, 24112, 20, 55], [-10431, 24231, 4, 34]], careful: [[-10431, 24231, 20], [-10424, 24216, 18], [-10343, 24112, 34]] } : {}) } }); // lineHold：新港の U ターンと万国橋の交差点の角は、走行ラインも道のまん中を回る。careful：急な交差点の角（AI が狭い通りの角と同じに減速する）
+    CIRCUITS[key] = buildHighwayLane(key, Q.map(([x, z, , y]) => [x, z, y || 0, 0, 0]), { hw: (i) => Q[i][2], run: 0.6, extra: { highway: false, street: true, blocks, ...(id === 'gp' ? { lineHold: [[-10350, 24121, 20, 55], [-10431, 24231, 4, 34]], careful: [[-10431, 24231, 20], [-10424, 24216, 18], [-10350, 24121, 30]] } : {}) } }); // lineHold：新港の U ターンと万国橋の交差点の角は、走行ラインも道のまん中を回る。careful：急な交差点の角（AI が狭い通りの角と同じに減速する）
   }
 }
 
@@ -674,13 +675,12 @@ function alignSplitHeights(lanes) {
     for (let i = 1; i < n; i++) if (!lock[i]) { const m = g * dsAt(i, i - 1); ny[i] = Math.max(ny[i - 1] - m, Math.min(ny[i - 1] + m, ny[i])); }
     for (let i = n - 2; i >= 0; i--) if (!lock[i]) { const m = g * dsAt(i, i + 1); ny[i] = Math.max(ny[i + 1] - m, Math.min(ny[i + 1] + m, ny[i])); }
     // 縦断の折れ（山・谷）をゆるめる：高速で入っても頂点で大きく跳ばないよう、曲率が kMax を超える所だけならす。そろえた点と端の点は動かさない
-    const kMax = 0.0018;
+    const kMax = 0.0018, LM = R.map((_, i) => { const ds = (i > 0 && i < n - 1 && dsAt(i + 1, i - 1) / 2) || 1; return kMax * ds * ds; }); // 点の位置は変わらないので、間の距離は 1 回だけ求める
     for (let it = 0; it < 4000; it++) {
       let ch = false;
       for (let i = 1; i < n - 1; i++) {
         if (lock[i]) continue;
-        const ds = dsAt(i + 1, i - 1) / 2 || 1, lim = kMax * ds * ds;
-        const e = ny[i - 1] + ny[i + 1] - 2 * ny[i];
+        const lim = LM[i], e = ny[i - 1] + ny[i + 1] - 2 * ny[i];
         if (Math.abs(e) > lim * 1.01) { ny[i] += (e - Math.sign(e) * lim) * 0.5; ch = true; }
         // 隣が固定点のとき、その点での折れも（固定点は動かせないので）こちら側で吸収する
         for (const j of [i - 1, i + 1]) {

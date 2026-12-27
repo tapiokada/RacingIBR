@@ -12,6 +12,7 @@ import { updateDraft } from '../src/physics/draft.js';
 import { RaceAI } from '../src/ai.js';
 import { raceBattleAI } from '../src/modes/rivalbattle.js';
 import { ALL_RIVALS } from '../src/data/rivals.js';
+import { gridLat } from '../src/data/rivalmeta.js';
 
 const E = process.env, OLD = process.argv.includes('--oldai'), DEF = +(E.DEF ?? 0.08), N = +(E.N || 2), [sh, sn] = (E.SH || '0/1').split('/').map(Number);
 const keys = (E.KEYS || 'speedway_,wgp_,rikkyo_,higashi_,sunshine_,minami_,higashiguchi_,scround_,haruna_s,ama_,yk_').split(',');
@@ -24,7 +25,7 @@ for (const [li, l] of L.entries()) for (const sc of ['chase', 'grid']) for (let 
   const path = getCoursePath(l), pool = ALL_RIVALS.filter((r) => /^haruna/.test(l.key) ? r.area === 'haruna' : /^yk/.test(l.key) ? r.area === 'yokohama' : /^nring/.test(l.key) ? r.area === 'nring' : !r.area || r.area === 'west' || r.area === 'east');
   const r = (pool.length ? pool : ALL_RIVALS)[(li * 7 + q * 5 + sh * 3) % (pool.length || ALL_RIVALS.length)];
   const mk = () => new Vehicle(buildSpec(r.car, r.parts, r.setup || null), { auto: true, ...(path.open ? { ground: hg } : {}) }), P = mk(), R = mk();
-  const s0 = path.open ? path.startS : 0, lat = Math.min(2.4, path.hw[0] - 1.4), chase = sc === 'chase';
+  const s0 = path.open ? path.startS : 0, lat = gridLat(path.hw[0], l.key), chase = sc === 'chase';
   for (const [c, d, x] of [[P, -9, chase ? 0 : lat], [R, chase ? -21 : -9, chase ? 0 : -lat]]) { const p = path.posAt(s0 + d, x); c.place(p.x, p.z, p.h, 0); }
   const rand = seeded(li * 100 + q * 10 + 7), aR = OLD ? new RaceAI(R, path, r.skill, { margin: r.margin, rand }) : raceBattleAI(R, path, r, { rand, heat: E.HEAT !== '0' });
   const aP = new RaceAI(P, path, r.skill, { margin: 0.8, mistakes: false, craft: false, hwPlan: true, paceK: chase ? 1 - DEF : 1 });
