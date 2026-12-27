@@ -50,16 +50,25 @@ if (mode === 'pre') {
   const yAt = (x, z) => { let b = null, bd = 9; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const q of E.get(k4(x + u * 6, z + v * 6)) || []) { const d = H(q[0] - x, q[1] - z); if (d < bd) { bd = d; b = q; } } return b ? b[4] : r2(gy(x, z)); };
   N.junctions = N.junctions.map(([x, z, r]) => [x, z, r, yAt(x, z)]); { const en = D.roads.filter((R) => R.pm).flatMap((R) => [R.p[0], R.p.at(-1)]); for (const j of D.junctions) if (en.some((q) => H(q[0] - j[0], q[1] - j[1]) < 1.5) && !N.junctions.some((k) => H(k[0] - j[0], k[1] - j[1]) < 3)) N.junctions.push(j); }
   for (let i = 0; i < 2; i++) console.log('継ぎ目をならした', easeJoints(roads, N.junctions, (q) => q[6] > 0.05)); // 折れ・こぶ（動かすのは 1.5m まで）
+  straighten(roads, N, JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).straight || []); for (const R of roads) if (!R.pm) for (const q of R.p) if (q.mv) { q[4] = r2(gy(q[0], q[1]) + q[6]); delete q.mv; }
+  unkink(roads, N.junctions); taper(roads, N.junctions);
   // 2 本の道の端がかぎ形に合う所の外側の角と、設定の pads（写真で舗装の続いている曲がり角）
   { const nd = new Map(); for (const R of roads) for (const [q, b] of [[R.p[0], R.p[1]], [R.p.at(-1), R.p.at(-2)]]) { const k = Math.round(q[0]) + ',' + Math.round(q[1]); (nd.get(k) || nd.set(k, []).get(k)).push([q, Math.atan2(b[0] - q[0], b[1] - q[1])]); } let n = 0;
     for (const L of nd.values()) if (L.length === 2 && L.every(([q]) => q[6] < 0.05) && Math.abs(Math.PI - Math.abs(Math.atan2(Math.sin(L[0][1] - L[1][1]), Math.cos(L[0][1] - L[1][1])))) > 0.5) { const q = L[0][0]; N.pads.push([q[0], q[1], r2(Math.min(L[0][0][2], L[1][0][2]) + 0.6)]); n++; }
     N.pads.push(...(JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).pads || [])); console.log('かぎ形の角', n); }
+  // 隅切りの円のうち、道の外へはみ出した物（中心が 2 本の道の端のどちらにも届いていない。木や庭の中に舗装ができる）は外す。コースの上の円は残す
+  { const g = new Map(), C = 40; roads.forEach((R, r) => { for (let i = 1; i < R.p.length; i++) { const a = R.p[i - 1], b = R.p[i]; for (const k of new Set([a, b].flatMap((q) => [-1, 0, 1].flatMap((u) => [-1, 0, 1].map((v) => (Math.floor(q[0] / C) + u) * 7919 + Math.floor(q[1] / C) + v))))) (g.get(k) || g.set(k, []).get(k)).push([a, b, r]); } });
+    const cs = Object.values(N.courses).flat(), keep = (JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).pads || []), n0 = N.pads.length;
+    N.pads = N.pads.filter((p) => { if (keep.some((k) => H(k[0] - p[0], k[1] - p[1]) < 0.1) || cs.some((q) => Math.abs(q[0] - p[0]) < p[2] + 2 && Math.abs(q[1] - p[1]) < p[2] + 2 && H(q[0] - p[0], q[1] - p[1]) < p[2] + 1)) return true; const m = new Map(); for (const [a, b, r] of g.get(Math.floor(p[0] / C) * 7919 + Math.floor(p[1] / C)) || []) { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))), d = H(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t) - a[2] - (b[2] - a[2]) * t - 0.6; m.set(r, Math.min(d, m.get(r) ?? 99)); } const L = [...m.values()].sort((u, v) => u - v); return L[0] < 0 || L[1] < p[2] * 0.8; });
+    console.log('道の外へ出た隅切りを外した', n0 - N.pads.length, '/', n0); }
   // 交差点・隅切りの円は建物に入らない大きさに（コースの近くの円はそのまま。道の帯は変えない）
   { const u = Buffer.from(D.buildings.data, 'base64'), I = new Int32Array(u.buffer.slice(u.byteOffset, u.byteOffset + u.length)), g = new Map(), ov = JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).overhead || [];
     for (let i = 0; i < I.length; ) { const n = I[i + 3], P = []; for (let k = 0; k < n; k++) P.push([I[i + 4 + 2 * k] / 10, I[i + 5 + 2 * k] / 10]); i += 4 + 2 * n; if (n < 3 || ov.some((o) => inP(P, o[0], o[1]))) continue; const x = P.map((q) => q[0]), z = P.map((q) => q[1]); for (let a = Math.floor((Math.min(...x) - 20) / 40); a <= Math.floor((Math.max(...x) + 20) / 40); a++) for (let b = Math.floor((Math.min(...z) - 20) / 40); b <= Math.floor((Math.max(...z) + 20) / 40); b++) { const k = a * 7919 + b; (g.get(k) || g.set(k, []).get(k)).push(P); } }
     const free = (x, z) => { let d = 99; for (const P of g.get(Math.floor(x / 40) * 7919 + Math.floor(z / 40)) || []) { if (inP(P, x, z)) return 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[j], b = P[i], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, H(x - a[0] - dx * t, z - a[1] - dz * t)); } } return d; };
     const cs = Object.values(N.courses).flat(), onC = (x, z, r) => cs.some((q) => Math.abs(q[0] - x) < r + 12 && Math.abs(q[1] - z) < r + 12), n = [0, 0]; const fit = (L, lo, k) => L.map((q) => { if (onC(q[0], q[1], q[2])) return q; const d = Math.max(lo, r2(free(q[0], q[1]) - 0.15)); if (d >= q[2]) return q; n[k]++; return [q[0], q[1], d, ...q.slice(3)]; }).filter((q) => q[2] >= 0.6);
     N.junctions = fit(N.junctions, 2.5, 0); N.pads = fit(N.pads, 0, 1); console.log('建物に入らないように小さくした円：交差点', n[0], '隅切り', n[1]); }
+  // 設定の medianTrim：[x, z, 半径]。写真で白いゼブラ（走れる舗装）の所まで延びていた分離帯の先を切る
+  for (const [x, z, r] of JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).medianTrim || []) N.medians = N.medians.map((M) => M.filter((q) => H(q[0] - x, q[1] - z) > r)).filter((M) => M.length > 1);
   // 設定の medianDrop：[x, z, 半径]。写真で車線の線だけの所（中央の島が無い）の分離帯は外す
   for (const [x, z, r] of JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).medianDrop || []) N.medians = N.medians.filter((M) => !M.some((q) => H(q[0] - x, q[1] - z) < r));
   // 分離帯：新しい道の車線の中に出てしまう物（道の中で、中心から半幅の 35% より離れる）は外す
@@ -67,4 +76,44 @@ if (mode === 'pre') {
   for (const M of N.medians) for (const q of M) q[2] ??= r2(gy(q[0], q[1])); N.smooth = 2; // 道の線はもうなめらか（読み込みのときに均さない）
   N.source = D.source.includes('OpenStreetMap') ? D.source : D.source + '。道の線のつながりは © OpenStreetMap contributors（ODbL）/ Overture Maps';
   const head = fs.readFileSync(bf, 'utf8').split('\n').filter((l) => l.startsWith('//')).join('\n'); fs.writeFileSync(out, `${head}\nexport default ${JSON.stringify(N)};\n`); console.log('道', roads.length, '橋', nb, '交差点', D.junctions.length, '→', N.junctions.length, '隅切り', N.pads.length);
+}
+
+// 道の線の「とがり」をとる：交差点の点が道の中心から横へずれている所で、線が折れたり、行って戻ったりしていた。
+//   1. 端の近くで 40° より折れ、外しても線が 3m と動かない点を外す  2. まわりより 8° 以上とがった点を、前後の線の上へ少しずつ寄せる（1.5m まで。本当の曲がりはまわりも曲がっているので動かない）
+function unkink(roads, junctions) {
+  const wr = (a) => Math.atan2(Math.sin(a), Math.cos(a)), turn = (a, b, c) => wr(Math.atan2(c[0] - b[0], c[1] - b[1]) - Math.atan2(b[0] - a[0], b[1] - a[1])), D = Math.PI / 180; let cut = 0, mv = 0;
+  for (const R of roads) for (let go = true; go;) { go = false; const P = R.p, n = P.length; let w = -1, wk = 40 * D; for (let i = 1; i < n - 1; i++) { if (Math.min(i, n - 1 - i) > 3) continue; const k = Math.abs(turn(P[i - 1], P[i], P[i + 1])); if (k <= wk) continue; const a = P[i - 1], b = P[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((P[i][0] - a[0]) * dx + (P[i][1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); if (H(P[i][0] - a[0] - dx * t, P[i][1] - a[1] - dz * t) < 3) { wk = k; w = i; } } if (w > 0) { P.splice(w, 1); cut++; go = true; } }
+  const nodes = new Map(); for (const R of roads) for (const e of [0, 1]) { const q = e ? R.p.at(-1) : R.p[0], k = Math.round(q[0]) + ',' + Math.round(q[1]) + ',' + Math.round(q[4]); (nodes.get(k) || nodes.set(k, []).get(k)).push({ R, e }); }
+  const P0 = new Map(), at = (g, i) => g.R.p[g.e ? g.R.p.length - 1 - i : i], put = (q, x, z) => { const o = P0.get(q) || P0.set(q, [q[0], q[1]]).get(q); let dx = x - o[0], dz = z - o[1]; const l = H(dx, dz), c = l > 1.5 ? 1.5 / l : 1; q[0] = o[0] + dx * c; q[1] = o[1] + dz * c; };
+  const step = (a, b, c) => [b[0] + ((a[0] + c[0]) / 2 - b[0]) * 0.3, b[1] + ((a[1] + c[1]) / 2 - b[1]) * 0.3];
+  for (let it = 0; it < 80; it++) {
+    for (const { p: P } of roads) { const T = P.map((q, i) => (i && i < P.length - 1 ? turn(P[i - 1], q, P[i + 1]) : 0)); for (let i = 1; i < P.length - 1; i++) { if (P[i][6] > 0.05) continue; const nb = P.length < 4 ? 0 : i === 1 ? T[2] : i === P.length - 2 ? T[i - 1] : (T[i - 1] + T[i + 1]) / 2; if (Math.abs(T[i] - nb) < 8 * D || Math.abs(T[i]) < 8 * D) continue; put(P[i], ...step(P[i - 1], P[i], P[i + 1])); mv++; } }
+    for (const L of nodes.values()) { if (L.length < 2 || L.some((g) => at(g, 0)[6] > 0.05)) continue; let b = null, bk = 60 * D; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const k = Math.abs(turn(at(L[i], 1), at(L[i], 0), at(L[j], 1))); if (k < bk) { bk = k; b = [L[i], L[j]]; } } if (!b || bk < 10 * D) continue;
+      const q = at(b[0], 0), [x, z] = step(at(b[0], 1), q, at(b[1], 1)), x0 = q[0], z0 = q[1]; put(q, x, z); const dx = q[0] - x0, dz = q[1] - z0; for (const g of L) { const r = at(g, 0); if (r !== q) { r[0] += dx; r[1] += dz; } } for (const J of junctions) if (H(J[0] - x0, J[1] - z0) < 1.5) { J[0] += dx; J[1] += dz; } mv++; }
+  }
+  for (const R of roads) for (const q of R.p) { q[0] = r2(q[0]); q[1] = r2(q[1]); } console.log('とがり：外した点', cut, '動かした点', P0.size, '最大', Math.max(0, ...[...P0].map(([q, o]) => H(q[0] - o[0], q[1] - o[1]))).toFixed(2));
+}
+
+// 広い道と細い道が折れてつながる所：広い道の端が余って壁がくぼみ、車がはまる。広い側の幅を、つなぎ目へ 1m につき 0.35m で絞る（幅の差が 0.4〜3m、交差点の円の無い所だけ）
+function taper(roads, junctions) {
+  const nodes = new Map(); for (const R of roads) for (const e of [0, 1]) { const q = e ? R.p.at(-1) : R.p[0], k = Math.round(q[0]) + ',' + Math.round(q[1]); (nodes.get(k) || nodes.set(k, []).get(k)).push({ R, e, q }); }
+  let n = 0; for (const L of nodes.values()) { if (L.length !== 2 || L.some((g) => g.R.pm || g.q[6] > 0.05)) continue; const [a, b] = L[0].q[2] > L[1].q[2] ? L : [L[1], L[0]], d = a.q[2] - b.q[2], h = b.q[2] + 0.3; if (d < 0.4 || d > 3 || junctions.some((J) => H(J[0] - a.q[0], J[1] - a.q[1]) < 2)) continue;
+    const P = a.e ? a.R.p.slice().reverse() : a.R.p, S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + H(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); P.forEach((q, i) => { q[2] = r2(Math.min(q[2], h + 0.35 * S[i])); }); n++; }
+  console.log('幅を絞ったつなぎ目', n);
+}
+
+// 設定の straight：[x, z, 半径, 向き°]。写真ではまっすぐな道が、左右の車線の片方ずつに寄って S 字にうねっていた所。円の中の、その向き（±40°）の道とコースの点を、円の外の前後を結ぶ線へ寄せる
+function straighten(roads, N, list) {
+  const D = Math.PI / 180; for (const [cx, cz, r, deg] of list) {
+    const inn = (q) => H(q[0] - cx, q[1] - cz) < r, along = (a, b) => Math.abs(Math.sin(Math.atan2(b[1] - a[1], b[0] - a[0]) - deg * D)) < Math.sin(40 * D), nd = new Map(), O = new Map();
+    const PS = [...roads.filter((R) => !R.pm).map((R) => R.p), ...Object.values(N.courses)].filter((P) => P.some(inn));
+    for (const R of roads) if (!R.pm) for (const e of [0, 1]) { const q = e ? R.p.at(-1) : R.p[0], n = e ? R.p.at(-2) : R.p[1]; if (!inn(q)) continue; const k = Math.round(q[0]) + ',' + Math.round(q[1]); (nd.get(k) || nd.set(k, []).get(k)).push({ q, n, a: along(q, n) }); }
+    for (const P of PS) for (const q of P) if (inn(q)) O.set(q, [q[0], q[1]]);
+    for (let it = 0; it < 1500; it++) {
+      for (const P of PS) { const c = H(P[0][0] - P.at(-1)[0], P[0][1] - P.at(-1)[1]) < 12 && P.length > 60, n = P.length; for (let i = c ? 0 : 1; i < (c ? n : n - 1); i++) { const q = P[i], a = P[(i - 1 + n) % n], b = P[(i + 1) % n]; if (!O.has(q) || !along(a, b)) continue; q[0] += ((a[0] + b[0]) / 2 - q[0]) * 0.8; q[1] += ((a[1] + b[1]) / 2 - q[1]) * 0.8; } }
+      for (const L of nd.values()) { const T = L.filter((g) => g.a); if (T.length !== 2) continue; const q = T[0].q, dx = ((T[0].n[0] + T[1].n[0]) / 2 - q[0]) * 0.8, dz = ((T[0].n[1] + T[1].n[1]) / 2 - q[1]) * 0.8; for (const g of L) { g.q[0] += dx; g.q[1] += dz; } }
+    }
+    let m = 0; for (const [q, o] of O) { const d = H(q[0] - o[0], q[1] - o[1]); if (d > 0.01) q.mv = 1; const J = N.junctions.filter((j) => H(j[0] - o[0], j[1] - o[1]) < 1.5); for (const j of J) { j[0] = q[0]; j[1] = q[1]; } const u = [Math.sin(deg * D), -Math.cos(deg * D)]; m = Math.max(m, Math.abs((q[0] - o[0]) * u[0] + (q[1] - o[1]) * u[1])); }
+    console.log('まっすぐに', cx, cz, '点', O.size, '横へ', m.toFixed(2));
+  }
 }

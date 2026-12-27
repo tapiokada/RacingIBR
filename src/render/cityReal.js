@@ -33,11 +33,20 @@ export class RealCity {
   paint(p, k, from) { const f = from ? CLS.indexOf(from) : -1; const G = this.D.ground, [a, b, c, d] = bbox(p), n = CLS.indexOf(k); for (let j = Math.max(0, Math.floor((b - G.z0) / G.cell)); j <= Math.min(G.h - 1, (d - G.z0) / G.cell); j++) for (let i = Math.max(0, Math.floor((a - G.x0) / G.cell)); i <= Math.min(G.w - 1, (c - G.x0) / G.cell); i++) if (inPoly(p, G.x0 + (i + 0.5) * G.cell, G.z0 + (j + 0.5) * G.cell) && (f < 0 || this.cls[j * G.w + i] === f)) this.cls[j * G.w + i] = n; }
   // 水面の外形（data/yokohama_coast.js）を地面の種類に写す。水の所の地面は描かない（下の水面が見える）
   water(W) { const G = this.D.ground, u = b64(W.run), run = new Uint16Array(u.buffer, 0, u.length >> 1), same = G.w === W.w && G.h === W.h && G.x0 === W.x0 && G.z0 === W.z0; if (!same) return; this.sea = true; let o = 0, v = W.start; for (const n of run) { if (v) this.cls.fill(5, o, o + n); else for (let i = o; i < o + n; i++) if (this.cls[i] === 5) this.cls[i] = 0; o += n; v ^= 1; } }
+  // 南横浜だけ：道（橋・岸の上の道）の下をくぐる護岸。1m ごとに見て、道の下では上端を路面より 0.12m 下げ、笠石を切る。道にかからなければ false
+  quayUnder(g, x0, z0, x1, z1, nx, nz, y0, y1, low) {
+    const K = this.K, l = Math.hypot(x1 - x0, z1 - z0), m = Math.max(1, Math.ceil(l)); if (!K.onAny((x0 + x1) / 2, (z0 + z1) / 2, l / 2 + 2, null)) return false;
+    const cut = (x, z, y) => { let h = y; const c = K.corridor; for (const i of c.grid.get((Math.floor(x / c.cell) * 73856093) ^ (Math.floor(z / c.cell) * 19349663)) || []) { const s = c.segs[i], dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)) : 0; if (Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) > s.hw + 0.3) continue; const r = s.y != null ? K.surf(x, z, s.y) : K.gnd(x, z); if (r < y + 0.4 && r > y - 0.6) h = Math.min(h, r - 0.12); } return h; };
+    const L = []; let any = false; for (let i = 0; i <= m; i++) { const f = i / m, x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f, y = y0 + (y1 - y0) * f, h = Math.min(cut(x, z, y), cut(x - nx * 0.8, z - nz * 0.8, y), cut(x - nx * 1.6, z - nz * 1.6, y)); if (h < y) any = true; L.push([x, z, y, h]); } if (!any) return false; const cap = ![[(x0 + x1) / 2, (z0 + z1) / 2], [x0, z0], [x1, z1]].some((p) => K.onAny(p[0], p[1], 0.8, null)); // 笠石を省く所は元の決まりのまま
+    for (let i = 0; i < m; ) { const a = L[i], on = a[3] < a[2] || L[i + 1][3] < L[i + 1][2]; let j = i + 1; if (!on) while (j < m && L[j + 1][3] === L[j + 1][2]) j++; const b = L[j], ha = on ? Math.min(a[3], b[3]) : a[2], hb = on ? ha : b[2]; g.rgb(0x6c6a64); g.quad(a[0], low, a[1], b[0], low, b[1], b[0], hb, b[1], a[0], ha, a[1], nx, 0, nz); if (!on && cap) { g.rgb(0xa09e96); g.quad(a[0], ha, a[1], b[0], hb, b[1], b[0] - nx * 1.6, hb, b[1] - nz * 1.6, a[0] - nx * 1.6, ha, a[1] - nz * 1.6, 0, 1, 0); } i = j; }
+    return true;
+  }
   // 岸壁：岸の線に沿ったコンクリートの壁と、上の笠石
   quay(W, yOf, low) {
     const K = this.K, u = b64(W.shore), S = new Int16Array(u.buffer, 0, u.length >> 1), [ox, oz] = W.origin; let n = 0;
     for (let i = 0; i < S.length; ) { const m = S[i++]; for (let k = 0; k < m - 1; k++) { const ax = ox + S[i + 2 * k] / 10, az = oz + S[i + 2 * k + 1] / 10, bx = ox + S[i + 2 * k + 2] / 10, bz = oz + S[i + 2 * k + 3] / 10, l = Math.hypot(bx - ax, bz - az); if (l < 0.3) continue; let nx = -(bz - az) / l, nz = (bx - ax) / l; const t = Math.max(1, Math.ceil(l / 12)); { const mx = (ax + bx) / 2, mz = (az + bz) / 2; if (this.kindAt(mx + nx * 3.2, mz + nz * 3.2) !== 5) { nx = -nx; nz = -nz; } } // n：水の側へ
-      for (let q = 0; q < t; q++) { const f0 = q / t, f1 = (q + 1) / t, x0 = ax + (bx - ax) * f0, z0 = az + (bz - az) * f0, x1 = ax + (bx - ax) * f1, z1 = az + (bz - az) * f1, Y = (x, z) => Math.max(0.2, yOf(x - nx * 3, z - nz * 3)) - 0.1, y0 = Y(x0, z0), y1 = Y(x1, z1), g = K.C.at('big', x0, z0); g.rgb(0x6c6a64); g.quad(x0, low, z0, x1, low, z1, x1, y1 + 0.2, z1, x0, y0 + 0.2, z0, nx, 0, nz); n++;
+      for (let q = 0; q < t; q++) { const f0 = q / t, f1 = (q + 1) / t, x0 = ax + (bx - ax) * f0, z0 = az + (bz - az) * f0, x1 = ax + (bx - ax) * f1, z1 = az + (bz - az) * f1, Y = (x, z) => Math.max(0.2, yOf(x - nx * 3, z - nz * 3)) - 0.1, y0 = Y(x0, z0), y1 = Y(x1, z1), g = K.C.at('big', x0, z0);
+        if (K.surf && this.quayUnder(g, x0, z0, x1, z1, nx, nz, y0 + 0.2, y1 + 0.2, low)) { n++; continue; } g.rgb(0x6c6a64); g.quad(x0, low, z0, x1, low, z1, x1, y1 + 0.2, z1, x0, y0 + 0.2, z0, nx, 0, nz); n++;
         if (K.onAny((x0 + x1) / 2, (z0 + z1) / 2, 0.8, null) || K.onAny(x0, z0, 0.8, null) || K.onAny(x1, z1, 0.8, null)) continue; g.rgb(0xa09e96); g.quad(x0, y0 + 0.2, z0, x1, y1 + 0.2, z1, x1 - nx * 1.6, y1 + 0.2, z1 - nz * 1.6, x0 - nx * 1.6, y0 + 0.2, z0 - nz * 1.6, 0, 1, 0); } } i += 2 * m; }
     return n;
   }
@@ -53,14 +62,25 @@ export class RealCity {
   }
   // 樹冠の下の草は、木の下の色に
   shade() { if (!this.D.trees.pos) return; const G = this.D.ground; for (const [x, z, r] of this.treeList()) { const q = r + 1.2; for (let j = Math.floor((z - q - G.z0) / G.cell); j <= (z + q - G.z0) / G.cell; j++) for (let i = Math.floor((x - q - G.x0) / G.cell); i <= (x + q - G.x0) / G.cell; i++) if (i >= 0 && j >= 0 && i < G.w && j < G.h && this.cls[j * G.w + i] === 2 && Math.hypot(G.x0 + (i + 0.5) * G.cell - x, G.z0 + (j + 0.5) * G.cell - z) < q) this.cls[j * G.w + i] = 3; } }
-  groundMaterial() {
-    const G = this.D.ground, t = new THREE.DataTexture(this.cls, G.w, G.h, THREE.RedFormat); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; const m = this.K.mat.ground; m.classMap = t; // 材質にも持たせる（disposeWorld が捨てる）
+  // 公園の細かい塗り分け（0.5m 相当）：区画の形（data/yoko_parks.js）を 1 枚の絵に描き、2m 格子の上に重ねる。芝の縁には細い縁石の線
+  parkMap(D) {
+    const c = document.createElement('canvas'), k = 2, at = [[0, 880], [1000, 0], [0, 0]]; c.width = 1600; c.height = 1408; const g = c.getContext('2d'), hx = (h, f) => { const v = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)), m = (v[0] + v[1] + v[2]) / 3; return `rgb(${v.map((q) => Math.min(235, Math.round((m + (q - m) * 2.2) * f))).join()})`; }; // 夜の明かりでも色味が分かるよう、写真の色味を少し強める
+   
+    D.parks.forEach(({ r, p }, i) => { g.save(); g.beginPath(); g.rect(...at[i], r[2] * k, r[3] * k); g.clip(); g.translate(...at[i]); g.scale(k / 10, k / 10); for (const [green, col, ...R] of p) { g.beginPath(); for (const q of R) { for (let j = 0; j < q.length; j += 2) g[j ? 'lineTo' : 'moveTo'](q[j], q[j + 1]); g.closePath(); } g.fillStyle = green ? '#5f7446' : hx(col, 0.84); g.fill('evenodd'); if (green) { g.strokeStyle = '#9a968c'; g.lineWidth = 4; g.stroke(); } } g.restore(); });
+    const Q = D.rose, bit = (s) => { const b = b64(s); return (i) => (b[i >> 3] >> (7 - (i & 7))) & 1; }, bed = bit(Q.d), ins = bit(Q.m), i = D.parks.findIndex(({ r }) => Q.x >= r[0] && Q.x < r[0] + r[2] && Q.z >= r[1] && Q.z < r[1] + r[3]), [ox, oz] = [at[i][0] + (Q.x - D.parks[i].r[0]) * k, at[i][1] + (Q.z - D.parks[i].r[1]) * k];
+    for (let y = 0; y < Q.h; y++) for (let x = 0; x < Q.w; x++) if (ins(y * Q.w + x)) { g.fillStyle = bed(y * Q.w + x) ? '#4a6236' : '#8c7c6e'; g.fillRect(ox + x, oz + y, 1, 1); }
+    const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return { t, glsl: `vec4 pk = vec4(0.0); ${D.parks.map(({ r }, j) => `if (vGw.x > ${r[0]}.0 && vGw.x < ${r[0] + r[2]}.0 && vGw.y > ${r[1]}.0 && vGw.y < ${r[1] + r[3]}.0) pk = texture2D(uPk, ((vGw - vec2(${r[0]}.0, ${r[1]}.0)) * ${k}.0 + vec2(${at[j].map((v) => v + '.0')})) / vec2(${c.width}.0, ${c.height}.0));`).join(' ')} if (gc == 10.0 || gc == 6.0 || gc == 11.0) pk.a = 0.0;` };
+  }
+  groundMaterial(parks) {
+    const PK = parks && this.parkMap(parks);
+    const G = this.D.ground, t = new THREE.DataTexture(this.cls, G.w, G.h, THREE.RedFormat); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; const m = this.K.mat.ground; m.classMap = t; if (PK) m.parkMap = PK.t; // 材質にも持たせる（disposeWorld が捨てる）
     const col = (this.K.area === 'yokohama' ? [...COL.map((h, i) => (i === 2 ? 0x5f7446 : i === 3 ? 0x3e5230 : h)), 0xb08a74, 0x3a90a8, 0xa5928a] : COL).map((h) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`; });
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uCls = { value: t };
+      sh.uniforms.uCls = { value: t }; if (PK) sh.uniforms.uPk = { value: PK.t };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGw;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGw = position.xz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        uniform highp sampler2D uCls; varying vec2 vGw;
+        uniform highp sampler2D uCls; varying vec2 vGw;${PK ? ' uniform sampler2D uPk;' : ''}
         float gC(vec2 i){ if (i.x < 0.0 || i.y < 0.0 || i.x >= ${G.w}.0 || i.y >= ${G.h}.0) return 0.0; return floor(texture2D(uCls, (i + 0.5) / vec2(${G.w}.0, ${G.h}.0)).r * 255.0 + 0.5); }
         vec3 gK(float c){ ${col.map((c, i) => `if (c < ${i}.5) return ${c};`).join(' ')} return ${col[0]}; }`)
         .replace('#include <map_fragment>', `
@@ -72,8 +92,9 @@ export class RealCity {
         float s0 = w0 + (c1 == c0 ? w1 : 0.0) + (c2 == c0 ? w2 : 0.0) + (c3 == c0 ? w3 : 0.0), s1 = w1 + (c0 == c1 ? w0 : 0.0) + (c2 == c1 ? w2 : 0.0) + (c3 == c1 ? w3 : 0.0), s2 = w2 + (c0 == c2 ? w0 : 0.0) + (c1 == c2 ? w1 : 0.0) + (c3 == c2 ? w3 : 0.0), s3 = w3 + (c0 == c3 ? w0 : 0.0) + (c1 == c3 ? w1 : 0.0) + (c2 == c3 ? w2 : 0.0);
         float gc = c0, gs = s0; if (s1 > gs) { gs = s1; gc = c1; } if (s2 > gs) { gs = s2; gc = c2; } if (s3 > gs) { gs = s3; gc = c3; }
         ${this.sea ? 'if (gc == 5.0) discard;' : ''}
+        ${PK ? PK.glsl + ' if (pk.a > 0.5) gc = pk.g > pk.r * 1.12 ? 2.0 : 0.0;' : ''}
         float green = (gc > 1.5 && gc < 3.5) ? 1.0 : 0.0, soil = (gc == 1.0 || gc == 7.0 || gc == 4.0) ? 1.0 : 0.0;
-        diffuseColor.rgb = gK(gc) * (0.62 + 0.76 * tB.g) * mix(0.78 + 0.44 * tA.g, 0.5 + 1.0 * tC.g, max(green, soil * 0.6));
+        diffuseColor.rgb = ${PK ? '(pk.a > 0.5 ? pk.rgb : gK(gc))' : 'gK(gc)'} * (0.62 + 0.76 * tB.g) * mix(0.78 + 0.44 * tA.g, 0.5 + 1.0 * tC.g, max(green, soil * 0.6));
         ${this.K.area === 'yokohama' ? `if (gc == 10.0) { vec2 q = vGw - vec2(-10047.0, 24139.4), a = vec2(dot(q, vec2(0.861, 0.509)), dot(q, vec2(-0.509, 0.861))) / 24.0, f = abs(fract(a + 0.5) - 0.5); float ln = 1.0 - smoothstep(0.045, 0.06, min(f.x, f.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.37, 0.33) * (0.7 + 0.5 * tC.g), ln * 0.7); } // 赤れんがの広場：桃色の地に薄茶の格子
         if (gc == 11.0) diffuseColor.rgb = vec3(0.022, 0.15, 0.20) * (0.85 + 0.5 * tC.g);` : ''}
         if (green + soil > 0.5) { // 土・砂利・芝：踏み固めた所と湿った所の大きな濃淡、粒（近くだけ。遠くはちらつくので消す）
@@ -100,7 +121,7 @@ export class RealCity {
   trees(yOf) {
     const K = this.K, TD = this.D.trees; K.tick('trees');
     if (TD.pos) { // 本物のデータ：位置・樹冠の半径・高さ・種類（0 緑 1 桜 2 濃い緑 3 冬枯れ）
-      const L = this.treeList(); let n = 0; for (const [x, z, r, h, k] of L) { if (K.look(x, z) & 67 || K.onAny(x, z, 0.8, null)) continue; const y = yOf(x, z), put = () => { if (h < 2.6 && k !== 1) K.bush(x, z, y); else K.tree(x, z, Math.max(3, Math.min(18, h * 1.3, Math.max(h * 0.85, r * 3.2))), y, k === 1 ? 'sakura' : k === 3 ? 'bare' : r < 1.7 ? 'grove' : 'leaf'); }; if (K.stream) K.later(x, z, put); else put(); K.mark(x, z, 8); n++; } this.stats.trees = n; return;
+      const L = this.treeList(); let n = 0; for (const [x, z, r, h, k] of L) { if (this.noTree?.(x, z)) continue; if (K.look(x, z) & 67 || K.onAny(x, z, 0.8, null)) continue; const y = yOf(x, z), gk = this.ginkgo?.(x, z), put = () => { if (gk && h >= 4) return K.tree(x, z, Math.max(5, Math.min(16, h * 1.15)), y, 'ginkgoG'); if (h < 2.6 && k !== 1) K.bush(x, z, y); else K.tree(x, z, Math.max(3, Math.min(18, h * 1.3, Math.max(h * 0.85, r * 3.2))), y, k === 1 ? 'sakura' : k === 3 ? 'bare' : r < 1.7 ? 'grove' : 'leaf'); }; if (K.stream) K.later(x, z, put); else put(); K.mark(x, z, 8); n++; } this.stats.trees = n; return;
     }
     const b = b64(TD), I = new Int16Array(b.buffer, 0, b.length >> 1); let n = 0;
     for (let k = 0; k + 3 < I.length; k += 4) { const [ox, oz] = this.D.treeOrigin || [0, 0], x = ox + I[k] / 10, z = oz + I[k + 1] / 10, r = I[k + 2] / 10, q = I[k + 3], h = q >= 10 ? Math.min(16, q / 10) : Math.min(11, 2.6 + r * 1.9); if (K.look(x, z) & 67 || K.onAny(x, z, 0.8, null)) continue; if (h < 2) K.bush(x, z, yOf(x, z)); else K.tree(x, z, h, yOf(x, z), this.cherry?.some((p) => inPoly(p, x, z)) ? 'sakura' : 'leaf'); K.mark(x, z, 8); n++; }
@@ -165,7 +186,16 @@ const TRADE = [
   [/^bar$|pub|izakaya/, /^izakaya$/], [/coffee|cafe|casual_eatery/, /^cafe$/], [/restaurant|food_service|fast_?food|diner|ramen|sushi|yakiniku|chinese|curry|pizza/, /^(rest|rest2|okonomi|izakaya)$/], [/fashion|apparel|cloth/, /^boutique$/], [/shoe/, /^shoes$/],
   [/dental/, /^office$/, /歯科/], [/estate/, /^office$/, /不動産/], [/tutoring|specialty_school|juku/, /^office$/, /塾|そろばん/], [/bicycle|bike|sporting_goods/, /^goods$/, /自転車/], [/electronics|phone/, /^goods$/, /電器/], [/book|toy|stationery/, /^goods$/, /文具|書店/], [/hardware|home/, /^goods$/, /金物|荒物/], [/^food$|^super$|sweets|food_and_beverage|grocery|supermarket|butcher|greengrocer/, /^(goods|sweets)$/, /酒|青果|鮮魚|精肉|米穀|和菓子|豆腐|漬物|乾物|コロッケ/],
 ];
-export function shopsFor(kit, c) {
+// 南横浜：業種を細かく分ける。中華の屋号は中華料理の店だけ（中華街の中の食品・菓子・雑貨・服の店は、中華の物販の屋号）
+const TRADE_Y = { chinese: /^(rest|steam)$/, pizza: /^trat$/, sushi: /^sushi$/, yakiniku: /^yaki$/, bar: /^bar$/, izakaya: /^izakaya$/, cafe: /^cafe$/, restaurant: /^rest2$/ }, TRADE_N = { ramen: /中華そば|つけ麺|餃子|そば処/, curry: /^(カレー|スパイス|アジア)/, fastfood: /^サンド/, sushi: /^海鮮食堂/, restaurant: /^洋食/ };
+function shopsYoko(kit, c, china) {
+  const S = kit.shops.shops, out = [], goods = china && { food: /^goods$/, super: /^goods$/, sweets: /^sweets$/, clothes: /^boutique$/, shop: /^(goods|sweets)$/ }[c], A = goods || TRADE_Y[c], N = TRADE_N[c];
+  S.forEach((s, i) => { if (!s[1] || s[5].startsWith('v_') || s[0] === 'shutter') return; const ch = s[5] === 'china', side = /^(洋食|カレー|スパイス|アジア)/.test(s[1]); if (c === 'chinese' || goods ? ch && A.test(s[0]) : A || N ? !ch && ((A && A.test(s[0]) && !side && !(c === 'restaurant' && /そば|^海鮮食堂/.test(s[1]))) || (N && N.test(s[1]))) : false) out.push(i); });
+  if (!A && !N) for (const [re, ty, nm] of TRADE) if (re.test(c)) { S.forEach((s, i) => { if (s[1] && s[5] !== 'china' && !s[5].startsWith('v_') && ty.test(s[0]) && (!nm || nm.test(s[1]))) out.push(i); }); break; }
+  return out;
+}
+export function shopsFor(kit, c, st) {
+  if (kit.area === 'yokohama') { const M = kit.tradeMap || (kit.tradeMap = new Map()), k = c + (st === 'china' ? '@' : ''); if (!M.has(k)) M.set(k, shopsYoko(kit, c || '', st === 'china')); return M.get(k); }
   const M = kit.tradeMap || (kit.tradeMap = new Map()); if (M.has(c)) return M.get(c); const S = kit.shops.shops, out = []; for (const [re, ty, nm] of TRADE) if (re.test(c || '')) { S.forEach((s, i) => { if (s[1] && ty.test(s[0]) && (!nm || nm.test(s[1]))) out.push(i); }); break; }
   M.set(c, out); return out;
 }

@@ -11,10 +11,13 @@ export function stubDom() {
 export async function buildWorld(area) {
   stubDom();
   const yk = area === 'yokohama', M = await import(`../../src/render/${area}.js`), W = new (yk ? M.YokohamaWorld : M.AmagasakiWorld)({ compile() {}, capabilities: { getMaxAnisotropy: () => 1 }, getRenderTarget: () => null, setRenderTarget() {} }, area);
-  W.kit?.flush(); W.scene.updateMatrixWorld(true); return { W, M, base: yk ? M.yokoH : () => 0 };
+  W.kit?.flush(); W.scene.updateMatrixWorld(true);
+  const G = new (yk ? M.YokoGround : M.AmaGround)(), surf = (x, z, y) => { G.refY = y; return G.h(x, z); }; // surf：車輪が乗る路面の高さ（橋の上は橋の路面）
+  return { W, M, base: yk ? M.yokoH : () => 0, surf };
 }
 // 車道の上の高さ lo〜hi に面がかかる所。skip(mesh) で除く。返り値 [{ x, z, y, d（車道の端からの深さ）, name }]
-export function meshOnRoad({ W, base }, { lo = 0.35, hi = 1.9, margin = 0.45, skip = null } = {}) {
+// thin：路面すれすれ（lo〜hi が 0.3m 未満）を見る。高さは車輪が乗る路面（surf）から測る
+export function meshOnRoad({ W, base, surf }, { lo = 0.35, hi = 1.9, margin = 0.45, skip = null, thin = false } = {}) {
   const c = W.corridor, hits = [], [bx0, bz0, bx1, bz1] = c.segs.reduce((b, s) => [Math.min(b[0], s.ax - 60), Math.min(b[1], s.az - 60), Math.max(b[2], s.ax + 60), Math.max(b[3], s.az + 60)], [1e9, 1e9, -1e9, -1e9]).map(Math.floor), nw = bx1 - bx0, nh = bz1 - bz0, bits = new Uint8Array(nw * nh);
   const near = { has: (x, z) => { const i = Math.floor(x) - bx0, j = Math.floor(z) - bz0; return i >= 0 && j >= 0 && i < nw && j < nh && bits[j * nw + i] === 1; } };
   for (const s of c.segs) { const x0 = Math.min(s.ax, s.bx) - s.hw, x1 = Math.max(s.ax, s.bx) + s.hw, z0 = Math.min(s.az, s.bz) - s.hw, z1 = Math.max(s.az, s.bz) + s.hw; const dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz; for (let x = Math.floor(x0) + 0.5; x < x1; x++) for (let z = Math.floor(z0) + 0.5; z < z1; z++) { const t = l2 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)) : 0; if (Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.hw - margin + 0.8) bits[(Math.floor(z) - bz0) * nw + Math.floor(x) - bx0] = 1; } }
@@ -22,7 +25,7 @@ export function meshOnRoad({ W, base }, { lo = 0.35, hi = 1.9, margin = 0.45, sk
   const bc = new Map(), ground = (x, z) => { const k = Math.round(x * 2) * 262144 + Math.round(z * 2); let v = bc.get(k); if (v === undefined) bc.set(k, (v = base(Math.round(x * 2) / 2, Math.round(z * 2) / 2))); return v; };
   const depth = (x, y, z) => {
     if (!near.has(x, z)) return 0; const k = (Math.floor(x / c.cell) * 73856093) ^ (Math.floor(z / c.cell) * 19349663); let best = margin, b = null;
-    for (const i of c.grid.get(k) || []) { const s = c.segs[i], dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)) : 0, d = s.hw - Math.hypot(x - s.ax - dx * t, z - s.az - dz * t); if (d <= best) continue; b ??= ground(x, z); const up = s.y != null && Math.abs(s.y - b) > 1, g = up ? s.y : b; if (y - g < (up ? lo + 0.3 : lo) || y - g > hi) continue; best = d; }
+    for (const i of c.grid.get(k) || []) { const s = c.segs[i], dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)) : 0, d = s.hw - Math.hypot(x - s.ax - dx * t, z - s.az - dz * t); if (d <= best) continue; b ??= ground(x, z); if (thin) { const g = s.y != null ? surf(x, z, s.y) : base(x, z); /* 0.5m に丸めた高さだと、坂で 0.03m ほどずれて路面の下の物まで数える */ if (y - g < lo || y - g > hi) continue; best = d; continue; } const up = s.y != null && Math.abs(s.y - b) > 1, g = up ? s.y : b; if (y - g < (up ? lo + 0.3 : lo) || y - g > hi) continue; best = d; }
     return best > margin && !inObs(x, z, k) ? best : 0;
   };
   // 四角の中に道があるか：累積和で 1 回で調べる
