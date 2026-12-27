@@ -22,7 +22,7 @@ for (const L of LAYOUTS.filter((l) => /^yk_/.test(l.key))) {
     p.corridor.levelY = b.y - 0.75; const q = p.corridor.query(b.x, b.z); if (q.d > 0.1 || q.d < -0.6) off++; // 壁の内側の面
     const e = p.project(b.x, b.z, -1); if (Math.abs(e.lat) < 1.3) gap++;
   }
-  const sharp = courseTurns(Array.from({ length: p.n }, (_, i) => [p.x[i], p.z[i]]), { minAng: 55, maxR: 26 }).length;
+  const sharp = courseTurns(Array.from({ length: p.n }, (_, i) => [p.x[i], p.z[i]]), { minAng: 55, maxR: 34 }).length;
   ok(!side && !face && !off && !gap && B.length < 110 && T.size >= sharp * 0.7, `${L.key.padEnd(16)} 角 ${T.size}/${sharp}・矢印 ${B.length}枚（${B.length * 4}三角形）　向き違い ${side}・裏 ${face}・壁から外れ ${off}・道の中 ${gap}`);
 }
 const M = getCoursePath(LAYOUTS.find((l) => l.key === 'yk_motomachi_f')), W = courseWidth(M), n = wideNames('yokohama', M);

@@ -6,7 +6,7 @@ import { courseTurns } from '../data/courseTurns.js';
 
 const W = 1.5, H = 0.75, LOW = 0.75, GAP = 1.75, REACH = 16; // 板の大きさ・下の高さ・並べる間隔・壁を探す距離 [m]
 // 板：{ x, y, z（中心の下の縁）, nx, nz（板の表の向き）, right（右向きの矢印か）, turn }
-export function arrowBoards(path, { minAng = 55, maxR = 26 } = {}) {
+export function arrowBoards(path, { minAng = 55, maxR = 34 } = {}) {
   const pts = Array.from({ length: path.n }, (_, i) => [path.x[i], path.z[i]]), C = path.corridor, keep = C.levelY, out = [];
   const T = courseTurns(pts, { minAng, maxR }), scale = path.length / T.len;
   for (const t of T) {
