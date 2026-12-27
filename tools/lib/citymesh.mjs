@@ -79,3 +79,18 @@ export function roadPoints({ W, base }, layouts = [], step = 1.5, edge = 0.4) {
     for (let t = step / 2 > l ? l / 2 : (step / 2); t < l; t += step) for (const f of [-1, -0.6, -0.2, 0.2, 0.6, 1]) add(s.ax + (dx * t - dz * f * h) / l, s.az + (dz * t + dx * f * h) / l, s.y, '街'); }
   return P;
 }
+// 交差点の広い面のまん中に残った線（中央線・停止線・矢印など）：線の三角形の中心が、のっているどの道から見ても、道の両側とも端の 1.8m 外まで車道が続く所（前後 1.2m も）にある物。[x, z, 種類] の一覧
+export function strayPaint({ W, base }) {
+  const N = W.kit.net, c = W.corridor, out = [], v = new THREE.Vector3(), wide = (x, z, y) => { c.levelY = y; return c.query(x, z).d < -0.3; };
+  W.scene.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh) return; const kind = W.kit.C.list.find((e) => e.o === o)?.kind; if (kind !== 'paint' && kind !== 'mark') return; const Q = o.geometry.attributes.position, I = o.geometry.index;
+    for (let t = 0; t < I.count; t += 3) {
+      let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { v.fromBufferAttribute(Q, I.getX(t + k)); x += v.x / 3; y += v.y / 3; z += v.z / 3; } let any = 0, mid = 0;
+      const A = N.seg.get(Math.floor(x / 16) * 7919 + Math.floor(z / 16)) || []; for (let k = 0; k < A.length; k += 2) {
+        const L = A[k], a = L.P[A[k + 1]], b = L.P[A[k + 1] + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < 0.01 || Math.abs(a[4] - y) > 1.2 || L.up[A[k + 1]]) continue; const u = ((x - a[0]) * dx + (z - a[1]) * dz) / (l * l), d = ((x - a[0]) * -dz + (z - a[1]) * dx) / l; if (u < -0.02 || u > 1.02 || Math.abs(d) > a[2]) continue; any++;
+        const ok = [-1.2, 0, 1.2].every((f) => { const px = a[0] + dx * u + (dx / l) * f, pz = a[1] + dz * u + (dz / l) * f, h = Math.max(a[2], b[2]); return [-1, 1].every((s) => { for (const o of [0.6, 1.2, 1.8]) { const X = px - (dz / l) * (h + o) * s, Z = pz + (dx / l) * (h + o) * s; if (!wide(X, Z, a[4])) return false; if (o > 1) { const r = N.inside(L, X, Z, dx / l, dz / l, a[4]); if (!r && N.par) return false; } } return true; }); }); if (ok) mid++;
+      }
+      if (any && mid === any) out.push([x, z, kind]);
+    }
+  }); void base; return out;
+}
