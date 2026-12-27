@@ -1106,6 +1106,7 @@ export class YokohamaWorld {
   // 牌楼：4 本の朱の柱・青緑の組物・三段の反り屋根・金の扁額。w：中央の間の半幅（柱は車道の外）
   chinaGate(x, z, nx, nz, w, y, name) {
     w = this.outside(x, z, nx, nz, w, 0);
+    { const c = this.corridor, d = (a) => { c.levelY = y; return c.query(x + nx * a, z + nz * a).d; }; for (let k = 0; k < 20 && Math.min(d(-w), d(w)) < 0.6; k++) w += 0.1; } // 柱は走れる範囲の端から 0.5m 以上（隅切りも含めて）
     const K = this.kit, g = K.C.at('tree', x, z), rot = Math.atan2(-nz, nx), tx = nz, tz = -nx, at = (a, h, b = 0) => [x + nx * a + tx * b, y + h, z + nz * a + tz * b], R = 0xc01a1c, box = (a, h, W, H, D, c, k = 1) => { g.rgb(c, k); const p = at(a, h); g.box(p[0], p[1], p[2], W, H, D, rot, true); };
     for (const a of [-w - 2, -w, w, w + 2]) { const inn = Math.abs(a) === w, H = inn ? 8 : 5.6, p = at(a, 0); K.posts.push([p[0], p[2], y, 'gate']); g.rgb(0xb8b4a8); g.box(p[0], y - 0.2, p[2], 0.95, 0.9, 0.95, rot); g.rgb(R); g.cyl(p[0], y, p[2], 0.32, 0.3, H, 9); g.rgb(0xe0b040); g.cyl(p[0], y + H - 1.1, p[2], 0.35, 0.35, 0.16, 9); }
     box(0, 6.5, 2 * w, 0.55, 0.42, R); box(0, 7.6, 2 * w + 0.6, 0.6, 0.5, 0x1c6a78); box(0, 8.2, 2 * w + 0.9, 0.35, 0.8, 0xd8a838); for (const s of [-1, 1]) { box(s * (w + 1), 4.6, 2, 0.45, 0.4, R); box(s * (w + 1), 5.2, 2.4, 0.4, 0.5, 0x1c6a78); box(s * (w + 1), 5.6, 2.6, 0.25, 0.75, 0xd8a838); }
