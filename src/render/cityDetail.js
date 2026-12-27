@@ -323,14 +323,18 @@ export class CityKit {
   // 外へ動かした分の路面は drawSides が埋める。走れる範囲の内側へは動かさない
   easeEdges() {
     const bend = (a, b, c) => { const x = b.x - a.x, z = b.z - a.z, X = c.x - b.x, Z = c.z - b.z; return Math.atan2(x * Z - z * X, x * X + z * Z); }; this.edgeEased = 0;
-    for (const { V } of [...this.runs, ...this.arcs]) {
+    const fold = (V) => {
       for (let i = V.length - 2; i > 0; i--) if (Math.hypot(V[i].x - V[i + 1].x, V[i].z - V[i + 1].z) < 0.05 || Math.hypot(V[i].x - V[i - 1].x, V[i].z - V[i - 1].z) < 0.05) V.splice(i, 1); // 同じ所の点
       for (let go = true, g = 0; go && g < 20; g++) { go = false; for (let i = V.length - 2; i > 0; i--) { const a = V[i - 1], b = V[i], c = V[i + 1]; if (Math.hypot(b.x - a.x, b.z - a.z) < 0.02 || Math.hypot(b.x - c.x, b.z - c.z) < 0.02) continue; const w = Math.abs(bend(a, b, c)); if ((w > 1.7 || (w > 0.7 && Math.min(Math.hypot(b.x - a.x, b.z - a.z), Math.hypot(c.x - b.x, c.z - b.z)) < 0.8)) && Math.min(Math.hypot(b.x - a.x, b.z - a.z), Math.hypot(c.x - b.x, c.z - b.z)) < 6) { V.splice(i, 1); go = true; this.edgeEased++; } } }
+    };
+    for (const { V } of [...this.runs, ...this.arcs]) {
+      fold(V);
       const n = V.length; if (n < 4) continue; const T = V.map((e, i) => (i && i < n - 1 ? bend(V[i - 1], e, V[i + 1]) : 0)), S = [0]; for (let i = 1; i < n; i++) S.push(S[i - 1] + Math.hypot(V[i].x - V[i - 1].x, V[i].z - V[i - 1].z));
       const on = new Uint8Array(n); let any = false; for (let i = 1; i < n - 1; i++) { if (Math.abs(T[i]) < 0.12) continue; for (let j = i + 1; j < n - 1 && S[j] - S[i] < 7; j++) if (T[i] * T[j] < 0 && Math.abs(T[j]) > 0.12) { any = true; for (let k = 1; k < n - 1; k++) if (S[k] > S[i] - 4 && S[k] < S[j] + 4) on[k] = 1; } }
       if (!any) continue; const M = new Float64Array(n);
       for (let it = 0; it < 60; it++) for (let i = 1; i < n - 1; i++) { if (!on[i] || M[i] > 1) continue; const a = V[i - 1], b = V[i + 1], e = V[i], la = Math.hypot(a.x - e.x, a.z - e.z), lb = Math.hypot(b.x - e.x, b.z - e.z), t = la / (la + lb || 1), o = Math.min(0.25, 0.7 * ((a.x + (b.x - a.x) * t - e.x) * e.X + (a.z + (b.z - a.z) * t - e.z) * e.Z)); if (o < 0.002) continue; if (!e.m) { e.ox = e.x; e.oz = e.z; } M[i] += o; e.x += e.X * o; e.z += e.Z * o; e.m = (e.m || 0) + o; }
       for (let i = 1; i < n - 1; i++) if (M[i] > 0.02) { this.edgeEased++; const e = V[i]; if (e.w) e.w = e.w - M[i] > 0.3 ? e.w - M[i] : 0; }
+      fold(V);
     }
   }
   drawSides() {
