@@ -71,7 +71,9 @@ export class BattleMode {
     const gapP = SD?.gap || (this.chase ? CHASE_START : 0) || (this.run && runLeader(this.run) === 'rival' ? RUN_GAP : 0), gapR = this.run && runLeader(this.run) === 'player' ? RUN_GAP : 0;
     const inLine = !!(gapP || gapR);
     const hw = path.hw[0];
-    const lat = gridLat(hw, layout.key);
+    // 南横浜（元町のほか）：左右どちらに並ぶかで有利・不利が出るコースがあるので、1戦ごとに入れ替える（再戦は必ず逆）
+    this.side = !/^yk_/.test(layout.key) || /motomachi/.test(layout.key) || SD ? 1 : this.opts.side ? -this.opts.side : Math.random() < 0.5 ? 1 : -1;
+    const lat = gridLat(hw, layout.key) * this.side;
     const s0 = path.open ? path.startS : 0;
     const pp = path.posAt(s0 - 9 - gapP, inLine ? 0 : lat), rp = path.posAt(s0 - 9 - gapR, inLine ? 0 : -lat);
     P.car.place(pp.x, pp.z, pp.h, 0);
@@ -323,7 +325,7 @@ export class BattleMode {
       if (!draw && this.gapRep && !this.run && this.result.how !== 'retire') box.appendChild(el('div', { class: 'hint gap-line' }, battleGapText(this.gapRep, { laps: this.path.open ? 1 : this.laps, finish: this.result.how === 'finish' })));
       // もう一度挑む：同じ相手・同じコースで、すぐにスタートから（2本勝負は1本目から）。本編の課題は eqFailDialog の再挑戦
       const menu = new Menu(g, [
-        { label: 'もう一度挑む', sub: `${r.name}と同じコースで、すぐに再戦${this.run ? '（1本目から）' : ''}`, action: () => { menu.destroy(); g.transition(() => g.setMode(new BattleMode(g, { ...this.opts, run: undefined, runLog: undefined }))); } },
+        { label: 'もう一度挑む', sub: `${r.name}と同じコースで、すぐに再戦${this.run ? '（1本目から）' : ''}`, action: () => { menu.destroy(); g.transition(() => g.setMode(new BattleMode(g, { ...this.opts, side: this.side, run: undefined, runLog: undefined }))); } },
         { label: '街に戻る', action: () => { menu.destroy(); back(draw ? '引き分け。次こそ決着を' : '次は負けない…'); } },
       ]);
       box.appendChild(menu.root);
