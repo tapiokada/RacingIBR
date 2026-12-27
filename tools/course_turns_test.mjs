@@ -6,7 +6,7 @@ import { LAYOUTS } from '../src/data/map.js';
 import { getCoursePath } from '../src/physics/track.js';
 import { courseWidth, wideNames } from '../src/data/courseWidth.js';
 import { CITY_FEATURES } from '../src/data/cityFeatures.js';
-import { chaseWin } from '../src/data/rivalmeta.js';
+import { chaseWin, gridLat } from '../src/data/rivalmeta.js';
 let bad = 0; const ok = (c, t) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${t}`); if (!c) bad++; };
 { // 北（−z）へ走って東（+x）へ：右。画面と同じ向き
   const sq = [[0, 0], [0, -100], [100, -100], [100, 0]], T = courseTurns(sq);
@@ -38,6 +38,10 @@ for (const [id, P] of Object.entries(YK.courses)) { let m = 0; P.forEach((q, i) 
 const M = getCoursePath(LAYOUTS.find((l) => l.key === 'yk_motomachi_f')), W = courseWidth(M), n = wideNames('yokohama', M);
 ok(W.tight && n.length > 0, `元町：狭いコース（中央値 ${W.mid.toFixed(1)}m）・広い所 ${n.map((x) => `${x.name} ${x.len}m`).join('・')}`);
 ok(LAYOUTS.filter((l) => /^yk_/.test(l.key) && courseWidth(getCoursePath(l)).tight).every((l) => /motomachi/.test(l.key)), 'ほかの南横浜のコースは狭いコースではない');
+for (const L of LAYOUTS.filter((l) => /^yk_/.test(l.key))) { // 並んで出る 2 台（幅 1.9m まで）が、互いに・道の縁と重ならない
+  const p = getCoursePath(L), a = gridLat(p.hw[0]); let d = -9; for (const s of [-11, -9, -7]) for (const e of [-1, 1]) { const q = p.posAt((s + p.length) % p.length, e * (a + 0.95)); p.corridor.levelY = p.y[q.i]; d = Math.max(d, p.corridor.query(q.x, q.z).d); }
+  ok(a * 2 >= 1.95 && d < 0, `${L.key.padEnd(16)} 並んで出る：横の間隔 ${(a * 2).toFixed(2)}m・縁まで ${(-d).toFixed(2)}m`);
+}
 ok(chaseWin(-39) && chaseWin(5) && !chaseWin(-41), '追走勝負：40m 以内・抜いたら勝ち');
 ok(!Object.values(CITY_FEATURES.amagasaki).some(Boolean) && Object.values(YK.courses).length > 0, '尼崎は変えない');
 console.log(bad ? `${bad} FAIL` : 'all ok'); process.exit(bad ? 1 : 0);

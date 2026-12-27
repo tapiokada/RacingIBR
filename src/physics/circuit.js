@@ -75,13 +75,13 @@ export function buildCircuit(id, D) {
   for (let i = 0; i < N; i++) { let m = 0, mi = 0; for (let k = -15; k <= 10; k++) { const v = C.curv[w(i + k)]; if (Math.abs(v) > Math.abs(m)) { m = v; mi = k; } } kS[i] = m; }
   // 近傍探索用グリッド
   const G = 12, grid = new Map();
-  for (let i = 0; i < N; i++) { const k = Math.floor(C.x[i] / G) * 7919 + Math.floor(C.z[i] / G); let a = grid.get(k); if (!a) grid.set(k, (a = [])); a.push(i); }
+  for (let i = 0; i < N; i++) { const k = Math.floor(C.x[i] / G) * 7919 + Math.floor(C.z[i] / G); let a = grid.get(k); if (!a) { grid.set(k, (a = [])); a.s0 = a.s1 = C.s[i]; } a.push(i); if (C.s[i] < a.s0) a.s0 = C.s[i]; if (C.s[i] > a.s1) a.s1 = C.s[i]; }
   // 点(x,z)から、s が離れた別区間のコース端までの距離
   const otherGap = (x, z, si) => {
     const gx = Math.floor(x / G), gz = Math.floor(z / G);
     let best = 1e9;
     for (let ix = gx - 3; ix <= gx + 3; ix++) for (let iz = gz - 3; iz <= gz + 3; iz++) {
-      const a = grid.get(ix * 7919 + iz); if (!a) continue;
+      const a = grid.get(ix * 7919 + iz); if (!a || (a.s0 > C.s[si] - 60 && a.s1 < C.s[si] + 60)) continue; // 自分の前後 60m だけのます目は見ない
       for (const j of a) {
         let ds = Math.abs(C.s[j] - C.s[si]); ds = Math.min(ds, C.length - ds);
         if (ds < 60) continue;

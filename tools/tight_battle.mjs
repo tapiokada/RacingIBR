@@ -7,14 +7,14 @@ import { Vehicle, collideCars } from '../src/physics/vehicle.js';
 import { updateDraft } from '../src/physics/draft.js';
 import { raceBattleAI } from '../src/modes/rivalbattle.js';
 import { ALL_RIVALS } from '../src/data/rivals.js';
-import { judgeRun, twoRunOutcome, runLeader, followGapFor, chaseWin, CHASE_START } from '../src/data/rivalmeta.js';
+import { judgeRun, twoRunOutcome, runLeader, followGapFor, chaseWin, gridLat, CHASE_START } from '../src/data/rivalmeta.js';
 
 const E = process.env, PH = 1 / 240, FR = 1 / 60, LAPS2 = +(E.LAPS2 || 1);
 const snapOf = (L) => Math.round(Math.max(120, Math.min(300, L * 0.07)) / 10) * 10; // battle.js の snapGapOf と同じ
 const seeded = (s) => () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
 // 1 回走る。gp・gr：発進のときの後ろへの下がり。戻り値：差 [m]（+ 自分が前）・時間・前後の入れ替わり
 export function heat(path, r, d, { laps, gp = 0, gr = 0, seed = 1 }) {
-  const mk = () => new Vehicle(buildSpec(r.car, r.parts, r.setup || null), { auto: true }), P = mk(), R = mk(), line = gp || gr, lat = line ? 0 : Math.min(2.4, path.hw[0] - 1.4), L = path.length;
+  const mk = () => new Vehicle(buildSpec(r.car, r.parts, r.setup || null), { auto: true }), P = mk(), R = mk(), line = gp || gr, lat = line ? 0 : gridLat(path.hw[0]), L = path.length;
   for (const [c, b, x] of [[P, gp, lat], [R, gr, -lat]]) { const p = path.posAt(-9 - b, x); c.place(p.x, p.z, p.h, 0); }
   const rand = seeded(seed * 97 + 7), aP = raceBattleAI(P, path, { ...r, id: undefined, skill: r.skill + d }, { rand, heat: false }), aR = raceBattleAI(R, path, r, { rand });
   const A = [[P, gp], [R, gr]].map(([c, b]) => ({ c, h: -1, s: ((-9 - b) % L + L) % L, d: -9 - b })), snap = snapOf(L);
