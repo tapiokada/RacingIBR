@@ -68,7 +68,7 @@ export class PracticeMode {
     g.setArea(this.area);
     g.audio.playBgm(this.ta ? 'battle' : 'town');
     g.world.setCourse(path);
-    if (this.ta && cityHas(this.area, 'arrows')) this.arrows = courseArrows(g.world.scene, path); // 急な角の矢印（バトルと同じ。見た目だけで、当たり判定は無い）
+    if (this.ta && cityHas(this.area, 'arrows')) this.arrows = courseArrows(g.world.scene, path, this.area); // 急な角の矢印（バトルと同じ。見た目だけで、当たり判定は無い）
     g.rig.setGallerySpots(path);
     this.session = new DriveSession(g, { corridor: path.corridor, path });
     const P = this.session.addCar({ carId, equipped, setup: this.opts.setup || null, color, isPlayer: true });

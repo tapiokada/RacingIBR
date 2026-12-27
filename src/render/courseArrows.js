@@ -6,7 +6,7 @@ import { courseTurns } from '../data/courseTurns.js';
 
 const W = 1.5, H = 0.75, LOW = 0.75, GAP = 1.75, REACH = 16; // 板の大きさ・下の高さ・並べる間隔・壁を探す距離 [m]
 // 板：{ x, y, z（中心の下の縁）, nx, nz（板の表の向き）, right（右向きの矢印か）, turn }
-export function arrowBoards(path, { minAng = 55, maxR = 34 } = {}) {
+export function arrowBoards(path, { minAng = 55, maxR = 34, area = '' } = {}) {
   const pts = Array.from({ length: path.n }, (_, i) => [path.x[i], path.z[i]]), C = path.corridor, keep = C.levelY, out = [];
   const T = courseTurns(pts, { minAng, maxR }), scale = path.length / T.len;
   for (const t of T) {
@@ -23,7 +23,8 @@ export function arrowBoards(path, { minAng = 55, maxR = 34 } = {}) {
       if (row.length && Math.hypot(x - row.at(-1).x, z - row.at(-1).z) < GAP) continue;
       // 表は、壁の面の向きと手前の車の向きの中間へ
       let ux = -nx - fx * 0.6, uz = -nz - fz * 0.6; const l = Math.hypot(ux, uz) || 1;
-      row.push({ x, y: (path.y?.[i] ?? 0) + LOW, z, nx: ux / l, nz: uz / l, right, turn: t });
+      const low = area === 'yokohama' && (path.blocks || []).some((B) => { const X = B.bx - B.ax, Z = B.bz - B.az, u = Math.max(0, Math.min(1, ((x - B.ax) * X + (z - B.az) * Z) / (X * X + Z * Z || 1))); return Math.hypot(B.ax + X * u - x, B.az + Z * u - z) < 2; }) ? 1.05 : LOW; // 赤白の箱の所は、箱に隠れない高さに
+      row.push({ x, low, y: (path.y?.[i] ?? 0) + low, z, nx: ux / l, nz: uz / l, right, turn: t });
     }
     // 多くても 5 枚（まん中から）
     const m = row.length >> 1; out.push(...row.slice(Math.max(0, m - 2), Math.max(0, m - 2) + 5));
@@ -37,15 +38,15 @@ function arrowTex() {
   g.fillStyle = '#111'; for (const x of [40, 126]) { g.beginPath(); g.moveTo(x, 18); g.lineTo(x + 42, 18); g.lineTo(x + 88, 64); g.lineTo(x + 42, 110); g.lineTo(x, 110); g.lineTo(x + 46, 64); g.closePath(); g.fill(); } // 右向きの山形 2 つ
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
-export function courseArrows(scene, path) {
-  const B = arrowBoards(path); if (!B.length) return null;
+export function courseArrows(scene, path, area) {
+  const B = arrowBoards(path, { area }); if (!B.length) return null;
   const pos = [], uv = [], idx = [];
   for (const b of B) {
     const ax = b.nz * W / 2, az = -b.nx * W / 2, v = pos.length / 3, u0 = b.right ? 0 : 1, u1 = 1 - u0; // (ax, az)：表から見て右
     pos.push(b.x - ax, b.y, b.z - az, b.x + ax, b.y, b.z + az, b.x + ax, b.y + H, b.z + az, b.x - ax, b.y + H, b.z - az);
     uv.push(u0, 0, u1, 0, u1, 1, u0, 1); idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
     // 足（柵の無い所で浮いて見えないように。絵の黒い縁を使う）
-    const k = 0.05 / W * 2, p = v + 4; pos.push(b.x - ax * k, b.y - LOW, b.z - az * k, b.x + ax * k, b.y - LOW, b.z + az * k, b.x + ax * k, b.y, b.z + az * k, b.x - ax * k, b.y, b.z - az * k);
+    const k = 0.05 / W * 2, p = v + 4; pos.push(b.x - ax * k, b.y - b.low, b.z - az * k, b.x + ax * k, b.y - b.low, b.z + az * k, b.x + ax * k, b.y, b.z + az * k, b.x - ax * k, b.y, b.z - az * k);
     uv.push(0.01, 0.01, 0.015, 0.01, 0.015, 0.02, 0.01, 0.02); idx.push(p, p + 1, p + 2, p, p + 2, p + 3);
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);

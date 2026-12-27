@@ -55,7 +55,7 @@ export class BattleMode {
     g.setArea(this.area);
     g.audio.playBgm('battle');
     g.world.setCourse(path);
-    if (cityHas(this.area, 'arrows')) this.arrows = courseArrows(g.world.scene, path); // 急な角の柵の矢印
+    if (cityHas(this.area, 'arrows')) this.arrows = courseArrows(g.world.scene, path, this.area); // 急な角の柵の矢印
     g.rig.setGallerySpots(path);
     this.session = new DriveSession(g, { corridor: path.corridor, path });
     const mine = activeCar(g.story);

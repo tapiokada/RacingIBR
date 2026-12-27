@@ -446,6 +446,8 @@ export function yokohamaMapLines() {
   }
   return L;
 }
+// 首都高の出入口の連絡路で、街路と同じ高さの所（地面から 0.3m 未満）。街路と同じ舗装で描く
+const rampFlat = (C, i) => C.y[i] - yokoH(C.x[i], C.z[i]) < 0.3;
 // 一番近い地上の道路の点と向き
 export function yokoNearestRoad(x, z) {
   let best = null;
@@ -560,6 +562,7 @@ export class YokohamaWorld {
       R.ginkgo = near(seg, 17); const L = YOKO_PARKS.prom.line; R.noTree = near(L.slice(1).map((p, i) => [...L[i], ...p]), YOKO_PARKS.prom.w / 2 + 0.6);
     } // 実在のデータ（data/yokohama_real.js）
     this.buildTerrain();
+    K.ramps = [SHINKAN.SYI, SHINKAN.SYO].map((C) => { const P = []; for (let i = 0; i < C.n; i++) if (rampFlat(C, i)) P.push([C.x[i], C.z[i], C.hw[i], 0, C.y[i], 0, 0]); return { P, end: C === SHINKAN.SYO }; });
     K.surfaces(); K.junctions();
     K.markRails(YK.rails);
     this.buildRoads();
@@ -865,13 +868,13 @@ export class YokohamaWorld {
         if (run.length < 2) continue;
         const P = run.map((i) => [C.x[i], C.z[i]]), Y = (k) => C.y[run[k]], HW = (k) => C.hw[run[k]] + 0.6, gnd = (k) => yokoH(P[k][0], P[k][1]);
         const elev = (k) => Y(k) - gnd(k) > 1.2;
-        deck.ribbon(P, HW, (k) => Y(k) + 0.02);
-        deck.ribbon(P, HW, (k) => (elev(k) ? Y(k) - 1.6 : gnd(k)));
         // 出入口の連絡路の地上の区間（街路と同じ高さ・街路の上）には壁を立てない（物理の擁壁と同じく、地面から 0.3m 以上の所だけ）
-        const atGrade = C === SHINKAN.SYO || C === SHINKAN.SYI ? (k) => Y(k) - gnd(k) < 0.3 : null;
+        const atGrade = C === SHINKAN.SYO || C === SHINKAN.SYI ? (k) => rampFlat(C, run[k]) : null;
+        deck.ribbon(P, HW, (k) => Y(k) + 0.02, { skip: atGrade });
+        deck.ribbon(P, HW, (k) => (elev(k) ? Y(k) - 1.6 : gnd(k)), { skip: atGrade });
         for (const sd of [-1, 1]) {
           wall.wall(P, (k) => sd * HW(k), (k) => (elev(k) ? Y(k) - 1.6 : gnd(k)), (k) => Y(k) + 1.1, atGrade);
-          line.ribbon(P, 0.08, (k) => Y(k) + 0.05, { off: (k) => sd * (HW(k) - 0.9) });
+          line.ribbon(P, 0.08, (k) => Y(k) + 0.05, { off: (k) => sd * (HW(k) - 0.9), skip: atGrade });
         }
         let acc = 0;
         for (let k = 0; k < P.length - 1; k++) {
@@ -969,7 +972,10 @@ export class YokohamaWorld {
     // 新山下の出入口の案内（街路側の端）
     {
       const C = SHINKAN.SYI, i = 6;
-      this.sign('首都高 新山下入口 ↑  湾岸線・横羽線 東京方面', C.x[i] - C.tz[i] * 6, C.y[i] + 5.5, C.z[i] + C.tx[i] * 6, Math.atan2(C.tx[i], C.tz[i]) + Math.PI, 12, 1.6, '#fff', 'rgba(0,110,60,0.97)', '#6bff9a');
+      const at = (o) => [C.x[i] - C.tz[i] * o, C.z[i] + C.tx[i] * o], y = C.y[i], rot = Math.atan2(C.tx[i], C.tz[i]), m = new Merge(), [x, z] = at(2);
+      for (const o of [-5, 9]) { const [a, b] = at(o); m.box(a, yokoH(a, b) - 0.2, b, 0.3, y + 6.6 - yokoH(a, b), 0.3, rot); } m.box(x + C.tx[i] * 0.2, y + 6, z + C.tz[i] * 0.2, 14.3, 0.25, 0.25, rot); // 門型の支柱（走れる範囲の端から 1.5m 外）
+      this.scene.add(m.mesh(new THREE.MeshLambertMaterial({ color: 0x9a9ea6, emissive: 0x16181c })));
+      this.sign('首都高 新山下入口 ↑  湾岸線・横羽線 東京方面', x, y + 5.5, z, Math.atan2(C.tx[i], C.tz[i]) + Math.PI, 12, 1.6, '#fff', 'rgba(0,110,60,0.97)', '#6bff9a');
     }
   }
 
@@ -1159,7 +1165,9 @@ export class YokohamaWorld {
   }
 
   // コースの柵の線（[x, z, 路面の高さ, コースの点の番号] の列の列）。走る側だけを描く：並んだ道の柵・S 字の先の柵の裏側が、手前の柵に重なって見えないように
-  courseFences(C) {
+  courseFences(C, pc = C.corridor) {
+    // 当たりの線：コースの点 i から横 sd 側へ、走れる範囲が終わる所（無ければ null）
+    const wallAt = (i, sd) => { if (!pc) return null; const X = C.tz[i] * sd, Z = -C.tx[i] * sd; pc.levelY = C.y[i]; for (let k = 1; k < 16; k += 0.25) { const r = pc.query(C.x[i] + X * k, C.z[i] + Z * k); if (r.far || r.d > 0) return [C.x[i] + X * (k - 0.45), C.z[i] + Z * (k - 0.45), C.y[i], i]; } return null; };
     const corr = this.corridor, N = C.n, all = []; this.fenceSkip = [];
     // コースが自分と交わる・並ぶ所（横浜GPの U ターン・同じ交差点を2回通る所）は、コースの別の区間の路面の上にバリアを置かない
     const CG = 12, cg = new Map();
@@ -1181,6 +1189,8 @@ export class YokohamaWorld {
       const free = (x, z) => { for (let j = 0; j < N; j++) if (Math.hypot(C.x[j] - x, C.z[j] - z) < C.hw[j] + 0.1) return false; return true; }, toKerb = (e, runs, me) => {
         corr.levelY = e[2]; if (corr.query(e[0], e[1]).d > -2.4 || atBlock(e) || runs.some((R) => R !== me && R.length > 2 && [R[0], R.at(-1)].some((q) => (q[0] !== e[0] || q[1] !== e[1]) && q[3] !== e[3] && Math.hypot(q[0] - e[0], q[1] - e[1]) < 2.5))) return null;
         let best = null; for (let a = 0; a < 32; a++) { const X = Math.cos(a * 0.19635), Z = Math.sin(a * 0.19635); for (let d = 0.5; d <= (best ? best[2] - 0.5 : 8); d += 0.5) { const x = e[0] + X * d, z = e[1] + Z * d; if (!free(x, z)) break; if (corr.query(x, z).d > -0.5) { best = [x, z, d]; break; } } } return best; };
+      // 端が車道の途中なら、当たりの線に沿って縁石・仕切り・ほかの柵まで延ばす（何も見えない所で当たらないように。直角に短く折れた柵も置かない）
+      const along = (e, dir) => { const A = []; let q = e; for (let k = 1; k < 90; k++) { const w = wallAt((e[3] + dir * k + N) % N, sd); if (!w) return null; const l = Math.hypot(w[0] - q[0], w[1] - q[1]); if (k === 1 && l > 3.5) return null; if (l > 4.5) return null; if (l < 0.7) continue; corr.levelY = w[2]; if (atBlock(w)) return A; A.push(w); q = w; if (corr.query(w[0], w[1]).d > -2.3) return A; if (runs.some((R) => R.length > 1 && R.some((v) => v[3] !== e[3] && Math.hypot(v[0] - w[0], v[1] - w[1]) < 1.6 && Math.abs(v[3] - e[3]) > 3 && !R.includes(e)))) return A; } return null; };
       // すぐ隣の柵との切れ目（8m まで・間も車道・コースの外）はつないで 1 枚に
       const len = (Q) => Q.reduce((a, q, k) => (k ? a + Math.hypot(q[0] - Q[k - 1][0], q[1] - Q[k - 1][1]) : 0), 0);
       for (let i = 0; i < runs.length; i++) for (let k = 0; k < runs.length; k++) { const A = runs[i], B = runs[k]; if (i === k || !A || !B || A.length < 2 || B.length < 2) continue; const a = A.at(-1), b = B[0], d = Math.hypot(b[0] - a[0], b[1] - a[1]), di = (b[3] - a[3] + N) % N; if (d > 8 || di > 8) continue; let ok = true; for (let t = 0.1; t < 0.95; t += 0.1) { const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t; corr.levelY = a[2]; if (corr.query(x, z).d > -0.3 || !free(x, z) || atBlock([x, z])) ok = false; } if (ok) { A.push(...B); runs[k] = []; k = -1; } }
@@ -1189,7 +1199,7 @@ export class YokohamaWorld {
       for (let Q of runs) {
         if (len(Q) < 12 && side(Q) <= 2.2) { if (len(Q) >= 5) this.fenceSkip.push(Q); continue; }
         for (let it = 0; it < 3; it++) Q = Q.map((p, k) => { const a = Q[k - 1], b = Q[k + 1]; if (!a || !b) return p; const v = [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4, p[2], p[3]]; return onCourse(v) ? p : v; }); // 角をなめらかに
-        let L = 0; for (let k = 1; k < Q.length; k++) L += Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]); if (L < 5) continue; for (const f of [0, 1]) { const e = f ? Q.at(-1) : Q[0], add = toKerb(e, runs, Q); if (add) { const w = [add[0], add[1], e[2], e[3]]; if (f) Q.push(w); else Q.unshift(w); } }
+        let L = 0; for (let k = 1; k < Q.length; k++) L += Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]); if (L < 5) continue; for (const f of [0, 1]) { const e = f ? Q.at(-1) : Q[0]; corr.levelY = e[2]; const far = corr.query(e[0], e[1]).d < -2.3 && !atBlock(e), A = far && along(e, f ? 1 : -1); if (A) { if (f) Q.push(...A); else Q.unshift(...A.reverse()); continue; } const add = toKerb(e, runs, Q); if (add) { const w = [add[0], add[1], e[2], e[3]]; if (f) Q.push(w); else Q.unshift(w); } }
         if (sd < 0) Q.reverse(); all.push(Q); // 点の並びは、コースの側が表になる向き
       }
     }
@@ -1197,6 +1207,14 @@ export class YokohamaWorld {
     const L = (Q) => Q.reduce((a, q, k) => (k ? a + Math.hypot(q[0] - Q[k - 1][0], q[1] - Q[k - 1][1]) : 0), 0), out = [];
     const dup = (q, dx, dz) => out.some((P) => { for (let k = 1; k < P.length; k++) { const a = P[k - 1], b = P[k], X = b[0] - a[0], Z = b[1] - a[1], l2 = X * X + Z * Z || 1, t = Math.max(0, Math.min(1, ((q[0] - a[0]) * X + (q[1] - a[1]) * Z) / l2)); if (Math.abs(a[2] - q[2]) < 1 && X * dx + Z * dz > 0 && Math.hypot(a[0] + X * t - q[0], a[1] + Z * t - q[1]) < 0.9) return true; } return false; });
     for (const Q of all.sort((a, b) => L(b) - L(a))) { let part = [], cut = false; const add = []; Q.forEach((q, k) => { const a = Q[Math.max(0, k - 1)], b = Q[Math.min(Q.length - 1, k + 1)]; if (dup(q, b[0] - a[0], b[1] - a[1])) { cut = true; if (part.length) { part.push(q); add.push(part); part = []; } } else { if (!part.length && k && cut) part.push(Q[k - 1]); part.push(q); } }); if (part.length) add.push(part); for (const P of add) if (!cut || L(P) >= 3) out.push(P); }
+    return out;
+  }
+
+  // コースの中の仕切り（赤白の樹脂の箱）で、走る所から当たりの線として届く物だけ：[x, z, 路面の高さ, 長さ, 向き, 何番目, 全部の数]
+  courseBlocks(C, pc = C.corridor) {
+    const hit = [], out = []; for (let i = 0; i < C.n; i++) for (const sd of [-1, 1]) { const X = C.tz[i] * sd, Z = -C.tx[i] * sd; pc.levelY = C.y[i]; for (let k = 1; k < 16; k += 0.25) { const x = C.x[i] + X * k, z = C.z[i] + Z * k, r = pc.query(x, z); if (r.far || r.d > 0) { hit.push([x, z, C.y[i]]); break; } } }
+    for (const B of C.blocks || []) { const L = Math.hypot(B.bx - B.ax, B.bz - B.az), n = Math.max(1, Math.round(L / 2)), rot = Math.atan2(B.bx - B.ax, B.bz - B.az), S = []; for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = B.ax + (B.bx - B.ax) * t, z = B.az + (B.bz - B.az) * t; let b = null, bd = 3.2; for (const h of hit) { const d = Math.hypot(h[0] - x, h[1] - z); if (d < bd) { bd = d; b = h; } } S.push(b && [x, z, b[2], L / n, rot, k, n]); }
+      const a = S.findIndex(Boolean), z = S.findLastIndex(Boolean); for (let k = Math.max(0, a); k <= z; k++) if (S[k]) out.push(S[k]); }
     return out;
   }
 
@@ -1208,7 +1226,7 @@ export class YokohamaWorld {
     if (!path || !path.C) { this.kit.medianCourse(null); return; }
     { const C = path.C, G = new Map(), key = (x, z) => Math.floor(x / 16) * 7919 + Math.floor(z / 16); for (let i = 0; i < C.n; i++) { const k = key(C.x[i], C.z[i]); (G.get(k) || G.set(k, []).get(k)).push(i); }
       this.kit.medianCourse((x, z) => { for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const i of G.get(key(x + a * 16, z + b * 16)) || []) if (Math.hypot(C.x[i] - x, C.z[i] - z) < C.hw[i] + 0.6) return true; return false; }); }
-    const C = path.C, g = new THREE.Group(), N = C.n, runs = this.courseFences(C), fence = runs.flat(); // fence：置いた柵の点
+    const C = path.C, g = new THREE.Group(), N = C.n, runs = this.courseFences(C, path.corridor);
     {
       const bar = new Merge();
       for (const Q of runs) { let u = 0; for (let k = 1; k < Q.length; k++) { const [ax, az, ya] = Q[k - 1], [bx, bz, yb] = Q[k], l = Math.hypot(bx - ax, bz - az), v0 = bar.pos.length / 3; bar.pos.push(ax, ya - 0.2, az, bx, yb - 0.2, bz, bx, yb + 0.9, bz, ax, ya + 0.9, az); bar.uv.push(u / 2, 0, (u + l) / 2, 0, (u + l) / 2, 1, u / 2, 1); bar.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3); u += l; } }
@@ -1220,14 +1238,10 @@ export class YokohamaWorld {
     }
     // コースの中のバリケード（横浜GPの万国橋の交差点の仕切りと、万国橋通りの中央の仕切り）：赤白の樹脂製の防護柵を並べる
     if (C.blocks && C.blocks.length) {
-      const bm = new Merge(), hid = (px, pz) => fence.some((q) => Math.hypot(q[0] - px, q[1] - pz) < 5) && C.x.every((x, j) => Math.hypot(x - px, C.z[j] - pz) > C.hw[j] + 0.5) /* 赤白の柵のすぐ裏で、走る所からは届かない物は重ねて描かない */, yAt = (px, pz) => { let b = 0, bd = 1e9; for (let j = 0; j < N; j++) { const d = (C.x[j] - px) ** 2 + (C.z[j] - pz) ** 2; if (d < bd) { bd = d; b = j; } } return C.y[b]; };
-      for (const B of C.blocks) {
-        const L = Math.hypot(B.bx - B.ax, B.bz - B.az), n = Math.max(1, Math.round(L / 2)), rot = Math.atan2(B.bx - B.ax, B.bz - B.az);
-        for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, px = B.ax + (B.bx - B.ax) * t, pz = B.az + (B.bz - B.az) * t; if (!hid(px, pz)) bm.box(px, yAt(px, pz) - 0.1, pz, 0.8, 1.1, (L / n) * 0.92, rot); }
-      }
-      const tex = canvasTex(64, 32, (c, w, h) => { c.fillStyle = '#d8282a'; c.fillRect(0, 0, w, h); c.fillStyle = '#f4f4f4'; c.fillRect(0, 12, w, 8); }, false);
-      if (bm.pos.length) g.add(bm.mesh(new THREE.MeshLambertMaterial({ map: tex, emissive: 0x401010 })));
-      for (const B of C.blocks) { const L = Math.hypot(B.bx - B.ax, B.bz - B.az); if (L < 30) continue; for (const f of [0.2, 0.5, 0.8]) { const px = B.ax + (B.bx - B.ax) * f, pz = B.az + (B.bz - B.az) * f, m = !hid(px, pz) && new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffa020 })); if (!m) continue; m.position.set(px, yAt(px, pz) + 1.15, pz); g.add(m); } } // 上の警告灯
+      const red = new Merge(), white = new Merge(), lamp = [];
+      for (const [px, pz, py, l, rot, k, n] of this.courseBlocks(C, path.corridor)) { red.box(px, py - 0.1, pz, 0.8, 0.95, l * 0.94, rot); white.box(px, py + 0.28, pz, 0.83, 0.3, l * 0.945, rot); if (k % 8 === 4 && n > 14) lamp.push([px, py + 1, pz]); }
+      for (const [m, color, emissive] of [[red, 0xd8282a, 0x401010], [white, 0xe4e4e4, 0x2a2a2a]]) if (m.pos.length) g.add(m.mesh(new THREE.MeshLambertMaterial({ color, emissive })));
+      for (const p of lamp) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffa020 })); m.position.set(...p); g.add(m); } // 上の警告灯
     }
     const x = C.x[0], z = C.z[0], y = C.y[0], h = Math.atan2(C.tx[0], C.tz[0]), w = C.hw[0] * 2;
     const chk = canvasTex(256, 32, (c) => { for (let a = 0; a < 32; a++) for (let b = 0; b < 4; b++) { c.fillStyle = (a + b) % 2 ? '#111' : '#eee'; c.fillRect(a * 8, b * 8, 8, 8); } }, false);
