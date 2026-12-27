@@ -462,6 +462,15 @@ class DMerge extends Merge {
       prev = v;
     }
   }
+  // 縦の面（折れ目で面どうしの端が合う。橋の高欄・擁壁）
+  mwall(P, off, y0, y1, skip = null) {
+    const N = P.length, at = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = off(i); return [P[i][0] - ((b[1] - a[1]) / l) * o, P[i][1] + ((b[0] - a[0]) / l) * o]; };
+    for (let i = 0; i < N - 1; i++) {
+      if (skip && (skip(i) || skip(i + 1))) continue;
+      const [ax, az] = at(i), [bx, bz] = at(i + 1), l = Math.hypot(bx - ax, bz - az), v = this.pos.length / 3;
+      this.pos.push(ax, y0(i), az, bx, y0(i + 1), bz, bx, y1(i + 1), bz, ax, y1(i), az); this.uv.push(0, 0, l * 0.1, 0, l * 0.1, 1, 0, 1); this.idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    }
+  }
   dwall(P, off, y0, y1, skip = null) {
     for (let i = 0; i < P.length - 1; i++) {
       if (skip && (skip(i) || skip(i + 1))) continue;
@@ -575,7 +584,7 @@ export class YokohamaWorld {
   // ---- 道路：車道（地面に沿う）・区画線・歩道・縁石・ガードレール、跨線橋の桁・高欄・橋脚、中央分離帯 ----
   buildRoads() { // 路面・縁石・歩道・柵・区画線は CityKit。ここは橋（桁・高欄・欄干・橋脚）・中央分離帯・鉄道
     this.kit.tick('bridges');
-    const bridge = new Merge(), rail = new Merge(), median = new DMerge(), parapet = new Merge(), fence = new Merge(), medianDeck = new Merge(), curbB = new Merge(), prom = [];
+    const bridge = new DMerge(), rail = new DMerge(), median = new DMerge(), parapet = new Merge(), fence = new Merge(), medianDeck = new Merge(), curbB = new Merge(), prom = [];
     for (const R of YK.roads) {
       if (R.pm) { prom.push(R); continue; } // 汽車道は別に（タイル敷きの遊歩道）
       const P = R.p, N = P.length, HW = (i) => P[i][2];
@@ -611,11 +620,11 @@ export class YokohamaWorld {
       }
       // 跨線橋：高欄と桁・擁壁、橋脚
       if (P.some(isBridge)) {
-        const Yb = (i) => P[i][4], gnd = (i) => yokoH(P[i][0], P[i][1]), outer = (i) => HW(i) + EDGE, under = (i) => (Yb(i) - gnd(i) > 4 ? Yb(i) - 1.3 : Math.min(gnd(i), Yb(i) - 0.05)); // under：桁の下の面・擁壁の足元（路面より必ず下）
+        const Yb = (i) => P[i][4], gnd = (i) => yokoH(P[i][0], P[i][1]), outer = (i) => HW(i) + EDGE, under = (i) => (Yb(i) - gnd(i) > 4 ? Yb(i) - 1.3 : Math.min(gnd(i) - 0.15, Yb(i) - 0.2)); // under：桁の下の面・擁壁の足元（路面より必ず下）
         for (const sd of [-1, 1]) {
           const open = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = sd * (outer(i) + 0.15), c = this.corridor; c.levelY = Yb(i); return c.query(P[i][0] - ((b[1] - a[1]) / l) * o, P[i][1] + ((b[0] - a[0]) / l) * o).d < -0.3; }; // ほかの車道の上（合流・交差点の中）には高欄・擁壁を立てない
-          rail.wall(P, (i) => sd * (outer(i) + 0.1), Yb, (i) => Yb(i) + (isBridge(P[i]) ? 1.1 : 0), open);
-          bridge.wall(P, (i) => sd * (outer(i) + 0.15), under, Yb, open);
+          rail.mwall(P, (i) => sd * (outer(i) + 0.1), Yb, (i) => Yb(i) + (isBridge(P[i]) ? 1.1 : 0), open);
+          bridge.mwall(P, (i) => sd * (outer(i) + 0.15), under, Yb, open);
         }
         bridge.ribbon(P, (i) => outer(i) + 0.15, under);
         let acc = 0;
