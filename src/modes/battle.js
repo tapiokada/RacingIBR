@@ -124,7 +124,7 @@ export class BattleMode {
     // ラバーバンド（控えめ）
     const gap = this.tp.dist - this.tr.dist;
     if (this.R.ai) this.R.ai.boost = this.rubber(gap);
-    s.update(dt);
+    s.update(dt); this.arrows?.update(this.P.car);
     { const c = activeCar(g.story); c.km = (c.km || 0) + this.P.car.speed * dt / 1000; }
     this.tp.update(this.P.car, this.raceT);
     this.tr.update(this.R.car, this.raceT);

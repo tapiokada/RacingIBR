@@ -51,5 +51,8 @@ export function courseArrows(scene, path) {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
   const tex = arrowTex(), mat = new THREE.MeshBasicMaterial({ map: tex, color: 0xd8d8d8 }), mesh = new THREE.Mesh(geo, mat); // 夜でも読めるように光の計算をしない
   mesh.name = 'courseArrows'; scene.add(mesh);
-  return { mesh, boards: B, dispose() { scene.remove(mesh); geo.dispose(); mat.dispose(); tex.dispose(); } };
+  // いま向かう角の板だけを見せる（S 字の先・折り返した先の、反対向きの矢印が重なって見えないように）。その先 60m 以上あいた次の角の板は、いっしょに見せる。角の終わり近く に来たら次の角も見せる
+  const R = []; B.forEach((b, i) => { const r = R.at(-1); if (r && r.t === b.turn) r.n++; else R.push({ t: b.turn, i, n: 1 }); }); const T = path.length; let hint = -1;
+  const update = (car) => { const p = path.project(car.x, car.z, hint); hint = p.i; if (R.length < 2) return; const go = (s) => (((s - p.s) % T) + T) % T; let a = 0, bd = 1e9; R.forEach((r, k) => { const d = go(r.t.e + 6); if (d < bd) { bd = d; a = k; } }); const b = R[a + 1], t = R[a].t, two = b && (go(t.e) > T / 2 || go(t.e) < (((t.e - t.s) % T + T) % T) * 0.2 || go(b.t.s) - go(t.e) > 60); geo.setDrawRange(R[a].i * 12, (R[a].n + (two ? b.n : 0)) * 12); };
+  return { mesh, boards: B, update, dispose() { scene.remove(mesh); geo.dispose(); mat.dispose(); tex.dispose(); } };
 }

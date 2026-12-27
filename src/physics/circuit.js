@@ -637,7 +637,7 @@ for (const [id, P] of Object.entries(YK.courses || {})) {
     const Q = d === 'f' ? P : [P[0], ...P.slice(1).reverse()];
     const key = `yk_${id}_${d}`;
     const blocks = ((YK.courseBlocks || {})[id] || []).map(([ax, az, bx, bz, hw]) => ({ ax, az, bx, bz, hw })); // コースの中のバリケード（壁）
-    CIRCUITS[key] = buildHighwayLane(key, Q.map(([x, z, , y]) => [x, z, y || 0, 0, 0]), { hw: (i) => Q[i][2], run: 0.6, extra: { highway: false, street: true, blocks, ...(id === 'gp' ? { lineHold: [[-10343.5, 24112, 10, 26]] } : {}) } }); // lineHold：新港の U ターンは、走行ラインも道のまん中を回る
+    CIRCUITS[key] = buildHighwayLane(key, Q.map(([x, z, , y]) => [x, z, y || 0, 0, 0]), { hw: (i) => Q[i][2], run: 0.6, extra: { highway: false, street: true, blocks, ...(id === 'gp' ? { lineHold: [[-10343.5, 24112, 20, 55], [-10431, 24231, 4, 34]], careful: [[-10431, 24231, 20], [-10424, 24216, 18], [-10343, 24112, 34]] } : {}) } }); // lineHold：新港の U ターンと万国橋の交差点の角は、走行ラインも道のまん中を回る。careful：急な交差点の角（AI が狭い通りの角と同じに減速する）
   }
 }
 

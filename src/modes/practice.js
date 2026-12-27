@@ -192,7 +192,7 @@ export class PracticeMode {
     if (this.ta && !this.sd && this.state !== 'done' && g.input.hit('restart')) { this.restart(); return; }
     if (this.state === 'count') this.countdown.update(dt);
     if (this.state === 'run') this.t += dt;
-    this.session.update(dt);
+    this.session.update(dt); this.arrows?.update(this.P.car);
     if (this.recorder && this.state === 'run') this.recorder.sample(dt, this.P.car);
     if (this.sd?.goal) { // 壁への強い接触を周ごとに数える（1秒以内の続けての接触は1回）
       const dv = this.P.impactDv || 0; this.P.impactDv = 0;
