@@ -215,7 +215,7 @@ export class CityKit {
       g = C.at('walk', x, z); g.rgb(0xd0ccc2); g.need(50, 144); { const k0 = g.n; for (let k = 0; k <= 24; k++) { const a = (k / 24) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a); for (const [q, d] of [[r, 0.0], [r + 2.6, 0.01]]) { const px = x + ca * q, pz = z + sa * q; g.v(px, yAt(px, pz) + d, pz, 0, 1, 0, px * 0.5, pz * 0.5); } } this.corridor.levelY = y ?? this.gnd(x, z); for (let k = 0; k < 24; k++) { const a = k0 + k * 2, q = ((k + 0.5) / 24) * Math.PI * 2; if (this.within(x + Math.cos(q) * (r + 1.3), z + Math.sin(q) * (r + 1.3), -1.5)) continue; g.i3(a, a + 2, a + 1); g.i3(a + 1, a + 2, a + 3); } }
       this.rim(x, z, r, yAt, y ?? this.gnd(x, z));
     }
-    this.tick('smooth'); this.smoothEdges(); if (this.stream) this.trimEdges(); this.tick('edges'); this.drawSides();
+    this.tick('smooth'); this.smoothEdges(); if (this.stream) { this.trimEdges(); this.easeEdges(); } this.tick('edges'); this.drawSides();
   }
   // 南横浜だけ：首都高の出入口の、街路と同じ高さの区間。街路と同じ舗装にし、縁石・外側線は街路の線とつなぐ（形は出入口の線 C のまま。at0：先の丸い端が始点か）
   ramp({ P: Q, end }) {
@@ -318,6 +318,19 @@ export class CityKit {
     const inside = (e, k) => { for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) for (const [a, b, o, l] of G.get(key(e.x + u * 2, e.z + v * 2)) || []) { if (o === k || Math.abs(a.y - e.y) > 0.6) continue; const dx = (b.x - a.x) / l, dz = (b.z - a.z) / l, t = ((e.x - a.x) * dx + (e.z - a.z) * dz) / l; if (t < -0.02 || t > 1.02) continue; let X = -dz, Z = dx; if (X * a.X + Z * a.Z < 0) { X = -X; Z = -Z; } if (X * e.X + Z * e.Z < 0.9) continue; const d = (a.x - e.x) * X + (a.z - e.z) * Z; if (d > 0.1 && d < 1.3) return true; } return false; };
     const mix = (a, b, t) => { const o = { ...a, m: 0, same: null }; for (const q of ['x', 'z', 'X', 'Z', 'y', 's', 'w']) o[q] = (a[q] || 0) + ((b[q] || 0) - (a[q] || 0)) * t; return o; };
     PL.forEach((V, k) => { for (const back of [0, 1]) { if (back) V.reverse(); let i = 0, t = 0, go = V.length > 1 && !V[0].m && inside(V[0], k), D = 0; while (go) { const a = V[i], b = V[i + 1]; if (!b || a.m || b.m || D > 14) break; const l = Math.hypot(b.x - a.x, b.z - a.z); for (t = 0; t < l; t += 0.4) if (!inside(mix(a, b, t / l), k)) { go = 0; break; } D += Math.min(t, l); if (go) { i++; t = 0; } else { V.splice(0, i + 1, mix(a, b, t / l)); i = 0; this.edgeTrim++; } } if (go && i) { V.splice(0, i); this.edgeTrim++; } if (back) V.reverse(); } });
+  }
+  // 縁石の線の仕上げ（南横浜）：行って戻る折り返しを消し、6m の内に左右へ折れるぎざぎざを、道の外側へだけ動かして（1m まで）なめらかにする。
+  // 外へ動かした分の路面は drawSides が埋める。走れる範囲の内側へは動かさない
+  easeEdges() {
+    const bend = (a, b, c) => { const x = b.x - a.x, z = b.z - a.z, X = c.x - b.x, Z = c.z - b.z; return Math.atan2(x * Z - z * X, x * X + z * Z); }; this.edgeEased = 0;
+    for (const { V } of [...this.runs, ...this.arcs]) {
+      for (let go = true, g = 0; go && g < 20; g++) { go = false; for (let i = V.length - 2; i > 0; i--) { const a = V[i - 1], b = V[i], c = V[i + 1]; if (Math.hypot(b.x - a.x, b.z - a.z) < 0.02 || Math.hypot(b.x - c.x, b.z - c.z) < 0.02) continue; if (Math.abs(bend(a, b, c)) > 1.7 && Math.min(Math.hypot(b.x - a.x, b.z - a.z), Math.hypot(c.x - b.x, c.z - b.z)) < 6) { V.splice(i, 1); go = true; this.edgeEased++; } } }
+      const n = V.length; if (n < 4) continue; const T = V.map((e, i) => (i && i < n - 1 ? bend(V[i - 1], e, V[i + 1]) : 0)), S = [0]; for (let i = 1; i < n; i++) S.push(S[i - 1] + Math.hypot(V[i].x - V[i - 1].x, V[i].z - V[i - 1].z));
+      const on = new Uint8Array(n); let any = false; for (let i = 1; i < n - 1; i++) { if (Math.abs(T[i]) < 0.12) continue; for (let j = i + 1; j < n - 1 && S[j] - S[i] < 7; j++) if (T[i] * T[j] < 0 && Math.abs(T[j]) > 0.12) { any = true; for (let k = 1; k < n - 1; k++) if (S[k] > S[i] - 4 && S[k] < S[j] + 4) on[k] = 1; } }
+      if (!any) continue; const M = new Float64Array(n);
+      for (let it = 0; it < 60; it++) for (let i = 1; i < n - 1; i++) { if (!on[i] || M[i] > 1) continue; const a = V[i - 1], b = V[i + 1], e = V[i], la = Math.hypot(a.x - e.x, a.z - e.z), lb = Math.hypot(b.x - e.x, b.z - e.z), t = la / (la + lb || 1), o = Math.min(0.25, 0.7 * ((a.x + (b.x - a.x) * t - e.x) * e.X + (a.z + (b.z - a.z) * t - e.z) * e.Z)); if (o < 0.002) continue; if (!e.m) { e.ox = e.x; e.oz = e.z; } M[i] += o; e.x += e.X * o; e.z += e.Z * o; e.m = (e.m || 0) + o; }
+      for (let i = 1; i < n - 1; i++) if (M[i] > 0.02) { this.edgeEased++; const e = V[i]; if (e.w) e.w = e.w - M[i] > 0.3 ? e.w - M[i] : 0; }
+    }
   }
   drawSides() {
     const C = this.C, U = 1 / 9.5;
