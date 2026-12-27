@@ -60,6 +60,22 @@ export class RealCity {
       let go = Q.length < (k === 4 ? 100 : 30); if (!go) { let n = 0, m = 0; for (let q = 0; q < Q.length; q += 7) { m++; if (this.K.corridor.query(G.x0 + ((Q[q] % w) + 0.5) * cell, G.z0 + (Math.floor(Q[q] / w) + 0.5) * cell).d < 9) n++; } go = n > m * 0.5; } if (go) { for (const o of Q) c[o] = 0; N += Q.length; } }
     this.stats.paved = N * cell * cell;
   }
+  // 南横浜だけ：道に沿った芝の帯の外側の縁をならす。写真から読んだ 2m 格子の幅は木の影などで 5〜10m ごとに出入りするので、道に沿って前後 16m のまん中の値にそろえる（動かすのは 4m まで。16m より広い芝・公園の区画は触らない）
+  roadsideGrass(links, edge) {
+    const G = this.D.ground, { w, h, cell } = G, c = this.cls, id = (x, z) => { const i = Math.floor((x - G.x0) / cell), j = Math.floor((z - G.z0) / cell); return i < 0 || j < 0 || i >= w || j >= h ? -1 : j * w + i; }, gr = (k) => k === 2 || k === 3, MAX = 16; let N = 0;
+    for (const L of links) if (!L.anyUp && L.len > 24) for (const sd of [-1, 1]) {
+      const T = []; let i = 0; for (let s = 1; s < L.len; s += 2) {
+        while (i < L.n - 2 && L.s[i + 1] < s) i++; const t = Math.min(1, (s - L.s[i]) / (L.s[i + 1] - L.s[i] || 1)), p = L.P[i], q = L.P[i + 1], X = L.nx[i] * sd, Z = L.nz[i] * sd, d0 = p[2] + (q[2] - p[2]) * t + edge + (p[5] & (sd < 0 ? 1 : 2) ? Math.max(1.2, Math.min(5, p[3])) : 0) + 0.5, x = p[0] + (q[0] - p[0]) * t + X * d0, z = p[1] + (q[1] - p[1]) * t + Z * d0;
+        let a = -1, b = -1, out = 0; for (let d = 0; d <= MAX; d++) { const o = id(x + X * d, z + Z * d), k = o < 0 ? 6 : c[o]; if (gr(k)) { if (a < 0) { if (d > 3) break; a = d; } } else if (a >= 0) { b = d; out = k; break; } } T.push([x, z, X, Z, a < 0 ? 0 : b < 0 || out === 6 ? null : b, out === 5 || out === 6 ? 0 : out]);
+      }
+      for (let a = 0; a < T.length; a++) { if (!T[a][4]) continue; let b = a; while (b + 1 < T.length && T[b + 1][4]) b++; const n = b - a + 1; // 芝の続いている区間ごと（芝の無い所に足さない・短い芝を消さない）
+        if (n > 5) { const W = [], M = []; for (let k = a; k <= b; k++) W.push(T[k][4]); for (let k = 0; k < n; k++) { const A = W.slice(Math.max(0, k - 8), k + 9).sort((u, v) => u - v); M.push(A[A.length >> 1]); }
+          for (let k = 0; k < n; k++) { let s = 0, m = 0; for (let v = Math.max(0, k - 4); v <= Math.min(n - 1, k + 4); v++) { s += M[v]; m++; } const q = T[a + k], t = s / m; if (Math.abs(t - q[4]) > 4 || Math.abs(t - q[4]) < 0.7) continue;
+            for (let e = -1; e <= 1; e++) for (let d = Math.min(t, q[4]); d < Math.max(t, q[4]); d++) { const o = id(q[0] + q[2] * d - q[3] * e, q[1] + q[3] * d + q[2] * e); if (o < 0 || c[o] >= 5) continue; if (t > q[4] !== gr(c[o])) { c[o] = t > q[4] ? 2 : q[5]; N++; } } } }
+        a = b; }
+    }
+    this.stats.grassMoved = N * cell * cell;
+  }
   // 樹冠の下の草は、木の下の色に
   shade() { if (!this.D.trees.pos) return; const G = this.D.ground; for (const [x, z, r] of this.treeList()) { const q = r + 1.2; for (let j = Math.floor((z - q - G.z0) / G.cell); j <= (z + q - G.z0) / G.cell; j++) for (let i = Math.floor((x - q - G.x0) / G.cell); i <= (x + q - G.x0) / G.cell; i++) if (i >= 0 && j >= 0 && i < G.w && j < G.h && this.cls[j * G.w + i] === 2 && Math.hypot(G.x0 + (i + 0.5) * G.cell - x, G.z0 + (j + 0.5) * G.cell - z) < q) this.cls[j * G.w + i] = 3; } }
   // 公園の細かい塗り分け（0.5m 相当）：区画の形（data/yoko_parks.js）を 1 枚の絵に描き、2m 格子の上に重ねる。芝の縁には細い縁石の線
@@ -79,7 +95,7 @@ export class RealCity {
     const H = new Uint8Array(w * h), sum = new Uint8Array(w), V = new Uint16Array(F.buffer), has = new Uint8Array(h), gr = new Uint8Array(256); gr[2] = gr[3] = 1; // 横に 9 マス足してから、縦に 9 行足す（芝の無い行・マスは飛ばす）
     for (let j = 0; j < h; j++) { const o = j * w; let n = 0, any = 0; for (let i = 0; i < w; i++) { const t = c[o + i]; any |= gr[t]; if (t !== 5) V[o + i] = 255; } if (!any) continue; has[j] = 1; for (let i = 0; i < 4; i++) n += gr[c[o + i]]; for (let i = 0; i < w; i++) { if (i + 4 < w) n += gr[c[o + i + 4]]; if (i > 4) n -= gr[c[o + i - 5]]; H[o + i] = n; } }
     let rows = 0; for (let j = -4; j < h; j++) { const a = (j + 4) * w, b = (j - 5) * w, o = j * w; if (j + 4 < h && has[j + 4]) { rows++; for (let i = 0; i < w; i++) sum[i] += H[a + i]; } if (j >= 5 && has[j - 5]) { rows--; for (let i = 0; i < w; i++) sum[i] -= H[b + i]; } if (j < 0 || !rows) continue;
-      for (let i = 0; i < w; i++) { const n = sum[i]; if (!n) continue; const k = o + i; let v = n * 3; if (n < 81) { const g = gr[c[k]] === 1; if (g === n < 41 && j > 3 && j < h - 4 && i > 3 && i < w - 4) { if ((gr[c[k + 4]] === 1) !== g && (gr[c[k - 4]] === 1) !== g || (gr[c[k + 4 * w]] === 1) !== g && (gr[c[k - 4 * w]] === 1) !== g) v = g ? 140 : 104; } } F[2 * k + 1] = v; } } // 細い芝・細い小道は消さない
+      for (let i = 0; i < w; i++) { const n = sum[i]; if (!n) continue; const k = o + i; let v = n * 3; if (n < 81) { const g = gr[c[k]] === 1; if (g === n < 41 && j > 3 && j < h - 4 && i > 3 && i < w - 4) { if ((gr[c[k + 4]] === 1) !== g && (gr[c[k - 4]] === 1) !== g || (gr[c[k + 4 * w]] === 1) !== g && (gr[c[k - 4 * w]] === 1) !== g) { let q = 0; for (let y = -w; y <= w; y += w) q += gr[c[k + y - 1]] + gr[c[k + y]] * 2 + gr[c[k + y + 1]]; q = q * 20.5; v = g ? Math.max(134, q) : Math.min(116, q); } } } F[2 * k + 1] = v; } } // 細い芝・細い小道は消さない
     const u = b64(W.shore), S = new Int16Array(u.buffer, 0, u.length >> 1), [ox, oz] = W.origin, D = new Float32Array(w * h).fill(6);
     for (let q = 0; q < S.length; ) { const m = S[q++]; for (let k = 0; k < m - 1; k++) { const ax = ox + S[q + 2 * k] / 10, az = oz + S[q + 2 * k + 1] / 10, bx = ox + S[q + 2 * k + 2] / 10, bz = oz + S[q + 2 * k + 3] / 10, dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz); if (l < 0.05) continue; let nx = -dz / l, nz = dx / l; if (this.kindAt((ax + bx) / 2 + nx * 3.2, (az + bz) / 2 + nz * 3.2) !== 5) { nx = -nx; nz = -nz; } // n：水の側へ
       for (let j = Math.max(0, Math.floor((Math.min(az, bz) - 6 - Z0) / cell)); j <= Math.min(h - 1, (Math.max(az, bz) + 6 - Z0) / cell); j++) for (let i = Math.max(0, Math.floor((Math.min(ax, bx) - 6 - X0) / cell)); i <= Math.min(w - 1, (Math.max(ax, bx) + 6 - X0) / cell); i++) {
