@@ -557,7 +557,7 @@ export class YokohamaWorld {
     this.buildLagoonTower();
     this.buildMinatoMirai();
     this.buildWaterfront();
-    this.buildPromenade(); this.buildTowers();
+    this.buildDeckWalk(); this.buildTowers();
     { // 航空障害灯（80 灯ほど）を 1 回の描画にまとめる
       const L = this.blink.filter((m) => m.parent === S && m.isMesh); if (L.length > 1) { const I = new THREE.InstancedMesh(L[0].geometry, L[0].material, L.length); L.forEach((m, i) => { m.updateMatrix(); I.setMatrixAt(i, m.matrix); S.remove(m); }); I.frustumCulled = false; S.add(I); this.blink = [...this.blink.filter((m) => !L.includes(m)), I]; }
     }
@@ -1022,7 +1022,7 @@ export class YokohamaWorld {
   }
   // 岸壁の灯り（海沿いの公園・新港・ふ頭）と、対岸から見える高い建物・観覧車の映り込み
   // 山下臨港線プロムナード：貨物線の跡の高架の遊歩道。平面の形と幅は OSM（写真とも一致）。高さ・柱の間隔・手すりは推定（下の道の上で、けたの下が 5m 以上あく高さ）
-  buildPromenade() {
+  buildDeckWalk() {
     const K = this.kit, C = K.C, c = this.corridor, { line, w } = YOKO_PARKS.prom, hw = w / 2, P = []; { let s = 0; for (let i = 0; i < line.length - 1; i++) { const [ax, az] = line[i], [bx, bz] = line[i + 1], l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / 4)); for (let k = i ? 1 : 0; k <= n; k++) P.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, s + (l * k) / n]); s += l; } }
     const g = (x, z) => (wetAt(x, z) ? 2 : Math.max(0.5, K.gnd(x, z))), road = (x, z) => { c.levelY = g(x, z); return c.query(x, z).d; }, over = P.filter((p) => road(p[0], p[1]) < 1), top = Math.max(...(over.length ? over : P).map((p) => g(p[0], p[1]))) + 6.2, g0 = g(P[0][0], P[0][1]), len = P.at(-1)[2], RAMP = 88;
     const Q = P.map(([x, z, s], i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = Math.min(1, s / RAMP); return { x, z, s, X: -(b[1] - a[1]) / l, Z: (b[0] - a[0]) / l, y: g0 + 0.1 + (top - g0 - 0.1) * t }; }), at = (q, o, y) => [q.x + q.X * o, q.y + y, q.z + q.Z * o];
