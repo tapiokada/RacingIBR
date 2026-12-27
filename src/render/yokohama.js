@@ -569,12 +569,11 @@ class DMerge extends Merge {
     }
   }
   // 縦の面（折れ目で面どうしの端が合う。橋の高欄・擁壁）
-  mwall(P, off, y0, y1, skip = null) {
-    const N = P.length, at = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = off(i); return [P[i][0] - ((b[1] - a[1]) / l) * o, P[i][1] + ((b[0] - a[0]) / l) * o]; };
+  mwall(P, off, y0, y1, skip = null) { // UV は 6m で 1（横は道のり、縦は上端から下へ）
+    let s = 0; const N = P.length, at = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = off(i); return [P[i][0] - ((b[1] - a[1]) / l) * o, P[i][1] + ((b[0] - a[0]) / l) * o]; };
     for (let i = 0; i < N - 1; i++) {
-      if (skip && (skip(i) || skip(i + 1))) continue;
-      const [ax, az] = at(i), [bx, bz] = at(i + 1), l = Math.hypot(bx - ax, bz - az), v = this.pos.length / 3;
-      this.pos.push(ax, y0(i), az, bx, y0(i + 1), bz, bx, y1(i + 1), bz, ax, y1(i), az); this.uv.push(0, 0, l * 0.1, 0, l * 0.1, 1, 0, 1); this.idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+      const [ax, az] = at(i), [bx, bz] = at(i + 1), l = Math.hypot(bx - ax, bz - az), s0 = s; s += l; if (skip && (skip(i) || skip(i + 1))) continue; const v = this.pos.length / 3;
+      this.pos.push(ax, y0(i), az, bx, y0(i + 1), bz, bx, y1(i + 1), bz, ax, y1(i), az); this.uv.push(s0 / 6, (y0(i) - y1(i)) / 6, s / 6, (y0(i + 1) - y1(i + 1)) / 6, s / 6, 0, s0 / 6, 0); this.idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
     }
   }
   dwall(P, off, y0, y1, skip = null) {
@@ -704,7 +703,7 @@ export class YokohamaWorld {
   // ---- 道路：車道（地面に沿う）・区画線・歩道・縁石・ガードレール、跨線橋の桁・高欄・橋脚、中央分離帯 ----
   buildRoads() { // 路面・縁石・歩道・柵・区画線は CityKit。ここは橋（桁・高欄・欄干・橋脚）・中央分離帯・鉄道
     this.kit.tick('bridges');
-    const bridge = new DMerge(), rail = new DMerge(), parapet = new Merge(), fence = new Merge(), medianDeck = new Merge(), curbB = new Merge(), prom = [];
+    const bridge = new DMerge(), rail = new DMerge(), parapet = new DMerge(), bank = new DMerge(), fence = new Merge(), medianDeck = new Merge(), curbB = new Merge(), prom = [];
     for (const R of YK.roads) {
       if (R.pm) { prom.push(R); continue; } // 汽車道は別に（タイル敷きの遊歩道）
       const P = R.p, N = P.length, HW = (i) => P[i][2];
@@ -730,7 +729,7 @@ export class YokohamaWorld {
         }
         for (const sd of [-1, 1]) {
           if (sd === pairSide) { curbB.wall(P, (i) => sd * outer(i), (i) => Yg(i), (i) => Yg(i) + 0.15); continue; }
-          for (const o of [0, 0.3]) parapet.wall(P, (i) => sd * (outer(i) + o), (i) => Yg(i) - 1.4, (i) => Yg(i) + 0.95);
+          for (const o of [0, 0.3]) parapet.mwall(P, (i) => sd * (outer(i) + o), (i) => Yg(i) - 1.4, (i) => Yg(i) + 0.95);
           parapet.ribbon(P, 0.15, (i) => Yg(i) + 0.95, { off: (i) => sd * (outer(i) + 0.15) });
           fence.wall(P, (i) => sd * (outer(i) + 0.15), (i) => Yg(i) + 0.95, (i) => Yg(i) + 1.25);
         }
@@ -741,14 +740,14 @@ export class YokohamaWorld {
       // 跨線橋：高欄と桁・擁壁、橋脚
       if (P.some(isBridge)) {
         const Yb = (i) => P[i][4], gnd = (i) => yokoH(P[i][0], P[i][1]), outer = (i) => HW(i) + EDGE, under = (i) => (Yb(i) - gnd(i) > 4 ? Yb(i) - 1.3 : Math.min(gnd(i) - 0.15, Yb(i) - 0.2) - (isBridge(P[i]) ? 0 : 0.6)); // 盛り土の区間（橋でない点）は、横の傾きで路面の上に出ないよう深く
-        const bank = (i) => !isBridge(P[i]) && !(i && isBridge(P[i - 1])) && !(i < N - 1 && isBridge(P[i + 1]));  // under：桁の下の面・擁壁の足元（路面より必ず下）
+        const fill = (i) => !isBridge(P[i]) && !(i && isBridge(P[i - 1])) && !(i < N - 1 && isBridge(P[i + 1]));  // under：桁の下の面・擁壁の足元（路面より必ず下）
         for (const sd of [-1, 1]) {
           const cut = P.map((q, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = sd * (outer(i) + 0.15), c = this.corridor; c.levelY = Yb(i); return c.query(q[0] - ((b[1] - a[1]) / l) * o, q[1] + ((b[0] - a[0]) / l) * o).d < 0; }), S = P.reduce((s, q, i) => (s.push(i ? s[i - 1] + Math.hypot(q[0] - P[i - 1][0], q[1] - P[i - 1][1]) : 0), s), []);
           const low = Math.max(...P.map((q) => q[6]));
           for (let i = 0; i < N; ) { if (cut[i]) { i++; continue; } let j = i; while (j + 1 < N && !cut[j + 1]) j++; if (low < 0.5 || ((i > 0 || j < N - 1 || low < 0.6) && S[j] - S[i] < 10)) for (let k = i; k <= j; k++) cut[k] = true; i = j + 1; } // 間に残った短い切れ端（10m 未満）と、地面とほぼ同じ高さ（0.5m 未満）の道にも立てない
-          const open = (i) => cut[i] || bank(i); // ほかの車道の上（合流・交差点の中）には高欄・擁壁を立てない
+          const open = (i) => cut[i] || fill(i); // ほかの車道の上（合流・交差点の中）には高欄・擁壁を立てない
           rail.mwall(P, (i) => sd * (outer(i) + 0.1), Yb, (i) => Yb(i) + (isBridge(P[i]) ? 1.1 : 0), open);
-          bridge.mwall(P, (i) => sd * (outer(i) + 0.15), under, Yb, open);
+          bank.mwall(P, (i) => sd * (outer(i) + 0.15), under, Yb, open);
         }
         bridge.ribbon(P, (i) => outer(i) + 0.15, under);
         let acc = 0;
@@ -759,11 +758,19 @@ export class YokohamaWorld {
       }
     }
     const S = this.scene;
-    S.add(bridge.mesh(new THREE.MeshLambertMaterial({ color: 0x8a8d94 })));
-    S.add(rail.mesh(new THREE.MeshLambertMaterial({ color: 0xb8bcc4, emissive: 0x1a1c20 })));
+    S.add(bridge.mesh(new THREE.MeshLambertMaterial({ color: 0x888680 })));
+    // 高欄・欄干・擁壁：打ちっぱなしのコンクリート（笠木、2m ごとの目地、型枠の穴、雨だれのしみ）。1 枚 = 6m 四方、上の辺が壁の上端
+    const conc = canvasTex(512, 512, (g, w, h) => { const q = rng(77), m = w / 6; g.fillStyle = '#b1afaa'; g.fillRect(0, 0, w, h);
+      for (let k = 0; k < 420; k++) { const v = 150 + q() * 50; g.fillStyle = `rgba(${v},${v - 2},${v - 7},0.14)`; g.fillRect(q() * w, q() * h, 12 + q() * 68, 6 + q() * 28); }
+      for (let k = 0; k < 46; k++) { const x = q() * w, l = m * (0.25 + q() * 1.5), a = 0.05 + q() * 0.13; for (let j = 0; j < 6; j++) { g.fillStyle = `rgba(52,48,42,${a * (1 - j / 6)})`; g.fillRect(x, 10 + (l * j) / 6, 2 + q() * 7, l / 6 + 1); } }
+      g.fillStyle = 'rgba(48,45,40,0.6)'; for (let k = 0; k < 3; k++) g.fillRect(k * 2 * m, 10, 3, h); for (let y = 1.25 * m; y < h - 4; y += 1.6 * m) { g.fillStyle = 'rgba(48,45,40,0.35)'; g.fillRect(0, y, w, 2); }
+      g.fillStyle = 'rgba(40,38,34,0.55)'; for (let k = 0; k < 6; k++) for (let y = 0.62 * m; y < h; y += 0.8 * m) g.fillRect((k + 0.5) * m, y, 5, 5);
+      g.fillStyle = '#c9c7c0'; g.fillRect(0, 0, w, 10); g.fillStyle = 'rgba(40,38,34,0.5)'; g.fillRect(0, 10, w, 3); });
+    S.add(rail.mesh(new THREE.MeshLambertMaterial({ map: conc, color: 0xd6d4ce, emissive: 0x171613 })));
+    S.add(bank.mesh(new THREE.MeshLambertMaterial({ map: conc, color: 0xb6b4ae, emissive: 0x100f0d })));
     S.add(medianDeck.mesh(new THREE.MeshLambertMaterial({ color: 0x2e4a2c, emissive: 0x0a140a })));
     S.add(curbB.mesh(new THREE.MeshLambertMaterial({ color: 0xb4b6ba, emissive: 0x1c1d20 })));
-    S.add(parapet.mesh(new THREE.MeshLambertMaterial({ color: 0xc8c8c4, emissive: 0x262624 })));
+    S.add(parapet.mesh(new THREE.MeshLambertMaterial({ map: conc, color: 0xe2e0da, emissive: 0x1c1b18 })));
     { const ft = canvasTex(64, 16, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#141416'; g.fillRect(0, 0, w, 3); for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 2, h); }, false); ft.wrapS = THREE.RepeatWrapping; S.add(fence.mesh(new THREE.MeshLambertMaterial({ map: ft, transparent: true, alphaTest: 0.5 }))); }
     // 鉄道：根岸線（桜木町〜石川町。丘の下はトンネル）は高架、本牧の貨物線などは地上と踏切（render/cityRail.js）
     this.crossings = buildRails(this.kit, YK.rails, { up: (R) => R[0][1] < 26300 && R[0][0] < -9900, top: 10.2 });
