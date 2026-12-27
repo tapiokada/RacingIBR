@@ -72,15 +72,29 @@ export class RealCity {
     const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     return { t, glsl: `vec4 pk = vec4(0.0); ${D.parks.map(({ r }, j) => `if (vGw.x > ${r[0]}.0 && vGw.x < ${r[0] + r[2]}.0 && vGw.y > ${r[1]}.0 && vGw.y < ${r[1] + r[3]}.0) pk = texture2D(uPk, ((vGw - vec2(${r[0]}.0, ${r[1]}.0)) * ${k}.0 + vec2(${at[j].map((v) => v + '.0')})) / vec2(${c.width}.0, ${c.height}.0));`).join(' ')} if (gc == 10.0 || gc == 6.0 || gc == 11.0) pk.a = 0.0;` };
   }
-  groundMaterial(parks) {
-    const PK = parks && this.parkMap(parks);
-    const G = this.D.ground, t = new THREE.DataTexture(this.cls, G.w, G.h, THREE.RedFormat); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; const m = this.K.mat.ground; m.classMap = t; if (PK) m.parkMap = PK.t; // 材質にも持たせる（disposeWorld が捨てる）
+  // 南横浜だけ：地面の境目をなめらかに切るための 2 つの場（格子ごとに 1 バイトずつ、間は線形に補う）。
+  //   赤＝岸の線（data/yokohama_coast.js の shore）までの距離（128 が岸、大きいほど陸）／緑＝まわり 5×5 マスの芝の割合（半分の所が芝の縁）
+  edgeField(W) {
+    const G = this.D.ground, { w, h, cell, x0: X0, z0: Z0 } = G, c = this.cls, F = new Uint8Array(w * h * 2);
+    const H = new Uint8Array(w * h), sum = new Uint8Array(w); // 横に 5 マス足してから、縦に 5 行足す
+    for (let j = 0; j < h; j++) { const o = j * w; let n = 0; for (let i = -2; i < w; i++) { const a = i + 2, b = i - 3; if (a < w && (c[o + a] === 2 || c[o + a] === 3)) n++; if (b >= 0 && (c[o + b] === 2 || c[o + b] === 3)) n--; if (i >= 0) H[o + i] = n; } }
+    for (let j = -2; j < h; j++) { const a = (j + 2) * w, b = (j - 3) * w, o = j * w; if (j + 2 < h) for (let i = 0; i < w; i++) sum[i] += H[a + i]; if (j >= 3) for (let i = 0; i < w; i++) sum[i] -= H[b + i];
+      if (j >= 0) for (let i = 0; i < w; i++) { const k = o + i, n = sum[i], t = c[k]; let v = n * 10; if (n && n < 25) { const g = t === 2 || t === 3; if (g && n < 10) v = 145; else if (!g && n > 15) v = 105; } F[2 * k] = t === 5 ? 0 : 255; F[2 * k + 1] = v; } } // 細い芝・細い小道は消さない
+    const u = b64(W.shore), S = new Int16Array(u.buffer, 0, u.length >> 1), [ox, oz] = W.origin, D = new Float32Array(w * h).fill(6);
+    for (let q = 0; q < S.length; ) { const m = S[q++]; for (let k = 0; k < m - 1; k++) { const ax = ox + S[q + 2 * k] / 10, az = oz + S[q + 2 * k + 1] / 10, bx = ox + S[q + 2 * k + 2] / 10, bz = oz + S[q + 2 * k + 3] / 10, dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz); if (l < 0.05) continue; let nx = -dz / l, nz = dx / l; if (this.kindAt((ax + bx) / 2 + nx * 3.2, (az + bz) / 2 + nz * 3.2) !== 5) { nx = -nx; nz = -nz; } // n：水の側へ
+      for (let j = Math.max(0, Math.floor((Math.min(az, bz) - 6 - Z0) / cell)); j <= Math.min(h - 1, (Math.max(az, bz) + 6 - Z0) / cell); j++) for (let i = Math.max(0, Math.floor((Math.min(ax, bx) - 6 - X0) / cell)); i <= Math.min(w - 1, (Math.max(ax, bx) + 6 - X0) / cell); i++) {
+        const x = X0 + (i + 0.5) * cell - ax, z = Z0 + (j + 0.5) * cell - az, t0 = (x * dx + z * dz) / (l * l), t = Math.max(0, Math.min(1, t0)), d = Math.hypot(x - dx * t, z - dz * t), o = j * w + i; if (d >= D[o]) continue; D[o] = d; const land = t0 === t ? x * nx + z * nz < 0 : c[o] !== 5; F[2 * o] = Math.round(128 + (land ? d : -d) * 20); } } q += 2 * m; }
+    const t = new THREE.DataTexture(F, w, h, THREE.RGFormat); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+  }
+  groundMaterial(parks, coast) {
+    const PK = parks && this.parkMap(parks), EF = coast && this.edgeField(coast);
+    const G = this.D.ground, t = new THREE.DataTexture(this.cls, G.w, G.h, THREE.RedFormat); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; const m = this.K.mat.ground; m.classMap = t; if (PK) m.parkMap = PK.t; if (EF) m.edgeMap = EF; // 材質にも持たせる（disposeWorld が捨てる）
     const col = (this.K.area === 'yokohama' ? [...COL.map((h, i) => (i === 2 ? 0x5f7446 : i === 3 ? 0x3e5230 : h)), 0xb08a74, 0x3a90a8, 0xa5928a] : COL).map((h) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`; });
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uCls = { value: t }; if (PK) sh.uniforms.uPk = { value: PK.t };
+      sh.uniforms.uCls = { value: t }; if (PK) sh.uniforms.uPk = { value: PK.t }; if (EF) sh.uniforms.uEf = { value: EF };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGw;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGw = position.xz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        uniform highp sampler2D uCls; varying vec2 vGw;${PK ? ' uniform sampler2D uPk;' : ''}
+        uniform highp sampler2D uCls; varying vec2 vGw;${PK ? ' uniform sampler2D uPk;' : ''}${EF ? ' uniform sampler2D uEf;' : ''}
         float gC(vec2 i){ if (i.x < 0.0 || i.y < 0.0 || i.x >= ${G.w}.0 || i.y >= ${G.h}.0) return 0.0; return floor(texture2D(uCls, (i + 0.5) / vec2(${G.w}.0, ${G.h}.0)).r * 255.0 + 0.5); }
         vec3 gK(float c){ ${col.map((c, i) => `if (c < ${i}.5) return ${c};`).join(' ')} return ${col[0]}; }`)
         .replace('#include <map_fragment>', `
@@ -91,7 +105,9 @@ export class RealCity {
         if (c0 == 6.0) w0 *= 0.2; if (c1 == 6.0) w1 *= 0.2; if (c2 == 6.0) w2 *= 0.2; if (c3 == 6.0) w3 *= 0.2; // 建物の下は隣の種類をのばす
         float s0 = w0 + (c1 == c0 ? w1 : 0.0) + (c2 == c0 ? w2 : 0.0) + (c3 == c0 ? w3 : 0.0), s1 = w1 + (c0 == c1 ? w0 : 0.0) + (c2 == c1 ? w2 : 0.0) + (c3 == c1 ? w3 : 0.0), s2 = w2 + (c0 == c2 ? w0 : 0.0) + (c1 == c2 ? w1 : 0.0) + (c3 == c2 ? w3 : 0.0), s3 = w3 + (c0 == c3 ? w0 : 0.0) + (c1 == c3 ? w1 : 0.0) + (c2 == c3 ? w2 : 0.0);
         float gc = c0, gs = s0; if (s1 > gs) { gs = s1; gc = c1; } if (s2 > gs) { gs = s2; gc = c2; } if (s3 > gs) { gs = s3; gc = c3; }
-        ${this.sea ? 'if (gc == 5.0) discard;' : ''}
+        ${EF ? `vec2 ef = texture2D(uEf, (vGw - vec2(${G.x0.toFixed(1)}, ${G.z0.toFixed(1)})) / vec2(${(G.w * G.cell).toFixed(1)}, ${(G.h * G.cell).toFixed(1)})).rg; if (ef.r < 0.502) discard;
+        if (gc != 6.0 && gc < 9.5) { // 芝の縁：芝の割合が半分の線で切る。芝でない側は、いちばん近い芝でない種類
+          bool gg = gc == 2.0 || gc == 3.0; if (ef.g > 0.49) { if (!gg) gc = 2.0; } else if (gg || gc == 5.0) { gc = 0.0; float gm = 0.0; if (c0 != 2.0 && c0 != 3.0 && c0 != 5.0 && c0 != 6.0 && w0 > gm) { gm = w0; gc = c0; } if (c1 != 2.0 && c1 != 3.0 && c1 != 5.0 && c1 != 6.0 && w1 > gm) { gm = w1; gc = c1; } if (c2 != 2.0 && c2 != 3.0 && c2 != 5.0 && c2 != 6.0 && w2 > gm) { gm = w2; gc = c2; } if (c3 != 2.0 && c3 != 3.0 && c3 != 5.0 && c3 != 6.0 && w3 > gm) gc = c3; } }` : this.sea ? 'if (gc == 5.0) discard;' : ''}
         ${PK ? PK.glsl + ' if (pk.a > 0.5) gc = pk.g > pk.r * 1.12 ? 2.0 : 0.0;' : ''}
         float green = (gc > 1.5 && gc < 3.5) ? 1.0 : 0.0, soil = (gc == 1.0 || gc == 7.0 || gc == 4.0) ? 1.0 : 0.0;
         diffuseColor.rgb = ${PK ? '(pk.a > 0.5 ? pk.rgb : gK(gc))' : 'gK(gc)'} * (0.62 + 0.76 * tB.g) * mix(0.78 + 0.44 * tA.g, 0.5 + 1.0 * tC.g, max(green, soil * 0.6));
