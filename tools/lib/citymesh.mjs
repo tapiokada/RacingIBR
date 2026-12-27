@@ -71,8 +71,8 @@ export function topOnRoad({ W, base, surf }, P) {
   });
   return P.map((p, i) => ({ x: p.x, z: p.z, u: p.u, d: top[i] - ride[i], name: who[i] < 0 ? 'なし' : names[who[i]] }));
 }
-// 車道の点：コース沿い（1m ごと・幅いっぱい 0.5m おき、u＝コース名）と、街ぜんぶの道（1.5m ごと、u＝'街'。端の縁石の幅 0.35m は除く）
-export function roadPoints({ W, base }, layouts = [], step = 1.5, edge = 0.35) {
+// 車道の点：コース沿い（1m ごと・幅いっぱい 0.5m おき、u＝コース名）と、街ぜんぶの道（1.5m ごと、u＝'街'。端の縁石の幅 0.4m は除く）
+export function roadPoints({ W, base }, layouts = [], step = 1.5, edge = 0.4) {
   const P = [], c = W.corridor, inObs = (x, z) => { for (const i of c.ogrid?.get((Math.floor(x / c.cell) * 73856093) ^ (Math.floor(z / c.cell) * 19349663)) || []) { const s = c.obs[i], dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)) : 0; if (Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.hw + 0.45) return true; } return false; }, add = (x, z, y, u) => { if (!inObs(x, z)) P.push({ x, z, y, u }); };
   for (const p of layouts) for (let s = 0; s < p.length; s++) { const q = p.posAt(s, 0), h = p.hw[q.i] - edge; for (let o = -h; o <= h + 0.01; o += Math.max(0.3, h / Math.ceil(h / 0.6))) { const e = p.posAt(s, o); add(e.x, e.z, p.y[q.i] + 0.1, p.key || p.layout?.key || 'コース'); } }
   for (const s of c.segs) { if (s.road === 'ramp' && s.y > base((s.ax + s.bx) / 2, (s.az + s.bz) / 2) + 0.35) continue; /* 首都高の出入口の坂の上は首都高の描画 */ const dx = s.bx - s.ax, dz = s.bz - s.az, l = Math.hypot(dx, dz), h = s.hw - edge; if (h <= 0) continue; if (l < 0.01) { for (let r = h; r > 0; r -= 1.5) for (let k = 0, n = Math.max(4, Math.ceil((r * 6.28) / 1.5)); k < n; k++) add(s.ax + Math.cos((k / n) * 6.283) * r, s.az + Math.sin((k / n) * 6.283) * r, s.y, '街'); continue; }

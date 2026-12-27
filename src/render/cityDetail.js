@@ -242,7 +242,7 @@ export class CityKit {
     const me = this.dOrd.get(key(x, z, r)) ?? 0, hide = new Uint8Array(N), CS = 10, cy = yAt(x, z), P = []; for (let k = 0; k < N; k++) { const a = (k / N) * Math.PI * 2; P.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); }
     for (const i of this.sg.get(Math.floor(x / CS) * 65536 + Math.floor(z / CS)) || []) {
       const s = c.segs[i], dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz; if (this.sOrd[i] >= me || s.road === 'ramp' || (s.y != null && Math.abs(s.y - cy) > 0.5) || (l2 < 1e-6 && this.sOrd[i] < 0)) continue;
-      const hw = s.hw - 0.03, inn = (a, b) => { const t = l2 > 0 ? Math.max(0, Math.min(1, ((a - s.ax) * dx + (b - s.az) * dz) / l2)) : 0; return hw > 0 && (a - s.ax - dx * t) ** 2 + (b - s.az - dz * t) ** 2 < hw * hw; }; if (!inn(x, z)) continue;
+      const hw = s.hw - 0.03, inn = (a, b) => { const t = l2 > 0 ? ((a - s.ax) * dx + (b - s.az) * dz) / l2 : 0; if (t < 0 || t > 1) return false; /* 描いた面は区間の四角形だけ（端の丸みは描いていない） */ return hw > 0 && (a - s.ax - dx * t) ** 2 + (b - s.az - dz * t) ** 2 < hw * hw; }; if (!inn(x, z)) continue;
       let p = inn(...P[N - 1]); for (let k = 0; k < N; k++) { const q = inn(...P[k]); if (p && q) hide[(k + N - 1) % N] = 1; p = q; }
     }
     let m = 0; for (const h of hide) m += !h; if (!m) return; const nr = r < 0.8 ? 1 : this.rings(x, z, r, yAt, cy);
