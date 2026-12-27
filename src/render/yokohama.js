@@ -574,7 +574,7 @@ export class YokohamaWorld {
     this.buildLagoonTower();
     this.buildMinatoMirai();
     this.buildWaterfront();
-    this.buildPromenade(); this.buildTowers();
+    this.buildDeckWalk(); this.buildTowers();
     { // 航空障害灯（80 灯ほど）を 1 回の描画にまとめる
       const L = this.blink.filter((m) => m.parent === S && m.isMesh); if (L.length > 1) { const I = new THREE.InstancedMesh(L[0].geometry, L[0].material, L.length); L.forEach((m, i) => { m.updateMatrix(); I.setMatrixAt(i, m.matrix); S.remove(m); }); I.frustumCulled = false; S.add(I); this.blink = [...this.blink.filter((m) => !L.includes(m)), I]; }
     }
@@ -767,8 +767,8 @@ export class YokohamaWorld {
       const r = rng(41);
       g.fillStyle = '#8e8c88'; g.fillRect(0, 0, w, h);
       const slab = 16;
-      for (let y = 0; y < h; y += slab) for (let x = 0; x < w; x += slab) { const v = 128 + r() * 34; g.fillStyle = `rgb(${v},${v - 2},${v - 6})`; g.fillRect(x + 1, y + 1, slab - 2, slab - 2); }
-      const brick = (x0, x1) => { g.fillStyle = '#5a2a20'; g.fillRect(x0, 0, x1 - x0, h); for (let y = 0; y < h; y += 6) for (let x = x0 + ((y / 6) % 2) * 5; x < x1; x += 10) { g.fillStyle = `rgb(${130 + r() * 40},${52 + r() * 20},${38 + r() * 14})`; g.fillRect(x, y, Math.min(9, x1 - x), 5); } };
+      for (let y = 0; y < h; y += slab) for (let x = 0; x < w; x += slab) { const v = 142 + r() * 26; g.fillStyle = `rgb(${v},${v - 14},${v - 24})`; /* 航空写真の色：桃色がかった薄茶 */ g.fillRect(x + 1, y + 1, slab - 2, slab - 2); }
+      const brick = (x0, x1) => { g.fillStyle = '#5a2a20'; g.fillRect(x0, 0, x1 - x0, h); for (let y = 0; y < h; y += 6) for (let x = x0 + ((y / 6) % 2) * 5; x < x1; x += 10) { g.fillStyle = `rgb(${126 + r() * 28},${72 + r() * 16},${58 + r() * 12})`; g.fillRect(x, y, Math.min(9, x1 - x), 5); } };
       brick(0, 16); brick(w - 16, w); brick(w / 2 - 22, w / 2 + 22);
       for (const x of [w / 2 - 14, w / 2 + 11]) { g.fillStyle = '#2a2a2c'; g.fillRect(x - 1, 0, 6, h); g.fillStyle = '#c8ccd0'; g.fillRect(x + 1, 0, 2, h); }
       for (let y = 0; y < h; y += 20) { g.fillStyle = '#4a3a30'; g.fillRect(w / 2 - 16, y, 32, 4); } // 枕木の跡
@@ -794,7 +794,7 @@ export class YokohamaWorld {
     if (lamps.length) {
       const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.13, 4.2, 8).translate(0, 2.1, 0), new THREE.MeshLambertMaterial({ color: 0x1c1d20 }), lamps.length);
       const globe = new THREE.InstancedMesh(new THREE.SphereGeometry(0.3, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff2d8 }), lamps.length);
-      const pool = new THREE.InstancedMesh(new THREE.CircleGeometry(6, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe0b0, transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending }), lamps.length);
+      const pool = new THREE.InstancedMesh(((G) => { const n = G.attributes.position.count, c = new Float32Array(n * 3); c.fill(1, 0, 3); G.setAttribute('color', new THREE.BufferAttribute(c, 3)); return G.rotateX(-Math.PI / 2); })(new THREE.CircleGeometry(6, 16)), new THREE.MeshBasicMaterial({ color: 0xffe0b0, vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }), lamps.length);
       lamps.forEach(([x, y, z], i) => { m.makeTranslation(x, y, z); pole.setMatrixAt(i, m); m.compose(pv.set(x, y + 4.45, z), qn, one); globe.setMatrixAt(i, m); m.makeTranslation(x, y + 0.08, z); pool.setMatrixAt(i, m); });
       S.add(pole, globe, pool);
     }
@@ -1038,7 +1038,7 @@ export class YokohamaWorld {
   }
   // 岸壁の灯り（海沿いの公園・新港・ふ頭）と、対岸から見える高い建物・観覧車の映り込み
   // 山下臨港線プロムナード：貨物線の跡の高架の遊歩道。平面の形と幅は OSM（写真とも一致）。高さ・柱の間隔・手すりは推定（下の道の上で、けたの下が 5m 以上あく高さ）
-  buildPromenade() {
+  buildDeckWalk() {
     const K = this.kit, C = K.C, c = this.corridor, { line, w } = YOKO_PARKS.prom, hw = w / 2, P = []; { let s = 0; for (let i = 0; i < line.length - 1; i++) { const [ax, az] = line[i], [bx, bz] = line[i + 1], l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / 4)); for (let k = i ? 1 : 0; k <= n; k++) P.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, s + (l * k) / n]); s += l; } }
     const g = (x, z) => (wetAt(x, z) ? 2 : Math.max(0.5, K.gnd(x, z))), road = (x, z) => { c.levelY = g(x, z); return c.query(x, z).d; }, over = P.filter((p) => road(p[0], p[1]) < 1), top = Math.max(...(over.length ? over : P).map((p) => g(p[0], p[1]))) + 6.2, g0 = g(P[0][0], P[0][1]), len = P.at(-1)[2], RAMP = 88;
     const Q = P.map(([x, z, s], i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = Math.min(1, s / RAMP); return { x, z, s, X: -(b[1] - a[1]) / l, Z: (b[0] - a[0]) / l, y: g0 + 0.1 + (top - g0 - 0.1) * t }; }), at = (q, o, y) => [q.x + q.X * o, q.y + y, q.z + q.Z * o];
