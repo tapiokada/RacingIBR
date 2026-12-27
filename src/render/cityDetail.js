@@ -214,7 +214,7 @@ export class CityKit {
       g = C.at('walk', x, z); g.rgb(0xd0ccc2); g.need(50, 144); { const k0 = g.n; for (let k = 0; k <= 24; k++) { const a = (k / 24) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a); for (const [q, d] of [[r, 0.0], [r + 2.6, 0.01]]) { const px = x + ca * q, pz = z + sa * q; g.v(px, yAt(px, pz) + d, pz, 0, 1, 0, px * 0.5, pz * 0.5); } } this.corridor.levelY = y ?? this.gnd(x, z); for (let k = 0; k < 24; k++) { const a = k0 + k * 2, q = ((k + 0.5) / 24) * Math.PI * 2; if (this.within(x + Math.cos(q) * (r + 1.3), z + Math.sin(q) * (r + 1.3), -1.5)) continue; g.i3(a, a + 2, a + 1); g.i3(a + 1, a + 2, a + 3); } }
       this.rim(x, z, r, yAt, y ?? this.gnd(x, z));
     }
-    this.tick('smooth'); this.smoothEdges(); this.tick('edges'); this.drawSides();
+    this.tick('smooth'); this.smoothEdges(); if (this.stream) this.trimEdges(); this.tick('edges'); this.drawSides();
   }
   // 縁石 1 区間（道側の面と上の面。n は道から外へ向く向き）
   curb(g, ax, ay, az, bx, by, bz, nx, nz, h = 0.15) { g.quad(ax, ay, az, bx, by, bz, bx, by + h, bz, ax, ay + h, az, -nx, 0, -nz); g.quad(ax, ay + h, az, bx, by + h, bz, bx + nx * 0.18, by + h, bz + nz * 0.18, ax + nx * 0.18, ay + h, az + nz * 0.18, 0, 1, 0); }
@@ -300,6 +300,14 @@ export class CityKit {
     return !!b && (x - b.x) * b.X + (z - b.z) * b.Z < 0.3;
   }
   // 縁石・歩道を描く（sides・rim で集め、smoothEdges でつないだ線から）
+  // ほぼ重なる 2 本の道の片方だけが外へならされた所：路面の上に残った、もう片方の縁石の端を切り詰める（南横浜だけ）
+  trimEdges() {
+    const PL = [...this.runs, ...this.arcs].map((r) => r.V), G = new Map(), key = (x, z) => Math.floor(x / 6) * 65536 + Math.floor(z / 6); this.edgeTrim = 0;
+    PL.forEach((V, k) => { for (let i = 0; i < V.length - 1; i++) { const a = V[i], b = V[i + 1]; if (!(a.m > 0.08 || b.m > 0.08)) continue; const l = Math.hypot(b.x - a.x, b.z - a.z); if (l < 0.05 || l > 20) continue; const S = new Set(); for (let t = 0; t <= l + 1; t += 1) S.add(key(a.x + ((b.x - a.x) * Math.min(t, l)) / l, a.z + ((b.z - a.z) * Math.min(t, l)) / l)); for (const c of S) (G.get(c) || G.set(c, []).get(c)).push([a, b, k, l]); } });
+    const inside = (e, k) => { for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) for (const [a, b, o, l] of G.get(key(e.x + u * 2, e.z + v * 2)) || []) { if (o === k || Math.abs(a.y - e.y) > 0.6) continue; const dx = (b.x - a.x) / l, dz = (b.z - a.z) / l, t = ((e.x - a.x) * dx + (e.z - a.z) * dz) / l; if (t < -0.02 || t > 1.02) continue; let X = -dz, Z = dx; if (X * a.X + Z * a.Z < 0) { X = -X; Z = -Z; } if (X * e.X + Z * e.Z < 0.9) continue; const d = (a.x - e.x) * X + (a.z - e.z) * Z; if (d > 0.1 && d < 1.3) return true; } return false; };
+    const mix = (a, b, t) => { const o = { ...a, m: 0, same: null }; for (const q of ['x', 'z', 'X', 'Z', 'y', 's', 'w']) o[q] = (a[q] || 0) + ((b[q] || 0) - (a[q] || 0)) * t; return o; };
+    PL.forEach((V, k) => { for (const back of [0, 1]) { if (back) V.reverse(); let i = 0, t = 0, go = V.length > 1 && !V[0].m && inside(V[0], k), D = 0; while (go) { const a = V[i], b = V[i + 1]; if (!b || a.m || b.m || D > 14) break; const l = Math.hypot(b.x - a.x, b.z - a.z); for (t = 0; t < l; t += 0.4) if (!inside(mix(a, b, t / l), k)) { go = 0; break; } D += Math.min(t, l); if (go) { i++; t = 0; } else { V.splice(0, i + 1, mix(a, b, t / l)); i = 0; this.edgeTrim++; } } if (go && i) { V.splice(0, i); this.edgeTrim++; } if (back) V.reverse(); } });
+  }
   drawSides() {
     const C = this.C, U = 1 / 9.5;
     for (const { L, V, r } of [...this.runs, ...this.arcs]) {
