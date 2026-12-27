@@ -79,5 +79,15 @@ for (const { R, L } of ground) {
   if (!drive(keepLeft(R.p.slice(2, -2)), 50, `道路 ${R.w} ${L}m`)) fail++;
   if (!drive(keepLeft(R.p.slice(2, -2).reverse()), 50, '  逆向き')) fail++;
 }
+// コースの高さ：1m ずつ、前の高さを引き継いで置いた車の高さとの差が 0.6m 以内（橋の所でコースの高さが下の地面になっていないか。街で流すライバルはこの高さに置かれる）
+{
+  const { getCoursePath } = await import('../src/physics/track.js'), { LAYOUTS } = await import('../src/data/map.js');
+  const G = new AmaGround(), car = new Vehicle(buildSpec('86-GR', stockEquip('86-GR')), { auto: true, ground: G });
+  for (const L of LAYOUTS.filter((l) => /^yk_/.test(l.key))) {
+    const p = getCoursePath(L); let y = p.y[0], n = 0, mx = 0;
+    for (let s = 0; s < p.length; s++) { const q = p.posAt(s, 0); car.place(q.x, q.z, q.h, 0, y + 0.05); car.step(dt); y = car.y; const d = Math.abs(p.y[q.i] - y); mx = Math.max(mx, d); if (d > 0.6) n++; }
+    if (n) fail++; console.log(`${n ? 'FAIL' : 'ok  '} コースの高さ ${L.key} 路面との差 最大 ${mx.toFixed(2)}m`);
+  }
+}
 console.log(fail ? `${fail} FAILED` : 'all ok');
 process.exit(fail ? 1 : 0);
