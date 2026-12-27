@@ -534,6 +534,7 @@ export class YokohamaWorld {
     S.add(new THREE.HemisphereLight(0xb2b4be, 0x5a5248, 2.1));
     const moon = new THREE.DirectionalLight(0xc4ccdf, 0.42); moon.position.set(-300, 500, -200); S.add(moon);
     K.C.kinds.leaf.far = K.C.kinds.leafF.near = 70; K.C.kinds.leafF.far = 850; K.C.kinds.tree.far = 380; K.C.kinds.prop.far = 420; K.C.kinds.two.far = 340; K.C.kinds.walk.far = 520; K.C.kinds.pool.far = 520; K.C.kinds.glow.far = 900; // 木と建物が多い街なので、細かい木は少し近くまで
+    K.surf = (x, z, y) => { const G = this.ground, r = G.refY, l = G.lastSurf; G.refY = y; const h = G.h(x, z); G.refY = r; G.lastSurf = l; return h; }; // 車輪が乗る路面の高さ（路面すれすれの物の切り取り・護岸の上端）
     K.stream = !globalThis.__noStream; // 仕上げは近い区画から、残りは走りながら（cityDetail.js の pump）
     const R = (this.real = new RealCity(K, REAL)); R.water(COAST); initPlaza(); R.paint([-10085.2,24095.7,-10026.8,24112.7,-9990.5,24285.5,-9949.2,24428.9,-10018.9,24428.9,-9990.5,24374.5,-9990.5,24294.0,-10005.8,24260.0,-10041.5,24247.5,-10058.5,24211.8,-10073.8,24146.7,-10099.3,24125.1], 'tiles', 'asphalt'); for (const p of [[-10208.8,24287.0,-10065.0,24256.2,-10060.0,24267.5,-10054.5,24287.5,-10128.8,24304.5,-10127.5,24325.0,-10122.0,24349.5,-10188.8,24363.8,-10202.0,24350.0,-10210.0,24310.0], [-10037.5,24250.0,-10005.0,24258.8,-10001.2,24290.0,-10032.5,24297.5]]) R.paint(p, 'pale', 'asphalt'); /* 倉庫2棟の間と東の広場：薄い桃色の舗装（写真） */ for (const a of REAL.areas) if (a.k === 'pool') R.paint(a.p, 'pool'); R.shade(); R.groundMaterial(YOKO_PARKS);
     { // 日本大通り・山下公園通りの並木は銀杏（木の位置と本数はデータのまま、形だけ）。臨港線プロムナードの真上に出る木は置かない

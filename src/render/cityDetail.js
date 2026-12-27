@@ -698,8 +698,27 @@ export class CityKit {
   work(g, end) {
     const T = g.tile; if (T) { while (T.at < T.length) { T[T.at++](); if (performance.now() > end) return false; } g.tile = null; }
     if (g.todo) { this.late = true; for (; g.at < g.todo.length; ) { this.pool(...g.todo[g.at++]); if (performance.now() > end) break; } this.late = false; if (g.at < g.todo.length) return false; g.todo = null; }
-    if (SWEEP.has(g.kind)) while (g.at < g.m) { const n = this.clear.sweep(g.pos, g.idx, g.m, g.at, g.at + 1200); if (n) this.swept[g.kind] = (this.swept[g.kind] || 0) + n; g.at += 1200; if (performance.now() > end) return false; }
+    if (SWEEP.has(g.kind)) while (g.at < g.m) { const n = this.clear.sweep(g.pos, g.idx, g.m, g.at, g.at + 1200); if (this.surf && (g.kind === 'walk' || g.kind === 'prop')) this.trimmed = (this.trimmed || 0) + this.trim(g, g.at, Math.min(g.m, g.at + 1200)); if (n) this.swept[g.kind] = (this.swept[g.kind] || 0) + n; g.at += 1200; if (performance.now() > end) return false; }
     this.C.one(g); return true;
+  }
+  // 南横浜だけ：となりの道の車道の上に、路面すれすれ（0.03〜0.35m）で重なる歩道・縁石を切り取る。三角形を車道にかかる所だけ細かく割って、かかる分を捨てる。this.surf(x, z, y)＝車輪が乗る路面の高さ
+  onSurf(x, y, z) {
+    const D = this.clear; if (!D.near(x, z)) return false; const L = D.fine[Math.floor((z - D.z0) / 8) * D.cw + Math.floor((x - D.x0) / 8)]; if (!L) return false; let on = false, b = null;
+    for (const s of L) { const dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)) : 0, r = s.hw - 0.4, ex = x - s.ax - dx * t, ez = z - s.az - dz * t; if (r < 0 || ex * ex + ez * ez > r * r) continue; const h = y - (s.y != null ? this.surf(x, z, s.y) : (b ??= this.gnd(x, z))); if (h > 0.03 && h < 0.35) { on = true; break; } }
+    if (!on) return false; const c = this.corridor;
+    for (const i of c.ogrid.get((Math.floor(x / c.cell) * 73856093) ^ (Math.floor(z / c.cell) * 19349663)) || []) { const s = c.obs[i], dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)) : 0; if (Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.hw + 0.5) return false; } // 中央分離帯の縁石は残す
+    return true;
+  }
+  trim(g, from, to) {
+    const D = this.clear, near = (x0, z0, x1, z1) => { const W = D.cw, a = Math.max(0, Math.floor((x0 - D.x0) / 8)), b = Math.min(W - 1, Math.floor((x1 - D.x0) / 8)), c = Math.max(0, Math.floor((z0 - D.z0) / 8)), d = Math.min(Math.floor(D.nb.length / W) - 1, Math.floor((z1 - D.z0) / 8)); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) if (D.nb[j * W + i]) return true; return false; };
+    const mid = (a, b) => { g.need(1, 0); const k = g.n++; for (const [A, w] of [[g.pos, 3], [g.uv, 2]]) for (let q = 0; q < w; q++) A[k * w + q] = (A[a * w + q] + A[b * w + q]) / 2; for (const A of [g.nor, g.col, g.ex]) if (A) for (let q = 0; q < 4; q++) A[k * 4 + q] = A[a * 4 + q]; return k; };
+    const cut = (a, b, c, top) => {
+      const P = g.pos, ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2], bx = P[b * 3], by = P[b * 3 + 1], bz = P[b * 3 + 2], cx = P[c * 3], cy = P[c * 3 + 1], cz = P[c * 3 + 2], l0 = Math.hypot(ax - bx, az - bz), l1 = Math.hypot(bx - cx, bz - cz), l2 = Math.hypot(cx - ax, cz - az), l = Math.max(l0, l1, l2), n = Math.max(1, Math.ceil(l / 0.5)); let on = false;
+      for (let i = 0; i <= n && !on; i++) for (let j = 0; j <= n - i; j++) { const u = i / n, v = j / n, w = 1 - u - v; if (this.onSurf(ax * w + bx * u + cx * v, ay * w + by * u + cy * v, az * w + bz * u + cz * v)) { on = true; break; } }
+      if (!on) { if (!top) { g.need(0, 3); g.i3(a, b, c); } return false; } if (l < 0.6) return true;
+      if (l === l0) { const m = mid(a, b); cut(a, m, c); cut(m, b, c); } else if (l === l1) { const m = mid(b, c); cut(a, b, m); cut(a, m, c); } else { const m = mid(c, a); cut(a, b, m); cut(m, b, c); } return true;
+    };
+    let k = 0; for (let i = from; i < to; i += 3) { const a = g.idx[i], b = g.idx[i + 1], c = g.idx[i + 2]; if (a === b) continue; const P = g.pos, x0 = Math.min(P[a * 3], P[b * 3], P[c * 3]), x1 = Math.max(P[a * 3], P[b * 3], P[c * 3]), z0 = Math.min(P[a * 3 + 2], P[b * 3 + 2], P[c * 3 + 2]), z1 = Math.max(P[a * 3 + 2], P[b * 3 + 2], P[c * 3 + 2]); if (!near(x0, z0, x1, z1) || x1 - x0 + z1 - z0 > 80) continue; if (cut(a, b, c, true)) { g.idx[i + 1] = g.idx[i + 2] = a; k++; } } return k;
   }
   pump(x, z) {
     const Q = this.wait, t0 = performance.now(), dist = (g) => Math.max(0, Math.hypot(g.cx - x, g.cz - z) - g.rad), far = (g) => (FIRST.has(g.kind) ? 2400 : 520);

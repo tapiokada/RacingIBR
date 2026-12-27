@@ -4,8 +4,8 @@
 import { buildWorld, meshOnRoad, group } from './lib/citymesh.mjs';
 // ほかに見る所：① 路面の上 0.035〜0.3m をふさぐ面（車輪が沈んで見える板・またぐ低い壁。路面は +0.03m に描くので、それより低い物は隠れて見えない） ② 橋の路面が地面より低い所（地面が路面の上に出る）
 //   除く物：two＝踏切のレール、#cfd0c8・#6e7178＝首都高の出入口の路面とその縁（車輪はその上に乗る）、#e6e2dc・#ffe0b0・#9a9690・#5a5c60・#6e6a62＝山下の遊歩道の床の印と灯
-//   MAX：まだ残っている物の数。増えたら不合格。直したら小さくする（big＝護岸の上の端が橋の車道に 0.05〜0.2m 出る、walk＝隅切りの歩道がとなりの道に重なる、prop＝縁石などの低い物）
-const OKAY = new Set(['two', '#cfd0c8', '#6e7178', '#e6e2dc', '#ffe0b0', '#9a9690', '#5a5c60', '#6e6a62']), MAX = { amagasaki: { prop: 25, walk: 23 }, yokohama: { big: 89, walk: 185, prop: 22 } };
+//   MAX：まだ残っている物の数。増えたら不合格。直したら小さくする（walk＝隅切りの歩道がとなりの道に重なる、prop＝縁石などの低い物。南横浜は 0）
+const OKAY = new Set(['two', '#cfd0c8', '#6e7178', '#e6e2dc', '#ffe0b0', '#9a9690', '#5a5c60', '#6e6a62']), MAX = { amagasaki: { prop: 25, walk: 23 }, yokohama: {} };
 let ng = 0;
 for (const n of ['amagasaki', 'yokohama'].filter((k) => !process.argv[2] || k === process.argv[2])) {
   const t0 = Date.now(), W = await buildWorld(n), t1 = Date.now(), g = group(meshOnRoad(W)), t2 = Date.now(); if (g.length) ng++;
