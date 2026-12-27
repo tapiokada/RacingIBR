@@ -57,6 +57,7 @@ if (mode === 'pre') {
   for (const [x, z, r] of JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).trimEnd || []) for (const R of roads) for (const e of [0, 1]) { const q = e ? R.p.at(-1) : R.p[0]; if (R.p.length > 3 && H(q[0] - x, q[1] - z) < r) e ? R.p.pop() : R.p.shift(); }
   straighten(roads, N, JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).straight || []); for (const R of roads) if (!R.pm) for (const q of R.p) if (q.mv) { q[4] = r2(gy(q[0], q[1]) + q[6]); delete q.mv; }
   unkink(roads, N.junctions); taper(roads, N.junctions);
+  for (const [x, z, dx, dz] of JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).nodeShift || []) { let n = 0; for (const q of [...roads.flatMap((R) => [R.p[0], R.p.at(-1)]), ...N.junctions]) if (H(q[0] - x, q[1] - z) < 0.6) { q[0] = r2(q[0] + dx); q[1] = r2(q[1] + dz); n++; } console.log('ずらした継ぎ目の点', n); } // 設定の nodeShift：[x, z, dx, dz]。重なる道の継ぎ目の折れを、点を少しずらして消す
   N.pads = JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).padAdd || []; // 交差点の隅切りは、このあと tools/real/yoko_corner.py が道の縁どうしを弧でつないで作る
   // 2 本の道の端がかぎ形に合う所の外側の角と、設定の pads（写真で舗装の続いている曲がり角）
   { const nd = new Map(); for (const R of roads) for (const [q, b] of [[R.p[0], R.p[1]], [R.p.at(-1), R.p.at(-2)]]) { const k = Math.round(q[0]) + ',' + Math.round(q[1]); (nd.get(k) || nd.set(k, []).get(k)).push([q, Math.atan2(b[0] - q[0], b[1] - q[1])]); } let n = 0;

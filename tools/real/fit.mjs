@@ -84,10 +84,17 @@ for (const C of chains) fit(C, true);
 // 半幅
 if (LONG) for (const C of chains) {
   // 幅は長い窓（前後 LONG_W m）の中央値を基本に。幅が本当に変わる所（交差点の右折車線など、続く長さが窓の半分より長い所）は残る。変わり目は 1m につき RATE まで
-  const n = C.pts.length, s = C.S(C.nX, C.nZ), WN = CFG.longW || 40, RATE = CFG.longRate || 0.05, W = C.wh.map((v, i) => (C.w0h?.[i] ?? v)); let h = C.hw0.map((_, i) => { if (C.rd?.[i]) return C.hw0[i]; const v = [], u = []; let m = Math.min(WN, Math.max(s[i], s[n - 1] - s[i])); for (let j = 0; j < n; j++) if (Math.abs(s[j] - s[i]) <= m) { v.push(C.hw0[j]); u.push(Math.max(1e-3, W[j])); } return wmed(v, u); });
-  for (let i = 1; i < n; i++) h[i] = Math.min(h[i], h[i - 1] + RATE * (s[i] - s[i - 1])); for (let i = n - 2; i >= 0; i--) h[i] = Math.min(h[i], h[i + 1] + RATE * (s[i + 1] - s[i]));
-  h = h.map((_, i) => { let a = 0, b = 0; for (let j = 0; j < n; j++) { const d = Math.abs(s[j] - s[i]); if (d < 15) { const k = Math.exp(-((d / 6) ** 2)); a += k; b += k * h[j]; } } return b / a; });
-  C.h = h.map((v) => Math.max(HMIN, v - EDGE));
+  // 交差点の向こうで幅が 1m より変わる直進の道（広い通りの先が細い通り）は、交差点で区切って片側ずつ求める（細い側に引かれて、広い側が何十mも細るのを防ぐ）
+  const N = C.pts.length, s = C.S(C.nX, C.nZ), WN = CFG.longW || 40, RATE = CFG.longRate || 0.05, W = C.wh.map((v, i) => (C.w0h?.[i] ?? v));
+  const mid = (i, a, b, M) => { const v = [], u = []; for (let j = a; j <= b; j++) if (Math.abs(s[j] - s[i]) <= M) { v.push(C.hw0[j]); u.push(Math.max(1e-3, W[j])); } return wmed(v, u); };
+  const cut = [0]; for (const [k, nd] of C.nd) { if (k <= cut.at(-1) || k >= N - 1 || C.pts[k].ref.length < 2 || s[k] - s[cut.at(-1)] < 12 || s[N - 1] - s[k] < 12) continue; if (!nd.ends.some((x) => !C.R.has(x.r) && RHW[x.r] >= 2.3)) continue; if (Math.abs(mid(k, cut.at(-1), k - 1, 45) - mid(k, k + 1, N - 1, 45)) > 1) cut.push(k); }
+  cut.push(N - 1); C.h = Array(N); C.hk = new Map();
+  for (let c = 1; c < cut.length; c++) {
+    const A = cut[c - 1], B = cut[c]; let h = []; for (let i = A; i <= B; i++) h.push(C.rd?.[i] ? C.hw0[i] : mid(i, A, B, Math.min(WN, Math.max(s[i] - s[A], s[B] - s[i])))); const n = h.length, S = (i) => s[A + i];
+    for (let i = 1; i < n; i++) h[i] = Math.min(h[i], h[i - 1] + RATE * (S(i) - S(i - 1))); for (let i = n - 2; i >= 0; i--) h[i] = Math.min(h[i], h[i + 1] + RATE * (S(i + 1) - S(i)));
+    h = h.map((_, i) => { let a = 0, b = 0; for (let j = 0; j < n; j++) { const d = Math.abs(S(j) - S(i)); if (d < 15) { const k = Math.exp(-((d / 6) ** 2)); a += k; b += k * h[j]; } } return Math.max(HMIN, b / a - EDGE); });
+    if (c > 1) C.hk.set(A, [C.h[A], h[0]]); h.forEach((v, i) => { C.h[A + i] = v; });
+  }
 } else for (const C of chains) {
   const n = C.pts.length, s = C.S(C.nX, C.nZ), y = C.hw0.map((h, i) => Math.min(h, C.med[i] * 1.12));
   let h = Array.from(spline(s, [y], C.wh, L_HW)[0]).map((v, i) => Math.max(1.9, Math.min(v, Math.max(C.med[i] * 1.15, C.hw0[i])))); const g = C.pts.map((p) => E0[p.ref[0][0]].k); // 本線だけは変化をゆるやかに
@@ -96,7 +103,7 @@ if (LONG) for (const C of chains) {
 }
 // ---- 書き出す形の道に（曲がりの小さい細い道は点を間引く）----
 const LV = [], roads = old.map((P, r) => ({ w: ['5.5m未満', '5.5m未満', '5.5m-13m未満', '13m以上'][E0[r].k], lv: P.some((q) => q[4] > 0.3) ? 1 : 0, ...(E0[r].n ? { n: E0[r].n } : {}), ...(E0[r].soil ? { soil: E0[r].soil } : {}), id: E0[r].id, k: E0[r].k, p: P.map((q) => q.slice(0, 6)) }));
-for (const C of chains) C.pts.forEach((p, i) => p.ref.forEach(([r, j]) => { const q = roads[r].p[j]; q[0] = C.nX[i]; q[1] = C.nZ[i]; q[2] = C.h[i]; }));
+for (const C of chains) C.pts.forEach((p, i) => p.ref.forEach(([r, j], g) => { const q = roads[r].p[j]; q[0] = C.nX[i]; q[1] = C.nZ[i]; q[2] = C.hk?.get(i)?.[Math.min(g, 1)] ?? C.h[i]; }));
 for (const R of roads) for (const e of [0, R.p.length - 1]) { const nd = endOf(roads.indexOf(R), e ? 1 : 0).nd; if (nd.ends.length > 1) R.p[e][4] = nd.ends.length > 2 && nd.ends.some((x) => { const P = old[x.r]; return (x.e ? P.at(-1) : P[0])[4] < 0.05; }) ? 0 : R.p[e][4]; }
 let n0 = 0, n1 = 0;
 for (const R of roads) { const P = R.p, o = [P[0]]; n0 += P.length; let a = 0; for (let i = 1; i < P.length; i++) { let ok = i < P.length - 1; if (ok) { const p = P[a], q = P[i + 1], dx = q[0] - p[0], dz = q[1] - p[1], l = H(dx, dz) || 1; if (l > (CFG.step ?? 9.5)) ok = false; for (let k = a + 1; k <= i && ok; k++) { const c = P[k], t = ((c[0] - p[0]) * dx + (c[1] - p[1]) * dz) / l / l; if (Math.abs((c[0] - p[0]) * dz - (c[1] - p[1]) * dx) / l > 0.06 || Math.abs(p[2] + (q[2] - p[2]) * t - c[2]) > 0.06 || c[4] > 0 || q[4] > 0) ok = false; } } if (!ok) { o.push(P[i]); a = i; } } n1 += o.length; R.p = o; }
