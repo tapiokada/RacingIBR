@@ -264,7 +264,13 @@ const FORK = 0.04, wide = (q) => q[2] + 1.2, FPAIR = (() => {
     for (const p of best.values()) out.push(p); }));
   return out;
 })();
-const matchForks = (L) => { let m = 0; for (let it = 0; it < 60; it++) { m = 0; for (const [r, i, r2, j, d, t] of FPAIR) { const A = L[r].y, B = L[r2].y, e = A[i] - (B[j] * (1 - t) + B[j + 1] * t), x = Math.abs(e) - FORK * d; if (x <= 0.002) continue; const v = (Math.sign(e) * x) / (1 + (1 - t) * (1 - t) + t * t); A[i] -= v; B[j] += v * (1 - t); B[j + 1] += v * t; m = Math.max(m, x); } if (m < 0.004) break; } return m; };
+const F0 = []; { let n = 0; for (const P of HP) { F0.push(n); n += P.length; } F0.push(n); } // 点の通し番号（1 本の配列で計算する）
+const FI = new Int32Array(FPAIR.length * 2), FV = new Float64Array(FPAIR.length * 3); FPAIR.forEach(([r, i, r2, j, d, t], k) => { FI[k * 2] = F0[r] + i; FI[k * 2 + 1] = F0[r2] + j; FV[k * 3] = FORK * d; FV[k * 3 + 1] = t; FV[k * 3 + 2] = 1 / (1 + (1 - t) * (1 - t) + t * t); });
+const matchForks = (L) => {
+  const Y = new Float64Array(F0.at(-1)); L.forEach((l, k) => { for (let i = 0; i < l.y.length; i++) Y[F0[k] + i] = l.y[i]; });
+  for (let it = 0; it < 60; it++) { let m = 0; for (let k = 0, n = FI.length / 2; k < n; k++) { const a = FI[k * 2], b = FI[k * 2 + 1], t = FV[k * 3 + 1], e = Y[a] - Y[b] * (1 - t) - Y[b + 1] * t, x = (e < 0 ? -e : e) - FV[k * 3]; if (x <= 0.002) continue; const v = (e < 0 ? -x : x) * FV[k * 3 + 2]; Y[a] -= v; Y[b] += v * (1 - t); Y[b + 1] += v * t; if (x > m) m = x; } if (m < 0.004) break; }
+  L.forEach((l, k) => { for (let i = 0; i < l.y.length; i++) l.y[i] = Y[F0[k] + i]; });
+};
 for (let k = 0; k < 8; k++) { matchForks(GRADES); if (k < 3) easeGrades(GRADES, { iter: 200 }); }
 easeGrades(GRADES); // 勾配が急に変わる所をならす（橋の路面も。render/cityGrade.js）
 HP.forEach((P, k) => P.forEach((q, i) => { if (isBridge(q)) { const d = GRADES[k].y[i] - q[4]; q[4] += d; q[6] += d; } }));
@@ -331,7 +337,7 @@ function yokoH0(x, z) {
     let w = o <= flat ? 1 : 1 - (o - flat) / RAMP; w = w * w * (3 - 2 * w);
     if (w <= 0) continue;
     if (w > wmax) wmax = w;
-    const core = D[i + 11], u = 1 - o / core, xo = o - core, on = u > 0 ? 1 + 30 * u * u : 1 / (1 + xo * xo); // 道の上では、その道の高さを重く（隣の低い道に引っ張られて、勾配が急に変わらないように）
+    const core = D[i + 11], u = 1 - o / core, xo = o - core, on = u > 0 ? 1 + 12 * u * u : 1 / (1 + xo * xo); // 道の上では、その道の高さを重く（隣の低い道に引っ張られて、勾配が急に変わらないように）
     const wk = kf < 1 && xo < 3 ? w * (on + 8 * (1 - kf) * (xo <= 0 ? 1 : 1 - xo / 3)) : w * on; // たもとの道路の上では、すぐ横の低い道路に引っ張られないよう重く
     sw += wk; sf += wk * f;
     const wc = xo <= 0 ? 1 : xo < 6 ? 1 - xo / 6 : 0; if (wc > wf) wf = wc; // 地上の道の上では、橋の近くでも補正を消さない（下の bf。消すと、橋の盛り土を拾った標高のまま片側が持ち上がる）
@@ -343,7 +349,7 @@ function yokoH0(x, z) {
 // 仕上げ：近くを通る別の道・橋のたもとの補正と混ざったあとの、実際の路面の高さでもう一度ならす（道の中心線。直した分を区間の高さへ書き戻す）
 for (let t = 0; t < 2; t++) {
   const L = HP.map((P) => ({ p: P, y: P.map((q) => (isBridge(q) ? q[4] : yokoH(q[0], q[1]))), lo: P.map((q) => (isBridge(q) ? q[6] - 0.06 : 2)) })), Y = L.map((l) => l.y.slice());
-  for (let k = 0; k < 4; k++) { matchForks(L); easeGrades(L, { iter: 300 }); } matchForks(L);
+  for (let k = 0; k < 4; k++) { matchForks(L); easeGrades(L, { iter: 300, sag: 0.015 }); } matchForks(L);
   HP.forEach((P, k) => P.forEach((q, i) => { const d = L[k].y[i] - Y[k][i]; if (isBridge(q)) { q[4] += d; q[6] += d; } else GRADES[k].y[i] += d; }));
   if (t === 1) layRoads(true); else for (const g of rsegs) { g.ha = GRADES[g.ri].y[g.i]; g.hb = GRADES[g.ri].y[g.i + 1]; }
   rcell.fill(null); rsub.fill(-2); sn = 0; RS = null; HX.fill(NaN); // 格子にまとめた値を作り直す
@@ -455,8 +461,8 @@ export class YokoGround {
     for (const R of RAMPS) { const C = R.C; for (let k = 0; k < R.idx.length - 1; k++) { const i = R.idx[k], j = R.idx[k + 1]; add(C.x[i], C.z[i], C.x[j], C.z[j], C.y[i], C.y[j], Math.max(C.hw[i], C.hw[j]) + 0.75); Object.assign(this.segs.at(-1), { ramp: true, ra: C.rise[i], rb: C.rise[j] }); } }
     // 端の先を丸く延ばすのは、隣の区間との間のくさび形のすき間（折れ曲がりの外側）だけ：隣の区間の上まで延ばすと、
     // 坂の途中の高い路面が手前の低い路面へ丸くはみ出して段差になる（本牧橋の西のたもとで 0.4m）。ja・jb：端につながる隣の区間の、端へ向かう向き
-    for (const s of this.segs) for (const [on, jk, x, z] of [[s.ca, 'ja', s.ax, s.az], [s.cb, 'jb', s.bx, s.bz]]) {
-      s[jk] = []; if (!on) continue;
+    for (const s of this.segs) for (const [jk, x, z] of [['ja', s.ax, s.az], ['jb', s.bx, s.bz]]) {
+      s[jk] = [];
       for (const k of this.grid.get(Math.floor(x / 20) * 7919 + Math.floor(z / 20)) || []) {
         const o = this.segs[k]; if (o === s) continue;
         if (Math.hypot(o.bx - x, o.bz - z) < 0.7) s[jk].push([o.bx - o.ax, o.bz - o.az]); else if (Math.hypot(o.ax - x, o.az - z) < 0.7) s[jk].push([o.ax - o.bx, o.az - o.bz]);
@@ -476,13 +482,14 @@ export class YokoGround {
         over = Math.max(over, dist - s.hw);
         if (over > 0) { // すその低い所（地面との差 SKIRT_H 未満）の縁：段差にせず SKIRT m で地面へすり付ける（交差点の中で橋のすその縁を横切る所）
           if (s.ramp) continue; // 坂の横は擁壁（すり付けると、並んで走る街路の側が盛り上がる）
+          if (u !== t && (u < 0 ? s.ja : s.jb).length && (u - t) * (u - t) * l2 > 1) continue; // 先に橋が続いている端の先：続きの区間に任せる
           if (over < SKIRT) { g ??= yokoH(x, z); const d = (y - g) * (s.ga === s.gb ? 1 : s.ga ? t : 1 - t); if (d > 0 && d < SKIRT_H) sk = Math.max(sk, d * (1 - over / SKIRT)); }
           continue;
         }
         if (s.ga !== s.gb) { const k = s.ga ? t : 1 - t; g ??= yokoH(x, z); y = g + (y - g) * k; } // 橋のたもと：地面の横の傾きから橋の水平な面へ、区間 1 つ分で移る
         if (s.ramp) y = rampY(y, s.ra + (s.rb - s.ra) * t, x, z);
         if (y - ref > 0.8 || ref - y > 2) continue; // 車体より 0.8m 以上高い路面（横の連絡路・橋）は選ばない（車輪が持ち上げられて飛ばないよう）。下は 2m まで（着地）
-        C.push(y, 1 - dist / s.hw);
+        C.push(y, (1 - dist / s.hw) * Math.max(0.001, 1 - Math.abs(u - t) * Math.sqrt(l2))); // 端の先（1m まで）は重みを消していく（急に外れて折れないように）
         if (dist < bs) { bs = dist; best = y; }
       }
       if (best == null) return (g ?? yokoH(x, z)) + sk;
