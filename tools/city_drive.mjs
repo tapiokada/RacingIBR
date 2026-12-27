@@ -41,8 +41,8 @@ function lineOf(area, pts, S, stop) {
   return { P, v };
 }
 // 戻り値 { t [s], hits（壁に触れた秒数）, done, dist }
-export function driveRoute(area, from, to, S, { stop = true, car = null, carId = '86-GR' } = {}) {
-  const R = cityRoute(area, from, to); if (!R) return null;
+export function driveRoute(area, from, to, S, { stop = true, car = null, carId = '86-GR', route = null } = {}) { // route：道順を渡す（{ pts, dist }。ナビの道順など）
+  const R = route || cityRoute(area, from, to); if (!R) return null;
   const corr = cityCorridor(area), { P, v } = lineOf(area, R.pts, S, stop), G = citySpot(area, to), n = P.length;
   if (!car) { car = new Vehicle(buildSpec(carId, { ...CARS[carId].stock }), { auto: true, ground: area === 'yokohama' ? new YokoGround() : new AmaGround() }); }
   car.place(P[0].x, P[0].z, Math.atan2(P[Math.min(3, n - 1)].x - P[0].x, P[Math.min(3, n - 1)].z - P[0].z), 0, P[0].y);

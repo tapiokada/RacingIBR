@@ -30,7 +30,7 @@ import { PART_BY_ID } from '../data/parts.js';
 import { cityHas } from '../data/cityFeatures.js';
 import { cityGraph as navGraph } from '../ui/cityNav.js';
 import { courseWidth, wideNames } from '../data/courseWidth.js';
-import { CHASE_GAP } from '../data/rivalmeta.js';
+import { chaseGapOf, bonusPrize, TIGHT_BONUS } from '../data/rivalmeta.js';
 import { CITY_SCENES, nextCityGoal, takeCityGoal, cityProgress } from '../data/cityGoals.js';
 
 // 止まる枠：判定（QUEST_GOAL_R）と同じ大きさの面。中に入ると緑になる（CityLife.drawHud）
@@ -111,8 +111,8 @@ export const CITY_BATTLE = {
     const dlg = el('div', { class: 'screen dialog encounter' }, box);
     const close = () => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; };
     const menu = new Menu(g, [
-      ...(tight ? [{ label: '追走勝負（おすすめ）', sub: `相手が先に出る。ゴールまで離されず、${CHASE_GAP}m 以内にいれば勝ち（抜いても勝ち）`, action: () => { close(); this.startRace(e, layout, null, { chase: true }); } }] : []),
-      { label: tight ? '先着勝負' : 'バトル開始', sub: `${layout.name}のスタート地点へ移動`, action: () => { close(); this.startRace(e, layout); } },
+      ...(tight ? [{ label: '追走勝負（おすすめ）', sub: `相手が先に出る。ゴールまで離されず、${chaseGapOf(layout)}m 以内にいれば勝ち（抜いても勝ち）`, action: () => { close(); this.startRace(e, layout, null, { chase: true }); } }] : []),
+      { label: tight ? '先着勝負（難しい）' : 'バトル開始', sub: tight ? `先にゴールで勝ち。ほとんど抜けないので、出だしが勝負。賞金 ${fmtMoney(bonusPrize(this.game.story, r, TIGHT_BONUS))}（+${Math.round((TIGHT_BONUS - 1) * 100)}%）` : `${layout.name}のスタート地点へ移動`, action: () => { close(); this.startRace(e, layout, null, tight ? { bonus: TIGHT_BONUS } : {}); } },
       { label: 'やめておく', action: () => { close(); this.cancelBattle(); } },
     ], { onBack: () => { close(); this.cancelBattle(); } });
     box.appendChild(menu.root);
