@@ -21,6 +21,7 @@ module.exports = async (pg) => {
       ok(!g.bad.tree, `木 ${g.n.tree} 本はすべて実在の木の所（根拠なし ${g.bad.tree}）`); ok(!g.bad.car, `車 ${g.n.car} 台はすべて写真で車の見える駐車場の中（根拠なし ${g.bad.car}）`); ok(!g.posts, `公園・駐車場・校庭・グラウンドの中に根拠のない柱がない（${g.posts} ${g.kinds}）`); ok(!g.shop && g.shops === g.real, `店 ${g.shops} 軒はすべて実在の店の所`);
     }
     ok(r.posts === 0, `柱は走れる範囲の端から 0.5m 以上（近い柱 ${r.posts}）`); ok(r.fill === 0, `柱が縁石の内側に立たない（${r.fill}）`); ok(r.vs >= 70, `同じ袖看板は ${r.vs.toFixed(0)}m 以上離れている`);
+    if (a === 'yokohama') { const kp = await pg.evaluate(() => { const w = window.__dbg.game.world, K = w.kit; return { b: w.promenadeCount?.bridges, l: w.promenadeCount?.lamps, m: (K.medR || []).length }; }); ok(kp.b === 3 && kp.l > 10, `汽車道の石畳・トラス橋 ${kp.b}・街灯 ${kp.l} が出ている`); ok(kp.m > 0, `分離帯の植え込み ${kp.m} 面`); }
     names[a] = new Set(r.names); console.log(`== ${a} 店の名前 ${r.names.length} 出ている店 ${r.n} 足した家 ${r.infill}`); ok(r.near >= 120, `同じ名前の店は ${r.near.toFixed(0)}m 以上離れている`); ok(!r.infill && !r.show, '実在しない家・見せ場を足していない'); for (const [k, v] of Object.entries(r.inRoad)) ok(v[1] <= v[0] * 0.001, `${k}：車道の中の点 ${v[1]} / ${v[0]}`);
   }
   ok(!['うみかぜ銀行', '汐見工機', '海鳴倉庫 3号'].some((s) => names.amagasaki.has(s)), '尼崎に横浜の店の名前が出ない'); ok(!['お好み焼き 千鳥', '銭湯 塚の湯'].some((s) => names.yokohama.has(s)), '横浜に尼崎の店の名前が出ない');

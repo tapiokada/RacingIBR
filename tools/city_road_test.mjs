@@ -32,20 +32,20 @@ for (const n of ['yokohama', 'amagasaki'].filter((k) => !process.argv[2] || k ==
     const base = P0 || from(g).slice(0, 4).reverse(), d = dir(g), next = nbr(g).filter((j) => Math.abs(wrap(dir(j) - d - Math.PI)) < 1.7);
     for (const j of next.length ? next : [null]) {
       const P = j ? [...base, ...from(j).slice(1, 7)] : base; if (P.length < 3) continue;
-      for (const o of [-0.5, 0, 0.5]) {
+      for (const o of [-0.8, -0.5, -0.25, 0, 0.25, 0.5, 0.8]) { // 車道の端の近くまで（並んだ道の高さが違う境の段差は、中央寄りの線だけでは見つからない）
         let y = yOf(P[0]), px = null, pz = null;
         for (let i = 0; i < P.length; i++) {
           const t = tang(P, i), w = o * P[i][2], X = P[i][0] - t[1] * w, Z = P[i][1] + t[0] * w;
           if (px == null) { G.refY = y; y = G.h(X, Z); px = X; pz = Z; continue; }
           const l = H(X - px, Z - pz), m = Math.max(1, Math.round(l / 0.5));
-          for (let k = 1; k <= m; k++) { const x = px + ((X - px) * k) / m, z = pz + ((Z - pz) * k) / m; G.refY = y; const v = G.h(x, z), e = Math.abs(v - y) - (0.2 * l) / m; ns++; if (e > 0.12) step.push({ x, z, v: e }); y = v; }
+          for (let k = 1; k <= m; k++) { const x = px + ((X - px) * k) / m, z = pz + ((Z - pz) * k) / m; G.refY = y; const v = G.h(x, z), e = Math.abs(v - y) - (0.2 * l) / m; ns++; if (e > 0.08) step.push({ x, z, v: e }); y = v; }
           px = X; pz = Z;
         }
       }
     }
   }
   G.refY = null;
-  ok(!step.length, `車線の中の段差 0.12m 超 ${step.length}（標本 ${ns}） ${show(step)}`);
+  ok(!step.length, `車線の中の段差 0.08m 超 ${step.length}（標本 ${ns}） ${show(step)}`);
 
   // ---- まっすぐな継ぎ目（幅 12m 以上）の折れ・こぶ（南横浜の折れ 1 は (-7776,26442) の二また）----
   const at = (P, s) => { let a = 0; for (let i = 1; i < P.length; i++) { const l = H(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (a + l >= s) { const t = (s - a) / l; return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t]; } a += l; } return null; };

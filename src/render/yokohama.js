@@ -54,6 +54,23 @@ const MOTO_ARCHES = [[-9895, 25757.2], [-9405.5, 25462]];
 // 山下ふ頭：実在の建物のうち一番高い倉庫（31m。測量の外形と高さのまま）に、架空の名前「ラグーンタワー」の看板だけを付ける
 const LAGOON = { x: -8969.2, z: 24929.1 };
 // 三塔の建物（外形の中心）：県庁本庁舎・税関本関は石張り、開港記念会館はれんが
+// 大きな建物の種類と壁を、実物に合わせて決めた物 [x, z, 種類, 壁の絵, 壁の色, 窓の明かりの多さ 0〜255]。種類は OpenStreetMap の名前・種別、国土交通省 PLATEAU の用途、航空写真から。壁の絵と色は、写真の屋根・斜めに写った壁と、その施設の一般に知られた外観からの推定
+const KIND_FIX = new Map(); for (const f of [
+  // 基盤地図情報で「無壁舎」（柱と屋根だけ）だが、実際は建物：みなとみらいの 30 階の集合住宅 3 棟、事務所と店の 14 階、山下町の集合住宅 2 棟、ほか
+  [-11066, 23437, 'mansion', , 0xd8ccb8], [-11132, 23338, 'mansion', , 0xd8ccb8], [-11058, 23358, 'mansion', , 0xd8ccb8], [-11415, 23522, 'curtain'], [-9641, 25271, 'mansion', , 0xd8d8d4], [-9672, 25254, 'mansion', , 0xd8d8d4], [-10510, 24970, 'office'], [-11301, 23483, 'office', 'officeC'], [-10941, 23887, 'mall', 'clad'], [-7828, 28157, 'plainOffice'], [-10891, 23782, 'mall', 'glazed', 0xd0d4d4],
+  // 展示場・会議場・公演場（屋根が白い）
+  [-10851, 23477, 'hall', 'glazed', 0xeef0ee], [-10649, 23704, 'hall', 'glazed', 0xeceeec], [-10951, 23282, 'hall', 'glazed', 0xeceeec], [-10639, 23585, 'hall', 'panel', 0xf0f0ec], [-10674, 23608, 'hall', 'panel', 0xf0f0ec], [-10605, 23565, 'hall', 'panel', 0xf0f0ec], [-10906, 23332, 'hall', 'glazed', 0xeceeec], [-10915, 23392, 'hall', 'glazed', 0xeceeec], [-10933, 23347, 'hall', 'glazed', 0xeceeec],
+  [-11435, 23910, 'hall', 'glazed', 0xb8bcc0], [-11443, 23887, 'hall', 'glazed', 0xb8bcc0], [-11219, 24425, 'hall', 'glazed', 0xd8d8d4], [-10665, 25281, 'hall', 'glazed', 0xd0d0cc], [-10564, 23894, 'hall', 'officeB', 0xb8a898], [-10553, 23889, 'hall', 'officeB', 0xb8a898],
+  // 美術館（石張り）、劇場
+  [-11258, 23769, 'hall', 'clad', 0xc8c6c2, 14], [-11206, 23832, 'hall', 'clad', 0xc8c6c2, 14], [-11271, 23776, 'hall', 'clad', 0xc8c6c2, 14], [-9769, 24963, 'hall', 'officeB', 0xb09c8c], [-9757, 24992, 'hall', 'clad', 0xb09c8c], [-9724, 24981, 'hall', 'officeB', 0xb09c8c], [-10743, 24853, 'hall', 'officeC', 0xc8c0b4],
+  // 商業
+  [-10499, 24109, 'mall', 'clad', 0xc6bcac], [-10437, 24165, 'mall', 'deck', 0xc6bcac], [-10535, 24072, 'mall', 'clad', 0xc6bcac], [-11136, 23688, 'mall', 'clad', 0xd2cabc], [-11151, 23717, 'mall', 'clad', 0xd2cabc], [-11171, 23634, 'mall', 'clad', 0xd2cabc], [-11208, 23984, 'mall', 'clad', 0xccc4b8], [-11141, 23952, 'mall', 'clad', 0xccc4b8], [-11242, 24011, 'mall', 'clad', 0xccc4b8], [-11117, 23959, 'mall', 'clad', 0xccc4b8], [-11048, 23826, 'mall', 'clad', 0xbcb2a4], [-10971, 23790, 'mall', 'clad', 0xbcb2a4],
+  [-10235, 23879, 'mall', 'glazed', 0xd8d8d4], [-10767, 24402, 'mall', 'glazed', 0xdcdcd8], [-10736, 24445, 'store', 'clad', 0xe0dcd4],
+  // 屋上が駐車場の、板張りの大型店
+  [-8565, 25681, 'mall', 'panel', 0xd0cec8], [-9164, 25402, 'mall', 'deck', 0xccccc8], [-8749, 25508, 'mall', 'panel', 0xd0cec8], [-8733, 25550, 'mall', 'panel', 0xd8d4c8], [-11456, 23666, 'mall', 'panel', 0xd8d4c8],
+  // 事務所・ホテル・集合住宅・学校
+  [-11170, 24040, 'office', 'hotel', 0xd0c8bc], [-9929, 25004, 'hotel'], [-11532, 25084, 'mansion'], [-10900, 24970, 'mansion'], [-11383, 24651, 'mansion'], [-9860, 25055, 'office', 'officeC'], [-9845, 25060, 'office', 'officeC'], [-9814, 25068, 'office', 'officeC'], [-9378, 25323, 'office', 'officeB'], [-9332, 26132, 'school'], [-10493, 25143, 'school'], [-9986, 25623, 'parking'], [-10066, 25115, 'parking'], [-9953, 27077, 'school'],
+]) for (const k of [-1, 0, 1]) { const q = Math.floor((f[0] + k * 2) / 100); if (k && q === Math.floor(f[0] / 100)) continue; (KIND_FIX.get(q) || KIND_FIX.set(q, []).get(q)).push(f); }
 const TOWERS = [[-10168.7, 24795.5, 'stone'], [-10162.4, 24801.2, 'stone'], [-10191.7, 24640.8, 'stone'], [-10214.1, 24633, 'stone'], [-10180.8, 24648.1, 'stone'], [-10187.6, 24640.9, 'stone'], [-10236, 24645.1, 'stone'], [-10210.8, 24663.5, 'stone'], [-10292.5, 24853.1, 'brick']];
 const BRICK = [[-10170.8, 24272.7], [-10087.4, 24318.4], [-10142.4, 24244.3]]; // 3 つ目は 1 棟目の北側のひさし・バルコニー（写真で倉庫の一部）
 // 係留船（船体の船尾 → 船首）
@@ -412,7 +429,7 @@ export class YokoGround {
       // 同じ高さの面（いちばん近い区間から 0.6m 以内）の区間を、中心からの近さの重みで滑らかに混ぜる
       let sw = 0, sy = 0;
       for (let i = 0; i < C.length; i += 2) if (Math.abs(C[i] - best) < 0.6) { const w = C[i + 1] * C[i + 1]; sw += w; sy += w * C[i]; }
-      return sw > 1e-6 ? sy / sw : best;
+      const v = sw > 1e-6 ? sy / sw : best; return sk > 0 ? Math.max(v, g + sk) : v; // 並んだ道（橋）のすそが重なる所：すそのほうが高ければすそに乗る（区間の端で段差にしない）
     }
     return yokoH(x, z);
   }
@@ -536,7 +553,7 @@ export class YokohamaWorld {
     K.C.kinds.leaf.far = K.C.kinds.leafF.near = 70; K.C.kinds.leafF.far = 850; K.C.kinds.tree.far = 380; K.C.kinds.prop.far = 420; K.C.kinds.two.far = 340; K.C.kinds.walk.far = 520; K.C.kinds.pool.far = 520; K.C.kinds.glow.far = 900; // 木と建物が多い街なので、細かい木は少し近くまで
     K.surf = (x, z, y) => { const G = this.ground, r = G.refY, l = G.lastSurf; G.refY = y; const h = G.h(x, z); G.refY = r; G.lastSurf = l; return h; }; // 車輪が乗る路面の高さ（路面すれすれの物の切り取り・護岸の上端）
     K.stream = !globalThis.__noStream; // 仕上げは近い区画から、残りは走りながら（cityDetail.js の pump）
-    const R = (this.real = new RealCity(K, REAL)); R.water(COAST); initPlaza(); R.paint([-10085.2,24095.7,-10026.8,24112.7,-9990.5,24285.5,-9949.2,24428.9,-10018.9,24428.9,-9990.5,24374.5,-9990.5,24294.0,-10005.8,24260.0,-10041.5,24247.5,-10058.5,24211.8,-10073.8,24146.7,-10099.3,24125.1], 'tiles', 'asphalt'); for (const p of [[-10208.8,24287.0,-10065.0,24256.2,-10060.0,24267.5,-10054.5,24287.5,-10128.8,24304.5,-10127.5,24325.0,-10122.0,24349.5,-10188.8,24363.8,-10202.0,24350.0,-10210.0,24310.0], [-10037.5,24250.0,-10005.0,24258.8,-10001.2,24290.0,-10032.5,24297.5]]) R.paint(p, 'pale', 'asphalt'); /* 倉庫2棟の間と東の広場：薄い桃色の舗装（写真） */ for (const a of REAL.areas) if (a.k === 'pool') R.paint(a.p, 'pool'); R.shade(); R.groundMaterial(YOKO_PARKS);
+    const R = (this.real = new RealCity(K, REAL)); R.water(COAST); initPlaza(); R.paint([-10085.2,24095.7,-10026.8,24112.7,-9990.5,24285.5,-9949.2,24428.9,-10018.9,24428.9,-9990.5,24374.5,-9990.5,24294.0,-10005.8,24260.0,-10041.5,24247.5,-10058.5,24211.8,-10073.8,24146.7,-10099.3,24125.1], 'tiles', 'asphalt'); for (const p of [[-10208.8,24287.0,-10065.0,24256.2,-10060.0,24267.5,-10054.5,24287.5,-10128.8,24304.5,-10127.5,24325.0,-10122.0,24349.5,-10188.8,24363.8,-10202.0,24350.0,-10210.0,24310.0], [-10037.5,24250.0,-10005.0,24258.8,-10001.2,24290.0,-10032.5,24297.5]]) R.paint(p, 'pale', 'asphalt'); /* 倉庫2棟の間と東の広場：薄い桃色の舗装（写真） */ for (const a of REAL.areas) if (a.k === 'pool') R.paint(a.p, 'pool'); R.shade(); for (const a of R.areas) if (a.k === 'parking') for (const k of ['grass', 'trees']) R.paint(a.p, 'asphalt', k); /* 地図の駐車場の中で緑に写る所は、枝の下の舗装 */ R.groundMaterial(YOKO_PARKS, COAST);
     { // 日本大通り・山下公園通りの並木は銀杏（木の位置と本数はデータのまま、形だけ）。臨港線プロムナードの真上に出る木は置かない
       const seg = []; for (const r of YK.roads) if (r.n === '日本大通り' || r.n === '山下公園通り') for (let i = 0; i < r.p.length - 1; i++) seg.push([...r.p[i].slice(0, 2), ...r.p[i + 1].slice(0, 2)]);
       const box = (Q, m) => [Math.min(...Q.map((q) => Math.min(q[0], q[2]))) - m, Math.max(...Q.map((q) => Math.max(q[0], q[2]))) + m, Math.min(...Q.map((q) => Math.min(q[1], q[3]))) - m, Math.max(...Q.map((q) => Math.max(q[1], q[3]))) + m], near = (Q, m) => { const b = box(Q, m); return (x, z) => x > b[0] && x < b[1] && z > b[2] && z < b[3] && Q.some(([ax, az, bx, bz]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * t - x, az + dz * t - z) < m; }); };
@@ -598,7 +615,7 @@ export class YokohamaWorld {
   // ---- 道路：車道（地面に沿う）・区画線・歩道・縁石・ガードレール、跨線橋の桁・高欄・橋脚、中央分離帯 ----
   buildRoads() { // 路面・縁石・歩道・柵・区画線は CityKit。ここは橋（桁・高欄・欄干・橋脚）・中央分離帯・鉄道
     this.kit.tick('bridges');
-    const bridge = new DMerge(), rail = new DMerge(), median = new DMerge(), parapet = new Merge(), fence = new Merge(), medianDeck = new Merge(), curbB = new Merge(), prom = [];
+    const bridge = new DMerge(), rail = new DMerge(), parapet = new Merge(), fence = new Merge(), medianDeck = new Merge(), curbB = new Merge(), prom = [];
     for (const R of YK.roads) {
       if (R.pm) { prom.push(R); continue; } // 汽車道は別に（タイル敷きの遊歩道）
       const P = R.p, N = P.length, HW = (i) => P[i][2];
@@ -636,7 +653,10 @@ export class YokohamaWorld {
       if (P.some(isBridge)) {
         const Yb = (i) => P[i][4], gnd = (i) => yokoH(P[i][0], P[i][1]), outer = (i) => HW(i) + EDGE, under = (i) => (Yb(i) - gnd(i) > 4 ? Yb(i) - 1.3 : Math.min(gnd(i) - 0.15, Yb(i) - 0.2)); // under：桁の下の面・擁壁の足元（路面より必ず下）
         for (const sd of [-1, 1]) {
-          const open = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = sd * (outer(i) + 0.15), c = this.corridor; c.levelY = Yb(i); return c.query(P[i][0] - ((b[1] - a[1]) / l) * o, P[i][1] + ((b[0] - a[0]) / l) * o).d < -0.3; }; // ほかの車道の上（合流・交差点の中）には高欄・擁壁を立てない
+          const cut = P.map((q, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = sd * (outer(i) + 0.15), c = this.corridor; c.levelY = Yb(i); return c.query(q[0] - ((b[1] - a[1]) / l) * o, q[1] + ((b[0] - a[0]) / l) * o).d < 0; }), S = P.reduce((s, q, i) => (s.push(i ? s[i - 1] + Math.hypot(q[0] - P[i - 1][0], q[1] - P[i - 1][1]) : 0), s), []);
+          const low = Math.max(...P.map((q) => q[6]));
+          for (let i = 0; i < N; ) { if (cut[i]) { i++; continue; } let j = i; while (j + 1 < N && !cut[j + 1]) j++; if (low < 0.5 || ((i > 0 || j < N - 1 || low < 0.6) && S[j] - S[i] < 10)) for (let k = i; k <= j; k++) cut[k] = true; i = j + 1; } // 間に残った短い切れ端（10m 未満）と、地面とほぼ同じ高さ（0.5m 未満）の道にも立てない
+          const open = (i) => cut[i]; // ほかの車道の上（合流・交差点の中）には高欄・擁壁を立てない
           rail.mwall(P, (i) => sd * (outer(i) + 0.1), Yb, (i) => Yb(i) + (isBridge(P[i]) ? 1.1 : 0), open);
           bridge.mwall(P, (i) => sd * (outer(i) + 0.15), under, Yb, open);
         }
@@ -648,11 +668,9 @@ export class YokohamaWorld {
         }
       }
     }
-    YK.medians.forEach((P) => { const Y = (d) => (i) => P[i][2] + d; median.dribbon(P, 0.35, Y(0.18)); median.dwall(P, () => 0.35, Y(0), Y(0.2)); median.dwall(P, () => -0.35, Y(0), Y(0.2)); });
     const S = this.scene;
     S.add(bridge.mesh(new THREE.MeshLambertMaterial({ color: 0x8a8d94 })));
     S.add(rail.mesh(new THREE.MeshLambertMaterial({ color: 0xb8bcc4, emissive: 0x1a1c20 })));
-    S.add(median.mesh(new THREE.MeshLambertMaterial({ color: 0x8c8c86 }))); // 台のコンクリート。植え込みは cityDetail.js の medianHedgeY
     S.add(medianDeck.mesh(new THREE.MeshLambertMaterial({ color: 0x2e4a2c, emissive: 0x0a140a })));
     S.add(curbB.mesh(new THREE.MeshLambertMaterial({ color: 0xb4b6ba, emissive: 0x1c1d20 })));
     S.add(parapet.mesh(new THREE.MeshLambertMaterial({ color: 0xc8c8c4, emissive: 0x262624 })));
@@ -752,8 +770,8 @@ export class YokohamaWorld {
       const r = rng(41);
       g.fillStyle = '#8e8c88'; g.fillRect(0, 0, w, h);
       const slab = 16;
-      for (let y = 0; y < h; y += slab) for (let x = 0; x < w; x += slab) { const v = 128 + r() * 34; g.fillStyle = `rgb(${v},${v - 2},${v - 6})`; g.fillRect(x + 1, y + 1, slab - 2, slab - 2); }
-      const brick = (x0, x1) => { g.fillStyle = '#5a2a20'; g.fillRect(x0, 0, x1 - x0, h); for (let y = 0; y < h; y += 6) for (let x = x0 + ((y / 6) % 2) * 5; x < x1; x += 10) { g.fillStyle = `rgb(${130 + r() * 40},${52 + r() * 20},${38 + r() * 14})`; g.fillRect(x, y, Math.min(9, x1 - x), 5); } };
+      for (let y = 0; y < h; y += slab) for (let x = 0; x < w; x += slab) { const v = 142 + r() * 26; g.fillStyle = `rgb(${v},${v - 14},${v - 24})`; /* 航空写真の色：桃色がかった薄茶 */ g.fillRect(x + 1, y + 1, slab - 2, slab - 2); }
+      const brick = (x0, x1) => { g.fillStyle = '#5a2a20'; g.fillRect(x0, 0, x1 - x0, h); for (let y = 0; y < h; y += 6) for (let x = x0 + ((y / 6) % 2) * 5; x < x1; x += 10) { g.fillStyle = `rgb(${126 + r() * 28},${72 + r() * 16},${58 + r() * 12})`; g.fillRect(x, y, Math.min(9, x1 - x), 5); } };
       brick(0, 16); brick(w - 16, w); brick(w / 2 - 22, w / 2 + 22);
       for (const x of [w / 2 - 14, w / 2 + 11]) { g.fillStyle = '#2a2a2c'; g.fillRect(x - 1, 0, 6, h); g.fillStyle = '#c8ccd0'; g.fillRect(x + 1, 0, 2, h); }
       for (let y = 0; y < h; y += 20) { g.fillStyle = '#4a3a30'; g.fillRect(w / 2 - 16, y, 32, 4); } // 枕木の跡
@@ -779,7 +797,7 @@ export class YokohamaWorld {
     if (lamps.length) {
       const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.13, 4.2, 8).translate(0, 2.1, 0), new THREE.MeshLambertMaterial({ color: 0x1c1d20 }), lamps.length);
       const globe = new THREE.InstancedMesh(new THREE.SphereGeometry(0.3, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff2d8 }), lamps.length);
-      const pool = new THREE.InstancedMesh(new THREE.CircleGeometry(6, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe0b0, transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending }), lamps.length);
+      const pool = new THREE.InstancedMesh(((G) => { const n = G.attributes.position.count, c = new Float32Array(n * 3); c.fill(1, 0, 3); G.setAttribute('color', new THREE.BufferAttribute(c, 3)); return G.rotateX(-Math.PI / 2); })(new THREE.CircleGeometry(6, 16)), new THREE.MeshBasicMaterial({ color: 0xffe0b0, vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }), lamps.length);
       lamps.forEach(([x, y, z], i) => { m.makeTranslation(x, y, z); pole.setMatrixAt(i, m); m.compose(pv.set(x, y + 4.45, z), qn, one); globe.setMatrixAt(i, m); m.makeTranslation(x, y + 0.08, z); pool.setMatrixAt(i, m); });
       S.add(pole, globe, pool);
     }
@@ -825,6 +843,7 @@ export class YokohamaWorld {
     for (const B of list) if (B.h > 10 && B.h < 20 && BRICK.some(([x, z]) => Math.hypot(B.cx - x, B.cz - z) < 8)) B.kind = 'brick'; // 赤レンガの倉庫 2 棟
     for (const B of list) if (inPlaza(B.cx, B.cz)) { const t = B.base + B.h; B.base = PLAZA.y; B.h = Math.max(2.6, t - PLAZA.y); } // 広場の上の小屋
     for (const B of list) { const t = Math.abs(B.cx + 10220) < 90 && TOWERS.find(([x, z]) => Math.hypot(B.cx - x, B.cz - z) < 1.5); if (t) B.kind = t[2]; }
+    for (const B of list) for (const f of KIND_FIX.get(Math.floor(B.cx / 100)) || []) if (Math.hypot(B.cx - f[0], B.cz - f[1]) < 2) { B.kind = f[2]; B.fix = true; B.wall = f[3]; B.tint = f[4]; B.lit = f[5]; }
     this.kit.tick('lanes'); for (const B of list) if (B.kind !== 'deck') this.kit.rasterPoly(B.pts, 1); for (const B of list) B.noOcc = true;
     this.lagoonB = list.filter((B) => Math.hypot(B.cx - LAGOON.x, B.cz - LAGOON.z) < 3 && B.h > 25);
     this.tall = []; for (const B of list) if (B.h > 24) { let near = false; for (let k = 0; k < 8 && !near; k++) near = wetAt(B.cx + Math.cos(k * 0.785) * 170, B.cz + Math.sin(k * 0.785) * 170); if (near) this.tall.push([B.cx, B.cz, B.h, hash(B.cx, B.cz)]); }
@@ -1142,8 +1161,11 @@ export class YokohamaWorld {
   // TIME ATTACK のコース（本牧ホームコース・横浜GPコース）：コースの外へ出る脇道・交差点の入口に赤白のバリア（見えない壁の位置）と、スタート／フィニッシュライン
   setCourse(path) {
     this.parkedVisible = !path;
+    this.kit.pumped = 0; // 次の 1 コマ（暗転の間）で、近くをまとめて仕上げる
     if (this.courseGroup) { this.scene.remove(this.courseGroup); this.courseGroup = null; }
-    if (!path || !path.C) return;
+    if (!path || !path.C) { this.kit.medianCourse(null); return; }
+    { const C = path.C, G = new Map(), key = (x, z) => Math.floor(x / 16) * 7919 + Math.floor(z / 16); for (let i = 0; i < C.n; i++) { const k = key(C.x[i], C.z[i]); (G.get(k) || G.set(k, []).get(k)).push(i); }
+      this.kit.medianCourse((x, z) => { for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const i of G.get(key(x + a * 16, z + b * 16)) || []) if (Math.hypot(C.x[i] - x, C.z[i] - z) < C.hw[i] + 0.6) return true; return false; }); }
     const C = path.C, g = new THREE.Group(), corr = this.corridor, N = C.n, fence = []; // fence：置いた柵の点
     {
       const bar = new Merge();
@@ -1163,9 +1185,13 @@ export class YokohamaWorld {
         const atBlock = ([px, pz]) => (C.blocks || []).some((B) => { const dx = B.bx - B.ax, dz = B.bz - B.az, t = Math.max(0, Math.min(1, ((px - B.ax) * dx + (pz - B.az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(B.ax + dx * t - px, B.az + dz * t - pz) < 1.3; }); // 仕切りに接する所は、仕切りだけを描く
         const st = Math.max(0, open.findIndex((o, i) => !o && open[(i + 1) % N])), runs = []; let run = null, gap = 0;
         for (let k = 1; k <= N; k++) { const i = (st + k) % N; if (!open[i]) { if (run && ++gap > 3) run = null; continue; } gap = 0; const p = at(i); if (atBlock(p)) { run = null; continue; } if (onCourse(p)) continue; if (!run) runs.push((run = [])); const q = run.at(-1); if (q && Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.7) continue; run.push(p); }
+        // 車道の途中で切れて浮いて見える端：コースを横切らずに縁石へ着く、いちばん短い向き（8m まで）へ延ばす
+        const free = (x, z) => { for (let j = 0; j < N; j++) if (Math.hypot(C.x[j] - x, C.z[j] - z) < C.hw[j] + 0.1) return false; return true; }, toKerb = (e, runs, me) => {
+          corr.levelY = e[2]; if (corr.query(e[0], e[1]).d > -2.4 || atBlock(e) || runs.some((R) => R !== me && R.length > 2 && [R[0], R.at(-1)].some((q) => (q[0] !== e[0] || q[1] !== e[1]) && q[3] !== e[3] && Math.hypot(q[0] - e[0], q[1] - e[1]) < 2.5))) return null;
+          let best = null; for (let a = 0; a < 32; a++) { const X = Math.cos(a * 0.19635), Z = Math.sin(a * 0.19635); for (let d = 0.5; d <= (best ? best[2] - 0.5 : 8); d += 0.5) { const x = e[0] + X * d, z = e[1] + Z * d; if (!free(x, z)) break; if (corr.query(x, z).d > -0.5) { best = [x, z, d]; break; } } } return best; };
         for (let Q of runs) {
           for (let it = 0; it < 3; it++) Q = Q.map((p, k) => { const a = Q[k - 1], b = Q[k + 1]; if (!a || !b) return p; const v = [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4, p[2], p[3]]; return onCourse(v) ? p : v; }); // 角をなめらかに
-          let L = 0; for (let k = 1; k < Q.length; k++) L += Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]); if (L < 5) continue; fence.push(...Q);
+          let L = 0; for (let k = 1; k < Q.length; k++) L += Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]); if (L < 5) continue; for (const f of [0, 1]) { const e = f ? Q.at(-1) : Q[0], add = toKerb(e, runs, Q); if (add) { const w = [add[0], add[1], e[2], e[3]]; if (f) Q.push(w); else Q.unshift(w); } } fence.push(...Q);
           let u = 0; for (let k = 1; k < Q.length; k++) { const [ax, az, ya] = Q[k - 1], [bx, bz, yb] = Q[k], l = Math.hypot(bx - ax, bz - az), v0 = bar.pos.length / 3; bar.pos.push(ax, ya - 0.2, az, bx, yb - 0.2, bz, bx, yb + 0.9, bz, ax, ya + 0.9, az); bar.uv.push(u / 2, 0, (u + l) / 2, 0, (u + l) / 2, 1, u / 2, 1); bar.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3); u += l; }
         }
       }
