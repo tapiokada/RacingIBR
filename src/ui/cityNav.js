@@ -132,8 +132,16 @@ export class RoadGraph {
     };
     const nd = this.nodes[dir ? e.a : e.b], N = [nd.x, nd.z], A = lane(e, dir, true, 14), B = lane(e2, d2, false, 16);
     const w = (u, p, q) => (p[0] - u[0]) * (q[1] - u[1]) - (p[1] - u[1]) * (q[0] - u[0]), hit = (p, q, a, b) => w(p, q, a) * w(p, q, b) < 0 && w(a, b, p) * w(a, b, q) < 0;
-    v = this.med.some(([a, b]) => Math.abs(a[0] - nd.x) < 60 && Math.abs(a[1] - nd.z) < 60 && Math.abs((a[2] || 0) - nd.y) < 3 && (hit(A, N, a, b) || hit(N, B, a, b)));
+    nd.med ||= this.medNear(nd); // 節の近くの中央分離帯だけを1回だけ選ぶ
+    v = nd.med.some(([a, b]) => (hit(A, N, a, b) || hit(N, B, a, b)));
     this.cross.set(k, v); return v;
+  }
+
+  medNear(nd) {
+    if (!this.mg) { this.mg = new Map(); for (const M of this.med) { const k = `${Math.floor(M[0][0] / 60)}_${Math.floor(M[0][1] / 60)}`, l = this.mg.get(k); if (l) l.push(M); else this.mg.set(k, [M]); } }
+    const out = [], cx = Math.floor(nd.x / 60), cz = Math.floor(nd.z / 60);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const M of this.mg.get(`${cx + i}_${cz + j}`) || []) { const a = M[0]; if (Math.abs(a[0] - nd.x) < 60 && Math.abs(a[1] - nd.z) < 60 && Math.abs((a[2] || 0) - nd.y) < 3) out.push(M); }
+    return out;
   }
 
   // 道順（ダイクストラ法。状態＝辺と向き）。Uターン（150°を超える折り返し）はしない。曲がる回数・細い道・逆向きの車線は少し遠回りでも避ける
