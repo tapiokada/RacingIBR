@@ -228,14 +228,19 @@ const PGRID_CELL = 25; // CoursePath.nearestAll の格子の大きさ[m]
 export class CoursePath {
   constructor(layout) {
     const c = layout.course;
-    let ids = [...c.nodes];
+    let ids = [...c.nodes], S0 = null;
+    if (c.start) { // スタートを点と点の間の直線の途中に置く：[手前の点, 先の点, 割合]
+      const [a, b, f] = c.start, i = ids.indexOf(a), A = NODES[a], B = NODES[b];
+      S0 = { x: A.x + (B.x - A.x) * f, z: A.z + (B.z - A.z) * f, w: roadWidthBetween(a, b) };
+      ids = ['@start', ...ids.slice(i + 1), ...ids.slice(0, i + 1)];
+    }
     if (layout.reverse) ids = [ids[0], ...ids.slice(1).reverse()];
     this.ids = ids;
     this.name = layout.name;
     this.laps = c.laps;
     const n = ids.length;
-    const P = ids.map((id) => NODES[id]);
-    const W = ids.map((id, i) => roadWidthBetween(id, ids[(i + 1) % n]));
+    const P = ids.map((id) => (id === '@start' ? S0 : NODES[id]));
+    const W = ids.map((id, i) => (S0 && (i === 0 || i === n - 1) ? S0.w : roadWidthBetween(id, ids[(i + 1) % n])));
     // コーナーのフィレット
     const pts = []; // {x,z,w}
     const step = 2.0;
