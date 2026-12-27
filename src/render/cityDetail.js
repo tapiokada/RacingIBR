@@ -864,7 +864,7 @@ export class CityKit {
     const S = this.scene; this.tick('clear'); this.swept = {}; // 柵・欄干・柱など、車道の上 0.3〜2.1m にはみ出した面を消す（当たりの無い物を素通りさせない）
     const cut = (name, n) => { if (n) this.swept[name] = (this.swept[name] || 0) + n; };
     if (!this.stream) for (const g of this.C.map) if (SWEEP.has(g.kind)) cut(g.kind, this.clear.sweep(g.pos, g.idx, g.m));
-    S.updateMatrixWorld(true); const I = new THREE.Matrix4(); S.traverse((o) => { const G = o.geometry; if (o.isMesh && !o.isInstancedMesh && G.index && G.attributes.position.count > 8 && o.matrixWorld.equals(I)) cut(o.material.color?.getHexString() || '-', this.clear.sweep(G.attributes.position.array, G.index.array)); });
+    S.updateMatrixWorld(true); const I = new THREE.Matrix4(); S.traverse((o) => { const G = o.geometry; if (o.isMesh && !o.isInstancedMesh && !o.userData.floor && G.index && G.attributes.position.count > 8 && o.matrixWorld.equals(I)) cut(o.material.color?.getHexString() || '-', this.clear.sweep(G.attributes.position.array, G.index.array)); });
     this.tick('finish'); if (this.stream) this.queue(); else { this.C.finish(); dropPool(); }
     const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(this.halo.p, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(this.halo.c, 3)); S.add(new THREE.Points(hg, this.mat.halo));
     for (const A of this.wires.values()) { const w = new THREE.BufferGeometry(); w.setAttribute('position', new THREE.Float32BufferAttribute(A, 3)); this.C.add(new THREE.LineSegments(w, this.mat.wire), 260); }

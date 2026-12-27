@@ -774,14 +774,20 @@ export class YokohamaWorld {
   // 水際の黒い車止め（ボラード）と鎖、陸側の植え込み、レトロな街灯、白いトラス橋（3か所）----
   buildPromenade(list) {
     if (!list.length) return;
-    const S = this.scene, pave = new DMerge(), disc = new DMerge(), stone = new Merge(), chain = new Merge(), hedge = new Merge(), steel = new Merge(), deck = new Merge();
+    const S = this.scene, pave = new DMerge(), stone = new Merge(), chain = new Merge(), hedge = new Merge(), steel = new Merge(), deck = new Merge();
     const bollards = [], lamps = [], shrubs = [];
     const c = this.corridor, W = 2 * (list[0].p[0][2] + EDGE);
+    { // 床：データの切れ目（橋の端など）で途切れないように 1 本につなぎ、横 6 等分で車の乗る高さに沿わせる。ほかの道と重なる所では、その道の舗装が上に見える（床は少し下）
+      const L = list.map((R) => R.p.slice()), D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), go = (A, B) => { const a = A.at(-2), b = A.at(-1), l = D(a, b) || 1; let k = 0; while (k < B.length - 1 && ((B[k][0] - b[0]) * (b[0] - a[0]) + (B[k][1] - b[1]) * (b[1] - a[1])) / l < 1.2) k++; return A.concat(B.slice(k)); }; // 戻る点は除いてつなぐ
+      const G = new YokoGround(), M = 6;
+      while (L.length) {
+        let P = L.pop(), more = true; while (more) { more = false; for (let k = 0; k < L.length; k++) { const Q = L[k], q = Q.slice().reverse(); if (D(P.at(-1), Q[0]) < 3) P = go(P, Q); else if (D(P.at(-1), q[0]) < 3) P = go(P, q); else if (D(P[0], Q[0]) < 3) P = go(P.slice().reverse(), Q); else if (D(P[0], q[0]) < 3) P = go(P.slice().reverse(), q); else continue; L.splice(k, 1); more = true; break; } }
+        let s = 0; const v0 = pave.pos.length / 3; for (let i = 0; i < P.length; i++) { const p = P[i], a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = D(a, b) || 1, X = -(b[1] - a[1]) / l, Z = (b[0] - a[0]) / l; if (i) s += D(p, P[i - 1]); G.refY = p[4]; for (let c = 0; c <= M; c++) { const o = ((c / M) * 2 - 1) * (p[2] + EDGE), x = p[0] + X * o, z = p[1] + Z * o; pave.pos.push(x, G.h(x, z) + 0.015, z); pave.uv.push(c / M, s / W); } if (i) for (let c = 0; c < M; c++) { const k = v0 + i * (M + 1) + c, j = k - M - 1; pave.idx.push(j, j + 1, k, j + 1, k + 1, k); } }
+      }
+    }
     let lampAcc = 0, lampSide = 1;
     for (const R of list) {
       const P = R.p, N = P.length, HW = (i) => P[i][2] + EDGE, Y = (i, x, z) => yokoH(x, z);
-      pave.dribbon(P, HW, (i, x, z) => Y(i, x, z) + 0.035, { uvScale: 1 / W });
-      for (const q of [P[0], P.at(-1)]) disc.ddisc(q[0], q[1], q[2] + EDGE, (x, z) => yokoH(x, z) + 0.005, 20);
       const nrm = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
       for (const sd of [-1, 1]) {
         // 水際か（外側 2〜6m が海・運河）。トラス橋の上は高欄の代わりにトラスがあるので車止めは置かない
@@ -867,8 +873,7 @@ export class YokohamaWorld {
       for (let y = 0; y < h; y += 20) { g.fillStyle = '#4a3a30'; g.fillRect(w / 2 - 16, y, 32, 4); } // 枕木の跡
     });
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    S.add(pave.mesh(new THREE.MeshLambertMaterial({ map: tex, color: 0xe6e2dc, emissive: 0x1a1816 })));
-    S.add(disc.mesh(new THREE.MeshLambertMaterial({ color: 0x9a9690, emissive: 0x161412 })));
+    { const o = pave.mesh(new THREE.MeshLambertMaterial({ map: tex, color: 0xe6e2dc, emissive: 0x1a1816, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })); o.userData.floor = true; S.add(o); } // floor：走る床なので、車道の上の物を消す処理にかけない
     S.add(stone.mesh(new THREE.MeshLambertMaterial({ color: 0x6e6a62 })));
     S.add(chain.mesh(new THREE.MeshLambertMaterial({ color: 0x1a1a1c })));
     S.add(hedge.mesh(new THREE.MeshLambertMaterial({ color: 0x8a8680 })));
