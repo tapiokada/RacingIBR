@@ -50,6 +50,8 @@ if (mode === 'pre') {
   const yAt = (x, z) => { let b = null, bd = 9; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const q of E.get(k4(x + u * 6, z + v * 6)) || []) { const d = H(q[0] - x, q[1] - z); if (d < bd) { bd = d; b = q; } } return b ? b[4] : r2(gy(x, z)); };
   N.junctions = N.junctions.map(([x, z, r]) => [x, z, r, yAt(x, z)]); { const en = D.roads.filter((R) => R.pm).flatMap((R) => [R.p[0], R.p.at(-1)]); for (const j of D.junctions) if (en.some((q) => H(q[0] - j[0], q[1] - j[1]) < 1.5) && !N.junctions.some((k) => H(k[0] - j[0], k[1] - j[1]) < 3)) N.junctions.push(j); }
   for (let i = 0; i < 2; i++) console.log('継ぎ目をならした', easeJoints(roads, N.junctions, (q) => q[6] > 0.05)); // 折れ・こぶ（動かすのは 1.5m まで）
+  // 設定の trimEnd：[x, z, 半径]。写真で舗装が終わっている所より先（急な土の斜面）の、行き止まりの端の点を外す
+  for (const [x, z, r] of JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).trimEnd || []) for (const R of roads) for (const e of [0, 1]) { const q = e ? R.p.at(-1) : R.p[0]; if (R.p.length > 3 && H(q[0] - x, q[1] - z) < r) e ? R.p.pop() : R.p.shift(); }
   straighten(roads, N, JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).straight || []); for (const R of roads) if (!R.pm) for (const q of R.p) if (q.mv) { q[4] = r2(gy(q[0], q[1]) + q[6]); delete q.mv; }
   unkink(roads, N.junctions); taper(roads, N.junctions);
   // 2 本の道の端がかぎ形に合う所の外側の角と、設定の pads（写真で舗装の続いている曲がり角）
@@ -69,6 +71,8 @@ if (mode === 'pre') {
     N.junctions = fit(N.junctions, 2.5, 0); N.pads = fit(N.pads, 0, 1); console.log('建物に入らないように小さくした円：交差点', n[0], '隅切り', n[1]); }
   // 設定の medianTrim：[x, z, 半径]。写真で白いゼブラ（走れる舗装）の所まで延びていた分離帯の先を切る
   for (const [x, z, r] of JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).medianTrim || []) N.medians = N.medians.map((M) => M.filter((q) => H(q[0] - x, q[1] - z) > r)).filter((M) => M.length > 1);
+  // 設定の medianMove：[x, z, 半径, dx, dz]。写真の島の縁より車道側へ出ていた分離帯を寄せる
+  for (const [x, z, r, dx, dz] of JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).medianMove || []) for (const M of N.medians) for (const q of M) if (H(q[0] - x, q[1] - z) < r) { q[0] = r2(q[0] + dx); q[1] = r2(q[1] + dz); }
   // 設定の medianDrop：[x, z, 半径]。写真で車線の線だけの所（中央の島が無い）の分離帯は外す
   for (const [x, z, r] of JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).medianDrop || []) N.medians = N.medians.filter((M) => !M.some((q) => H(q[0] - x, q[1] - z) < r));
   // 分離帯：新しい道の車線の中に出てしまう物（道の中で、中心から半幅の 35% より離れる）は外す

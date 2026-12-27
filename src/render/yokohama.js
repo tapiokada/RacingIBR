@@ -412,7 +412,7 @@ export class YokoGround {
       // 同じ高さの面（いちばん近い区間から 0.6m 以内）の区間を、中心からの近さの重みで滑らかに混ぜる
       let sw = 0, sy = 0;
       for (let i = 0; i < C.length; i += 2) if (Math.abs(C[i] - best) < 0.6) { const w = C[i + 1] * C[i + 1]; sw += w; sy += w * C[i]; }
-      return sw > 1e-6 ? sy / sw : best;
+      const v = sw > 1e-6 ? sy / sw : best; return sk > 0 ? Math.max(v, g + sk) : v; // 並んだ道（橋）のすそが重なる所：すそのほうが高ければすそに乗る（区間の端で段差にしない）
     }
     return yokoH(x, z);
   }
@@ -636,7 +636,9 @@ export class YokohamaWorld {
       if (P.some(isBridge)) {
         const Yb = (i) => P[i][4], gnd = (i) => yokoH(P[i][0], P[i][1]), outer = (i) => HW(i) + EDGE, under = (i) => (Yb(i) - gnd(i) > 4 ? Yb(i) - 1.3 : Math.min(gnd(i) - 0.15, Yb(i) - 0.2)); // under：桁の下の面・擁壁の足元（路面より必ず下）
         for (const sd of [-1, 1]) {
-          const open = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = sd * (outer(i) + 0.15), c = this.corridor; c.levelY = Yb(i); return c.query(P[i][0] - ((b[1] - a[1]) / l) * o, P[i][1] + ((b[0] - a[0]) / l) * o).d < -0.3; }; // ほかの車道の上（合流・交差点の中）には高欄・擁壁を立てない
+          const cut = P.map((q, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = sd * (outer(i) + 0.15), c = this.corridor; c.levelY = Yb(i); return c.query(q[0] - ((b[1] - a[1]) / l) * o, q[1] + ((b[0] - a[0]) / l) * o).d < 0; }), S = P.reduce((s, q, i) => (s.push(i ? s[i - 1] + Math.hypot(q[0] - P[i - 1][0], q[1] - P[i - 1][1]) : 0), s), []);
+          for (let i = 0; i < N; ) { if (cut[i]) { i++; continue; } let j = i; while (j + 1 < N && !cut[j + 1]) j++; if ((i > 0 || j < N - 1 || P.every((q) => q[6] < 0.6)) && S[j] - S[i] < 10) for (let k = i; k <= j; k++) cut[k] = true; i = j + 1; } // 間に残った短い切れ端（10m 未満）と、地面とほぼ同じ高さの短い道にも立てない
+          const open = (i) => cut[i]; // ほかの車道の上（合流・交差点の中）には高欄・擁壁を立てない
           rail.mwall(P, (i) => sd * (outer(i) + 0.1), Yb, (i) => Yb(i) + (isBridge(P[i]) ? 1.1 : 0), open);
           bridge.mwall(P, (i) => sd * (outer(i) + 0.15), under, Yb, open);
         }
