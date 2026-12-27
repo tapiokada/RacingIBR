@@ -77,7 +77,10 @@ if (mode === 'pre') {
   for (const [x, z, r] of JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).medianDrop || []) N.medians = N.medians.filter((M) => !M.some((q) => H(q[0] - x, q[1] - z) < r));
   // 分離帯：新しい道の車線の中に出てしまう物（道の中で、中心から半幅の 35% より離れる）は外す
   { const n0 = N.medians.length, seg = roads.flatMap((R) => R.p.slice(1).map((b, i) => [R.p[i], b])); N.medians = N.medians.filter((M) => { let bad = 0; for (const q of M) { let b = 1e9, h = 1; for (const [a, c] of seg) { if (Math.abs(a[0] - q[0]) > 30 || Math.abs(a[1] - q[1]) > 30) continue; const dx = c[0] - a[0], dz = c[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))), d = H(q[0] - a[0] - dx * t, q[1] - a[1] - dz * t); if (d < b) { b = d; h = a[2]; } } if (b < h + 0.6 && b > Math.max(1, 0.35 * h)) bad++; } return bad <= M.length * 0.2; }); console.log('分離帯', n0, '→', N.medians.length); }
-  for (const M of N.medians) for (const q of M) q[2] ??= r2(gy(q[0], q[1])); splitCourses(N); N.smooth = 2; // 道の線はもうなめらか（読み込みのときに均さない）
+  for (const M of N.medians) for (const q of M) q[2] ??= r2(gy(q[0], q[1])); { const B = JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).courseBlocks || {}; N.courseBlocks = { ...(N.courseBlocks || D.courseBlocks), ...B }; } // 設定の courseBlocks：コースを仕切るバリケードの置き直し（実測の分離帯がある所には置かない）
+  // 設定の closeGap：[x, z, 半径, 足す幅]。写真では一枚の舗装なのに、並んだ 2 本の道の間に細い隙間（0.3m 以下）が残り、縁の線や高欄の切れ端が出る所。片方の縁を寄せて閉じる
+  for (const [x, z, r, w] of JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).closeGap || []) for (const R of N.roads) for (const q of R.p) if (H(q[0] - x, q[1] - z) < r) q[2] = r2(q[2] + w);
+  splitCourses(N); centerCourses(N); N.smooth = 2; // 道の線はもうなめらか（読み込みのときに均さない）
   N.source = D.source.includes('OpenStreetMap') ? D.source : D.source + '。道の線のつながりは © OpenStreetMap contributors（ODbL）/ Overture Maps';
   const head = fs.readFileSync(bf, 'utf8').split('\n').filter((l) => l.startsWith('//')).join('\n'); fs.writeFileSync(out, `${head}\nexport default ${JSON.stringify(N)};\n`); console.log('道', roads.length, '橋', nb, '交差点', D.junctions.length, '→', N.junctions.length, '隅切り', N.pads.length);
 }
@@ -122,7 +125,7 @@ function straighten(roads, N, list) {
   }
 }
 
-// コースの走れる範囲に分離帯が入る所：範囲を分離帯の片側（走る向きの左の車線。左が 2車線分 5.8m に足りなければ広い側。横浜GP のスタートの所は、写真で左にれんが敷きの島があり、右を走る）だけにする。前後は 1m につき TAP m で元の範囲へ戻す
+// コースの走れる範囲に分離帯が入る所：範囲を分離帯の片側（走る向きの左の車線。左が 2車線分 5.8m に足りなければ広い側。横浜GP のスタートの所は、写真で左にれんが敷きの島があり、右を走る）だけにする。前後は 1m につき TAP m で元の範囲へ戻す（細めるのは分離帯の手前と先だけ。もともと狭い角の前後は変えない）
 function splitCourses(N, TAP = 0.1, GAP = 0.8) { // GAP：分離帯の中心から走れる範囲の縁まで（描く半幅 0.35m＋余り）
   const S = N.medians.flatMap((M) => M.slice(1).flatMap((b, i) => { const a = M[i], n = Math.max(1, Math.ceil(H(b[0] - a[0], b[1] - a[1]) / 0.5)); return Array.from({ length: n + 1 }, (_, k) => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n, a[2] + ((b[2] - a[2]) * k) / n]); }));
   for (const [id, P] of Object.entries(N.courses)) {
@@ -131,7 +134,38 @@ function splitCourses(N, TAP = 0.1, GAP = 0.8) { // GAP：分離帯の中心か�
     if (!R.some(Boolean)) continue; let s0 = R.findIndex((r, i) => !r && !R[(i - 1 + n) % n]); if (s0 < 0) s0 = 0; let run = null, sum = 0;
     const end = () => { if (!run) return; const L = Math.min(...run.map((i) => P[i][2] - R[i][1])), Rr = Math.min(...run.map((i) => R[i][0] + P[i][2])), left = L >= 5.8 || L >= Rr; for (const i of run) if (left) lo[i] = Math.max(lo[i], R[i][1]); else hi[i] = Math.min(hi[i], R[i][0]); sum += run.length; console.log('  コース', id, '分離帯の', left ? '左' : '右', P[run[0]].slice(0, 2).map(r2).join(), run.length, '点 幅', (left ? L : Rr).toFixed(1)); run = null; };
     for (let k = 0, gap = 0; k < n; k++) { const i = (s0 + k) % n; if (R[i]) { (run ||= []).push(i); gap = 0; } else if (run && ++gap > 12) end(); } end();
-    for (let it = 0; it < 2; it++) { for (let k = 0; k < 2 * n; k++) { const i = k % n, j = (i + 1) % n; lo[j] = Math.max(lo[j], lo[i] - TAP * ds[i]); hi[j] = Math.min(hi[j], hi[i] + TAP * ds[i]); } for (let k = 2 * n; k > 0; k--) { const j = k % n, i = (j - 1 + n) % n; lo[i] = Math.max(lo[i], lo[j] - TAP * ds[i]); hi[i] = Math.min(hi[i], hi[j] + TAP * ds[i]); } }
+    const l0 = lo.map((v, i) => (R[i] && v > -P[i][2] ? v : -99)), h0 = hi.map((v, i) => (R[i] && v < P[i][2] ? v : 99)); // 分離帯の横の点だけから、前後へ斜めに戻す
+    for (let k = 0; k < 2 * n; k++) { const i = k % n, j = (i + 1) % n; l0[j] = Math.max(l0[j], l0[i] - TAP * ds[i]); h0[j] = Math.min(h0[j], h0[i] + TAP * ds[i]); } for (let k = 2 * n; k > 0; k--) { const j = k % n, i = (j - 1 + n) % n; l0[i] = Math.max(l0[i], l0[j] - TAP * ds[i]); h0[i] = Math.min(h0[i], h0[j] + TAP * ds[i]); }
+    P.forEach((q, i) => { lo[i] = Math.max(-q[2], l0[i]); hi[i] = Math.min(q[2], h0[i]); });
+    // 戻している区間（前後 16m まで）の中では、元の幅の変わり目も同じ傾きでならして、まん中の線を折らない。区間の外（もともと狭い角など）へは広げない
+    const act = P.map((q, i) => { for (let k = -8; k <= 8; k++) { const j = (i + k + n) % n; if (l0[j] > -P[j][2] || h0[j] < P[j][2]) return true; } return false; });
+    for (let k = 0; k < 2 * n; k++) { const i = k % n, j = (i + 1) % n; if (act[i] && act[j]) { lo[j] = Math.max(lo[j], lo[i] - TAP * ds[i]); hi[j] = Math.min(hi[j], hi[i] + TAP * ds[i]); } } for (let k = 2 * n; k > 0; k--) { const j = k % n, i = (j - 1 + n) % n; if (act[i] && act[j]) { lo[i] = Math.max(lo[i], lo[j] - TAP * ds[i]); hi[i] = Math.min(hi[i], hi[j] + TAP * ds[i]); } }
     P.forEach((q, i) => { const c = (lo[i] + hi[i]) / 2, w = (hi[i] - lo[i]) / 2; if (w > q[2] - 0.005) return; q[0] = r2(q[0] + T[i][1] * c); q[1] = r2(q[1] - T[i][0] * c); q[2] = r2(w); });
+  }
+}
+
+// 設定の courseCenter：{ コース: [[x, z, 半径, 半幅の上限, 縁から空ける幅, 1 なら角を内側へ引いて大きく回る（9 は引かない）, 2m ごとの幅の変わり方の上限], …] }。コースの線が道の端に乗っていて、走れる範囲が実際の車道よりずっと狭い所：線を車道（分離帯があれば片側）のまん中へ寄せ、半幅を車道の縁までにする
+function centerCourses(N, WANT = 5, GAP = 0.8) {
+  const Z = JSON.parse(fs.readFileSync(new URL('./yoko_net.json', import.meta.url))).courseCenter || {}, sd = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return [H(x - a[0] - dx * t, z - a[1] - dz * t), t]; };
+  for (const [id, zs] of Object.entries(Z)) {
+    const P = N.courses[id], n = P.length, ix = (i) => ((i % n) + n) % n, near = (x, z, m) => zs.some((c) => H(x - c[0], z - c[1]) < c[2] + m), S = [], M = [];
+    for (const R of N.roads) for (let i = 1; i < R.p.length; i++) if (near(R.p[i][0], R.p[i][1], 40)) S.push([R.p[i - 1], R.p[i]]);
+    for (const j of N.junctions) if (near(j[0], j[1], 40)) S.push([[j[0], j[1], j[2] - 0.6], [j[0], j[1], j[2] - 0.6]]);
+    for (const L of N.medians) for (let i = 1; i < L.length; i++) if (near(L[i][0], L[i][1], 40)) M.push([L[i - 1], L[i], GAP]);
+    for (const B of (N.courseBlocks[id] || [])) M.push([[B[0], B[1]], [B[2], B[3]], B[4] + 0.3]); // コースを仕切るバリケード
+    // 重なった舗装の全体で、縁（または分離帯・バリケード）までの近さを測る（0.25m の升目で、舗装の外からの距離）
+    const x0 = Math.min(...zs.map((c) => c[0] - c[2])) - 12, z0 = Math.min(...zs.map((c) => c[1] - c[2])) - 12, G = 0.25, gx = Math.ceil((Math.max(...zs.map((c) => c[0] + c[2])) + 12 - x0) / G), gz = Math.ceil((Math.max(...zs.map((c) => c[1] + c[2])) + 12 - z0) / G), E = new Float32Array(gx * gz);
+    const paint = (a, b, r, v) => { const m = Math.max(r(0), r(1)); for (let i = Math.max(0, Math.floor((Math.min(a[0], b[0]) - m - x0) / G)); i <= Math.min(gx - 1, (Math.max(a[0], b[0]) + m - x0) / G); i++) for (let j = Math.max(0, Math.floor((Math.min(a[1], b[1]) - m - z0) / G)); j <= Math.min(gz - 1, (Math.max(a[1], b[1]) + m - z0) / G); j++) { const [e, t] = sd(x0 + i * G, z0 + j * G, a, b); if (e <= r(t)) E[j * gx + i] = v; } };
+    for (const [a, b] of S) paint(a, b, (t) => a[2] + (b[2] - a[2]) * t, 99); for (const [a, b, r] of M) paint(a, b, () => r, 0);
+    for (const o of [1, -1]) for (let k = 0; k < E.length; k++) { const q = o > 0 ? k : E.length - 1 - k, i = q % gx, j = (q / gx) | 0; if (!E[q]) continue; let m = E[q]; for (const [u, v, l] of [[-1, 0, 1], [0, -1, 1], [-1, -1, 1.414], [1, -1, 1.414], [-1, -2, 2.236], [1, -2, 2.236], [-2, -1, 2.236], [2, -1, 2.236]]) { const c = i + u * o, d = j + v * o; m = Math.min(m, (c < 0 || d < 0 || c >= gx || d >= gz ? 99 : E[d * gx + c]) + l * G); } E[q] = m; }
+    const depth = (x, z) => { const u = (x - x0) / G, v = (z - z0) / G, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i >= gx - 1 || j >= gz - 1) return 9; const f = u - i, g = v - j; return (E[j * gx + i] * (1 - f) + E[j * gx + i + 1] * f) * (1 - g) + (E[(j + 1) * gx + i] * (1 - f) + E[(j + 1) * gx + i + 1] * f) * g; };
+    const zv = (k, v) => P.map((q) => Math.min(v, ...zs.filter((c) => c[k] && H(q[0] - c[0], q[1] - c[1]) < c[2]).map((c) => c[k]))), cap = zv(3, 7.5), want = zv(4, WANT), pull = zv(5, 9), rate = zv(6, 0.5), w = P.map((q) => { const m = Math.max(...zs.map((c) => c[2] - H(q[0] - c[0], q[1] - c[1]))); return Math.max(0, Math.min(1, m / 12)); }); let Q = P.map((q) => [q[0], q[1]]);
+    for (let it = 0; it < 400; it++) {
+      const T = Q.map((q, i) => { if (!w[i]) return q; const d = depth(q[0], q[1]); if (d >= want[i]) return q; const a = Q[ix(i - 1)], b = Q[ix(i + 1)], l = H(b[0] - a[0], b[1] - a[1]) || 1, nx = ((b[1] - a[1]) / l) * 0.2, nz = (-(b[0] - a[0]) / l) * 0.2, u = depth(q[0] + nx, q[1] + nz), v = depth(q[0] - nx, q[1] - nz), s = u > d + 0.01 && u >= v ? 1 : v > d + 0.01 ? -1 : 0; return [q[0] + nx * s * w[i], q[1] + nz * s * w[i]]; });
+      Q = T.map((q, i) => { if (!w[i]) return q; const a = T[ix(i - 1)], b = T[ix(i + 1)], c = T[ix(i - 2)], e = T[ix(i + 2)], k = 0.35 * w[i]; if (pull[i] < 9) return [q[0] + ((a[0] + b[0]) / 2 - q[0]) * k, q[1] + ((a[1] + b[1]) / 2 - q[1]) * k]; return [q[0] + ((4 * (a[0] + b[0]) - c[0] - e[0]) / 6 - q[0]) * k, q[1] + ((4 * (a[1] + b[1]) - c[1] - e[1]) / 6 - q[1]) * k]; }); // 4 次のならし（角を内側へ縮めない）
+    }
+    const W = Q.map((q, i) => (w[i] ? Math.max(1.3, Math.min(cap[i], depth(q[0], q[1]))) : P[i][2])); for (let k = 0; k < 2 * n; k++) { const i = k % n, j = ix(i + 1); if (w[j]) W[j] = Math.min(W[j], W[i] + rate[j]); } for (let k = 2 * n; k > 0; k--) { const j = k % n, i = ix(j - 1); if (w[i]) W[i] = Math.min(W[i], W[j] + rate[i]); }
+    let mv = 0, m0 = 99, m1 = 99; P.forEach((q, i) => { if (!w[i]) return; mv = Math.max(mv, H(Q[i][0] - q[0], Q[i][1] - q[1])); m0 = Math.min(m0, q[2]); m1 = Math.min(m1, W[i]); q[0] = r2(Q[i][0]); q[1] = r2(Q[i][1]); q[2] = r2(W[i]); });
+    console.log('  コース', id, '車道のまん中へ', mv.toFixed(1), 'm 最小の半幅', m0, '→', m1.toFixed(2));
   }
 }
