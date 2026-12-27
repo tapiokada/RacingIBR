@@ -135,7 +135,7 @@ export class Chunks {
     if (!g.m) return;
     const K = this.kinds[g.kind], o = new THREE.Mesh(g.build(), K.mat);
     if (K.order) o.renderOrder = K.order;
-    this.add(o, K.far); const e = this.list.at(-1); e.kind = g.kind; if (K.lod) { e.x = g.cx; e.z = g.cz; e.r = g.cr; e.near = K.near || 0; } // 近くと遠くで描き分ける種類は区画の中心で切り替える
+    this.add(o, K.far); g.o = o; const e = this.list.at(-1); e.kind = g.kind; if (K.lod) { e.x = g.cx; e.z = g.cz; e.r = g.cr; e.near = K.near || 0; } // 近くと遠くで描き分ける種類は区画の中心で切り替える
   }
   finish() {
     for (const g of this.map) this.one(g); this.finish0();

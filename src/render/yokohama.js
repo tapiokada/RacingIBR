@@ -54,6 +54,23 @@ const MOTO_ARCHES = [[-9895, 25757.2], [-9405.5, 25462]];
 // 山下ふ頭：実在の建物のうち一番高い倉庫（31m。測量の外形と高さのまま）に、架空の名前「ラグーンタワー」の看板だけを付ける
 const LAGOON = { x: -8969.2, z: 24929.1 };
 // 三塔の建物（外形の中心）：県庁本庁舎・税関本関は石張り、開港記念会館はれんが
+// 大きな建物の種類と壁を、実物に合わせて決めた物 [x, z, 種類, 壁の絵, 壁の色, 窓の明かりの多さ 0〜255]。種類は OpenStreetMap の名前・種別、国土交通省 PLATEAU の用途、航空写真から。壁の絵と色は、写真の屋根・斜めに写った壁と、その施設の一般に知られた外観からの推定
+const KIND_FIX = new Map(); for (const f of [
+  // 基盤地図情報で「無壁舎」（柱と屋根だけ）だが、実際は建物：みなとみらいの 30 階の集合住宅 3 棟、事務所と店の 14 階、山下町の集合住宅 2 棟、ほか
+  [-11066, 23437, 'mansion', , 0xd8ccb8], [-11132, 23338, 'mansion', , 0xd8ccb8], [-11058, 23358, 'mansion', , 0xd8ccb8], [-11415, 23522, 'curtain'], [-9641, 25271, 'mansion', , 0xd8d8d4], [-9672, 25254, 'mansion', , 0xd8d8d4], [-10510, 24970, 'office'], [-11301, 23483, 'office', 'officeC'], [-10941, 23887, 'mall', 'clad'], [-7828, 28157, 'plainOffice'], [-10891, 23782, 'mall', 'glazed', 0xd0d4d4],
+  // 展示場・会議場・公演場（屋根が白い）
+  [-10851, 23477, 'hall', 'glazed', 0xeef0ee], [-10649, 23704, 'hall', 'glazed', 0xeceeec], [-10951, 23282, 'hall', 'glazed', 0xeceeec], [-10639, 23585, 'hall', 'panel', 0xf0f0ec], [-10674, 23608, 'hall', 'panel', 0xf0f0ec], [-10605, 23565, 'hall', 'panel', 0xf0f0ec], [-10906, 23332, 'hall', 'glazed', 0xeceeec], [-10915, 23392, 'hall', 'glazed', 0xeceeec], [-10933, 23347, 'hall', 'glazed', 0xeceeec],
+  [-11435, 23910, 'hall', 'glazed', 0xb8bcc0], [-11443, 23887, 'hall', 'glazed', 0xb8bcc0], [-11219, 24425, 'hall', 'glazed', 0xd8d8d4], [-10665, 25281, 'hall', 'glazed', 0xd0d0cc], [-10564, 23894, 'hall', 'officeB', 0xb8a898], [-10553, 23889, 'hall', 'officeB', 0xb8a898],
+  // 美術館（石張り）、劇場
+  [-11258, 23769, 'hall', 'clad', 0xc8c6c2, 14], [-11206, 23832, 'hall', 'clad', 0xc8c6c2, 14], [-11271, 23776, 'hall', 'clad', 0xc8c6c2, 14], [-9769, 24963, 'hall', 'officeB', 0xb09c8c], [-9757, 24992, 'hall', 'clad', 0xb09c8c], [-9724, 24981, 'hall', 'officeB', 0xb09c8c], [-10743, 24853, 'hall', 'officeC', 0xc8c0b4],
+  // 商業
+  [-10499, 24109, 'mall', 'clad', 0xc6bcac], [-10437, 24165, 'mall', 'deck', 0xc6bcac], [-10535, 24072, 'mall', 'clad', 0xc6bcac], [-11136, 23688, 'mall', 'clad', 0xd2cabc], [-11151, 23717, 'mall', 'clad', 0xd2cabc], [-11171, 23634, 'mall', 'clad', 0xd2cabc], [-11208, 23984, 'mall', 'clad', 0xccc4b8], [-11141, 23952, 'mall', 'clad', 0xccc4b8], [-11242, 24011, 'mall', 'clad', 0xccc4b8], [-11117, 23959, 'mall', 'clad', 0xccc4b8], [-11048, 23826, 'mall', 'clad', 0xbcb2a4], [-10971, 23790, 'mall', 'clad', 0xbcb2a4],
+  [-10235, 23879, 'mall', 'glazed', 0xd8d8d4], [-10767, 24402, 'mall', 'glazed', 0xdcdcd8], [-10736, 24445, 'store', 'clad', 0xe0dcd4],
+  // 屋上が駐車場の、板張りの大型店
+  [-8565, 25681, 'mall', 'panel', 0xd0cec8], [-9164, 25402, 'mall', 'deck', 0xccccc8], [-8749, 25508, 'mall', 'panel', 0xd0cec8], [-8733, 25550, 'mall', 'panel', 0xd8d4c8], [-11456, 23666, 'mall', 'panel', 0xd8d4c8],
+  // 事務所・ホテル・集合住宅・学校
+  [-11170, 24040, 'office', 'hotel', 0xd0c8bc], [-9929, 25004, 'hotel'], [-11532, 25084, 'mansion'], [-10900, 24970, 'mansion'], [-11383, 24651, 'mansion'], [-9860, 25055, 'office', 'officeC'], [-9845, 25060, 'office', 'officeC'], [-9814, 25068, 'office', 'officeC'], [-9378, 25323, 'office', 'officeB'], [-9332, 26132, 'school'], [-10493, 25143, 'school'], [-9986, 25623, 'parking'], [-10066, 25115, 'parking'], [-9953, 27077, 'school'],
+]) for (const k of [-1, 0, 1]) { const q = Math.floor((f[0] + k * 2) / 100); if (k && q === Math.floor(f[0] / 100)) continue; (KIND_FIX.get(q) || KIND_FIX.set(q, []).get(q)).push(f); }
 const TOWERS = [[-10168.7, 24795.5, 'stone'], [-10162.4, 24801.2, 'stone'], [-10191.7, 24640.8, 'stone'], [-10214.1, 24633, 'stone'], [-10180.8, 24648.1, 'stone'], [-10187.6, 24640.9, 'stone'], [-10236, 24645.1, 'stone'], [-10210.8, 24663.5, 'stone'], [-10292.5, 24853.1, 'brick']];
 const BRICK = [[-10170.8, 24272.7], [-10087.4, 24318.4], [-10142.4, 24244.3]]; // 3 つ目は 1 棟目の北側のひさし・バルコニー（写真で倉庫の一部）
 // 係留船（船体の船尾 → 船首）
@@ -598,7 +615,7 @@ export class YokohamaWorld {
   // ---- 道路：車道（地面に沿う）・区画線・歩道・縁石・ガードレール、跨線橋の桁・高欄・橋脚、中央分離帯 ----
   buildRoads() { // 路面・縁石・歩道・柵・区画線は CityKit。ここは橋（桁・高欄・欄干・橋脚）・中央分離帯・鉄道
     this.kit.tick('bridges');
-    const bridge = new DMerge(), rail = new DMerge(), median = new DMerge(), parapet = new Merge(), fence = new Merge(), medianDeck = new Merge(), curbB = new Merge(), prom = [];
+    const bridge = new DMerge(), rail = new DMerge(), parapet = new Merge(), fence = new Merge(), medianDeck = new Merge(), curbB = new Merge(), prom = [];
     for (const R of YK.roads) {
       if (R.pm) { prom.push(R); continue; } // 汽車道は別に（タイル敷きの遊歩道）
       const P = R.p, N = P.length, HW = (i) => P[i][2];
@@ -648,11 +665,9 @@ export class YokohamaWorld {
         }
       }
     }
-    YK.medians.forEach((P) => { const Y = (d) => (i) => P[i][2] + d; median.dribbon(P, 0.35, Y(0.18)); median.dwall(P, () => 0.35, Y(0), Y(0.2)); median.dwall(P, () => -0.35, Y(0), Y(0.2)); });
     const S = this.scene;
     S.add(bridge.mesh(new THREE.MeshLambertMaterial({ color: 0x8a8d94 })));
     S.add(rail.mesh(new THREE.MeshLambertMaterial({ color: 0xb8bcc4, emissive: 0x1a1c20 })));
-    S.add(median.mesh(new THREE.MeshLambertMaterial({ color: 0x8c8c86 }))); // 台のコンクリート。植え込みは cityDetail.js の medianHedgeY
     S.add(medianDeck.mesh(new THREE.MeshLambertMaterial({ color: 0x2e4a2c, emissive: 0x0a140a })));
     S.add(curbB.mesh(new THREE.MeshLambertMaterial({ color: 0xb4b6ba, emissive: 0x1c1d20 })));
     S.add(parapet.mesh(new THREE.MeshLambertMaterial({ color: 0xc8c8c4, emissive: 0x262624 })));
@@ -825,6 +840,7 @@ export class YokohamaWorld {
     for (const B of list) if (B.h > 10 && B.h < 20 && BRICK.some(([x, z]) => Math.hypot(B.cx - x, B.cz - z) < 8)) B.kind = 'brick'; // 赤レンガの倉庫 2 棟
     for (const B of list) if (inPlaza(B.cx, B.cz)) { const t = B.base + B.h; B.base = PLAZA.y; B.h = Math.max(2.6, t - PLAZA.y); } // 広場の上の小屋
     for (const B of list) { const t = Math.abs(B.cx + 10220) < 90 && TOWERS.find(([x, z]) => Math.hypot(B.cx - x, B.cz - z) < 1.5); if (t) B.kind = t[2]; }
+    for (const B of list) for (const f of KIND_FIX.get(Math.floor(B.cx / 100)) || []) if (Math.hypot(B.cx - f[0], B.cz - f[1]) < 2) { B.kind = f[2]; B.fix = true; B.wall = f[3]; B.tint = f[4]; B.lit = f[5]; }
     this.kit.tick('lanes'); for (const B of list) if (B.kind !== 'deck') this.kit.rasterPoly(B.pts, 1); for (const B of list) B.noOcc = true;
     this.lagoonB = list.filter((B) => Math.hypot(B.cx - LAGOON.x, B.cz - LAGOON.z) < 3 && B.h > 25);
     this.tall = []; for (const B of list) if (B.h > 24) { let near = false; for (let k = 0; k < 8 && !near; k++) near = wetAt(B.cx + Math.cos(k * 0.785) * 170, B.cz + Math.sin(k * 0.785) * 170); if (near) this.tall.push([B.cx, B.cz, B.h, hash(B.cx, B.cz)]); }
@@ -1143,7 +1159,9 @@ export class YokohamaWorld {
   setCourse(path) {
     this.parkedVisible = !path;
     if (this.courseGroup) { this.scene.remove(this.courseGroup); this.courseGroup = null; }
-    if (!path || !path.C) return;
+    if (!path || !path.C) { this.kit.medianCourse(null); return; }
+    { const C = path.C, G = new Map(), key = (x, z) => Math.floor(x / 16) * 7919 + Math.floor(z / 16); for (let i = 0; i < C.n; i++) { const k = key(C.x[i], C.z[i]); (G.get(k) || G.set(k, []).get(k)).push(i); }
+      this.kit.medianCourse((x, z) => { for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const i of G.get(key(x + a * 16, z + b * 16)) || []) if (Math.hypot(C.x[i] - x, C.z[i] - z) < C.hw[i] + 0.6) return true; return false; }); }
     const C = path.C, g = new THREE.Group(), corr = this.corridor, N = C.n, fence = []; // fence：置いた柵の点
     {
       const bar = new Merge();
