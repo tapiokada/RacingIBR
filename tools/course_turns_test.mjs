@@ -25,6 +25,16 @@ for (const L of LAYOUTS.filter((l) => /^yk_/.test(l.key))) {
   const sharp = courseTurns(Array.from({ length: p.n }, (_, i) => [p.x[i], p.z[i]]), { minAng: 55, maxR: 34 }).length;
   ok(!side && !face && !off && !gap && B.length < 110 && T.size >= sharp * 0.7, `${L.key.padEnd(16)} 角 ${T.size}/${sharp}・矢印 ${B.length}枚（${B.length * 4}三角形）　向き違い ${side}・裏 ${face}・壁から外れ ${off}・道の中 ${gap}`);
 }
+// スタートの線（順走・逆走とも同じ）：前後 100m がまっすぐ（向きの変化 8°以内）・列の 30m 手前から先 60m まで半幅 4m 以上（元町は追走勝負なので幅は見ない）・交差点の中でない
+for (const L of LAYOUTS.filter((l) => /^yk_/.test(l.key))) {
+  const p = getCoursePath(L), N = p.length, h0 = p.posAt(0, 0).h, dev = (s) => { const h = p.posAt((s + N) % N, 0).h; return Math.abs(Math.atan2(Math.sin(h - h0), Math.cos(h - h0))) * 57.3; };
+  let turn = 0, hw = 99, up = 0; for (let s = -100; s <= 100; s += 2) turn = Math.max(turn, dev(s)); for (let s = -30; s <= 60; s += 2) { const i = p.posAt((s + N) % N, 0).i; hw = Math.min(hw, p.hw[i]); up = Math.max(up, Math.abs(p.y[i] - p.y[p.posAt((s + 4 + N) % N, 0).i]) / 4); }
+  const c = p.posAt(0, 0), f = /motomachi/.test(L.key); let cross = 0; // 線を横切る道（向きが 30°以上ちがい、8m 以内）
+  for (const R of YK.roads) for (let i = 1; i < R.p.length; i++) { const a = R.p[i - 1], b = R.p[i], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, t = Math.max(0, Math.min(1, ((c.x - a[0]) * dx + (c.z - a[1]) * dz) / l / l)), s = Math.abs((dx * Math.sin(h0) + dz * Math.cos(h0)) / l); if (s < 0.86 && l > 0.5 && Math.hypot(a[0] + dx * t - c.x, a[1] + dz * t - c.z) < 8 && Math.abs((a[4] || 0) - p.y[0]) < 3) cross++; }
+  ok(turn <= 8 && (f || hw >= 4) && !cross && up < 0.05, `${L.key.padEnd(16)} スタート (${c.x.toFixed(0)},${c.z.toFixed(0)}) 前後100mの曲がり ${turn.toFixed(1)}°・半幅 ${hw.toFixed(1)}m・交差する道 ${cross}・勾配 ${(up * 100).toFixed(1)}%`);
+}
+// 走れる幅は 1m につき 0.07m までしか変わらない
+for (const [id, P] of Object.entries(YK.courses)) { let m = 0; P.forEach((q, i) => { const r = P[(i + 1) % P.length]; m = Math.max(m, Math.abs(r[2] - q[2]) / (Math.hypot(r[0] - q[0], r[1] - q[1]) || 1)); }); ok(m <= 0.07, `${id.padEnd(10)} 幅の変わり方 最大 ${m.toFixed(3)} m/m`); }
 const M = getCoursePath(LAYOUTS.find((l) => l.key === 'yk_motomachi_f')), W = courseWidth(M), n = wideNames('yokohama', M);
 ok(W.tight && n.length > 0, `元町：狭いコース（中央値 ${W.mid.toFixed(1)}m）・広い所 ${n.map((x) => `${x.name} ${x.len}m`).join('・')}`);
 ok(LAYOUTS.filter((l) => /^yk_/.test(l.key) && courseWidth(getCoursePath(l)).tight).every((l) => /motomachi/.test(l.key)), 'ほかの南横浜のコースは狭いコースではない');
