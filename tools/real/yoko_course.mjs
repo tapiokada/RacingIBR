@@ -67,7 +67,7 @@ export function buildCourses(N, CFG = {}) {
     for (let i = 0; i < n; i++) { const c = near('cap', P[i]); if (c) W[i] = Math.min(W[i], c[3]); }
     const wr = W.slice(), rate = (A) => { for (let k = 0; k < 2 * n; k++) { const i = ix(k), j = ix(k + 1); A[j] = Math.min(A[j], A[i] + RATE * 2); } for (let k = 2 * n; k > 0; k--) { const j = ix(k), i = ix(k - 1); A[i] = Math.min(A[i], A[j] + RATE * 2); } return A; };
     // 1 点だけ細い所（測り残し）は、前後 6m の中央値で見る
-    let A = W.map((v, i) => { const u = []; for (let k = -3; k <= 3; k++) u.push(W[ix(i + k)]); u.sort((x, y) => x - y); return Math.min(Math.max(v, u[2]), 12); }); A = rate(A); A = A.map((_, i) => { let s = 0, v = 0; for (let k = -5; k <= 5; k++) { const e = Math.exp(-((k / 2.5) ** 2)); s += e; v += e * A[ix(i + k)]; } return v / s; });
+    let A = W.map((v, i) => { const u = []; for (let k = -3; k <= 3; k++) u.push(W[ix(i + k)]); u.sort((x, y) => x - y); return Math.min(Math.max(v, u[2]), 12); }); A = rate(A); const sm = () => { A = A.map((_, i) => { let s = 0, v = 0; for (let k = -10; k <= 10; k++) { const e = Math.exp(-((k / 4.5) ** 2)); s += e; v += e * A[ix(i + k)]; } return v / s; }); }; { const B = A.slice(); sm(); A = rate(A.map((v, i) => Math.min(v, B[i] + 0.12))); }
     // 曲がり角（半径 24m 未満）は、車の前後が張り出しても回れる幅（片側 2.2 + 9/r）。足りない分は内側の隅切りで出す
     { const R = rad(), nd = R.map((r) => (r < 24 ? Math.min(3.3, 2.2 + 9 / r) - EDGE : 0)); for (let i = 0; i < n; i++) { let m = 0; for (let k = -24; k <= 24; k++) m = Math.max(m, nd[ix(i + k)] - Math.max(0, Math.abs(k) - 1) * RATE * 2); A[i] = Math.max(A[i], m, 1.6); } } // 実物が 4m に足りない通りも、走れる幅は片側 1.6m（舗装は 1.9m）
     // 分離帯には重ねない（線からの距離で最後にもう一度しぼる）

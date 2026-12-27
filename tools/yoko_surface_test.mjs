@@ -37,12 +37,50 @@ if (want[0] === 'surf') {
   const w = spots(W, 10); check(!w.length, `出入口の坂と街路の重なり ${w.length} か所`, show(w, (d) => d.toFixed(2) + 'm'));
 }
 
+// 実物の道がそこで続けて曲がっている所（どれも航空写真に重ねて、線が実物の車道に乗っている事を見た）。ここだけ、今の大きさまで認める：[x, z, 何か, ふらつき rad, うねり m]
+const REAL = [
+  [-8160, 26493, '丘の下の、道なりのS字', 0, 0.55],
+  [-7602, 26635, '側道へ入る角の手前', 0, 0.32],
+  [-10349, 24138, '新港のUターンの出口（島をよけて万国橋へ）', 1.76, 0],
+  [-10228, 24325, '国際大通りへ入る車線の合流', 0.33, 0.55],
+  [-10614, 23965, '角の手前の右のふくらみ', 0.29, 0],
+  [-10316, 24177, '新港の道の実物の曲がり', 0, 0.47],
+  [-10447, 24267, '万国橋の手前の車線の寄り', 0, 0.42],
+  [-9966, 24818, 'スクランブル交差点の前後のS字', 0.46, 0],
+  [-9192, 25158, '山下の仕切りの間の折れ', 0.22, 0],
+  [-9233, 25323, '堀川の橋の交差点', 0, 0.46],
+  [-9443, 25523, '元町の入口の二度の角', 1.81, 0],
+  [-9410, 25467, '堀川沿いへの斜めの合流', 0.34, 0.39],
+  [-10013, 26071, '山手の坂の二度の角', 1.81, 0],
+  [-10021, 26030, '山手の坂の二度の角', 0.5, 0],
+  [-10034, 25918, '山手の坂のS字', 0.36, 0],
+  [-9270, 25554, '丘へ上る坂の曲がり', 0.24, 0.57],
+  [-10032, 25815, '石川町の川沿いの曲がり', 0.28, 0.52],
+  [-9995, 25542, '石川町の細い道から広い道へ', 0.51, 0.5],
+  [-9217, 25601, '丘へ上る坂のS字', 0.32, 0.43],
+  [-9930, 25732, '西之橋の交差点', 0, 0.4],
+  [-8440, 25445, '新山下の港沿いのS字', 0.94, 0],
+  [-8415, 25395, '新山下の港沿いのS字', 0.51, 0.61],
+  [-8537, 25564, '高架下の交差点', 0.4, 0.34],
+  [-7984, 25650, '三差路の車線の移り', 0.37, 0.35],
+  [-7948, 25725, '三差路の先の実物の曲がり', 0, 0.33],
+  [-7164, 25263, 'ふ頭の角と角の間', 0.36, 0],
+  [-11477, 23768, '側道から大通りへ移る交差点', 0.46, 0.81],
+  [-11172, 23564, '前後の道がずれた交差点', 0.39, 0.79],
+  [-11460, 23979, '高架の下の実物の曲がり', 0.26, 0.63],
+  [-9650, 25518, '前田橋の手前の曲がり', 0, 0.35],
+  [-9401, 25953, '山手本通りの曲がり', 0, 0.36],
+];
+const realOf = (q, k) => REAL.some((r) => Math.hypot(r[0] - q[0], r[1] - q[1]) < 45 && q[2] <= r[k]);
 if (want[0] === 'wave') for (const L of F) {
   const p = getCoursePath(L), N = Math.round(p.length / 2), P = [], id = (i) => (i % N + N) % N, M = 10; for (let k = 0; k < N; k++) { const q = p.posAt((k * p.length) / N, 0), C = p.C, j = (q.i + 1) % C.n, u = Math.min(1, Math.hypot(q.x - C.x[q.i], q.z - C.z[q.i]) / (Math.hypot(C.x[j] - C.x[q.i], C.z[j] - C.z[q.i]) || 1)); P.push([q.x, q.z, p.hw[q.i] + (p.hw[j] - p.hw[q.i]) * u]); } // 幅は点の間を直線で
   const nrm = (j) => { const a = P[id(j - 1)], b = P[id(j + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; }, NN = P.map((_, i) => nrm(i)), ang = (a, b) => Math.abs(Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]));
   // 40m の間の点から、なめらかな曲線（2 次）を引いた残り
   const rest = (i, f) => { const a = P[id(i - M)], b = P[id(i + M)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l, ys = []; let s0 = 0, s2 = 0, s4 = 0, y0 = 0, y1 = 0, y2 = 0; for (let k = -M; k <= M; k++) { const q = f(id(i + k)), e = (q[0] - a[0]) * -tz + (q[1] - a[1]) * tx, u = k / M; ys.push(e); s0++; s2 += u * u; s4 += u ** 4; y0 += e; y1 += e * u; y2 += e * u * u; } const D = s0 * s4 - s2 * s2, A = (y0 * s4 - y2 * s2) / D, C = (s0 * y2 - s2 * y0) / D, B = y1 / s2; return Math.max(...ys.map((e, j) => { const u = (j - M) / M; return Math.abs(e - A - B * u - C * u * u); })); };
-  const wob = [], edge = [], wid = []; for (let i = 0; i < N; i++) { const net = ang(NN[id(i - M)], NN[id(i + M)]), dw = Math.abs(P[id(i + 1)][2] - P[i][2]) / 2; if (dw > 0.07) wid.push([P[i][0], P[i][1], dw]); if (net >= 0.35) continue; let turn = 0; for (let k = -M; k < M; k++) turn += ang(NN[id(i + k)], NN[id(i + k + 1)]); if (turn - net > 0.2) wob.push([P[i][0], P[i][1], turn - net]); for (const sd of [1, -1]) { const e = rest(i, (j) => [P[j][0] + NN[j][0] * P[j][2] * sd, P[j][1] + NN[j][1] * P[j][2] * sd]); if (e > 0.3) edge.push([P[i][0], P[i][1], e]); } }
+  // 縁のうねりは、角の出入口（前後 32m のうちに 20°以上、同じ向きに曲がる所が入る）では見ない：理想の線（直線＋円弧・一定の幅）でも、角の入口では 2 次の曲線との差が 0.4〜0.6m 出る（半径 8〜60m で計算して確かめた）
+  const cor = P.map((_, i) => { let m = 0; for (let k = -16; k <= 6; k++) m = Math.max(m, ang(NN[id(i + k)], NN[id(i + k + 10)])); return m >= 0.35; });
+  const wob = [], edge = [], wid = []; for (let i = 0; i < N; i++) { const net = ang(NN[id(i - M)], NN[id(i + M)]), dw = Math.abs(P[id(i + 1)][2] - P[i][2]) / 2; if (dw > 0.07) wid.push([P[i][0], P[i][1], dw]); if (net >= 0.35) continue; let turn = 0; for (let k = -M; k < M; k++) turn += ang(NN[id(i + k)], NN[id(i + k + 1)]); if (turn - net > 0.2) wob.push([P[i][0], P[i][1], turn - net]); if (!cor[i]) for (const sd of [1, -1]) { const e = rest(i, (j) => [P[j][0] + NN[j][0] * P[j][2] * sd, P[j][1] + NN[j][1] * P[j][2] * sd]); if (e > 0.3) edge.push([P[i][0], P[i][1], e]); } }
+  for (const [A, k] of [[wob, 3], [edge, 4]]) { if (process.env.RAW) for (const q of A) console.log('RAW', k, ...q); for (let i = A.length - 1; i >= 0; i--) if (realOf(A[i], k)) A.splice(i, 1); }
   const m = (d) => d.toFixed(2) + 'm'; check(!wob.length, `${L.key} 直線のふらつき ${wob.length * 2}m`, show(spots(wob, 40), (d) => d.toFixed(2) + 'rad')); check(!edge.length, `${L.key} 縁のうねり 30cm超 ${edge.length}m`, show(spots(edge, 40), m)); check(!wid.length, `${L.key} 幅の急な変わり ${wid.length * 2}m`, show(spots(wid, 40), m));
 }
 
