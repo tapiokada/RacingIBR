@@ -50,10 +50,24 @@ for (const C of chains) {
   if (C.w.filter((v) => v > 0.2).length < 3) for (let i = 0; i < n; i++) C.w[i] = Math.max(C.w[i], 0.15);
   for (const [k, nd] of C.nd) if (nd.ends.length === 1) C.w[k] = 20;
 }
-const fit = (C, fix) => { for (let it = 0; it < 2; it++) { const X = C.X.slice(), Z = C.Z.slice(), w = C.w.slice(); if (fix) for (const [k, nd] of C.nd) { X[k] = nd.nx; Z[k] = nd.nz; w[k] = 1e5; } const s = it || fix ? C.S(C.nX || X, C.nZ || Z) : C.s; [C.nX, C.nZ] = spline(s, [X, Z], w, L_XZ).map((a) => Array.from(a)); } };
+// 設定の redraw：{ r, p: [[x, z, 半幅], …] } の列。高架の下などで道路縁を測り間違えた所を、写真と道路縁で引き直した線（横に r=7m 以内・同じ向きの点を、その線の上へ）
+for (const { p: L, r: RR = 7 } of CFG.redraw || []) { let m = 0; for (const C of chains) { const n = C.X.length, X = C.X.slice(), Z = C.Z.slice(); for (let i = 0; i < n; i++) { const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2), tx = X[b] - X[a], tz = Z[b] - Z[a], tl = H(tx, tz) || 1; let bd = RR, o = null; for (let j = 1; j < L.length; j++) { const p = L[j - 1], q = L[j], dx = q[0] - p[0], dz = q[1] - p[1], l = H(dx, dz), t = ((X[i] - p[0]) * dx + (Z[i] - p[1]) * dz) / l / l; if (t < -0.02 || t > 1.02 || Math.abs(dx * tx + dz * tz) / l / tl < 0.8) continue; const d = H(X[i] - p[0] - dx * t, Z[i] - p[1] - dz * t); if (d < bd) { bd = d; o = [p[0] + dx * t, p[1] + dz * t, p[2] + (q[2] - p[2]) * t]; } } if (o) { C.X[i] = o[0]; C.Z[i] = o[1]; C.hw0[i] = o[2] + EDGE; C.w[i] = C.wh[i] = 3; (C.rd ||= [])[i] = 1; m++; } } } console.log('引き直した線', L[0].slice(0, 2).join(), '点', m); }
+// 設定の long（南横浜）：長い窓でならす。道の線は、まず L=long m のゆるい曲がりで当て、測った点の列（前後 7m の中央値）が 0.45m より離れたままの所＝本当の曲がりだけ、少しずつ細かく追う。1 点だけのはずれ（木の影・高架の柱）は重みを下げる
+const LONG = CFG.long || 0, wmed = (v, w) => { const o = v.map((x, i) => [x, w[i]]).sort((a, b) => a[0] - b[0]); let t = 0; const S = w.reduce((a, b) => a + b, 0) / 2; for (const [x, k] of o) if ((t += k) >= S) return x; return o.at(-1)[0]; };
+if (LONG) for (const C of chains) {
+  const n = C.X.length, s = C.S(C.X, C.Z), w0 = C.w.slice(); C.L = Array(n).fill(Math.min(LONG, Math.max(7, s[n - 1] / 3))); let X, Z, w = w0.slice();
+  for (let it = 0; it < 14; it++) {
+    [X, Z] = spline(s, [C.X, C.Z], w, C.L); const e = C.X.map((x, i) => { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = X[b] - X[a], dz = Z[b] - Z[a], l = H(dx, dz) || 1; return ((x - X[i]) * dz - (C.Z[i] - Z[i]) * dx) / l; });
+    const E = e.map((_, i) => { const v = [], u = []; for (let j = 0; j < n; j++) if (Math.abs(s[j] - s[i]) <= 7.5) { v.push(e[j]); u.push(w0[j]); } return wmed(v, u); }); let ch = false; const L = C.L.slice();
+    E.forEach((v, i) => { if (Math.abs(v) < 0.45) return; ch = true; for (let j = 0; j < n; j++) { const d = Math.abs(s[j] - s[i]); if (d < 14) L[j] = Math.min(L[j], Math.max(5, C.L[i] * (0.78 + 0.22 * (d / 14)))); } });
+    C.L = L; w = w0.map((v, i) => v / (1 + ((e[i] - E[i]) / 0.5) ** 2)); if (!ch) break;
+  }
+  C.w = w;
+}
+const fit = (C, fix) => { for (let it = 0; it < 2; it++) { const X = C.X.slice(), Z = C.Z.slice(), w = C.w.slice(); if (fix) for (const [k, nd] of C.nd) { X[k] = nd.nx; Z[k] = nd.nz; w[k] = 1e5; } const s = it || fix ? C.S(C.nX || X, C.nZ || Z) : C.s; [C.nX, C.nZ] = spline(s, [X, Z], w, C.L || L_XZ).map((a) => Array.from(a)); } };
 for (const C of chains) fit(C, false);
 // 本物の曲がり角（測った線から 0.35m より離れる所）は重みを上げて、角を削りすぎない
-for (let it = 0; it < 6; it++) for (const C of chains) { C.w0 ||= C.w.slice(); let ch = false; C.w = C.w.map((w, i) => { if (C.w0[i] < 0.1) return w; const e = H(C.nX[i] - C.X[i], C.nZ[i] - C.Z[i]); if (e < 0.35) return w; ch = true; return Math.min(200, w * (1 + (e / 0.3) ** 2)); }); if (ch) fit(C, false); }
+if (!LONG) for (let it = 0; it < 6; it++) for (const C of chains) { C.w0 ||= C.w.slice(); let ch = false; C.w = C.w.map((w, i) => { if (C.w0[i] < 0.1) return w; const e = H(C.nX[i] - C.X[i], C.nZ[i] - C.Z[i]); if (e < 0.35) return w; ch = true; return Math.min(200, w * (1 + (e / 0.3) ** 2)); }); if (ch) fit(C, false); }
 // 交差点の点：いちばん太い直進の線の上で、ほかの線との交点
 const inc = new Map(nodes.map((n) => [n, []])); for (const C of chains) C.nd.forEach(([k, nd]) => inc.get(nd).push({ C, k, thru: k > 0 && k < C.pts.length - 1, hw: C.med[k] }));
 for (const nd of nodes) {
@@ -68,7 +82,13 @@ if (!CFG.relax) for (let it = 0; it < 30; it++) for (const { a, b, l } of links)
 else for (let it = 0; it < 60; it++) { const mv = new Map(); for (const { a, b } of links) { const l = H(b.x - a.x, b.z - a.z); if (l < 0.7) continue; const dx = b.nx - a.nx, dz = b.nz - a.nz, ux = (b.x - a.x) / l, uz = (b.z - a.z) / l, len = dx * ux + dz * uz, lo = l * 0.8, hi = l * 1.25, e = len < lo ? lo - len : len > hi ? hi - len : 0; if (e) for (const [n, f] of [[a, -e / 2], [b, e / 2]]) { const m = mv.get(n) || mv.set(n, [0, 0, 0]).get(n); m[0] += ux * f; m[1] += uz * f; m[2]++; } } for (const [n, m] of mv) { n.nx += m[0] / m[2]; n.nz += m[1] / m[2]; } } // 短い区間が込み入った交差点では、動かす量を平均して発散させない
 for (const C of chains) fit(C, true);
 // 半幅
-for (const C of chains) {
+if (LONG) for (const C of chains) {
+  // 幅は長い窓（前後 LONG_W m）の中央値を基本に。幅が本当に変わる所（交差点の右折車線など、続く長さが窓の半分より長い所）は残る。変わり目は 1m につき RATE まで
+  const n = C.pts.length, s = C.S(C.nX, C.nZ), WN = CFG.longW || 40, RATE = CFG.longRate || 0.05, W = C.wh.map((v, i) => (C.w0h?.[i] ?? v)); let h = C.hw0.map((_, i) => { if (C.rd?.[i]) return C.hw0[i]; const v = [], u = []; let m = Math.min(WN, Math.max(s[i], s[n - 1] - s[i])); for (let j = 0; j < n; j++) if (Math.abs(s[j] - s[i]) <= m) { v.push(C.hw0[j]); u.push(Math.max(1e-3, W[j])); } return wmed(v, u); });
+  for (let i = 1; i < n; i++) h[i] = Math.min(h[i], h[i - 1] + RATE * (s[i] - s[i - 1])); for (let i = n - 2; i >= 0; i--) h[i] = Math.min(h[i], h[i + 1] + RATE * (s[i + 1] - s[i]));
+  h = h.map((_, i) => { let a = 0, b = 0; for (let j = 0; j < n; j++) { const d = Math.abs(s[j] - s[i]); if (d < 15) { const k = Math.exp(-((d / 6) ** 2)); a += k; b += k * h[j]; } } return b / a; });
+  C.h = h.map((v) => Math.max(HMIN, v - EDGE));
+} else for (const C of chains) {
   const n = C.pts.length, s = C.S(C.nX, C.nZ), y = C.hw0.map((h, i) => Math.min(h, C.med[i] * 1.12));
   let h = Array.from(spline(s, [y], C.wh, L_HW)[0]).map((v, i) => Math.max(1.9, Math.min(v, Math.max(C.med[i] * 1.15, C.hw0[i])))); const g = C.pts.map((p) => E0[p.ref[0][0]].k); // 本線だけは変化をゆるやかに
   for (let i = 1; i < n; i++) h[i] = Math.min(h[i], h[i - 1] + HW_RATE * (s[i] - s[i - 1])); for (let i = n - 2; i >= 0; i--) h[i] = Math.min(h[i], h[i + 1] + HW_RATE * (s[i + 1] - s[i]));
