@@ -28,6 +28,7 @@ const RHO = 1.2;
 // 荷重感度（B15 #28）：グリップの係数 ×(1 − k×(輪荷重/基準荷重 − 1))×comp。基準荷重は軸ごとのタイヤ幅に比例（spec.fzNF・fzNR）。
 // 以前は k 0.08 で、重い車・旋回の外輪でもグリップがほとんど落ちなかった（実車のタイヤは荷重が 2 倍で係数が 15〜20% 落ちる）。
 // k を上げると旋回中の合計のグリップが下がるので、comp（銘柄の μ を約 3.5% 戻す分）で 86-GR がほぼ同じになるようにした（tools/latg_fit.mjs）
+const STEP_V = 1.5; // 切り立った段差を乗り上げる速さ [m/s]
 export const TIRE_LS = { k: 0.16, comp: 1.035 };
 // キャンバー変化の係数の既定値（ロール 1° あたりの対地キャンバーの変化。車ごとのサスペンション形式は cars.js の susType）
 export const CAMBER_LOSS_DEF = 0.35;
@@ -90,6 +91,7 @@ export class Vehicle {
     this.y = 0; this.vy = 0; this.th = 0; this.dth = 0; this.ph = 0; this.dph = 0;
     this.gy = 0; this.gp = 0; this.gr = 0; // 重心直下の路面高さ・路面ピッチ・路面ロール（描画用）
     this.pitch = 0; this.roll = 0; this.heave = 0; // 路面に対する車体の姿勢（描画用）
+    this.yrLag = new Float64Array(4); // 段差をゆっくり乗り上げている残り [m]
     this.comp = new Float64Array(4); // 各輪のストローク（静止位置からの縮み量）
     this.yr = new Float64Array(4); this.yrPrev = new Float64Array(4);
     this.vl = new Float64Array(4);
@@ -412,6 +414,15 @@ export class Vehicle {
     const yr = this.yr, yp = this.yrPrev, comp = this.comp;
     yp.set(yr);
     this.sampleRoad(yr);
+    // 切り立った段差（1 刻みで 6cm＋坂 50% ぶんを超えて上がる）：そのまま押し上げると 1 輪に十数トンかかって車が何 m も打ち上がるので、
+    // 超えたぶんは STEP_V [m/s] でゆっくり乗り上げる。ふつうの路面・縁石・坂では働かない
+    const lag = this.yrLag, cap = Math.abs(this.vu) * dt * 0.5 + 0.06;
+    for (let i = 0; i < 4; i++) {
+      if (this.fresh) { lag[i] = 0; continue; }
+      const up = yr[i] - lag[i] - yp[i];
+      if (up > cap) lag[i] += up; else if (lag[i] === 0) continue;
+      lag[i] = Math.max(0, Math.min(lag[i], yr[i] - yp[i]) - STEP_V * dt); yr[i] -= lag[i];
+    }
     const v2 = this.vu * this.vu;
     const q = 0.5 * RHO * v2;
     // 後流の中ではダウンフォースも少し抜ける（乱れた空気）
