@@ -195,6 +195,7 @@ export const COURSES = [
   },
   {
     id: 'wgp', name: '池袋WGP', laps: 3, radius: 7,
+    start: ['KUREYON', 'W_N', 0.5], // スタート：前後がまっすぐで、2台が並べる所
     nodes: ['EPOS', 'W_S2', 'W_A', 'W_B', 'W_C', 'HOSEI', 'W_E1', 'W_E2', 'KUREYON', 'W_N', 'MIYAKE', 'BUKURO', 'GOSA', 'W_SW', 'W_S1'],
     desc: '池袋駅西口の狭い路地を駆け抜けるテクニカルコース',
   },
@@ -211,6 +212,7 @@ export const COURSES = [
   },
   {
     id: 'sunshine', area: 'east', name: 'サンライズサーキット', laps: 2, radius: 9,
+    start: ['J6', 'GR0', 0.42], // スタート：前後がまっすぐで、2台が並べる所
     nodes: ['S60B', 'S60E', 'J6', 'GR0', 'MJ_2', 'S60P2', 'S60P3', 'S60M'],
     desc: 'サンシャイン60通り・首都高下・グリーン大通り・東口の明治通りを回るショートコース',
   },
@@ -221,6 +223,7 @@ export const COURSES = [
   },
   {
     id: 'higashiguchi', area: 'east', name: '東口ストリートコース', laps: 1, radius: 7,
+    start: ['J6', 'GR0', 0.62], // スタート：前後がまっすぐで、2台が並べる所
     nodes: ['CK1', 'S60P2', 'S60P3', 'CK4', 'CK5', 'CK6', 'CK7', 'S60M', 'S60B', 'S60E', 'J6', 'GR0', 'MJ_2', 'MJ_3', 'MJX', 'CK0'],
     desc: '東池袋一丁目の路地とサンシャイン60通り・首都高下・グリーン大通りを巡るテクニカルコース',
   },
