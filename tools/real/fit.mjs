@@ -112,7 +112,7 @@ const depth = (x, z, y = 0) => { let b = -9; for (const s of sg.get(Math.floor(x
 // ---- 交差点の円：中心は交差点の点。半径は道の半幅か、道路縁までの距離 ----
 const junctions = [], pads = [];
 for (const nd of nodes) {
-  if (nd.ends.length < 3 || nd.y > 0.3) continue; const w = Math.max(...nd.ends.map((x) => { const P = roads[x.r].p; return (x.e ? P.at(-1) : P[0])[2]; })) + EDGE, e = edgeD(nd.nx, nd.nz); junctions.push([r2(nd.nx), r2(nd.nz), r2(Math.max(w, Math.min(e, w * 1.35)))]); put({ a: [nd.nx, nd.nz], b: [nd.nx, nd.nz], w: junctions.at(-1)[2], y: 0 });
+  if (nd.ends.length < 3 || nd.y > 0.3) continue; const w = Math.max(...nd.ends.map((x) => { const P = roads[x.r].p; return (x.e ? P.at(-1) : P[0])[2]; })) + EDGE, e = edgeD(nd.nx, nd.nz); junctions.push([r2(nd.nx), r2(nd.nz), r2(CFG.long ? w : Math.max(w, Math.min(e, w * 1.35)))]); put({ a: [nd.nx, nd.nz], b: [nd.nx, nd.nz], w: junctions.at(-1)[2], y: 0 });
   // 隅切り：交差点のまわりで、道の外なのに道路縁の内側にある所を、道路縁に届くまでの円で埋める
   const R = w * 1.5 + 5, C = []; for (let a = -R; a <= R; a += 0.8) for (let c = -R; c <= R; c += 0.8) { const x = nd.nx + a, z = nd.nz + c; if (a * a + c * c > R * R || depth(x, z) > 0.9) continue; const d = edgeD(x, z, 9); if (d < 1.1 || d > 8.5 || crossE(nd.nx, nd.nz, x, z)) continue; C.push([d, x, z]); }
   C.sort((a, b) => b[0] - a[0]); let n = 0; for (const [d, x, z] of C) { if (n >= 6) break; if (depth(x, z) > d - 0.55) continue; put({ a: [x, z], b: [x, z], w: d, y: 0 }); pads.push([r2(x), r2(z), r2(d - 0.05)]); n++; }
