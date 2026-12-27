@@ -14,6 +14,7 @@ const Q = await import('../src/modes/quest.js');
 const { LAYOUTS } = await import('../src/data/map.js');
 const { CITY_POIS, SIGHTS, SIGHT_R, SIGHT_PRIZE, SIGHT_N, sightName, sightPlace, sightAnchor } = await import('../src/data/cityPoi.js');
 const CS = await import('../src/modes/citySights.js');
+const { CityLife } = await import('../src/modes/cityStory.js');
 const { citySpot, cityRoute, cityCorridor } = await import('../src/modes/cityRoute.js');
 const K = await import('../src/data/kansai.js');
 const { SPEAKERS } = await import('../src/data/speakers.js');
@@ -83,9 +84,10 @@ for (const a of AREAS2) {
   const s4 = mk(4); ok(L.some((q) => Q.questAvailable(s4, q)), `${a}：第四部の始めに届く依頼がある（${L.filter((q) => Q.questAvailable(s4, q)).length}件）`);
   for (const q of L) {
     if (q.type === 'battle') { ok(QUEST_RIVALS[q.rival] && LAYOUTS.some((l) => l.key === q.layout && l.area === a), `${q.id}：相手とコースがある`); continue; }
-    const r = driveQuest(q, STYLE.normal), lim = r && Q.questLimit(r.dist, q);
+    // 制限時間はゲームと同じ計算（ナビの道のり）。走る時間も、ナビの道のりが最短より長い分だけ伸ばして比べる
+    const r = driveQuest(q, STYLE.normal), D = Object.assign(Object.create(CityLife.prototype), { area: a }).route(q).dist, lim = r && Q.questLimit(D, q), nt = r && r.t * Math.max(1, D / r.dist);
     ok(r?.done && r.hits < 2.5, `${q.id}：ふつうの運転（65km/h まで）で着く（${(r.dist / 1000).toFixed(1)}km・${r.t.toFixed(0)}秒・壁 ${r.hits.toFixed(1)}秒）`);
-    ok(lim > r.t * 1.12 && lim < r.t * 1.65, `${q.id}：制限時間 ${lim}秒は、ふつうの運転の ${(lim / r.t).toFixed(2)}倍`);
+    ok(lim > nt * 1.12 && lim < nt * 1.65, `${q.id}：制限時間 ${lim}秒は、ふつうの運転（${(D / 1000).toFixed(2)}km・${nt.toFixed(0)}秒）の ${(lim / nt).toFixed(2)}倍`);
     ok([q.start, ...(q.stops || [q.goal])].every((p) => citySpot(a, p).clear >= 1.4), `${q.id}：依頼主・目的地の場所が道の中`);
     ok(q.goal.label && q.success && q.fail && q.intro.length >= 3 && q.reward >= 200000 && q.reward <= 550000, `${q.id}：台詞・報酬`);
   }

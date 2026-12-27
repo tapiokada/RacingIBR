@@ -6,6 +6,7 @@
 import YK from '../data/yokohama.js';
 import AMA from '../data/amagasaki.js';
 import { streetAt } from '../data/cityStreets.js';
+import { cityHas } from '../data/cityFeatures.js';
 
 export const CITY_DATA = { yokohama: YK, amagasaki: AMA };
 const JOIN = 1; // 同じ節とみなす端点の距離 [m]
@@ -15,7 +16,8 @@ const key = (x, z) => Math.floor(x / CELL) * 73856093 ^ Math.floor(z / CELL) * 1
 // ===== 道のグラフ：道路の端点（1m 以内は同じ点）が節、道路が辺 =====
 // 端が別の道の途中に触れている所（T字路・細い連絡路）は、その道を途中で切って節にする。離れた固まりどうしは、道幅の中で重なっている所だけつなぐ
 export class RoadGraph {
-  constructor(roads, medians = []) {
+  constructor(roads, medians = [], { lanes = false } = {}) { // lanes：車1台ぶんの路地（幅 4m 未満）を強く避ける
+    this.lanes = lanes;
     this.med = medians.flatMap((M) => M.slice(1).map((q, i) => [M[i], q])); this.cross = new Map();
     const P = roads.map((R) => R.p.map((q) => ({ x: q[0], z: q[1], hw: q[2], y: q[4] || 0 })));
     const cut = P.map((p) => new Map([[0, -1], [p.length - 1, -1]])); // 道ごとの切る所：点の番号 → 節
@@ -130,8 +132,16 @@ export class RoadGraph {
     };
     const nd = this.nodes[dir ? e.a : e.b], N = [nd.x, nd.z], A = lane(e, dir, true, 14), B = lane(e2, d2, false, 16);
     const w = (u, p, q) => (p[0] - u[0]) * (q[1] - u[1]) - (p[1] - u[1]) * (q[0] - u[0]), hit = (p, q, a, b) => w(p, q, a) * w(p, q, b) < 0 && w(a, b, p) * w(a, b, q) < 0;
-    v = this.med.some(([a, b]) => Math.abs(a[0] - nd.x) < 60 && Math.abs(a[1] - nd.z) < 60 && Math.abs((a[2] || 0) - nd.y) < 3 && (hit(A, N, a, b) || hit(N, B, a, b)));
+    nd.med ||= this.medNear(nd); // 節の近くの中央分離帯だけを1回だけ選ぶ
+    v = nd.med.some(([a, b]) => (hit(A, N, a, b) || hit(N, B, a, b)));
     this.cross.set(k, v); return v;
+  }
+
+  medNear(nd) {
+    if (!this.mg) { this.mg = new Map(); for (const M of this.med) { const k = `${Math.floor(M[0][0] / 60)}_${Math.floor(M[0][1] / 60)}`, l = this.mg.get(k); if (l) l.push(M); else this.mg.set(k, [M]); } }
+    const out = [], cx = Math.floor(nd.x / 60), cz = Math.floor(nd.z / 60);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const M of this.mg.get(`${cx + i}_${cz + j}`) || []) { const a = M[0]; if (Math.abs(a[0] - nd.x) < 60 && Math.abs(a[1] - nd.z) < 60 && Math.abs((a[2] || 0) - nd.y) < 3) out.push(M); }
+    return out;
   }
 
   // 道順（ダイクストラ法。状態＝辺と向き）。Uターン（150°を超える折り返し）はしない。曲がる回数・細い道・逆向きの車線は少し遠回りでも避ける
@@ -161,7 +171,7 @@ export class RoadGraph {
     const heap = []; // [コスト, 状態]
     const push = (c, v) => { let i = heap.length; heap.push([c, v]); while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= c) break; heap[i] = heap[p]; i = p; } heap[i] = [c, v]; };
     const pop = () => { const top = heap[0], x = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= x[0]) break; heap[i] = heap[c]; i = c; } heap[i] = x; } return top; };
-    const K = (e, dir) => (e.wrong[dir] ? 6 : 1) * (e.hw < 3 ? 1.6 : e.hw < 4 ? 1.25 : 1);
+    const K = (e, dir) => (e.wrong[dir] ? 6 : 1) * (this.lanes && e.hw < 2 ? 4 : e.hw < 3 ? 1.6 : e.hw < 4 ? 1.25 : 1);
     let best = Infinity, bestV = -1;
     for (const d of dirs) { const v = A.e.id * 2 + d; cost[v] = (d ? A.e.s[A.k] : A.e.len - A.e.s[A.k]) * K(A.e, d); push(cost[v], v); }
     while (heap.length) {
@@ -205,7 +215,7 @@ export function pointAt(R, d) {
 }
 
 const graphs = {};
-export const cityGraph = (area) => (graphs[area] ||= new RoadGraph(CITY_DATA[area].roads, CITY_DATA[area].medians)); // 初回だけ作る
+export const cityGraph = (area) => (graphs[area] ||= new RoadGraph(CITY_DATA[area].roads, CITY_DATA[area].medians, { lanes: cityHas(area, 'lanes') })); // 初回だけ作る
 
 // 道順に付ける次の通り名（曲がった先 10〜90m のうち、名前のある所）
 const nameAfter = (area, R, s) => { for (const d of [25, 50, 90]) { if (s + d > R.len) break; const p = pointAt(R, s + d), n = streetAt(area, p.x, p.z, p.tx, p.tz); if (n) return n; } return ''; };

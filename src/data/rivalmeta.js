@@ -30,6 +30,10 @@ export const rivalInfo = (st, r) => `強さ ${starText(rivalStars(r))}　賞金 
 //   勝ち +1・引き分け 0・負け −1 の合計で決着。2本で 0 なら3本目（サドンデス：自分が先行）。3本目も引き分けなら勝負は引き分け（#17）
 export const followGapFor = (snapGap) => Math.round(Math.max(25, Math.min(50, snapGap * 0.2)) / 5) * 5; // ちぎり判定の差（120〜300m）の 20%、25〜50m
 export const runLeader = (run) => (run === 2 ? 'rival' : 'player'); // 1本目・3本目は自分が先行
+// 追走勝負（抜けない狭いコース。街の元町など）：相手が CHASE_START m 前から先行。ゴールのとき CHASE_GAP m 以内にいれば（抜いても）勝ち
+//   AI どうしで、同じ腕なら約6割・0.04 以上下なら約2割の勝ち（tools/tight_battle.mjs）。followGapFor の 45m では、腕が下でも4割勝てた
+export const CHASE_START = 12, CHASE_GAP = 40;
+export const chaseWin = (gap) => gap >= -CHASE_GAP;
 // gap：本の終わりの差（+ = 自分が前）。戻り値 { score: +1|0|-1, why }
 export function judgeRun(run, gap, followGap, hyst = 1.5) {
   if (runLeader(run) === 'player') {

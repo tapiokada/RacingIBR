@@ -322,6 +322,10 @@ export class Hud {
       c.beginPath();
       for (let i = 0; i <= this.course.n; i++) { const k = i % this.course.n; const [x, y] = P(this.course.x[k], this.course.z[k]); i ? c.lineTo(x, y) : c.moveTo(x, y); }
       c.stroke();
+      if (this.mapWide) { // 狭いコース：追い抜ける広い所を黄色で
+        const C = this.course; c.strokeStyle = '#ffe14a'; c.lineWidth = lw * 1.5;
+        for (const Z of this.mapWide) { c.beginPath(); let first = true; for (let d = 0; d <= Z.len; d += 6) { const q = C.posAt((Z.s + d) % C.length), [x, y] = P(q.x, q.z); first ? c.moveTo(x, y) : c.lineTo(x, y); first = false; } c.stroke(); }
+      }
       const [sx, sy] = P(this.course.x[0], this.course.z[0]);
       c.fillStyle = '#fff'; c.fillRect(sx - 4, sy - 4, 8, 8);
     } else {

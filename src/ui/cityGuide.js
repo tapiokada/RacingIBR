@@ -12,6 +12,8 @@ import { DISTRICTS, districtStay } from '../data/cityDistricts.js';
 import { streetAt } from '../data/cityStreets.js';
 import { LAYOUTS } from '../data/map.js';
 import { pauseMenu, goalDir } from '../modes/common.js';
+import { courseTurns, nextTurn, turnWord } from '../data/courseTurns.js';
+import { cityHas } from '../data/cityFeatures.js';
 
 export const fmtDist = (d) => (d >= 1000 ? `${(d / 1000).toFixed(1)}km` : `${Math.max(0, Math.round(d / 10) * 10)}m`);
 
@@ -67,7 +69,7 @@ class Beacons {
   dispose() { for (const o of this.items) { this.scene.remove(o.g); o.m.material.dispose(); o.s.material.dispose(); } this.geo.dispose(); this.tex.dispose(); for (const t of this.labels.values()) t.dispose(); }
 }
 
-const ARROW = { straight: 'M12 2 L20 11 H15 V22 H9 V11 H4 Z', right: 'M22 9 L13 2 V6.5 H8 Q4 6.5 4 11 V22 H9 V13 Q9 11.5 10.5 11.5 H13 V16 Z', slight: 'M20 3 L20 14 L16.4 10.4 L11 16 V22 H6 V14 L12.7 6.7 L9 3 Z', goal: 'M5 2 H8 V3 H20 L16.5 7.5 L20 12 H8 V22 H5 Z', uturn: 'M6 22 V9 A5.5 5.5 0 0 1 17 9 V12 H21 L14.5 20 L8 12 H12 V9 A1 1 0 0 0 11 9 V22 Z' };
+const ARROW = { hair: 'M18 22 V9 A5.5 5.5 0 0 0 7 9 V12 H3 L9.5 20 L16 12 H12 V9 A1 1 0 0 1 13 9 V22 Z', straight: 'M12 2 L20 11 H15 V22 H9 V11 H4 Z', right: 'M22 9 L13 2 V6.5 H8 Q4 6.5 4 11 V22 H9 V13 Q9 11.5 10.5 11.5 H13 V16 Z', slight: 'M20 3 L20 14 L16.4 10.4 L11 16 V22 H6 V14 L12.7 6.7 L9 3 Z', goal: 'M5 2 H8 V3 H20 L16.5 7.5 L20 12 H8 V22 H5 Z', uturn: 'M6 22 V9 A5.5 5.5 0 0 1 17 9 V12 H21 L14.5 20 L8 12 H12 V9 A1 1 0 0 0 11 9 V22 Z' };
 
 export class CityGuide {
   constructor(mode, { area, courses = [], spots = [], places = [], extra = [], rivals = false }) {
@@ -145,8 +147,19 @@ export class CityGuide {
   }
   get game() { return this.mode.game; }
 
+  // コースを流している間（行き先の案内が無いとき）の次の角。250m 先まで。ナビと同じ枠
+  courseTurn() {
+    if (!this.cur || !cityHas(this.area, 'turns')) return null;
+    const { C, dir } = this.cur, P = C.pts, c = this.car, T = (C.turns ||= courseTurns(P)), S = (C.cum ||= P.reduce((s, q, i) => { if (i) s.push(s[i - 1] + Math.hypot(q[0] - P[i - 1][0], q[1] - P[i - 1][1])); return s; }, [0]));
+    let k = 0, bd = 1e9; for (let i = 0; i < P.length; i++) { const d = Math.hypot(P[i][0] - c.x, P[i][1] - c.z) + (P[i][3] != null ? Math.abs(P[i][3] - c.y) * 3 : 0); if (d < bd) { bd = d; k = i; } }
+    const a = P[(k - 1 + P.length) % P.length], b = P[(k + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, s = S[k] + ((c.x - P[k][0]) * (b[0] - a[0]) + (c.z - P[k][1]) * (b[1] - a[1])) / l;
+    const n = nextTurn(T, s, dir); return n && n.dist < 250 ? n : null;
+  }
+
   drawNav(busy) {
     const N = this.nav, n = N.next; let h = '';
+    const q = !N.active && !busy ? this.courseTurn() : null;
+    if (q) h = `<svg viewBox="0 0 24 24"${q.ang < 0 ? ' class="flip"' : ''}><path d="${ARROW[Math.abs(q.ang) > 140 ? 'hair' : Math.abs(q.ang) < 55 ? 'slight' : 'right']}"/></svg><div class="t"><b>${q.dist < 15 ? 'ここ' : `${fmtDist(q.dist)}先`}　${turnWord(q.ang)}</b></div>`;
     if (N.active && !busy) {
       if (!N.route) h = `<div class="t"><b>${N.target.label}</b><small>道順が見つかりません　直線で ${fmtDist(N.remain)}</small></div>`;
       else {

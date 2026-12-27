@@ -1,6 +1,6 @@
 // エンカウントバトル
 import { partDelta, deltaText } from '../ui/shop.js';
-import { rematchReward, recordRivalWin, judgeRun, twoRunOutcome, runLeader, followGapFor } from '../data/rivalmeta.js';
+import { rematchReward, recordRivalWin, judgeRun, twoRunOutcome, runLeader, followGapFor, CHASE_START, CHASE_GAP, chaseWin } from '../data/rivalmeta.js';
 import { DriveSession } from '../session.js';
 import { Hud, rivalMapColor } from '../ui/hud.js';
 import { el, Menu, panel } from '../ui/ui.js';
@@ -22,6 +22,9 @@ import { logTeamEvent, countTitleEvent } from './teamui.js';
 import { lastNewTitles, newTitleText } from '../data/titles.js';
 import { noteBattle, rivalHint, hintBox } from '../data/hints.js';
 import { DistLog, battleGapReport, battleGapText } from './battlegap.js';
+import { cityHas } from '../data/cityFeatures.js';
+import { courseWidth } from '../data/courseWidth.js';
+import { courseArrows } from '../render/courseArrows.js';
 
 // ちぎり判定距離[m]：コースの長さの7%（120〜300m）。短い峠道で200mは遠すぎ、長い外周では近すぎるため（B16）
 export function snapGapOf(path) {
@@ -52,6 +55,7 @@ export class BattleMode {
     g.setArea(this.area);
     g.audio.playBgm('battle');
     g.world.setCourse(path);
+    if (cityHas(this.area, 'arrows')) this.arrows = courseArrows(g.world.scene, path); // 急な角の柵の矢印
     g.rig.setGallerySpots(path);
     this.session = new DriveSession(g, { corridor: path.corridor, path });
     const mine = activeCar(g.story);
@@ -63,7 +67,8 @@ export class BattleMode {
     this.sd = SD;
     // 2本勝負（B16）：1本目は自分が先行、2本目は後追い。先行車が RUN_GAP 前から縦に並んで出る
     this.run = this.opts.twoRun ? (this.opts.run || 1) : 0;
-    const gapP = SD?.gap || (this.run && runLeader(this.run) === 'rival' ? RUN_GAP : 0), gapR = this.run && runLeader(this.run) === 'player' ? RUN_GAP : 0;
+    this.chase = !!this.opts.chase; // 追走勝負（狭いコース。data/rivalmeta.js）：相手が前から出て、ゴールまで離されなければ勝ち
+    const gapP = SD?.gap || (this.chase ? CHASE_START : 0) || (this.run && runLeader(this.run) === 'rival' ? RUN_GAP : 0), gapR = this.run && runLeader(this.run) === 'player' ? RUN_GAP : 0;
     const inLine = !!(gapP || gapR);
     const hw = path.hw[0];
     const lat = Math.min(2.4, hw - 1.4);
@@ -88,6 +93,7 @@ export class BattleMode {
     g.rig.reset();
     this.hud = new Hud(g.ui);
     this.hud.setMapCourse(path, this.area);
+    { const w = cityHas(this.area, 'tight') && courseWidth(path); this.hud.mapWide = w && w.tight ? w.wide : null; } // 狭いコース：追い抜ける広い所を地図に
     // バトル中のリセットは10km/h以下のときだけ、10m後方へ
     this.session.resetRule = 'battle';
     this.session.onResetDenied = () => this.hud.flash('', 1.2, 'リセットは10km/h以下で使用できます');
@@ -97,7 +103,7 @@ export class BattleMode {
     this.state = 'intro';
     this.result = null;
     this.introT = 2.2;
-    this.hud.flash(SD ? `本編 ${this.opts.story.eq.id}` : this.run ? `${this.run}本目${this.run === 3 ? '（サドンデス）' : ''}　${runLeader(this.run) === 'player' ? '先行' : '後追い'}` : `VS ${rival.name}`, 2.2, SD ? `${SD.label}　VS ${rival.name}` : this.run ? `VS ${rival.name}　${runLeader(this.run) === 'player' ? `${this.followGap}m 以上引き離せ！（抜かれたら負け）` : `抜けば勝ち・${this.followGap}m 以内についていけば引き分け`}` : path.open ? `${layout.name}　${(path.raceLen / 1000).toFixed(2)}km` : `${layout.name}　${this.laps}LAP`);
+    this.hud.flash(SD ? `本編 ${this.opts.story.eq.id}` : this.chase ? '離されるな！' : this.run ? `${this.run}本目${this.run === 3 ? '（サドンデス）' : ''}　${runLeader(this.run) === 'player' ? '先行' : '後追い'}` : `VS ${rival.name}`, 2.2, SD ? `${SD.label}　VS ${rival.name}` : this.run ? `VS ${rival.name}　${runLeader(this.run) === 'player' ? `${this.followGap}m 以上引き離せ！（抜かれたら負け）` : `抜けば勝ち・${this.followGap}m 以内についていけば引き分け`}` : this.chase ? `追走勝負　VS ${rival.name}　${CHASE_GAP}m 以内でゴールすれば勝ち` : path.open ? `${layout.name}　${(path.raceLen / 1000).toFixed(2)}km` : `${layout.name}　${this.laps}LAP`);
     this.countdown = new Countdown(g, this.hud, () => {
       this.state = 'race';
       this.session.frozen = false;
@@ -140,7 +146,7 @@ export class BattleMode {
         const prev = st.bestTimes[k];
         if (!prev || this.raceT < prev.time) st.bestTimes[k] = { time: +this.raceT.toFixed(2), carId: mine.carId, date: new Date().toISOString() };
       }
-      else if (this.tr.dist >= this.total) res = { win: false, how: 'finish' };
+      else if (this.tr.dist >= this.total) res = this.chase ? { win: chaseWin(gap), how: 'finish', chase: 1, gap } : { win: false, how: 'finish' };
       else if (this.snap && gap >= this.snapGap) res = { win: true, how: 'snap' };
       else if (this.snap && gap <= -this.snapGap) res = { win: false, how: 'snap' };
       if (res && this.run) { const gEnd = res.how === 'snap' ? (res.win ? this.snapGap : -this.snapGap) : gap; res.judge = judgeRun(this.run, gEnd, this.followGap); res.gap = gEnd; res.win = res.judge.score > 0; }
@@ -156,7 +162,7 @@ export class BattleMode {
         if (this.sd?.mode === 'tour') this.hud.flash(res.win ? 'FINISH' : 'FAILED', 2.5, res.win ? 'ツーリング完走' : res.how === 'tour_pen' ? 'ぶつけすぎた…' : 'ノアを見失った…');
         else if (this.sd?.mode === 'lead') this.hud.flash('FINISH', 2.5, res.win ? '' : '最後まで前には出られなかった');
         else if (this.run) this.hud.flash(`${this.run}本目 ${res.judge.score > 0 ? '勝ち' : res.judge.score < 0 ? '負け' : '引き分け'}`, 2.5, `${res.judge.why}（差 ${res.gap >= 0 ? '+' : '−'}${Math.abs(Math.round(res.gap))}m）`);
-        else this.hud.flash(res.win ? 'YOU WIN!' : 'YOU LOSE…', 2.5, res.how === 'snap' ? (res.win ? 'ライバルを引き離した！' : '引き離された…') : 'FINISH');
+        else this.hud.flash(res.win ? 'YOU WIN!' : 'YOU LOSE…', 2.5, res.how === 'snap' ? (res.win ? 'ライバルを引き離した！' : '引き離された…') : res.chase ? (res.win ? 'ゴールまで離されなかった！' : `${CHASE_GAP}m より離された…`) : 'FINISH');
         g.audio.beep(res.win ? 1320 : 330, 0.5, 0.3);
       }
     }
@@ -174,10 +180,10 @@ export class BattleMode {
     this.hud.tc.innerHTML = `<div class="lap">${head}</div><div class="time">${fmtTime(this.raceT)}</div>`;
     const pct = Math.max(-1, Math.min(1, gap / this.snapGap));
     this.hud.tr.innerHTML = `<div class="pos ${ahead ? 'p1' : 'p2'}">${ahead ? '1st' : '2nd'}</div>
-      <div class="gap">${ahead ? '+' : '−'}${Math.abs(gap).toFixed(0)} m</div>
+      <div class="gap${this.chase ? (chaseWin(gap) ? ' chase-ok' : ' chase-ng') : ''}">${ahead ? '+' : '−'}${Math.abs(gap).toFixed(0)} m</div>
       <div class="gapbar"><div class="mid"></div><div class="fill" style="left:${50 + Math.min(0, pct) * 50}%;width:${Math.abs(pct) * 50}%;background:${ahead ? '#33e1ff' : '#ff4d6d'}"></div></div>
       <div class="rival">${this.opts.rival.name}（${CARS[this.opts.rival.car].name}）</div>`;
-    this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">${this.sd ? `本編：${this.sd.label}` : this.run ? `${this.run}本目／${this.run === 3 ? '3（サドンデス）' : 2}　${runLeader(this.run) === 'player' ? `先行：${this.followGap}m 以上引き離す` : `後追い：抜く／${this.followGap}m 以内についていく`}` : `${this.snapGap}m引き離しで勝利`}</div>`;
+    this.hud.tl.innerHTML = `<div class="who">${this.opts.layout.name}</div><div class="hint">${this.sd ? `本編：${this.sd.label}` : this.run ? `${this.run}本目／${this.run === 3 ? '3（サドンデス）' : 2}　${runLeader(this.run) === 'player' ? `先行：${this.followGap}m 以上引き離す` : `後追い：抜く／${this.followGap}m 以内についていく`}` : this.chase ? `追走勝負：ゴールで ${CHASE_GAP}m 以内なら勝ち${this.hud.mapWide?.length ? '<br>地図の黄：追い抜ける広い所' : ''}` : `${this.snapGap}m引き離しで勝利${this.hud.mapWide?.length ? '<br>地図の黄：追い抜ける広い所' : ''}`}</div>`;
     // バトル中はマップを自車中心に約300m四方へ拡大
     this.hud.mapCenter = { x: this.P.car.x, z: this.P.car.z };
     this.hud.drawMap([
@@ -281,14 +287,14 @@ export class BattleMode {
       if (this.opts.quest) { markQuestDone(st, this.opts.quest); unlockMsg ||= `依頼達成：${this.opts.quest.title}`; }
     }
     else { st.losses++; st.lostTo = st.lostTo || {}; st.lostTo[r.id] = (st.lostTo[r.id] || 0) + 1; } // 負けた相手（マップの色分け）
-    logTeamEvent(g, { kind: 'battle', win, how: this.result.how, gap: this.tp.dist - this.tr.dist, skill: r.skill, boss: isBoss(r.id), pen: this.penN || 0, rival: r.name, rid: r.id, passed: this.passed || 0, two: this.run ? 1 : 0, one: this.snap && !this.run ? 1 : 0, ...(draw ? { draw: 1 } : {}) });
+    logTeamEvent(g, { kind: 'battle', win, how: this.result.how, gap: this.tp.dist - this.tr.dist, skill: r.skill, boss: isBoss(r.id), pen: this.penN || 0, rival: r.name, rid: r.id, passed: this.passed || 0, two: this.run ? 1 : 0, one: this.snap && !this.run && !this.chase ? 1 : 0, ...(draw ? { draw: 1 } : {}) });
     const newTitles = lastNewTitles(st); // この1戦で取った称号（第6段階）
     const box = panel(draw ? 'BATTLE DRAW' : win ? 'BATTLE WIN' : 'BATTLE LOSE',
       el('div', { class: 'enc-head' }, el('span', { class: 'enc-team' }, r.team), el('span', { class: 'enc-name' }, r.name)),
       el('div', { class: 'enc-line' }, draw ? '「……決着は、次に持ち越しだな」' : `「${win ? r.lines.win : r.lines.lose}」`),
       this.opts.quest ? el('div', { class: 'hint' }, `依頼「${this.opts.quest.title}」${win ? `達成！ ${this.opts.quest.client.name}「${this.opts.quest.success}」` : `失敗… ${this.opts.quest.client.name}「${this.opts.quest.fail}」（依頼はマップに残ります）`}`) : null,
       el('div', { class: 'hint' }, this.result.how === 'two' ? `${this.result.runs.length >= 3 ? '3本勝負（サドンデスまで）' : '2本勝負'}：${this.result.runs.map((x, i) => `${i + 1}本目 ${x.score > 0 ? '○' : x.score < 0 ? '×' : '△'}${x.why}（${x.gap >= 0 ? '+' : '−'}${Math.abs(x.gap)}m）`).join('　')}${draw ? '　→ 引き分け（賞金・勝敗なし）' : win && this.passed ? '　（抜いて勝った）' : ''}`
-        : `タイム ${fmtTime(this.raceT)}　${this.result.how === 'snap' ? '（ちぎり決着）' : this.result.how === 'retire' ? '（リタイア）' : ''}${win && this.passed ? '（抜いて勝った）' : ''}`),
+        : `タイム ${fmtTime(this.raceT)}　${this.result.how === 'snap' ? '（ちぎり決着）' : this.result.how === 'retire' ? '（リタイア）' : ''}${this.result.chase && !draw ? `（追走勝負：差 ${Math.round(-this.result.gap)}m／${CHASE_GAP}m 以内で勝ち）` : ''}${win && this.passed ? '（抜いて勝った）' : ''}`),
       newTitles.length ? el('div', { class: 'reward title-new' }, newTitleText(newTitles)) : null);
     this.appendLossHint(box, r, win, draw); // 同じ相手に3連敗したら相手の傾向とヒント（M7）
     const dlg = el('div', { class: 'screen dialog result' }, box);
@@ -359,6 +365,7 @@ export class BattleMode {
   }
 
   exit() {
+    this.arrows?.dispose();
     this.session.dispose();
     this.hud.destroy();
     this.game.world.setCourse(null);

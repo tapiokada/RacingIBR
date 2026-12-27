@@ -286,8 +286,9 @@ export function goalDir(car, x, z) {
   return `${'↑↗→↘↓↙←↖'[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8]} ${d >= 1000 ? `${(d / 1000).toFixed(1)}km` : `${Math.round(d / 10) * 10}m`}`;
 }
 const nearGate = (info, car) => (info.area.gates || []).reduce((a, g) => (!a || Math.hypot(g.x - car.x, g.z - car.z) < Math.hypot(a.x - car.x, a.z - car.z) ? g : a), null);
-export function goalHtml(info, car) {
+export function goalHtml(info, car, { line = false } = {}) { // line：続きが別のエリアのとき、行き先の名前だけの1行に（街の中。くわしくは「物語」）
   if (!info?.t) return '';
+  if (info.area && line) return `<div class="hud-goal one">本編の続き：<b>${info.area.name}</b> エリア</div>`;
   if (info.area) {
     // 続きが別のエリア：エリアの名前を大きく。道でつながる街（西池袋⇔東池袋）は、いちばん近い出口への矢印
     const A = info.area, G = nearGate(info, car);
