@@ -266,12 +266,17 @@ const wide = (q) => q[2] + 1.2, FPAIR = (() => {
   return out;
 })();
 const F0 = []; { let n = 0; for (const P of HP) { F0.push(n); n += P.length; } F0.push(n); } // 点の通し番号（1 本の配列で計算する）
-const FI = new Int32Array(FPAIR.length * 2), FV = new Float64Array(FPAIR.length * 3); FPAIR.forEach(([r, i, r2, j, d, t], k) => { FI[k * 2] = F0[r] + i; FI[k * 2 + 1] = F0[r2] + j; FV[k * 3] = FORK * d; FV[k * 3 + 1] = t; FV[k * 3 + 2] = 1 / (1 + (1 - t) * (1 - t) + t * t); });
+// 相手までのずれのうち、自分の道の前後の向きの長さ [m]：交差点の手前や、相手の道が終わった先では、坂の勾配のぶん高さが違って当たり前。
+// ここまでそろえると、交差点ごとに坂が平らになって波を打つ。そろえるのは真横に並ぶ分（分かれ道）だけ
+const ALONG = 0.1, alongRoad = (r, i, r2, j, t) => { const P = HP[r], q = P[i], a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], u = HP[r2][j], v = HP[r2][j + 1], x = b[0] - a[0], z = b[1] - a[1]; return Math.abs((u[0] + (v[0] - u[0]) * t - q[0]) * x + (u[1] + (v[1] - u[1]) * t - q[1]) * z) / (Math.hypot(x, z) || 1); };
+const FI = new Int32Array(FPAIR.length * 2), FV = new Float64Array(FPAIR.length * 3); FPAIR.forEach(([r, i, r2, j, d, t], k) => { FI[k * 2] = F0[r] + i; FI[k * 2 + 1] = F0[r2] + j; FV[k * 3] = FORK * d + ALONG * alongRoad(r, i, r2, j, t); FV[k * 3 + 1] = t; FV[k * 3 + 2] = 1 / (1 + (1 - t) * (1 - t) + t * t); });
 const FM = new Float64Array(F0.at(-1)).fill(1); HP.forEach((P, k) => P.forEach((q, i) => { if (q.e != null) FM[F0[k] + i] = 0.05; })); // 動きやすさ：橋へ続く盛り土は（橋の高さに合わせて）ほとんど動かさず、相手の道を寄せる
 FPAIR.forEach(([, , , , , t], k) => { const a = FM[FI[k * 2]], b = FM[FI[k * 2 + 1]], c = FM[FI[k * 2 + 1] + 1]; FV[k * 3 + 2] = 1 / (a + b * (1 - t) * (1 - t) + c * t * t); });
 const matchForks = (L) => {
   const Y = new Float64Array(F0.at(-1)); L.forEach((l, k) => { for (let i = 0; i < l.y.length; i++) Y[F0[k] + i] = l.y[i]; });
-  for (let it = 0; it < 60; it++) { let m = 0; for (let k = 0, n = FI.length / 2; k < n; k++) { const a = FI[k * 2], b = FI[k * 2 + 1], t = FV[k * 3 + 1], e = Y[a] - Y[b] * (1 - t) - Y[b + 1] * t, x = (e < 0 ? -e : e) - FV[k * 3]; if (x <= 0.002) continue; const v = (e < 0 ? -x : x) * FV[k * 3 + 2]; Y[a] -= v * FM[a]; Y[b] += v * (1 - t) * FM[b]; Y[b + 1] += v * t * FM[b + 1]; if (x > m) m = x; } if (m < 0.004) break; }
+  // 1 回目に全部の組を見て、2 回目からは、すき間が 5cm 未満しか残っていない組だけ（10 回ごとに全部を見直す）
+  const n = FI.length / 2, A = new Int32Array(n); let na = 0;
+  for (let it = 0; it < 60; it++) { let m = 0; const all = it % 10 === 0, c = all ? n : na; if (all) na = 0; for (let q = 0; q < c; q++) { const k = all ? q : A[q], a = FI[k * 2], b = FI[k * 2 + 1], t = FV[k * 3 + 1], e = Y[a] - Y[b] * (1 - t) - Y[b + 1] * t, x = (e < 0 ? -e : e) - FV[k * 3]; if (all && x > -0.05) A[na++] = k; if (x <= 0.002) continue; const v = (e < 0 ? -x : x) * FV[k * 3 + 2]; Y[a] -= v * FM[a]; Y[b] += v * (1 - t) * FM[b]; Y[b + 1] += v * t * FM[b + 1]; if (x > m) m = x; } if (m < 0.004) { if (all) break; it = Math.ceil((it + 1) / 10) * 10 - 1; } }
   L.forEach((l, k) => { for (let i = 0; i < l.y.length; i++) l.y[i] = Y[F0[k] + i]; });
 };
 for (let k = 0; k < 8; k++) { matchForks(GRADES); if (k < 3) easeGrades(GRADES, { iter: 200 }); }

@@ -15,8 +15,8 @@ const { getCoursePath, resolveWalls } = await import('../src/physics/track.js'),
 let bad = 0; const check = (ok, name, info = '') => { if (!ok) bad++; console.log(`${ok ? 'ok' : 'NG'} ${name}${info ? '：' + info : ''}`); };
 const G = new YokoGround(), at = (x, z, r) => { G.refY = r; return G.h(x, z); }, F = LAYOUTS.filter((l) => /^yk_.*_f$/.test(l.key)), pct = (v) => (v * 100).toFixed(0) + '%';
 const spots = (L, r) => { const O = []; for (const b of [...L].sort((a, c) => Math.abs(c[2]) - Math.abs(a[2]))) if (!O.some((o) => Math.hypot(o[0] - b[0], o[1] - b[1]) < r)) O.push(b); return O; }, show = (O, f) => O.slice(0, 6).map((o) => `(${o[0] | 0},${o[1] | 0}) ${f(o[2])}`).join(' ');
-// 理由があって残す所 [x, z, 半径, 上限]：どれも実物が急な坂の細い道・坂の途中の交差点で、斜面そのもの（1cm ごとの飛びは 4mm 以下）
-const KEEP = [[-9223, 26158, 8, 0.065], [-8235, 27474, 10, 0.065], [-8185, 27453, 10, 0.065], [-9220, 25134, 6, 0.07], [-10007, 25941, 6, 0.085], [-9270, 25560, 6, 0.075]], kept = ([x, z, d]) => KEEP.some(([a, b, r, m]) => Math.hypot(a - x, b - z) < r && Math.abs(d) <= m);
+// 理由があって残す所 [x, z, 半径, 上限]：どれも実物が急な坂の細い道・坂の途中の交差点で、0.25m で 6〜7cm の斜面そのもの（1cm ごとの飛びは 4mm 以下）
+const KEEP = [[-9222, 26156, 8, 0.072], [-8185, 27453, 10, 0.062]], kept = ([x, z, d]) => KEEP.some(([a, b, r, m]) => Math.hypot(a - x, b - z) < r && Math.abs(d) <= m);
 
 if (want[0] === 'surf') {
   const ST = 0.25, LIM = 0.06;
