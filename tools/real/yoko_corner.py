@@ -1,6 +1,6 @@
 # 南横浜の交差点の隅切り：丸を並べた膨らみの代わりに、道の縁どうしを 1 つの弧でつなぐ。弧の半径は、道路縁（基盤地図情報）・建物・分離帯に当たらないいちばん大きい物を、角ごとに選ぶ
 # usage: python3 yoko_corner.py <街のデータ.js（書き換える）> <edges.json>
-#   データの形は変えない（隅切り pads は円の列）。弧の内側に接する円を並べて、縁のでこぼこを 8cm 以内にする
+#   データの形は変えない（隅切り pads は円の列）。弧の内側に接する円を並べて、縁のでこぼこを 8cm（バトルコースから離れた街路は 13cm）以内にする
 import sys, json, math, base64, struct, collections
 from shapely.geometry import Point, Polygon, LineString, MultiPoint
 from shapely.ops import unary_union
@@ -18,6 +18,7 @@ for R in N['roads']:
         (up if a[6] > .05 or b[6] > .05 else SG).append((a[0], a[1], a[2] + .6, b[0], b[1], b[2] + .6))
 SL = [LineString([(s[0], s[1]), (s[3], s[4])]) if H(s[0] - s[3], s[1] - s[4]) > .01 else Point(s[0], s[1]) for s in SG]; TS = STRtree(SL); UL = [LineString([(s[0], s[1]), (s[3], s[4] + .001)]).buffer(max(s[2], s[5])) for s in up]; TU = STRtree(UL) if UL else None
 cap = lambda s: unary_union([Point(s[0], s[1]).buffer(s[2], quad_segs=Q), Point(s[3], s[4]).buffer(s[5], quad_segs=Q)]).convex_hull
+CP = [LineString([q[:2] for q in c + c[:1]]) for c in N['courses'].values()]  # バトルコース：近くの隅切りは細かく（でこぼこ 8cm 以内）、ほかの街路は 13cm 以内
 J = [j for j in N['junctions']]; EL = [p for p in N['pads']]; C = {}
 # 近い交差点をまとめる
 P = [(j[0], j[1]) for j in J] + [(p[0], p[1]) for p in EL]; par = list(range(len(P))); tr = STRtree([Point(p) for p in P])
@@ -48,21 +49,26 @@ for ids in C.values():
         for k in range(m):
             q = B.interpolate(k / m, normalized=True); a, b = B.interpolate((k - .4) / m % 1, normalized=True), B.interpolate((k + .4) / m, normalized=True)
             if bd.distance(q) < .03 and U.distance(q) > .02: arc.append((k * L / m, q, a, b))
-        last = -9
+        last = -9; fine = any(v.distance(c) < 14 for v in CP); sag, gap = (.08, .05) if fine else (.13, .075)
         for s, q, a, b in arc:
             l = H(b.x - a.x, b.y - a.y) or 1; nx, nz = -(b.y - a.y) / l, (b.x - a.x) / l
             if c.exterior.is_ccw is False: nx, nz = -nx, -nz
             rho = 6.
             while rho > .5 and not ins.contains(Point(q.x + nx * rho, q.y + nz * rho).buffer(rho, quad_segs=8)): rho *= .85
-            dl = math.sqrt(8 * .08 / (1 / rho + 1 / r))
+            dl = math.sqrt(8 * sag / (1 / rho + 1 / r))
             if s - last < dl: continue
             last = s; ds.append((q.x + nx * rho, q.y + nz * rho, rho))
-        rest = c.difference(U)
-        if ds: rest = rest.difference(unary_union([Point(x, z).buffer(p, quad_segs=12) for x, z, p in ds]))
-        for _ in range(4):  # 円の列で埋まらない所
-            g = max(getattr(rest, 'geoms', [rest]), key=lambda v: v.area, default=None) if not rest.is_empty else None
-            if g is None or g.area < .25: break
-            q = g.representative_point(); rho = max(.3, V.boundary.distance(q)); ds.append((q.x, q.y, rho)); rest = rest.difference(q.buffer(rho, quad_segs=12))
+        # 円の列で埋まらない所（幅 10cm を超える物だけ）を足し、無くても縁が変わらない円を除く（円の数が、街の読み込みの時間になる）
+        need = c.difference(U); dk = lambda q: Point(q[0], q[1]).buffer(q[2], quad_segs=16); hole = lambda L: need.difference(unary_union([dk(q) for q in L])) if L else need
+        for _ in range(4):
+            h = hole(ds).buffer(-gap); g = max(getattr(h, 'geoms', [h]), key=lambda v: v.area, default=None) if not h.is_empty else None
+            if g is None or g.area < .06: break
+            q = g.representative_point(); rho = max(.3, V.boundary.distance(q)); ds.append((q.x, q.y, rho))
+        h0 = hole(ds).buffer(-gap).area
+        for q in sorted(ds, key=lambda q: q[2]):
+            o = [v for v in ds if v is not q]; h = hole(o)
+            if h.buffer(-gap).area <= h0 + .004: ds = o
+        rest = hole(ds)
         left += rest.area; out += ds
 N['pads'] = EL + [[round(x, 2), round(z, 2), round(r, 2)] for x, z, r in out]
 open(F, 'w', encoding='utf8').write(t[:k0] + json.dumps(N, ensure_ascii=False, separators=(',', ':')) + ';\n')

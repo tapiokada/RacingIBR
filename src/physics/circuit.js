@@ -85,7 +85,8 @@ export function buildCircuit(id, D) {
       for (const j of a) {
         let ds = Math.abs(C.s[j] - C.s[si]); ds = Math.min(ds, C.length - ds);
         if (ds < 60) continue;
-        const d = Math.hypot(C.x[j] - x, C.z[j] - z) - C.hw[j];
+        const dx = C.x[j] - x, dz = C.z[j] - z, m = best + C.hw[j]; if (m > 0 && dx * dx + dz * dz > m * m * 1.000001) continue; // 今の値より近くならない点は、平方根を取らずに飛ばす
+        const d = Math.hypot(dx, dz) - C.hw[j];
         if (d < best) best = d;
       }
     }
@@ -674,13 +675,12 @@ function alignSplitHeights(lanes) {
     for (let i = 1; i < n; i++) if (!lock[i]) { const m = g * dsAt(i, i - 1); ny[i] = Math.max(ny[i - 1] - m, Math.min(ny[i - 1] + m, ny[i])); }
     for (let i = n - 2; i >= 0; i--) if (!lock[i]) { const m = g * dsAt(i, i + 1); ny[i] = Math.max(ny[i + 1] - m, Math.min(ny[i + 1] + m, ny[i])); }
     // 縦断の折れ（山・谷）をゆるめる：高速で入っても頂点で大きく跳ばないよう、曲率が kMax を超える所だけならす。そろえた点と端の点は動かさない
-    const kMax = 0.0018;
+    const kMax = 0.0018, LM = R.map((_, i) => { const ds = (i > 0 && i < n - 1 && dsAt(i + 1, i - 1) / 2) || 1; return kMax * ds * ds; }); // 点の位置は変わらないので、間の距離は 1 回だけ求める
     for (let it = 0; it < 4000; it++) {
       let ch = false;
       for (let i = 1; i < n - 1; i++) {
         if (lock[i]) continue;
-        const ds = dsAt(i + 1, i - 1) / 2 || 1, lim = kMax * ds * ds;
-        const e = ny[i - 1] + ny[i + 1] - 2 * ny[i];
+        const lim = LM[i], e = ny[i - 1] + ny[i + 1] - 2 * ny[i];
         if (Math.abs(e) > lim * 1.01) { ny[i] += (e - Math.sign(e) * lim) * 0.5; ch = true; }
         // 隣が固定点のとき、その点での折れも（固定点は動かせないので）こちら側で吸収する
         for (const j of [i - 1, i + 1]) {

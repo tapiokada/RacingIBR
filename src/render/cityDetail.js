@@ -205,15 +205,16 @@ export class CityKit {
     // 途中の継ぎ目（折れた所）の外側のすき間
     for (const L of this.net.links) for (let i = 1; i < L.n - 1; i++) if (!L.up[i] && L.soil !== 1 && L.nx[i - 1] * L.nx[i + 1] + L.nz[i - 1] * L.nz[i + 1] < 0.9) { const q = L.P[i], g = C.at('road', q[0], q[1]); g.rgb(ROAD); disc(g, q[0], q[1], q[2] + EDGE, (x, z) => this.gnd(x, z), 0.029, 14, U); }
     // 円の高さの値が、車の走る道（橋）の高さと違う所：いちばん近い道の中心線の高さに合わせる（宙に浮いた円・沈んだ円を作らない）
+    const LS = []; for (const L of this.net.links) for (let i = 0; i < L.n - 1; i++) LS.push([L, i]); const LX = Float64Array.from(LS, ([L, i]) => L.P[i][0]), LZ = Float64Array.from(LS, ([L, i]) => L.P[i][1]);
     const alongRoad = (x, z, r, y) => {
-      const Q = []; for (const L of this.net.links) for (let i = 0; i < L.n - 1; i++) { const a = L.P[i], b = L.P[i + 1]; if (Math.hypot(a[0] - x, a[1] - z) < r + 14) Q.push([a[0], a[1], L.hC[i], b[0] - a[0], b[1] - a[1], L.hC[i + 1] - L.hC[i]]); }
+      const Q = [], R = r + 14; for (let k = 0; k < LX.length; k++) { const ex = LX[k] - x, ez = LZ[k] - z; if (ex >= R || ex <= -R || ez >= R || ez <= -R) continue; const [L, i] = LS[k], a = L.P[i], b = L.P[i + 1]; if (Math.hypot(ex, ez) < R) Q.push([a[0], a[1], L.hC[i], b[0] - a[0], b[1] - a[1], L.hC[i + 1] - L.hC[i]]); }
       const f = (px, pz) => { let bd = 1e9, h = y; for (const q of Q) { const l = q[3] * q[3] + q[4] * q[4] || 1, t = Math.max(0, Math.min(1, ((px - q[0]) * q[3] + (pz - q[1]) * q[4]) / l)), e = Math.hypot(q[0] + q[3] * t - px, q[1] + q[4] * t - pz); if (e < bd) { bd = e; h = q[2] + q[5] * t; } } return h; }; return Math.abs(f(x, z) - y) > 0.3 ? f : null;
     };
     for (const [x, z, r, y0] of this.discs) {
       const fit = y0 ? alongRoad(x, z, r, y0) : null, y = fit ? fit(x, z) : y0; const rim = this.stream ? null : new Map(), yAt = fit || (y != null ? () => y : this.stream ? this.gnd : (a, b) => { const k = Math.round(a * 20) * 1e6 + Math.round(b * 20); let v = rim.get(k); if (v == null) rim.set(k, (v = this.gnd(a, b))); return v; }); let g = C.at('road', x, z); // 円周の高さは路面・歩道・縁石で使い回す
-       g.rgb(ROAD); if (this.stream && r < 6 && !y0) this.fan(g, x, z, r, yAt, r < 1.5 ? 10 : r < 3 ? 14 : 20, U); else disc(g, x, z, r, yAt, 0.029, 24, U); // 南横浜の隅切りは小さい円の列（約2万個）：分割は縁の誤差 8cm 以内で少なく
+       g.rgb(ROAD); if (this.stream && r < 6.01 && !y0) this.fan(g, x, z, r, yAt, r < 1.5 ? 10 : r < 3 ? 14 : 20, U); else disc(g, x, z, r, yAt, 0.029, 24, U); // 南横浜の隅切りは小さい円の列（約2万個）：分割は縁の誤差 8cm 以内で少なく
       if (this.stream) { // 歩道の輪は、道の中に隠れない所だけ高さを求めて描く
-        const N = r < 6 ? 12 : 24, cy = y ?? this.gnd(x, z), V = []; let m = 0; this.corridor.levelY = cy; for (let k = 0; k < N; k++) { const q = ((k + 0.5) / N) * Math.PI * 2, X = Math.cos(q), Z = Math.sin(q), v = r < 6 ? !(this.within(x + X * (r + 1.3), z + Z * (r + 1.3), -0.2) && this.within(x + X * (r + 2.6), z + Z * (r + 2.6), 0)) : !this.within(x + X * (r + 1.3), z + Z * (r + 1.3), -1.5); V.push(v); m += v; }
+        const N = r < 6.01 ? 12 : 24, cy = y ?? this.gnd(x, z), V = []; let m = 0; this.corridor.levelY = cy; for (let k = 0; k < N; k++) { const q = ((k + 0.5) / N) * Math.PI * 2, X = Math.cos(q), Z = Math.sin(q), v = r < 6.01 ? !(this.within(x + X * (r + 1.3), z + Z * (r + 1.3), -0.2) && this.within(x + X * (r + 2.6), z + Z * (r + 2.6), 0)) : !this.within(x + X * (r + 1.3), z + Z * (r + 1.3), -1.5); V.push(v); m += v; }
         if (m) { g = C.at('walk', x, z); g.rgb(0xd0ccc2); g.need(m * 4, m * 6); const at = (k) => { const a = (k / N) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a); let k0 = 0; for (const [q, d] of [[r, 0.0], [r + 2.6, 0.01]]) { const px = x + ca * q, pz = z + sa * q; k0 = g.v(px, yAt(px, pz) + d, pz, 0, 1, 0, px * 0.5, pz * 0.5); } return k0 - 1; }; let last = -1, lk = -2; for (let k = 0; k < N; k++) if (V[k]) { const a = lk === k ? last : at(k), b = at(k + 1); g.i3(a, b, a + 1); g.i3(a + 1, b, b + 1); last = b; lk = k + 1; } }
         this.rim(x, z, r, yAt, cy); continue;
       }
@@ -234,10 +235,10 @@ export class CityKit {
   }
   // 南横浜の隅切りの小さい円：ほかの面 1 つの中にすっぽり入る扇形は描かない（道の区間と、先に描いた円だけを見る。互いに相手まかせにして穴が開かないように）
   fan(g, x, z, r, yAt, N, U) {
-    const c = this.corridor, key = (a, b, q) => a + ',' + b + ',' + q; if (!this.dOrd) { this.onAny(x, z, 0, null); this.dOrd = new Map(); this.discs.forEach((d, i) => { const k = key(d[0], d[1], d[2]); if (!d[3] && !this.dOrd.has(k)) this.dOrd.set(k, i); }); }
+    const c = this.corridor, key = (a, b, q) => a + ',' + b + ',' + q; if (!this.dOrd) { this.onAny(x, z, 0, null); this.dOrd = new Map(); this.discs.forEach((d, i) => { const k = key(d[0], d[1], d[2]); if (!d[3] && !this.dOrd.has(k)) this.dOrd.set(k, i); }); this.sOrd = Float64Array.from(c.segs, (s) => (s.ax === s.bx && s.az === s.bz ? this.dOrd.get(key(s.ax, s.az, s.hw)) ?? 1e9 : -1)); }
     const me = this.dOrd.get(key(x, z, r)) ?? 0, hide = new Uint8Array(N), CS = 10, cy = yAt(x, z), P = []; for (let k = 0; k < N; k++) { const a = (k / N) * Math.PI * 2; P.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); }
     for (const i of this.sg.get(Math.floor(x / CS) * 65536 + Math.floor(z / CS)) || []) {
-      const s = c.segs[i], dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz; if (s.road === 'ramp' || (s.y != null && Math.abs(s.y - cy) > 0.5)) continue; if (l2 < 1e-6 && !((this.dOrd.get(key(s.ax, s.az, s.hw)) ?? 1e9) < me)) continue;
+      const s = c.segs[i], dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz; if (this.sOrd[i] >= me || s.road === 'ramp' || (s.y != null && Math.abs(s.y - cy) > 0.5) || (l2 < 1e-6 && this.sOrd[i] < 0)) continue;
       const hw = s.hw - 0.03, inn = (a, b) => { const t = l2 > 0 ? Math.max(0, Math.min(1, ((a - s.ax) * dx + (b - s.az) * dz) / l2)) : 0; return hw > 0 && (a - s.ax - dx * t) ** 2 + (b - s.az - dz * t) ** 2 < hw * hw; }; if (!inn(x, z)) continue;
       let p = inn(...P[N - 1]); for (let k = 0; k < N; k++) { const q = inn(...P[k]); if (p && q) hide[(k + N - 1) % N] = 1; p = q; }
     }
@@ -253,8 +254,10 @@ export class CityKit {
   // 道・交差点の円の縁から lim m 以内か（corridor.query と同じ形。はい・いいえだけなので、細かい格子で速く。cy が null なら高さを見ない）
   onAny(x, z, lim, cy) {
     const CS = 10, c = this.corridor, far = lim > 0.3; const mk = (pad) => { const m = new Map(); c.segs.forEach((s, k) => { const e = s.hw + pad; for (let a = Math.floor((Math.min(s.ax, s.bx) - e) / CS); a <= Math.floor((Math.max(s.ax, s.bx) + e) / CS); a++) for (let b = Math.floor((Math.min(s.az, s.bz) - e) / CS); b <= Math.floor((Math.max(s.az, s.bz) + e) / CS); b++) { const q = a * 65536 + b; (m.get(q) || m.set(q, []).get(q)).push(k); } }); return m; };
-    const A = (far ? this.sg2 || (this.sg2 = mk(3)) : this.sg || (this.sg = mk(0.3))).get(Math.floor(x / CS) * 65536 + Math.floor(z / CS)); if (!A) return false; const tol = c.leveled ? c.levelTol || 3.5 : 1e9;
-    for (let k = 0; k < A.length; k++) { const s = c.segs[A[k]]; if (cy !== null && s.y != null && Math.abs(s.y - cy) > tol) continue; const dx = s.bx - s.ax, dz = s.bz - s.az, px = x - s.ax, pz = z - s.az, l2 = dx * dx + dz * dz; let t = l2 > 0 ? (px * dx + pz * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - dx * t, ez = pz - dz * t, r = s.hw + lim; if (r > 0 && ex * ex + ez * ez < r * r) return true; }
+    const big = (m) => { for (const A of m.values()) A.sort((a, b) => c.segs[b].hw - c.segs[a].hw); return m; }; // 広い物から調べる（中に入っていれば、すぐ答えが出る）
+    if (!this.sF) { const F = (this.sF = new Float64Array(c.segs.length * 7)); c.segs.forEach((s, k) => { const dx = s.bx - s.ax, dz = s.bz - s.az; F.set([s.ax, s.az, dx, dz, dx * dx + dz * dz || 1, s.hw, s.y ?? NaN], k * 7); }); }
+    const A = (far ? this.sg2 || (this.sg2 = big(mk(3))) : this.sg1 || (this.sg1 = big(new Map([...(this.sg ||= mk(0.3))].map(([k, v]) => [k, v.slice()]))))).get(Math.floor(x / CS) * 65536 + Math.floor(z / CS)); if (!A) return false; const tol = c.leveled ? c.levelTol || 3.5 : 1e9, F = this.sF;
+    for (let k = 0; k < A.length; k++) { const i = A[k] * 7, px = x - F[i], pz = z - F[i + 1], dx = F[i + 2], dz = F[i + 3], r = F[i + 5] + lim; let t = (px * dx + pz * dz) / F[i + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - dx * t, ez = pz - dz * t; if (r > 0 && ex * ex + ez * ez < r * r && !(cy !== null && Math.abs(F[i + 6] - cy) > tol)) return true; } // 高さの無い物（NaN）は、いつも同じ高さとみなす
     return false;
   }
   // corridor.query(x, z).d < lim と同じ答え（近い格子だけを見る。中央分離帯などの当たりの上は道の外として扱う）
@@ -579,7 +582,10 @@ export class CityKit {
   }
   lantern(x, y, z, r = 0.3, col = 0xff3a20) { const e = this.C.at('glow', x, z), g = this.C.at('two', x, z); e.rgb(col); e.blob(x, y, z, r, r * 1.05, r, 0.75, 1.25, 7, 4); g.rgb(0xe0b040); g.cyl(x, y + r * 0.85, z, r * 0.5, r * 0.5, r * 0.25, 6); g.cyl(x, y - r * 1.1, z, r * 0.5, r * 0.5, r * 0.25, 6); }
   // 交差点の円の縁から m 以内か
-  nearDisc(x, z, m) { if (!this.dg) { this.dg = new Map(); for (const D of this.discs) { const k = Math.floor(D[0] / 24) * 65536 + Math.floor(D[1] / 24); (this.dg.get(k) || this.dg.set(k, []).get(k)).push(D); } } const a = Math.floor(x / 24), b = Math.floor(z / 24); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const D of this.dg.get((a + i) * 65536 + b + j) || []) if (Math.hypot(D[0] - x, D[1] - z) < D[2] + m) return true; return false; }
+  nearDisc(x, z, m) { // m は 4.5 まで（円の届くます目すべてに入れておき、1 つのます目だけを見る）
+    if (!this.dg) { this.dg = new Map(); for (const D of this.discs) { const e = D[2] + 4.6; for (let i = Math.floor((D[0] - e) / 12); i <= Math.floor((D[0] + e) / 12); i++) for (let j = Math.floor((D[1] - e) / 12); j <= Math.floor((D[1] + e) / 12); j++) { const k = i * 65536 + j; (this.dg.get(k) || this.dg.set(k, []).get(k)).push(D); } } for (const A of this.dg.values()) A.sort((p, q) => q[2] - p[2]); }
+    for (const D of this.dg.get(Math.floor(x / 12) * 65536 + Math.floor(z / 12)) || []) { const r = D[2] + m, dx = D[0] - x, dz = D[1] - z; if (r > 0 && dx * dx + dz * dz < r * r) return true; } return false;
+  }
   lampType(L) { const s = L.style; if (s === 'china') return ['china', 17, 2]; if (s === 'shopping' && districtOf(this.area, L.mx, L.mz).id === 'motomachi') return ['moto', 18, 2]; if (s === 'historic') return L.hw > 5.6 && this.style2 !== 'x' && districtOf(this.area, L.mx, L.mz).id === 'nihonodori' ? ['globe', 24, 2] : ['gas', 20, 2]; if (s === 'waterfront') return L.hw > 5 ? ['led', 32, 2] : ['globe', 24, 2]; if (s === 'port') return ['sodium', 36, 1]; if (s === 'factory') return L.hw > 5 ? ['sodium', 34, 1] : ['small', 27, 1]; if (L.hw > 4.4) return ['led', L.hw > 6 ? 32 : 30, L.hw > 6 ? 2 : 1]; return ['small', 26, 1]; }
   lights(skip = () => false) {
     this.tick('lights'); const N = this.net, c = this.corridor;
@@ -773,8 +779,8 @@ export class CityKit {
   }
   // 南横浜だけ：となりの道の車道の上に、路面すれすれ（0.03〜0.35m）で重なる歩道・縁石を切り取る。三角形を車道にかかる所だけ細かく割って、かかる分を捨てる。this.surf(x, z, y)＝車輪が乗る路面の高さ
   onSurf(x, y, z) {
-    const D = this.clear; if (!D.near(x, z)) return false; const L = D.fine[Math.floor((z - D.z0) / 8) * D.cw + Math.floor((x - D.x0) / 8)]; if (!L) return false; let on = false, b = null;
-    for (const s of L) { const dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)) : 0, r = s.hw - 0.4, ex = x - s.ax - dx * t, ez = z - s.az - dz * t; if (r < 0 || ex * ex + ez * ez > r * r) continue; const h = y - (s.y != null ? this.surf(x, z, s.y) : (b ??= this.gnd(x, z))); if (h > 0.03 && h < 0.35) { on = true; break; } }
+    const D = this.clear; if (!D.near(x, z)) return false; const L = D.fine[Math.floor((z - D.z0) / 8) * D.cw + Math.floor((x - D.x0) / 8)]; if (!L) return false; let on = false, low = false; // low：地面の高さの道・円は、どれも同じ高さなので 1 回だけ調べる
+    for (const s of L) { if (low && s.y == null) continue; const r = s.hw - 0.4, dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz, px = x - s.ax, pz = z - s.az; let t = l2 ? (px * dx + pz * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - dx * t, ez = pz - dz * t; if (r < 0 || ex * ex + ez * ez > r * r) continue; const h = y - (s.y != null ? this.surf(x, z, s.y) : this.gnd(x, z)); if (h > 0.03 && h < 0.35) { on = true; break; } if (s.y == null) low = true; }
     if (!on) return false; const c = this.corridor;
     for (const i of c.ogrid.get((Math.floor(x / c.cell) * 73856093) ^ (Math.floor(z / c.cell) * 19349663)) || []) { const s = c.obs[i], dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)) : 0; if (Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.hw + 0.5) return false; } // 中央分離帯の縁石は残す
     return true;
