@@ -1,0 +1,35 @@
+// 地面の格子（10m）を、描いた路面の下へ収める。車道の面そのもの（kind 'road' の三角形）を約 1m ごとに見て、地面の面が路面のすぐ下（gap m）より上に来る升目だけを 5×5 に分け、
+// 出ている点だけを下げる（路面と重ならない所の地面は動かさない。まわりの升目との境は元の線のままなので、すき間はできない）
+export const SUB = 5;
+// Y：格子の高さ nx×nz（原点 x0,z0・間隔 cell）。roads：三角形の入れ物 [{ pos, idx, m }]、pts：路面の点 [x, z, y, …]。返り値：升目の番号 → 6×6 の高さ
+export function fitGround(Y, nx, nz, x0, z0, cell, roads, pts = [], gap = 0.05) {
+  const cut = new Set(), N = nx * SUB, FY = new Map();
+  const each = (f) => { // f(x, z, y)
+    for (const { pos: P, idx: I, m } of roads) for (let t = 0; t < m; t += 3) {
+      const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, ax = P[a], az = P[a + 2], bx = P[b] - ax, bz = P[b + 2] - az, cx = P[c] - ax, cz = P[c + 2] - az, ay = P[a + 1], by = P[b + 1] - ay, cy = P[c + 1] - ay, n = Math.min(24, Math.max(1, Math.ceil(Math.sqrt(Math.max(bx * bx + bz * bz, cx * cx + cz * cz, (bx - cx) ** 2 + (bz - cz) ** 2)) / 1.2)));
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) { const u = i / n, v = j / n; f(ax + bx * u + cx * v, az + bz * u + cz * v, ay + by * u + cy * v); }
+    }
+    for (let i = 0; i < pts.length; i += 3) f(pts[i], pts[i + 1], pts[i + 2]);
+  };
+  const coarse = (i, j, u, v) => { const k = j * nx + i, a = Y[k], b = Y[k + 1], d = Y[k + nx], e = Y[k + nx + 1]; return u + v <= 1 ? a + (b - a) * u + (d - a) * v : e + (d - e) * (1 - u) + (b - e) * (1 - v); };
+  const D = []; each((x, z, y) => { const fx = (x - x0) / cell, fz = (z - z0) / cell, i = Math.floor(fx), j = Math.floor(fz); if (i < 0 || j < 0 || i > nx - 2 || j > nz - 2) return; const h = coarse(i, j, fx - i, fz - j); if (h < y - 1.2) return; /* 高架・橋の下の地面 */ D.push(fx, fz, y - gap); if (h > y - gap) cut.add(j * nx + i); });
+  if (!cut.size) return new Map();
+  const fy = (a, b) => { const k = b * N + a; let v = FY.get(k); if (v === undefined) { const i = Math.min(nx - 2, Math.floor(a / SUB)), j = Math.min(nz - 2, Math.floor(b / SUB)); FY.set(k, (v = coarse(i, j, a / SUB - i, b / SUB - j))); } return v; };
+  const free = (a, b) => { const p = a % SUB === 0, q = b % SUB === 0, i = Math.floor(a / SUB), j = Math.floor(b / SUB); return cut.has(j * nx + i) && (!p || cut.has(j * nx + i - 1)) && (!q || cut.has((j - 1) * nx + i)) && (!(p && q) || cut.has((j - 1) * nx + i - 1)); };
+  for (let round = 0; round < 6; round++) {
+    const E = []; for (let q = 0; q < D.length; q += 3) if (cut.has(Math.floor(D[q + 1]) * nx + Math.floor(D[q]))) E.push(q);
+    const FR = new Map(), fr = (a, b) => { const k = b * N + a; let v = FR.get(k); if (v === undefined) FR.set(k, (v = free(a, b) ? 1 : 0)); return v; }; let more = 0;
+    for (let it = 0; it < 24; it++) { let mx = 0; const last = it === 23; for (const q of E) {
+      const gx = D[q] * SUB, gz = D[q + 1] * SUB, a = Math.floor(gx), b = Math.floor(gz), u = gx - a, v = gz - b, s = u + v <= 1, w0 = s ? 1 - u - v : u + v - 1, w1 = s ? u : 1 - v, w2 = s ? v : 1 - u, a0 = s ? a : a + 1, b0 = s ? b : b + 1; // w0：角、w1：右上、w2：左下
+      const h0 = fy(a0, b0), h1 = fy(a + 1, b), h2 = fy(a, b + 1), o = h0 * w0 + h1 * w1 + h2 * w2 - D[q + 2]; if (o <= 0.003) continue; if (o > mx) mx = o;
+      const f0 = w0 * fr(a0, b0), f1 = w1 * fr(a + 1, b), f2 = w2 * fr(a, b + 1), t = f0 * f0 + f1 * f1 + f2 * f2;
+      if (last || t < 1e-4) { // 境の点が動かせない：となりの升目も分ける
+        const i = Math.floor(D[q]), j = Math.floor(D[q + 1]), U = D[q] - i, V = D[q + 1] - j; for (const [di, dj, on] of [[-1, 0, U < 0.25], [1, 0, U > 0.75], [0, -1, V < 0.25], [0, 1, V > 0.75]]) if (on) for (const e of [0, dj ? 0 : V < 0.25 ? -1 : V > 0.75 ? 1 : 0]) { const k = (j + dj + e) * nx + i + di; if (i + di >= 0 && i + di < nx - 1 && j + dj + e >= 0 && j + dj + e < nz - 1 && !cut.has(k)) { cut.add(k); more++; } } if (t < 1e-4) continue;
+      }
+      const e = o / t; if (f0) FY.set(b0 * N + a0, h0 - e * f0); if (f1) FY.set(b * N + a + 1, h1 - e * f1); if (f2) FY.set((b + 1) * N + a, h2 - e * f2);
+    } if (mx < 0.004) break; }
+    if (!more) break;
+  }
+  const out = new Map(); for (const k of cut) { const i = k % nx, j = (k - i) / nx, H = new Float32Array((SUB + 1) ** 2); for (let b = 0; b <= SUB; b++) for (let a = 0; a <= SUB; a++) H[b * (SUB + 1) + a] = fy(i * SUB + a, j * SUB + b); out.set(k, H); }
+  return out;
+}

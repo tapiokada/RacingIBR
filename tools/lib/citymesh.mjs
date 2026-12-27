@@ -50,3 +50,32 @@ export function meshOnRoad({ W, base, surf }, { lo = 0.35, hi = 1.9, margin = 0.
 }
 // 近い物をまとめる
 export function group(hits, R = 4) { const o = []; for (const h of [...hits].sort((a, b) => b.d - a.d)) { const g = o.find((q) => q.name === h.name && Math.hypot(q.x - h.x, q.z - h.z) < R); if (g) g.n++; else o.push({ ...h, n: 1 }); } return o; }
+// 描かれた面を真上から見る：車が乗る高さ（surf）と、いちばん上に見える不透明な面との差。cover＝路面・区画線でない面が路面の上に出て隠す、sink＝描かれた路面が車の乗る高さから離れる・面が無い（穴）
+//   P：調べる点 [{ x, z, y（近くの路面の高さ。省くと地面）, u（コース沿い・道の種類の印） }]。返り値 [{ x, z, d（面の高さ − 乗る高さ）, name, u }]。透けて見える光だまり・汚れ、しま模様の柵・木の葉などの 1.2m より高い物は見ない
+export function topOnRoad({ W, base, surf }, P) {
+  const G = 2, X0 = P.reduce((m, p) => Math.min(m, p.x), 1e9) - 4, Z0 = P.reduce((m, p) => Math.min(m, p.z), 1e9) - 4, nw = Math.ceil((P.reduce((m, p) => Math.max(m, p.x), -1e9) - X0) / G) + 4, nh = Math.ceil((P.reduce((m, p) => Math.max(m, p.z), -1e9) - Z0) / G) + 4;
+  const first = new Int32Array(nw * nh).fill(-1), next = new Int32Array(P.length), px = new Float64Array(P.length), pz = new Float64Array(P.length), ride = new Float64Array(P.length), top = new Float64Array(P.length).fill(-1e9), who = new Int32Array(P.length).fill(-1), names = [];
+  P.forEach((p, i) => { const c = Math.floor((p.z - Z0) / G) * nw + Math.floor((p.x - X0) / G); next[i] = first[c]; first[c] = i; px[i] = p.x; pz[i] = p.z; ride[i] = surf(p.x, p.z, p.y ?? base(p.x, p.z)); });
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), m4 = new THREE.Matrix4(), im = new THREE.Matrix4();
+  W.scene.traverse((o) => {
+    if (!o.isMesh || !o.visible || !o.geometry?.attributes.position) return; for (let p = o; p; p = p.parent) if (p === W.kit.dome) return; const mt = [].concat(o.material)[0]; if (mt.transparent || mt.blending === THREE.AdditiveBlending) return;
+    const kind = W.kit.C.list.find((e) => e.o === o)?.kind || o.name || mt.name || '#' + (mt.color?.getHexString() || ''); if (/^leaf|^glow|^pool|^mark|^car/.test(kind)) return; const id = names.push(kind) - 1;
+    const g = o.geometry, Q = g.attributes.position, I = g.index, N = I ? I.count : Q.count, K = o.isInstancedMesh ? o.count : 1;
+    for (let k = 0; k < K; k++) { m4.copy(o.matrixWorld); if (o.isInstancedMesh) { o.getMatrixAt(k, im); m4.multiply(im); }
+      for (let t = 0; t < N; t += 3) {
+        A.fromBufferAttribute(Q, I ? I.getX(t) : t).applyMatrix4(m4); B.fromBufferAttribute(Q, I ? I.getX(t + 1) : t + 1).applyMatrix4(m4); C.fromBufferAttribute(Q, I ? I.getX(t + 2) : t + 2).applyMatrix4(m4);
+        const D = (B.z - C.z) * (A.x - C.x) + (C.x - B.x) * (A.z - C.z); if (Math.abs(D) < 1e-7) continue; if (mt.side === THREE.FrontSide && D > 0) continue;
+        const x0 = Math.max(0, Math.floor((Math.min(A.x, B.x, C.x) - X0) / G)), x1 = Math.min(nw - 1, Math.floor((Math.max(A.x, B.x, C.x) - X0) / G)), z0 = Math.max(0, Math.floor((Math.min(A.z, B.z, C.z) - Z0) / G)), z1 = Math.min(nh - 1, Math.floor((Math.max(A.z, B.z, C.z) - Z0) / G));
+        for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) for (let q = first[j * nw + i]; q >= 0; q = next[q]) { const a = ((B.z - C.z) * (px[q] - C.x) + (C.x - B.x) * (pz[q] - C.z)) / D, b = ((C.z - A.z) * (px[q] - C.x) + (A.x - C.x) * (pz[q] - C.z)) / D; if (a < -1e-6 || b < -1e-6 || a + b > 1 + 1e-6) continue; const h = a * A.y + b * B.y + (1 - a - b) * C.y; if (h > top[q] && h < ride[q] + 1.2) { top[q] = h; who[q] = id; } }
+      } }
+  });
+  return P.map((p, i) => ({ x: p.x, z: p.z, u: p.u, d: top[i] - ride[i], name: who[i] < 0 ? 'なし' : names[who[i]] }));
+}
+// 車道の点：コース沿い（1m ごと・幅いっぱい 0.5m おき、u＝コース名）と、街ぜんぶの道（1.5m ごと、u＝'街'。端の縁石の幅 0.35m は除く）
+export function roadPoints({ W }, layouts = [], step = 1.5, edge = 0.35) {
+  const P = [], c = W.corridor, inObs = (x, z) => { for (const i of c.ogrid?.get((Math.floor(x / c.cell) * 73856093) ^ (Math.floor(z / c.cell) * 19349663)) || []) { const s = c.obs[i], dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2)) : 0; if (Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.hw + 0.45) return true; } return false; }, add = (x, z, y, u) => { if (!inObs(x, z)) P.push({ x, z, y, u }); };
+  for (const p of layouts) for (let s = 0; s < p.length; s++) { const q = p.posAt(s, 0), h = p.hw[q.i] - edge; for (let o = -h; o <= h + 0.01; o += Math.max(0.3, h / Math.ceil(h / 0.6))) { const e = p.posAt(s, o); add(e.x, e.z, p.y[q.i] + 0.1, p.key || p.layout?.key || 'コース'); } }
+  for (const s of c.segs) { const dx = s.bx - s.ax, dz = s.bz - s.az, l = Math.hypot(dx, dz), h = s.hw - edge; if (h <= 0) continue; if (l < 0.01) { for (let r = h; r > 0; r -= 1.5) for (let k = 0, n = Math.max(4, Math.ceil((r * 6.28) / 1.5)); k < n; k++) add(s.ax + Math.cos((k / n) * 6.283) * r, s.az + Math.sin((k / n) * 6.283) * r, s.y, '街'); continue; }
+    for (let t = step / 2 > l ? l / 2 : (step / 2); t < l; t += step) for (const f of [-1, -0.6, -0.2, 0.2, 0.6, 1]) add(s.ax + (dx * t - dz * f * h) / l, s.az + (dz * t + dx * f * h) / l, s.y, '街'); }
+  return P;
+}

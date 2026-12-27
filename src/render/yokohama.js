@@ -3,6 +3,7 @@
 // 首都高 新環状（K1横羽線・B湾岸線）の高架と新山下の出入口、ランドマーク（形は実在のものに似せ、名称は架空）、
 // 山下ふ頭の「ラグーンタワー」は、実在の倉庫に付けた架空の名前
 import REAL from '../data/yokohama_real.js';
+import { fitGround, SUB } from './cityGround.js';
 import { RealCity } from './cityReal.js';
 import COAST from '../data/yokohama_coast.js';
 import * as THREE from 'three';
@@ -643,11 +644,11 @@ export class YokohamaWorld {
       const box = (Q, m) => [Math.min(...Q.map((q) => Math.min(q[0], q[2]))) - m, Math.max(...Q.map((q) => Math.max(q[0], q[2]))) + m, Math.min(...Q.map((q) => Math.min(q[1], q[3]))) - m, Math.max(...Q.map((q) => Math.max(q[1], q[3]))) + m], near = (Q, m) => { const b = box(Q, m); return (x, z) => x > b[0] && x < b[1] && z > b[2] && z < b[3] && Q.some(([ax, az, bx, bz]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * t - x, az + dz * t - z) < m; }); };
       R.ginkgo = near(seg, 17); const L = YOKO_PARKS.prom.line; R.noTree = near(L.slice(1).map((p, i) => [...L[i], ...p]), YOKO_PARKS.prom.w / 2 + 0.6);
     } // 実在のデータ（data/yokohama_real.js）
-    this.buildTerrain();
     K.ramps = [TR.SYI, TR.SYO].map((C) => { const P = []; for (let i = 0; i < C.n; i++) if (rampFlat(C, i)) P.push([C.x[i], C.z[i], C.hw[i], 0, C.y[i], 0, 0]); return { P, end: C === TR.SYO }; });
     K.surfaces(); K.junctions();
     K.markRails(YK.rails);
     this.buildRoads();
+    this.buildTerrain(); // 描いた路面の下へ収めるので、路面の後
     K.paint(); K.signals();
     this.buildBuildings();
     this.buildStreets();
@@ -688,12 +689,15 @@ export class YokohamaWorld {
       Y[k] = nearProm(x, z) ? hy - 0.9 : hy - (Math.abs(hy - h) > 0.05 ? 0.3 : 0.12); // 切土・盛土の所は格子の面が路面の上に出ないよう少し下げる。汽車道の下は地面を下げる
     }
     const COL = { port: [0.62, 0.60, 0.56], office: [0.56, 0.55, 0.54], waterfront: [0.54, 0.54, 0.51], china: [0.46, 0.45, 0.43], shopping: [0.51, 0.50, 0.47], historic: [0.53, 0.52, 0.50], residential: [0.51, 0.49, 0.44], hill: [0.45, 0.46, 0.36] };
-    const B = 32, C = this.kit.C;
+    const B = 32, C = this.kit.C, pts = [], GR = new YokoGround();
+    for (const R of YK.roads) if (R.pm) for (let i = 0; i < R.p.length - 1; i++) { const a = R.p[i], b = R.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; for (let t = 0; t < l; t += 1.5) for (let o = -1; o <= 1; o += 0.25) { const u = t / l, w = (a[2] + EDGE) * o, x = a[0] + (b[0] - a[0]) * u - ((b[1] - a[1]) / l) * w, z = a[1] + (b[1] - a[1]) * u + ((b[0] - a[0]) / l) * w; GR.refY = a[4] + (b[4] - a[4]) * u; pts.push(x, z, GR.h(x, z) + 0.02); } } // 汽車道の床
+    const FIT = (this.groundFit = fitGround(Y, nx, nz, T.x0, T.z0, T.cell, [...C.map].filter((g) => g.kind === 'road'), pts));
+    const fine = (g, i, j, H) => { const n = SUB + 1, s = T.cell / SUB, f = 230 * (0.9 + 0.2 * hash(i, j)); g.need(n * n, SUB * SUB * 6); g.r = g.g = g.b = f; const k0 = g.n; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const h = (p, q) => H[Math.max(0, Math.min(SUB, q)) * n + Math.max(0, Math.min(SUB, p))], X = (h(a - 1, b) - h(a + 1, b)) / (s * (a % SUB ? 2 : 1)), Z = (h(a, b - 1) - h(a, b + 1)) / (s * (b % SUB ? 2 : 1)), l = Math.hypot(X, 1, Z), x = T.x0 + i * T.cell + a * s, z = T.z0 + j * T.cell + b * s; g.v(x, H[b * n + a], z, X / l, 1 / l, Z / l, x / 13, z / 13); } for (let b = 0; b < SUB; b++) for (let a = 0; a < SUB; a++) { const k = k0 + b * n + a; g.i3(k, k + n, k + 1); g.i3(k + 1, k + n, k + n + 1); } };
     for (let bj = 0; bj < nz - 1; bj += B) for (let bi = 0; bi < nx - 1; bi += B) {
       const w = Math.min(B, nx - 1 - bi), h = Math.min(B, nz - 1 - bj), st = COL[this.kit.style(T.x0 + (bi + w / 2) * T.cell, T.z0 + (bj + h / 2) * T.cell)] || COL.residential, map = new Int32Array((w + 1) * (h + 1)).fill(-1), g = C.at('terr', T.x0 + bi * 1e4, bj * 1e4);
       const V = (i, j) => { const q = j * (w + 1) + i; if (map[q] >= 0) return map[q]; const I2 = bi + i, J = bj + j, k = J * nx + I2, x = T.x0 + I2 * T.cell, z = T.z0 + J * T.cell, c = COL[this.kit.style(x, z)] || st; g.need(1, 6); const t = Math.max(0, Math.min(1, (G[k] - 9) / 14)), f = 0.9 + 0.2 * hash(I2, J), nr = this.kit.look(x, z) & 2 ? 0.8 : 1;
         const X = (Y[k - (I2 > 0 ? 1 : 0)] - Y[k + (I2 < nx - 1 ? 1 : 0)]) / 20, Z = (Y[k - (J > 0 ? nx : 0)] - Y[k + (J < nz - 1 ? nx : 0)]) / 20, l = Math.hypot(X, 1, Z); g.r = g.g = g.b = 230 * f; void c; void t; void nr; return (map[q] = g.v(x, Y[k], z, WET[k] ? 0 : X / l, 1 / l, WET[k] ? 0 : Z / l, x / 13, z / 13)); };
-      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = (bj + j) * nx + bi + i; if (W2(k) && W2(k + 1) && W2(k + nx) && W2(k + nx + 1)) continue; const a = V(i, j), b = V(i + 1, j), d = V(i, j + 1), e = V(i + 1, j + 1); g.need(0, 6); g.i3(a, d, b); g.i3(b, d, e); }
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = (bj + j) * nx + bi + i; if (W2(k) && W2(k + 1) && W2(k + nx) && W2(k + nx + 1)) continue; const H = FIT.get(k); if (H) { fine(g, bi + i, bj + j, H); continue; } const a = V(i, j), b = V(i + 1, j), d = V(i, j + 1), e = V(i + 1, j + 1); g.need(0, 6); g.i3(a, d, b); g.i3(b, d, e); }
     }
   }
 
