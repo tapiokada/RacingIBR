@@ -133,7 +133,7 @@ export class Game {
     this.overlay.classList.add('loading');
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 40))));
     await fn();
-    await new Promise((r) => setTimeout(r, 60));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60)))); // 最初の 1 コマ（絵の転送・近くの仕上げで重い）を、暗転の間に描き終える
     this.overlay.classList.remove('on', 'loading');
   }
 

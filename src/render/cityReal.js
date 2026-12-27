@@ -73,13 +73,13 @@ export class RealCity {
     return { t, glsl: `vec4 pk = vec4(0.0); ${D.parks.map(({ r }, j) => `if (vGw.x > ${r[0]}.0 && vGw.x < ${r[0] + r[2]}.0 && vGw.y > ${r[1]}.0 && vGw.y < ${r[1] + r[3]}.0) pk = texture2D(uPk, ((vGw - vec2(${r[0]}.0, ${r[1]}.0)) * ${k}.0 + vec2(${at[j].map((v) => v + '.0')})) / vec2(${c.width}.0, ${c.height}.0));`).join(' ')} if (gc == 10.0 || gc == 6.0 || gc == 11.0) pk.a = 0.0;` };
   }
   // 南横浜だけ：地面の境目をなめらかに切るための 2 つの場（格子ごとに 1 バイトずつ、間は線形に補う）。
-  //   赤＝岸の線（data/yokohama_coast.js の shore）までの距離（128 が岸、大きいほど陸）／緑＝まわり 5×5 マスの芝の割合（半分の所が芝の縁）
+  //   赤＝岸の線（data/yokohama_coast.js の shore）までの距離（128 が岸、大きいほど陸）／緑＝まわり 9×9 マスの芝の割合（半分の所が芝の縁）
   edgeField(W) {
     const G = this.D.ground, { w, h, cell, x0: X0, z0: Z0 } = G, c = this.cls, F = new Uint8Array(w * h * 2);
-    const H = new Uint8Array(w * h), sum = new Uint8Array(w); // 横に 5 マス足してから、縦に 5 行足す
-    for (let j = 0; j < h; j++) { const o = j * w; let n = 0; for (let i = -2; i < w; i++) { const a = i + 2, b = i - 3; if (a < w && (c[o + a] === 2 || c[o + a] === 3)) n++; if (b >= 0 && (c[o + b] === 2 || c[o + b] === 3)) n--; if (i >= 0) H[o + i] = n; } }
-    for (let j = -2; j < h; j++) { const a = (j + 2) * w, b = (j - 3) * w, o = j * w; if (j + 2 < h) for (let i = 0; i < w; i++) sum[i] += H[a + i]; if (j >= 3) for (let i = 0; i < w; i++) sum[i] -= H[b + i];
-      if (j >= 0) for (let i = 0; i < w; i++) { const k = o + i, n = sum[i], t = c[k]; let v = n * 10; if (n && n < 25) { const g = t === 2 || t === 3; if (g && n < 10) v = 145; else if (!g && n > 15) v = 105; } F[2 * k] = t === 5 ? 0 : 255; F[2 * k + 1] = v; } } // 細い芝・細い小道は消さない
+    const H = new Uint8Array(w * h), sum = new Uint8Array(w); // 横に 9 マス足してから、縦に 9 行足す
+    for (let j = 0; j < h; j++) { const o = j * w; let n = 0; for (let i = -4; i < w; i++) { const a = i + 4, b = i - 5; if (a < w && (c[o + a] === 2 || c[o + a] === 3)) n++; if (b >= 0 && (c[o + b] === 2 || c[o + b] === 3)) n--; if (i >= 0) H[o + i] = n; } }
+    for (let j = -4; j < h; j++) { const a = (j + 4) * w, b = (j - 5) * w, o = j * w; if (j + 4 < h) for (let i = 0; i < w; i++) sum[i] += H[a + i]; if (j >= 5) for (let i = 0; i < w; i++) sum[i] -= H[b + i];
+      if (j >= 0) for (let i = 0; i < w; i++) { const k = o + i, n = sum[i], t = c[k]; let v = n * 3; if (n && n < 81) { const g = t === 2 || t === 3; if (g === n < 41 && j > 3 && j < h - 4 && i > 3 && i < w - 4) { const q = (d) => { const u = c[k + d], y = c[k - d]; return (u === 2 || u === 3) !== g && (y === 2 || y === 3) !== g; }; if (q(4) || q(4 * w)) v = g ? 140 : 104; } } F[2 * k] = t === 5 ? 0 : 255; F[2 * k + 1] = v; } } // 細い芝・細い小道は消さない
     const u = b64(W.shore), S = new Int16Array(u.buffer, 0, u.length >> 1), [ox, oz] = W.origin, D = new Float32Array(w * h).fill(6);
     for (let q = 0; q < S.length; ) { const m = S[q++]; for (let k = 0; k < m - 1; k++) { const ax = ox + S[q + 2 * k] / 10, az = oz + S[q + 2 * k + 1] / 10, bx = ox + S[q + 2 * k + 2] / 10, bz = oz + S[q + 2 * k + 3] / 10, dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz); if (l < 0.05) continue; let nx = -dz / l, nz = dx / l; if (this.kindAt((ax + bx) / 2 + nx * 3.2, (az + bz) / 2 + nz * 3.2) !== 5) { nx = -nx; nz = -nz; } // n：水の側へ
       for (let j = Math.max(0, Math.floor((Math.min(az, bz) - 6 - Z0) / cell)); j <= Math.min(h - 1, (Math.max(az, bz) + 6 - Z0) / cell); j++) for (let i = Math.max(0, Math.floor((Math.min(ax, bx) - 6 - X0) / cell)); i <= Math.min(w - 1, (Math.max(ax, bx) + 6 - X0) / cell); i++) {
@@ -104,13 +104,14 @@ export class RealCity {
         float w0 = (1.0 - gf.x) * (1.0 - gf.y), w1 = gf.x * (1.0 - gf.y), w2 = (1.0 - gf.x) * gf.y, w3 = gf.x * gf.y;
         if (c0 == 6.0) w0 *= 0.2; if (c1 == 6.0) w1 *= 0.2; if (c2 == 6.0) w2 *= 0.2; if (c3 == 6.0) w3 *= 0.2; // 建物の下は隣の種類をのばす
         float s0 = w0 + (c1 == c0 ? w1 : 0.0) + (c2 == c0 ? w2 : 0.0) + (c3 == c0 ? w3 : 0.0), s1 = w1 + (c0 == c1 ? w0 : 0.0) + (c2 == c1 ? w2 : 0.0) + (c3 == c1 ? w3 : 0.0), s2 = w2 + (c0 == c2 ? w0 : 0.0) + (c1 == c2 ? w1 : 0.0) + (c3 == c2 ? w3 : 0.0), s3 = w3 + (c0 == c3 ? w0 : 0.0) + (c1 == c3 ? w1 : 0.0) + (c2 == c3 ? w2 : 0.0);
-        float gc = c0, gs = s0; if (s1 > gs) { gs = s1; gc = c1; } if (s2 > gs) { gs = s2; gc = c2; } if (s3 > gs) { gs = s3; gc = c3; }
+        float gc = c0, gs = s0${EF ? ', gSh = 0.0' : ''}; if (s1 > gs) { gs = s1; gc = c1; } if (s2 > gs) { gs = s2; gc = c2; } if (s3 > gs) { gs = s3; gc = c3; }
         ${EF ? `vec2 ef = texture2D(uEf, (vGw - vec2(${G.x0.toFixed(1)}, ${G.z0.toFixed(1)})) / vec2(${(G.w * G.cell).toFixed(1)}, ${(G.h * G.cell).toFixed(1)})).rg; if (ef.r < 0.502) discard;
         if (gc != 6.0 && gc < 9.5) { // 芝の縁：芝の割合が半分の線で切る。芝でない側は、いちばん近い芝でない種類
           bool gg = gc == 2.0 || gc == 3.0; if (ef.g > 0.49) { if (!gg) gc = 2.0; } else if (gg || gc == 5.0) { gc = 0.0; float gm = 0.0; if (c0 != 2.0 && c0 != 3.0 && c0 != 5.0 && c0 != 6.0 && w0 > gm) { gm = w0; gc = c0; } if (c1 != 2.0 && c1 != 3.0 && c1 != 5.0 && c1 != 6.0 && w1 > gm) { gm = w1; gc = c1; } if (c2 != 2.0 && c2 != 3.0 && c2 != 5.0 && c2 != 6.0 && w2 > gm) { gm = w2; gc = c2; } if (c3 != 2.0 && c3 != 3.0 && c3 != 5.0 && c3 != 6.0 && w3 > gm) gc = c3; } }` : this.sea ? 'if (gc == 5.0) discard;' : ''}
         ${PK ? PK.glsl + ' if (pk.a > 0.5) gc = pk.g > pk.r * 1.12 ? 2.0 : 0.0;' : ''}
+        ${EF ? 'if (gc == 2.0 || gc == 3.0) { float g2 = (c0 == 2.0 ? w0 : 0.0) + (c1 == 2.0 ? w1 : 0.0) + (c2 == 2.0 ? w2 : 0.0) + (c3 == 2.0 ? w3 : 0.0), g3 = (c0 == 3.0 ? w0 : 0.0) + (c1 == 3.0 ? w1 : 0.0) + (c2 == 3.0 ? w2 : 0.0) + (c3 == 3.0 ? w3 : 0.0); if (g2 + g3 > 0.0) gSh = g3 / (g2 + g3); gc = 2.0; } // 木の下の暗い草は、にじませてつなぐ' : ''}
         float green = (gc > 1.5 && gc < 3.5) ? 1.0 : 0.0, soil = (gc == 1.0 || gc == 7.0 || gc == 4.0) ? 1.0 : 0.0;
-        diffuseColor.rgb = ${PK ? '(pk.a > 0.5 ? pk.rgb : gK(gc))' : 'gK(gc)'} * (0.62 + 0.76 * tB.g) * mix(0.78 + 0.44 * tA.g, 0.5 + 1.0 * tC.g, max(green, soil * 0.6));
+        diffuseColor.rgb = ${PK ? '(pk.a > 0.5 ? pk.rgb : gK(gc))' : 'gK(gc)'} * ${EF ? 'mix(vec3(1.0), gK(3.0) / gK(2.0), pk.a > 0.5 ? 0.0 : gSh)' : '1.0'} * (0.62 + 0.76 * tB.g) * mix(0.78 + 0.44 * tA.g, 0.5 + 1.0 * tC.g, max(green, soil * 0.6));
         ${this.K.area === 'yokohama' ? `if (gc == 10.0) { vec2 q = vGw - vec2(-10047.0, 24139.4), a = vec2(dot(q, vec2(0.861, 0.509)), dot(q, vec2(-0.509, 0.861))) / 24.0, f = abs(fract(a + 0.5) - 0.5); float ln = 1.0 - smoothstep(0.045, 0.06, min(f.x, f.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.37, 0.33) * (0.7 + 0.5 * tC.g), ln * 0.7); } // 赤れんがの広場：桃色の地に薄茶の格子
         if (gc == 11.0) diffuseColor.rgb = vec3(0.022, 0.15, 0.20) * (0.85 + 0.5 * tC.g);` : ''}
         if (green + soil > 0.5) { // 土・砂利・芝：踏み固めた所と湿った所の大きな濃淡、粒（近くだけ。遠くはちらつくので消す）

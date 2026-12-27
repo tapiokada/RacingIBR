@@ -731,11 +731,11 @@ export class CityKit {
   }
   pump(x, z) {
     const Q = this.wait, t0 = performance.now(), dist = (g) => Math.max(0, Math.hypot(g.cx - x, g.cz - z) - g.rad), far = (g) => (FIRST.has(g.kind) ? 2400 : 520);
-    // 最初と、遠くへ飛んだ時だけ、近くと、遠くからも見える大きな物をその場で仕上げる。走っている間は 120m ごとに順番を並べ直すだけ（引っかからない）
+    // モードの始まり（暗転の間）は、近くと、遠くからも見える大きな物をその場で仕上げる（pumped＝0 は setCourse が付ける）。走っている途中で遠くへ飛んだ時は、すぐ近く（180m）だけをその場で、残りは 1 コマ 10ms ずつ。走っている間は 120m ごとに順番を並べ直すだけ（引っかからない）
     const mv = this.pumped ? Math.hypot(x - this.px, z - this.pz) : 1e9;
-    if (mv > 250) this.wait = Q.filter((g) => dist(g) > Math.min(far(g), this.C.kinds[g.kind].far) || !this.work(g, Infinity));
+    if (mv > 250) { const lim = this.pumped ? 180 : 1e9; this.wait = Q.filter((g) => dist(g) > Math.min(far(g), this.C.kinds[g.kind].far, lim) || !this.work(g, Infinity)); this.rush = lim < 1e9; }
     if (mv > 120) { for (const g of this.wait) g.d = dist(g); this.wait.sort((a, b) => b.d - a.d); this.px = x; this.pz = z; this.pumped = 1; }
-    else { const end = t0 + (Q.at(-1).d < 1300 ? 4 : 2.5); do if (this.work(Q.at(-1), end)) Q.pop(); while (Q.length && performance.now() < end); }
+    else { const e = Q.at(-1); if (this.rush && e.d > Math.min(520, this.C.kinds[e.kind].far)) this.rush = false; const end = t0 + (this.rush ? 10 : e.d < 1300 ? 4 : 2.5); do if (this.work(Q.at(-1), end)) Q.pop(); while (Q.length && performance.now() < end); }
     if (!this.wait.length) this.done();
   }
   flush() { if (!this.wait) return; for (const g of this.wait) this.work(g, Infinity); this.done(); }
