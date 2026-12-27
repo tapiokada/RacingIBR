@@ -38,7 +38,7 @@ if (want[0] === 'surf') {
 }
 
 if (want[0] === 'wave') for (const L of F) {
-  const p = getCoursePath(L), N = Math.round(p.length / 2), P = [], id = (i) => (i % N + N) % N, M = 10; for (let k = 0; k < N; k++) { const q = p.posAt((k * p.length) / N, 0); P.push([q.x, q.z, p.hw[q.i]]); }
+  const p = getCoursePath(L), N = Math.round(p.length / 2), P = [], id = (i) => (i % N + N) % N, M = 10; for (let k = 0; k < N; k++) { const q = p.posAt((k * p.length) / N, 0), C = p.C, j = (q.i + 1) % C.n, u = Math.min(1, Math.hypot(q.x - C.x[q.i], q.z - C.z[q.i]) / (Math.hypot(C.x[j] - C.x[q.i], C.z[j] - C.z[q.i]) || 1)); P.push([q.x, q.z, p.hw[q.i] + (p.hw[j] - p.hw[q.i]) * u]); } // 幅は点の間を直線で
   const nrm = (j) => { const a = P[id(j - 1)], b = P[id(j + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; }, NN = P.map((_, i) => nrm(i)), ang = (a, b) => Math.abs(Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]));
   // 40m の間の点から、なめらかな曲線（2 次）を引いた残り
   const rest = (i, f) => { const a = P[id(i - M)], b = P[id(i + M)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l, ys = []; let s0 = 0, s2 = 0, s4 = 0, y0 = 0, y1 = 0, y2 = 0; for (let k = -M; k <= M; k++) { const q = f(id(i + k)), e = (q[0] - a[0]) * -tz + (q[1] - a[1]) * tx, u = k / M; ys.push(e); s0++; s2 += u * u; s4 += u ** 4; y0 += e; y1 += e * u; y2 += e * u * u; } const D = s0 * s4 - s2 * s2, A = (y0 * s4 - y2 * s2) / D, C = (s0 * y2 - s2 * y0) / D, B = y1 / s2; return Math.max(...ys.map((e, j) => { const u = (j - M) / M; return Math.abs(e - A - B * u - C * u * u); })); };
