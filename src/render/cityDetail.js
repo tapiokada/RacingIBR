@@ -210,8 +210,13 @@ export class CityKit {
       const f = (px, pz) => { let bd = 1e9, h = y; for (const q of Q) { const l = q[3] * q[3] + q[4] * q[4] || 1, t = Math.max(0, Math.min(1, ((px - q[0]) * q[3] + (pz - q[1]) * q[4]) / l)), e = Math.hypot(q[0] + q[3] * t - px, q[1] + q[4] * t - pz); if (e < bd) { bd = e; h = q[2] + q[5] * t; } } return h; }; return Math.abs(f(x, z) - y) > 0.3 ? f : null;
     };
     for (const [x, z, r, y0] of this.discs) {
-      const fit = y0 ? alongRoad(x, z, r, y0) : null, y = fit ? fit(x, z) : y0; const rim = new Map(), yAt = fit || (y != null ? () => y : (a, b) => { const k = Math.round(a * 20) * 1e6 + Math.round(b * 20); let v = rim.get(k); if (v == null) rim.set(k, (v = this.gnd(a, b))); return v; }); let g = C.at('road', x, z); // 円周の高さは路面・歩道・縁石で使い回す
-       g.rgb(ROAD); disc(g, x, z, r, yAt, 0.029, 24, U);
+      const fit = y0 ? alongRoad(x, z, r, y0) : null, y = fit ? fit(x, z) : y0; const rim = this.stream ? null : new Map(), yAt = fit || (y != null ? () => y : this.stream ? this.gnd : (a, b) => { const k = Math.round(a * 20) * 1e6 + Math.round(b * 20); let v = rim.get(k); if (v == null) rim.set(k, (v = this.gnd(a, b))); return v; }); let g = C.at('road', x, z); // 円周の高さは路面・歩道・縁石で使い回す
+       g.rgb(ROAD); disc(g, x, z, r, yAt, 0.029, this.stream && r < 6 ? (r < 1.5 ? 10 : r < 3 ? 14 : 20) : 24, U); // 南横浜の隅切りは小さい円の列（約2万個）：分割は縁の誤差 8cm 以内で少なく
+      if (this.stream) { // 歩道の輪は、道の中に隠れない所だけ高さを求めて描く
+        const N = r < 6 ? 12 : 24, cy = y ?? this.gnd(x, z), V = []; let m = 0; this.corridor.levelY = cy; for (let k = 0; k < N; k++) { const q = ((k + 0.5) / N) * Math.PI * 2, v = !this.within(x + Math.cos(q) * (r + 1.3), z + Math.sin(q) * (r + 1.3), -1.5); V.push(v); m += v; }
+        if (m) { g = C.at('walk', x, z); g.rgb(0xd0ccc2); g.need(m * 4, m * 6); const at = (k) => { const a = (k / N) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a); let k0 = 0; for (const [q, d] of [[r, 0.0], [r + 2.6, 0.01]]) { const px = x + ca * q, pz = z + sa * q; k0 = g.v(px, yAt(px, pz) + d, pz, 0, 1, 0, px * 0.5, pz * 0.5); } return k0 - 1; }; let last = -1, lk = -2; for (let k = 0; k < N; k++) if (V[k]) { const a = lk === k ? last : at(k), b = at(k + 1); g.i3(a, b, a + 1); g.i3(a + 1, b, b + 1); last = b; lk = k + 1; } }
+        this.rim(x, z, r, yAt, cy); continue;
+      }
       g = C.at('walk', x, z); g.rgb(0xd0ccc2); g.need(50, 144); { const k0 = g.n; for (let k = 0; k <= 24; k++) { const a = (k / 24) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a); for (const [q, d] of [[r, 0.0], [r + 2.6, 0.01]]) { const px = x + ca * q, pz = z + sa * q; g.v(px, yAt(px, pz) + d, pz, 0, 1, 0, px * 0.5, pz * 0.5); } } this.corridor.levelY = y ?? this.gnd(x, z); for (let k = 0; k < 24; k++) { const a = k0 + k * 2, q = ((k + 0.5) / 24) * Math.PI * 2; if (this.within(x + Math.cos(q) * (r + 1.3), z + Math.sin(q) * (r + 1.3), -1.5)) continue; g.i3(a, a + 2, a + 1); g.i3(a + 1, a + 2, a + 3); } }
       this.rim(x, z, r, yAt, y ?? this.gnd(x, z));
     }
