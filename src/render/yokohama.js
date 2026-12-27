@@ -296,6 +296,8 @@ for (let t = 0; t < 2; t++) {
   for (const g of rsegs) { g.ha = GRADES[g.ri].y[g.i]; g.hb = GRADES[g.ri].y[g.i + 1]; }
   rcell.fill(null); rsub.fill(-2); sn = 0; RS = null; HX.fill(NaN); // 格子にまとめた値を作り直す
 }
+// 橋の路面が、橋のたもとで地面（となりの道から続く高さ）より低くなっている所：路面を地面まで上げ、RISE m でなめらかに元の高さへ（地面が路面の上に出て、車輪が沈んで見えた）
+const RISE = 24; { const B = YK.roads.flatMap((R) => R.p.filter(isBridge)), low = B.map((q) => [q[0], q[1], q[4], yokoH(q[0], q[1]) + 0.02 - q[4]]).filter((e) => e[3] > 0), up = B.map((q) => { let m = 0; for (const [x, z, y, d] of low) { if (Math.abs(x - q[0]) > RISE || Math.abs(z - q[1]) > RISE || Math.abs(y - q[4]) > 1.5) continue; const t = Math.min(1, Math.hypot(x - q[0], z - q[1]) / RISE); m = Math.max(m, d * (1 - t * t * (3 - 2 * t))); } return m; }); B.forEach((q, i) => { q[4] += up[i]; q[6] += up[i]; }); }
 const wetAt = (x, z) => { const i = Math.round((x - T.x0) / T.cell), j = Math.round((z - T.z0) / T.cell); return i >= 0 && j >= 0 && i < T.nx && j < T.nz && WET[j * T.nx + i] === 1; };
 // 路面の高さ：跨線橋（持ち上げのある点）は橋の路面の高さ、それ以外は地面の格子
 const roadY = (q, x, z) => (isBridge(q) ? q[4] : yokoH(x, z));
@@ -371,7 +373,7 @@ export class YokoGround {
       const a = R.p[i], b = R.p[i + 1];
       if (isBridge(a) || isBridge(b)) add(a[0], a[1], b[0], b[1], isBridge(a) ? a[4] : yokoH(a[0], a[1]), isBridge(b) ? b[4] : yokoH(b[0], b[1]), Math.max(a[2], b[2]) + 1.0); // 地面側の端は地面の高さ（橋のたもとで段差を作らない）
     }
-    for (const R of RAMPS) { const C = R.C; for (let k = 0; k < R.idx.length - 1; k++) { const i = R.idx[k], j = R.idx[k + 1]; add(C.x[i], C.z[i], C.x[j], C.z[j], C.y[i], C.y[j], Math.max(C.hw[i], C.hw[j]) + 0.4); } }
+    for (const R of RAMPS) { const C = R.C; for (let k = 0; k < R.idx.length - 1; k++) { const i = R.idx[k], j = R.idx[k + 1]; add(C.x[i], C.z[i], C.x[j], C.z[j], C.y[i], C.y[j], Math.max(C.hw[i], C.hw[j]) + 0.4); this.segs.at(-1).ramp = true; } }
     // 端の先を丸く延ばすのは、隣の区間との間のくさび形のすき間（折れ曲がりの外側）だけ：隣の区間の上まで延ばすと、
     // 坂の途中の高い路面が手前の低い路面へ丸くはみ出して段差になる（本牧橋の西のたもとで 0.4m）。ja・jb：端につながる隣の区間の、端へ向かう向き
     for (const s of this.segs) for (const [on, jk, x, z] of [[s.ca, 'ja', s.ax, s.az], [s.cb, 'jb', s.bx, s.bz]]) {
@@ -394,7 +396,7 @@ export class YokoGround {
         const dist = Math.hypot(x - s.ax - dx * t, z - s.az - dz * t), y = s.ya + (s.yb - s.ya) * t;
         over = Math.max(over, dist - s.hw);
         if (over > 0) { // すその低い所（地面との差 SKIRT_H 未満）の縁：段差にせず SKIRT m で地面へすり付ける（交差点の中で橋のすその縁を横切る所）
-          if (over < SKIRT) { g ??= yokoH(x, z); const d = y - g; if (d > 0 && d < SKIRT_H) sk = Math.max(sk, d * (1 - over / SKIRT)); }
+          if (over < SKIRT) { g ??= yokoH(x, z); const d = y - g; if (d > 0 && d < SKIRT_H) sk = Math.max(sk, (s.ramp ? Math.min(d, SKIRT_H - d) : d) * (1 - over / SKIRT)); } // 出入口（横を街路が並んで走る）は、すそが急に終わって段差にならないよう先を細らせる
           continue;
         }
         if (y - ref > 0.8 || ref - y > 2) continue; // 車体より 0.8m 以上高い路面（横の連絡路・橋）は選ばない（車輪が持ち上げられて飛ばないよう）。下は 2m まで（着地）
@@ -609,12 +611,13 @@ export class YokohamaWorld {
       }
       // 跨線橋：高欄と桁・擁壁、橋脚
       if (P.some(isBridge)) {
-        const Yb = (i) => P[i][4], gnd = (i) => yokoH(P[i][0], P[i][1]), outer = (i) => HW(i) + EDGE;
+        const Yb = (i) => P[i][4], gnd = (i) => yokoH(P[i][0], P[i][1]), outer = (i) => HW(i) + EDGE, under = (i) => (Yb(i) - gnd(i) > 4 ? Yb(i) - 1.3 : Math.min(gnd(i), Yb(i) - 0.05)); // under：桁の下の面・擁壁の足元（路面より必ず下）
         for (const sd of [-1, 1]) {
-          rail.wall(P, (i) => sd * (outer(i) + 0.1), Yb, (i) => Yb(i) + (isBridge(P[i]) ? 1.1 : 0));
-          bridge.wall(P, (i) => sd * (outer(i) + 0.15), (i) => (Yb(i) - gnd(i) > 4 ? Yb(i) - 1.3 : gnd(i)), Yb);
+          const open = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = sd * (outer(i) + 0.15), c = this.corridor; c.levelY = Yb(i); return c.query(P[i][0] - ((b[1] - a[1]) / l) * o, P[i][1] + ((b[0] - a[0]) / l) * o).d < -0.3; }; // ほかの車道の上（合流・交差点の中）には高欄・擁壁を立てない
+          rail.wall(P, (i) => sd * (outer(i) + 0.1), Yb, (i) => Yb(i) + (isBridge(P[i]) ? 1.1 : 0), open);
+          bridge.wall(P, (i) => sd * (outer(i) + 0.15), under, Yb, open);
         }
-        bridge.ribbon(P, (i) => outer(i) + 0.15, (i) => (Yb(i) - gnd(i) > 4 ? Yb(i) - 1.3 : gnd(i) + 0.005));
+        bridge.ribbon(P, (i) => outer(i) + 0.15, under);
         let acc = 0;
         for (let i = 0; i < N - 1; i++) {
           acc += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
