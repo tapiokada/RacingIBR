@@ -44,11 +44,11 @@ export function glowTex(pow = 1.6) {
 }
 
 // ===== 建物の外壁：1 層 = 512×512・4×4 マス（1 マス＝1 間 × 1 階）。アルファ＝窓（明かりのつく所）の濃さ =====
-export const LAYER = { plain: 0, roof: 1, houseA: 2, houseB: 3, balcony: 4, corridor: 5, side: 6, office: 7, curtain: 8, tile: 9, stone: 10, metal: 11, factory: 12, brick: 13, sideY: 14, hotel: 15, panel: 16, officeB: 17, officeC: 18, school: 19, clad: 20, glazed: 21, deck: 22 }; // 14〜22 は南横浜だけで使う
+export const LAYER = { plain: 0, roof: 1, houseA: 2, houseB: 3, balcony: 4, corridor: 5, side: 6, office: 7, curtain: 8, tile: 9, stone: 10, metal: 11, factory: 12, brick: 13, sideY: 14, hotel: 15, panel: 16, officeB: 17, officeC: 18, school: 19, clad: 20, glazed: 21, deck: 22, dock: 23 }; // 14〜23 は南横浜だけで使う
 // 1 マスの大きさ [横 m, 高さ m]
-export const CELL = { plain: [4, 4], roof: [3.6, 3.6], houseA: [3.1, 2.8], houseB: [3.3, 2.8], balcony: [3.5, 2.95], corridor: [3.3, 2.95], side: [3.4, 2.95], office: [3.4, 3.7], curtain: [3, 3.9], tile: [3.1, 3.3], stone: [3.5, 4.1], metal: [4.2, 4.2], factory: [4.4, 3.6], brick: [4.2, 5.2], sideY: [3.8, 3.1], hotel: [3.6, 3.2], panel: [6, 4.2], officeB: [3.2, 3.8], officeC: [3.6, 3.7], school: [4.2, 3.6], clad: [4.4, 4.8], glazed: [3.4, 4.6], deck: [5.4, 3.3] };
+export const CELL = { plain: [4, 4], roof: [3.6, 3.6], houseA: [3.1, 2.8], houseB: [3.3, 2.8], balcony: [3.5, 2.95], corridor: [3.3, 2.95], side: [3.4, 2.95], office: [3.4, 3.7], curtain: [3, 3.9], tile: [3.1, 3.3], stone: [3.5, 4.1], metal: [4.2, 4.2], factory: [4.4, 3.6], brick: [4.2, 5.2], sideY: [3.8, 3.1], hotel: [3.6, 3.2], panel: [6, 4.2], officeB: [3.2, 3.8], officeC: [3.6, 3.7], school: [4.2, 3.6], clad: [4.4, 4.8], glazed: [3.4, 4.6], deck: [5.4, 3.3], dock: [6.5, 5.6] };
 let facadeData = null, facadeDone = 0; // 一度描いた壁の絵は取っておく（街を行き来するたびに描き直さない）
-const FS = 512, FN = 23;
+const FS = 512, FN = 24;
 export function facadeTex() {
   drawFacade(FN); const t = new THREE.DataArrayTexture(facadeData, FS, FS, FN);
   t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
@@ -116,6 +116,14 @@ function drawFacade(upTo) {
     glazed: (r) => { noise(r, 150, 0.02); each((x, y, i, j) => { glass(r, x + 5, y + 3, C - 10, C - 18, { mull: 1, bar: 0.62, curtain: false, frame: '#aab0b4' }); m.fillStyle = 'rgba(0,0,0,0.38)'; m.fillRect(x + 5, y + 44, C - 10, 66); m.fillStyle = '#fff'; for (let q = 0; q < 2; q++) m.fillRect(x + 14 + q * 58, y + 12, 34, 3); if (r() < 0.5) { m.fillStyle = 'rgba(0,0,0,0.5)'; m.fillRect(x + 10 + r() * 60, y + 74, 26, 34); } box(x, y, 5, C, '#c0c4c6'); box(x + 5, y, 2, C, 'rgba(0,0,0,0.35)'); box(x, y + C - 14, C, 14, '#a4a8aa'); box(x, y + C - 14, C, 2, 'rgba(255,255,255,0.4)'); }); },
     // 立体駐車場：床の帯・手すりの間から、天井の蛍光灯と奥の柱が見える
     deck: (r) => { noise(r, 160, 0.03); each((x, y, i) => { const gr = g.createLinearGradient(0, y + 8, 0, y + 74); gr.addColorStop(0, '#4c5054'); gr.addColorStop(1, '#24272a'); g.fillStyle = gr; g.fillRect(x, y + 8, C, 66); m.fillStyle = 'rgba(255,255,255,0.16)'; m.fillRect(x, y + 8, C, 66); m.fillStyle = '#fff'; m.fillRect(x + 20 + r() * 20, y + 13, 44, 4); for (const q of [30, 88]) { box(x + q, y + 8, 6, 66, '#5e6266'); m.fillStyle = '#000'; m.fillRect(x + q, y + 18, 6, 56); } box(x, y, 9, C, '#a8aaa8'); m.fillStyle = '#000'; m.fillRect(x, y, 9, C); box(x, y + 74, C, 46, '#b0b2b0'); box(x, y + 74, C, 3, '#d4d6d4'); for (let q = 0; q < C; q += 16) box(x + q, y + 78, 1.5, 40, 'rgba(0,0,0,0.16)'); box(x, y + 118, C, 10, '#8c8e8c'); void i; }); },
+    // 倉庫の 1 階：シャッター・通用口・無地の板をまぜ、上の外灯が壁とシャッターを照らす。下はコンクリートの腰壁（1 段 5.6m）
+    dock: (r) => { noise(r, 168, 0.03); for (let x = 0; x < S; x += 9) { box(x, 0, 3, S, 'rgba(0,0,0,0.15)'); box(x + 4, 0, 2, S, 'rgba(255,255,255,0.10)'); }
+      const pool = (x, y, R, k) => { const gr = m.createRadialGradient(x, y, 2, x, y, R); gr.addColorStop(0, `rgba(255,255,255,${k})`); gr.addColorStop(0.35, `rgba(255,255,255,${k * 0.42})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); m.save(); m.beginPath(); m.rect(x - 64, y - 6, C, 104); m.clip(); m.fillStyle = gr; m.fillRect(x - R, y - 6, 2 * R, R); m.restore(); };
+      each((x, y, i, j) => { box(x, y + C - 24, C, 24, '#8e8c86'); box(x, y + C - 24, C, 2, 'rgba(255,255,255,0.25)'); const t = '0012 1003 0310 2001'.split(' ')[j][i]; // 0 シャッター 1 2枚続き 2 通用口 3 板だけ
+        if (t < 2) { const c = ['#a6abae', '#8a98a2', '#9aa39a', '#b0aca2'][(i + j) % 4], q = t === '1' ? [[8, 52], [68, 52]] : [[16, 96]]; for (const [a, w] of q) { box(x + a - 3, y + 24, w + 6, C - 24, '#5c6064'); box(x + a, y + 34, w, C - 35, c); for (let b = y + 36; b < y + C - 2; b += 4) { box(x + a, b, w, 1.4, 'rgba(0,0,0,0.26)'); box(x + a, b + 1.4, w, 1, 'rgba(255,255,255,0.12)'); } box(x + a, y + C - 4, w, 3, '#5a5c5c'); } }
+        else if (t === '2') { box(x + 50, y + 74, 28, C - 75, '#6a7278'); box(x + 48, y + 72, 32, 2, '#c8cacc'); box(x + 72, y + 100, 3, 4, '#d8d8d0'); glass(r, x + 54, y + 80, 20, 14, { mull: 0, curtain: false, frame: '#888c90' }); }
+        else for (let b = 0; b < 3; b++) box(x + 40, y + 44 + b * 5, 48, 2, 'rgba(0,0,0,0.35)');
+        if (t !== '3') { pool(x + 64, y + 18, 86, 0.62); box(x + 57, y + 14, 14, 5, '#e8e8e0'); m.fillStyle = '#fff'; m.fillRect(x + 57, y + 15, 14, 4); } }); },
   };
   for (const [name, L] of Object.entries(LAYER)) {
     if (L < facadeDone || L >= upTo) continue;
