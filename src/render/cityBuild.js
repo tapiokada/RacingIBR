@@ -36,7 +36,7 @@ function classify(B, st, A, r, front) {
 // 実在データの建物：屋根（平ら／瓦）・実測の高さ・広さ・堅ろうかどうかから種類を決める（用途は推定）
 // 横浜：用途のデータがまだ無い建物の種類を、街の性格（業務・港・中華街・商店街）と大きさから決める。決められない物は null（下の共通の決め方へ）
 function classifyYoko(B, st, A, r, box) {
-  const { t, h, R } = B; if (R.use || B.kind || t === 9 || t === 2) return null; const flat = R.flat || t === 1, biz = st === 'office' || st === 'waterfront' || st === 'historic' || st === 'station';
+  const { t, h, R } = B; if (R.use === 11 && !B.kind && t !== 9 && t !== 2 && A > 60) return 'parking'; if (R.use || B.kind || t === 9 || t === 2) return null; const flat = R.flat || t === 1, biz = st === 'office' || st === 'waterfront' || st === 'historic' || st === 'station';
   if (st === 'port' && A > 40) return h < 34 && A > 260 ? (A > 800 || r < 0.6 || !flat ? 'ware' : 'factory') : h > 8 ? 'office' : A < 120 && !flat ? 'house' : 'plainOffice';
   // 資料で種類が決まらなかった建物（data/yoko_kinds.js に無い物）：高さ・広さ・細長さで決める。同じ所に並ぶ小さなビルだけ、壁の絵を 2 通りに
   const slab = box.W < 15 && box.L > box.W * 1.9 && A > 170, biz2 = biz || st === 'china' || st === 'shopping';
@@ -50,6 +50,14 @@ function classifyReal(B, st, A, r, box) {
 }
 // 棟の向き（実測）に合わせて、外接の長方形の長い向きを取り直す
 function alongRidge(o, a) { const c = Math.abs(o.ux * Math.cos(a) + o.uz * Math.sin(a)); const q = c > 0.7 ? o : { x: o.x, z: o.z, ux: -o.uz, uz: o.ux, L: o.W, W: o.L }; return q.ux * Math.cos(a) + q.uz * Math.sin(a) < 0 ? { ...q, ux: -q.ux, uz: -q.uz } : q; } // 向きの正負もそろえる（片流れの高い側）
+// 商業・ホールの大きな壁（窓を増やす根拠は無いので、質感と光だけ）：足元の石張りの帯、柱形、上の笠木の帯。道に面した壁は 1 階の庇の下を明るく、下から壁を照らす
+function bigWall(kit, B, E, base, h, tint) {
+  for (const e of E) { if (e.l < 6 || !e.road && e.l < 14) continue; const { a, b, l, nx, nz } = e, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l, C = kit.C, G = C.at('two', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2), P = (s, y, o) => [a[0] + tx * s + nx * o, y, a[1] + tz * s + nz * o], y0 = Math.max(base, kit.gnd((a[0] + b[0]) / 2 + nx, (a[1] + b[1]) / 2 + nz)), band = (g, s0, s1, lo, hi, o) => { g.quad(...P(s0, lo, o), ...P(s1, lo, o), ...P(s1, hi, o), ...P(s0, hi, o), nx, 0, nz); g.quad(...P(s0, hi, 0), ...P(s0, hi, o), ...P(s1, hi, o), ...P(s1, hi, 0), 0, 1, 0); };
+    const top = base + h, lo = e.road && h >= 8 ? y0 + 5.4 : y0 + 0.9; /* 道側は庇から上だけ（看板・入口・店にかからない） */ G.rgb(tint, 0.42); band(G, 0, l, base - 0.6, y0 + 0.9, 0.05); G.rgb(tint, 0.62); band(G, 0, l, top - 0.7, top, 0.12);
+    const n = Math.max(2, Math.round(l / 12)), d = l / n; for (let k = 0; k <= n; k++) { const s = Math.min(l - 0.45, Math.max(0.45, k * d)); G.rgb(tint, 0.8); band(G, s - 0.4, s + 0.4, lo, top - 0.7, 0.16); G.rgb(0x1a1c1e, 0.7); for (const q of [-1, 1]) G.quad(...P(s + q * 0.4, lo, 0), ...P(s + q * 0.4, lo, 0.16), ...P(s + q * 0.4, top - 0.7, 0.16), ...P(s + q * 0.4, top - 0.7, 0), tx * q, 0, tz * q); }
+    if (!e.road || h < 8) continue; const W = C.at('glow', a[0], a[1]), y = y0 + 5.15; G.rgb(0x54585c); band(G, 0.6, l - 0.6, y, y + 0.28, 0.42); G.quad(...P(0.6, y, 0), ...P(0.6, y, 0.42), ...P(l - 0.6, y, 0.42), ...P(l - 0.6, y, 0), 0, -1, 0); W.rgb(0xffdca8, 0.9); W.quad(...P(0.8, y - 0.1, 0.06), ...P(l - 0.8, y - 0.1, 0.06), ...P(l - 0.8, y, 0.06), ...P(0.8, y, 0.06), nx, 0, nz);
+  }
+}
 // 南横浜の壁の絵：道に面した長い壁に、妻側（小窓だけ）の絵を使わない
 function layerYoko(e, kind, h, m, r, r2, bx2, by) {
   switch (kind) {
@@ -77,7 +85,7 @@ export function buildCity(kit, list) {
     if (RL && RL.ridge != null) bx0 = alongRidge(bx0, RL.ridge); let h = B.h; const g = C.at(B.h > 17 ? 'bldT' : 'bld', B.cx, B.cz); g.e1 = Math.floor(r * 251);
     const box = RL ? bx0 : kind === 'house' || kind === 'apart' || kind === 'shophouse' || kind === 'factory' || kind === 'ware' || kind === 'shed' || kind === 'mansion' ? obb(P) : null, fill = box ? A / (box.L * box.W) : 0;
     let roof = 'flat'; if ((kind === 'house' || kind === 'apart') && fill > 0.8 && box.W < 14) roof = r2 < 0.42 ? 'gable' : r2 < 0.82 ? 'hip' : 'shed'; else if (kind === 'shed' && fill > 0.85) roof = 'shed'; else if (kind === 'factory' && fill > 0.82 && box.L > 14) roof = r2 < 0.55 || st === 'factory' ? 'saw' : 'gable'; else if (kind === 'ware' && fill > 0.82) roof = 'gable';
-    if (RL) roof = kind === 'brick' ? 'gable' : RL.flat ? 'flat' : fill < 0.86 ? 'inset' : RL.shape || (kind === 'factory' || kind === 'ware' || kind === 'apart' || box.L / box.W > 1.9 ? 'gable' : r2 < 0.5 ? 'gable' : 'hip'); // 屋根の形は実測
+    if (RL) roof = kind === 'brick' && (!yk || fill > 0.75) ? 'gable' : RL.flat ? 'flat' : fill < 0.86 ? 'inset' : RL.shape || (kind === 'factory' || kind === 'ware' || kind === 'apart' || box.L / box.W > 1.9 ? 'gable' : r2 < 0.5 ? 'gable' : 'hip'); // 屋根の形は実測
     if (RL) { if (roof !== 'flat') h = Math.max(2.4, h - (RL.rise || 1.2)); } else { if (kind === 'house' && h < 6) h = 5.6; if (roof !== 'flat' && kind === 'house') h -= 1.1; }
     const tint = RL && (kind === 'house' || kind === 'shophouse' || kind === 'apart') ? pick(CALM, r2) : pick(TINT[{ house: 'house', shophouse: 'tile', apart: 'house', shed: 'metal', ware: 'metal', factory: 'factory', plainOffice: 'office' }[kind] || kind] || TINT.office, r2 * 0.6 + r * 0.4); g.rgb(tint, 0.82 + r * 0.25);
     // 面ごとの層。マンション・アパートはベランダ側（南寄りの長い面）と廊下側（反対）
@@ -91,6 +99,7 @@ export function buildCity(kit, list) {
       const { a, b, l, nx, nz } = e, ln = l < 1.5 ? 'plain' : layerOf(e), c = CELL[ln], bays = Math.max(1, Math.round(l / c[0])), fl = Math.max(1, RL ? Math.ceil(h / c[1] - 0.32) : Math.round(h / c[1])), u0 = Math.floor(hash(a[0], a[1]) * 60) * 4 + (ln === 'side' ? 1 : 0); g.e0 = LAYER[ln]; g.e2 = Math.min(255, ln === 'corridor' ? 235 : (ln === 'side' || ln === 'sideY') && kind !== 'house' ? lit * 0.6 : lit); e.ln = ln;
       g.quad(a[0], base - (kind === 'house' ? 0.5 : 0.8), a[1], b[0], base - (kind === 'house' ? 0.5 : 0.8), b[1], b[0], base + h, b[1], a[0], base + h, a[1], nx, 0, nz, u0, 0, u0 + bays, fl, 0, h);
     }
+    if (yk && (kind === 'hall' || kind === 'mall' || kind === 'store') && h > 6) bigWall(kit, B, E, base, h, tint);
     if (front && !RL) { const W = kind === 'ware' || kind === 'factory' || kind === 'shed'; for (const e of E) if (W ? e.road : e.ln === 'side') wallFit(kit, B, e, kind, base, h, tint, r); }
     // 屋根
     const top = base + h; g.e2 = 0; const flat = (y, dark) => { let T; if (m === 4 && fill4(P)) T = [[0, 1, 2], [0, 2, 3]]; else try { T = THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), []); } catch { T = []; } g.e0 = LAYER.plain; g.rgb(dark, RL ? 1.7 : 1); g.need(m, T.length * 3); const k = g.n; for (const p of P) g.v(p[0], y, p[1], 0, 1, 0, p[0] * 0.25, p[1] * 0.25, 255); for (const t of T) g.i3(k + t[0], k + t[2], k + t[1]); };

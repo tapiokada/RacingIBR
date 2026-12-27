@@ -102,7 +102,7 @@ function drawFacade(upTo) {
     // ホテル：同じ窓が規則正しく並ぶ。カーテンの奥の暖かい明かり
     hotel: (r) => { noise(r, 178, 0.02); each((x, y) => { box(x, y + C - 4, C, 4, 'rgba(0,0,0,0.10)'); box(x + 14, y + 18, 100, 92, 'rgba(0,0,0,0.12)'); glass(r, x + 20, y + 24, 88, 78, { mull: r() < 0.5 ? 1 : 0, frame: '#7a7468' }); box(x + 14, y + 108, 100, 4, 'rgba(255,255,255,0.3)'); }); },
     // 商業・劇場・展示場・体育館など、窓の少ない大きな壁：大判のパネルと目地、所どころに横長の窓
-    panel: (r) => { noise(r, 182, 0.018); each((x, y, i, j) => { const v = (r() - 0.5) * 0.09; box(x, y, C, C, v > 0 ? `rgba(255,255,255,${v})` : `rgba(0,0,0,${-v})`); box(x, y + C - 2, C, 2, 'rgba(0,0,0,0.24)'); box(x + C - 2, y, 2, C, 'rgba(0,0,0,0.24)'); box(x, y + 63, C, 1, 'rgba(0,0,0,0.12)'); if (j === 2 && i < 3) glass(r, x, y + 44, C, 40, { mull: 3, curtain: false, frame: '#8c9094' }); }); },
+    panel: (r) => { noise(r, 182, 0.03); each((x, y, i, j) => { const v = (r() - 0.5) * 0.2; box(x, y, C, C, v > 0 ? `rgba(255,255,255,${v})` : `rgba(0,0,0,${-v})`); box(x, y + C - 2, C, 2, 'rgba(0,0,0,0.24)'); box(x + C - 2, y, 2, C, 'rgba(0,0,0,0.24)'); box(x, y + C - 4, C, 2, 'rgba(255,255,255,0.28)'); box(x + 2, y, 1, C, 'rgba(255,255,255,0.22)'); for (const q of [42, 85]) { box(x, y + q, C, 1, 'rgba(0,0,0,0.16)'); box(x, y + q + 1, C, 1, 'rgba(255,255,255,0.12)'); } for (let q = 0; q < 5; q++) { const a = r() * 124, l = 18 + r() * 70; box(x + a, y, 1 + r() * 2.5, l, 'rgba(20,20,24,0.07)'); } if (i % 2) box(x + C - 9, y, 7, C, 'rgba(0,0,0,0.10)'); if (j === 2 && i < 3) glass(r, x, y + 44, C, 40, { mull: 3, curtain: false, frame: '#8c9094' }); }); },
   };
   for (const [name, L] of Object.entries(LAYER)) {
     if (L < facadeDone || L >= upTo) continue;
