@@ -55,6 +55,7 @@ export class Game {
     this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.antialias !== false, powerPreference: 'high-performance' });
     this.cap = new FrameCap(); this.perf = new PerfMon(); this.cull = new ViewCull(); this.recover = 0; // 処理の軽減・固まったときの記録（perf.js）
     this.renderer.setPixelRatio(this.pixelRatio());
+    this.perf.startTick(this.renderer.getContext()); this.perf.env = () => this.perfEnv();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -68,6 +69,7 @@ export class Game {
     this.overlay = el('div', { class: 'fade-overlay' }, el('div', { class: 'load-text' }, '読み込み中…'), this.overlayTip);
     container.appendChild(this.overlay);
     this.input = new Input(this.settings);
+    this.input.onTrouble = (kind, ms) => this.perf.key(kind, ms);
     this.audio = new AudioSys(this.settings);
     this.worlds = {};
     this.setArea('west');
@@ -182,15 +184,22 @@ export class Game {
       console.error(e);
     }
     this.input.endFrame();
+    if (run) this.perf.drawn();
     if (this.perf.prev) { this.perf.prev.js = t1 - now; this.perf.prev.draw = t2 - t1; }
     if (this.fpsBox && now > (this.fpsAt || 0)) { this.fpsAt = now + 500; this.fpsBox.textContent = `${this.perf.fps.toFixed(0)} fps　計算 ${(t1 - now).toFixed(1)}ms　描画 ${(t2 - t1).toFixed(1)}ms　固まり ${this.perf.list.length}回`; }
     requestAnimationFrame(() => this.loop());
   }
 
+  // 記録に添える、この PC の画面と設定
+  perfEnv() {
+    const gl = this.renderer.getContext(), c = this.renderer.domElement, s = this.settings, x = gl.getExtension('WEBGL_debug_renderer_info');
+    return `画面 ${c.width}×${c.height}・解像度${Math.round((s.resScale || 1) * 100)}%・FPS上限${s.fpsCap || 'なし'}・景色${s.viewDist || '全部'}・煙${s.fxLevel}・縁${s.antialias !== false ? 'なめらか' : 'OFF'}・鏡${s.mirror ? 'ON' : 'OFF'}・描画の装置 ${x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : '不明'}`;
+  }
+
   // 固まった理由の手がかり（このフレームの始めの値）
   perfInfo(run) {
     const i = this.renderer.info, m = performance.memory;
-    return { js: 0, draw: 0, tex: i.memory.textures, geo: i.memory.geometries, prog: i.programs?.length || 0, heap: m ? m.usedJSHeapSize : null, bgm: this.audio.bgmTime?.() ?? null, where: run ? this.mode.test?.id || this.mode.constructor.name : '' };
+    return { js: 0, draw: 0, tex: i.memory.textures, geo: i.memory.geometries, prog: i.programs?.length || 0, heap: m ? m.usedJSHeapSize : null, bgm: this.audio.bgmTime?.() ?? null, pos: run ? `(${Math.round(this.rig.camera.position.x)},${Math.round(this.rig.camera.position.z)})` : '', where: run ? this.mode.test?.id || this.mode.constructor.name : '' };
   }
 
   // テスト用：描画せずにシミュレーションを進める
