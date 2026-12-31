@@ -409,6 +409,7 @@ export class CityKit {
     this.runs = []; this.arcs = []; const N = []; PL.forEach(([A, r], k) => { const P = out[k] || [r.V]; for (const V of P) { let l = 0; for (let i = 1; i < V.length; i++) l += Math.hypot(V[i].x - V[i - 1].x, V[i].z - V[i - 1].z); if (out[k] && l < 0.4) continue; const o = out[k] ? { ...r, V } : r; N.push([A, o]); } });
     G.clear(); PL.length = 0; want = new Set(); HB.fill(0); for (const n of N) { PL.push(n); for (const e of [n[1].V[0], n[1].V.at(-1)]) { const u = Math.floor(e.x / S), v = Math.floor(e.z / S); want.add(u * 65536 + v); HB[hb(u, v)] = -1; } } for (let k = 0; k < PL.length; k++) cells(k, put); // 端をとなりの線に合わせる
     for (let k = 0; k < PL.length; k++) { const V = PL[k][1].V; for (const e of [V[0], V.at(-1)]) { let bd = 0.7, b = null; each(e, k, (o, d, l, c, x, z, y, m, in1) => { if ((l < bd && c > 0.2) || (!b && !in1 && l < 1.8 && c > 0.8)) { bd = l; b = [x, z, y]; } }); /* 端どうしの短いすき間もつなぐ */ if (b && bd > 0.005) { if (!e.m) { e.ox = e.x; e.oz = e.z; e.m = 0.001; } e.x = b[0]; e.z = b[1]; e.y = b[2]; } } }
+    for (const [, { V }] of PL) for (const q of [0, 1]) while (V.length > 2) { const i = q ? V.length - 1 : 0, d = q ? -1 : 1, a = V[i], b = V[i + d], c = V[i + 2 * d], l = Math.hypot(b.x - a.x, b.z - a.z); if (l < 0.02 || (b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z) < 0.3 * l * Math.hypot(c.x - b.x, c.z - b.z)) V.splice(i + d, 1); else break; } // 端を寄せた分だけ行き過ぎた点（折り返し）を除く
     for (const [, r] of PL) (r.L ? this.runs : this.arcs).push(r);
   }
   drawSides() {
