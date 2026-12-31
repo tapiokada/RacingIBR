@@ -11,6 +11,7 @@ A = struct.unpack('<%di' % (len(base64.b64decode(N['buildings']['data'])) // 4),
 while i < len(A): n = A[i + 3]; BL.append(Polygon([(A[i + 4 + 2 * j] / 10, A[i + 5 + 2 * j] / 10) for j in range(n)]) if n > 2 else Point(0, 0)); i += 4 + 2 * n
 BL = [b if b.is_valid else b.buffer(0) for b in BL]; TB = STRtree(BL)
 ED = [LineString([e[:2], e[2:4]]) for e in json.load(open(EF)) if e[4] <= 2 and H(e[0] - e[2], e[1] - e[3]) > .05]; TE = STRtree(ED)
+IS = [Polygon(q) for q in json.load(open(__file__.rsplit('/', 1)[0] + '/yoko_net.json')).get('islands', [])]  # 交差点の中の実物の島（道路縁の実測と航空写真で確かめた形）：埋めない
 MD = [LineString([q[:2] for q in M]) for M in N['medians'] if len(M) > 1]; TM = STRtree(MD)
 SG, up = [], []
 for R in N['roads']:
@@ -40,6 +41,7 @@ for ids in C.values():
             if c.is_empty or c.area < .25 or c.area > 160 or pt.distance(c) > 24 or c.distance(win.boundary) < .5: continue
             z = c.buffer(-.4)
             if not z.is_empty and sum(e.intersection(z).length for e in edge if e.intersects(z)) > .8: continue
+            if any(q.intersection(c).area > .3 for q in IS): continue
             if any(b.intersection(c).area > .6 for b in blk if b.intersects(c)) or any(m.intersects(c.buffer(.3)) for m in md) or (ov is not None and ov.intersects(c)): continue
             got.append((r, c)); V = V.union(c.buffer(.006))
     for r, c in got:
