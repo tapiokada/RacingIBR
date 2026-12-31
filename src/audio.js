@@ -78,11 +78,10 @@ export class AudioSys {
     if (!name) return;
     let a = this.tracks[name];
     if (!a) {
-      a = new Audio(BGM[name]);
-      a.loop = true; a.volume = 0;
+      a = this.newTrack(name);
       this.tracks[name] = a;
     }
-    a.currentTime = 0;
+    if (a.readyState) a.currentTime = 0;
     const p = a.play();
     if (p && p.catch) p.catch(() => { this.pending = name; this.current = null; });
     this.fade(a, this.settings.bgm, 900, false);
@@ -98,6 +97,24 @@ export class AudioSys {
     };
     tick();
   }
+
+  // 曲は2つ用意し、終わる少し前にもう1つ（頭で待たせてある）へつなぐ。1つを頭へ巻き戻してくり返す（loop）と、
+  // その瞬間に読み込みと解読のやり直しが起きる（ライセンス試験の曲は 1分55秒ごと）
+  newTrack(name) { const a = new Audio(BGM[name]); a.preload = 'auto'; a.volume = 0; return a; }
+  update() {
+    const n = this.current, a = n && this.tracks[n];
+    if (!a || a.paused && !a.ended || !(a.duration > 0)) return;
+    const left = a.duration - a.currentTime, S = (this.spare ||= {});
+    if (left < 20 && !S[n]) S[n] = this.newTrack(n);
+    if (left > 0.08 && !a.ended) return;
+    const b = S[n]; if (!b) return;
+    b.volume = a.volume; this.tracks[n] = b; S[n] = a;
+    b.play()?.catch?.(() => {});
+    setTimeout(() => { if (this.tracks[n] !== a) { a.pause(); a.currentTime = 0; } }, 400); // 次の出番のために頭へ戻しておく
+  }
+
+  // 曲の今の位置[s]（固まったときの記録用）
+  bgmTime() { const a = this.current && this.tracks[this.current]; return a && !a.paused ? a.currentTime : null; }
 
   setBgmVolume(v) {
     this.settings.bgm = v;

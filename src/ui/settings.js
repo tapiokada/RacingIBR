@@ -5,6 +5,7 @@ import { ACTIONS, DEFAULT_SETTINGS, keyLabel, saveSettings, PAD_RSTICK, padButto
 import { AI_LEVELS, AI_LEVEL_NAME, setAiLevel } from '../ai.js';
 import { setMapUp, setLegendMode } from './hud.js';
 import { setRadarOn, radarSetting } from './radar.js';
+import { FPS_CAPS, RES_SCALES, VIEW_DISTS, VIEW_NAMES_D, FX_LEVELS, FX_NAMES, PERF_KEYS, PERF_PRESETS, perfPreset } from '../perf.js';
 import { DIFFS, DIFF_IDS, applyDiff, diffOf } from '../data/difficulty.js';
 
 export function openSettings(game, onClose) {
@@ -163,6 +164,25 @@ export function openSettings(game, onClose) {
     opt('レース規則（本編のレース）', () => ({ off: 'オフ', std: '標準（走路外4回目・接触 +5秒）', strict: '厳格（走路外2回目から・接触 +10秒）' })[s.raceRules ?? 'std'], () => { const L = ['off', 'std', 'strict']; s.raceRules = L[(L.indexOf(s.raceRules ?? 'std') + 1) % 3]; });
     opt('AIレベル', () => AI_LEVEL_NAME[s.aiLevel || 'mid'], () => { s.aiLevel = AI_LEVELS[(AI_LEVELS.indexOf(s.aiLevel || 'mid') + 1) % AI_LEVELS.length]; setAiLevel(s.aiLevel); });
     list.appendChild(el('div', { class: 'hint' }, '初級：アクセル・ブレーキを控えめに踏み、走行ラインも揺らぐ。中級：標準。上級：サーキットで道幅をいっぱいに使うアウト・イン・アウトのライン（最小曲率ライン）で、コーナーを速く抜ける（首都高・街・峠・ニュル北コースは中級と同じ）。※次のレース・走行の開始から反映。'));
+    // 処理の軽減（perf.js）：性能の低い PC 向け
+    list.appendChild(el('div', { class: 'key-sep' }, '処理の軽減（動きが重いとき）'));
+    {
+      const cyc = (label, key, L, name) => opt(label, () => name(s[key] ?? PERF_KEYS[key]), () => { s[key] = L[(L.indexOf(s[key] ?? PERF_KEYS[key]) + 1) % L.length]; game.applyPerf(); setTimeout(build, 0); });
+      opt('まとめて選ぶ', () => perfPreset(s)?.name || 'カスタム', () => { const i = PERF_PRESETS.indexOf(perfPreset(s)); Object.assign(s, PERF_PRESETS[(i + 1) % PERF_PRESETS.length].set); game.applyPerf(); setTimeout(build, 0); });
+      list.appendChild(el('div', { class: 'hint' }, '標準：きれいさ優先。軽い：60fps・解像度 70%・遠くは 1.2km まで。とても軽い：30fps・解像度 55%・遠くは 600m まで・煙なし。下の項目は1つずつ変えられます。車の走り（物理）とタイムは、どれを選んでも変わりません'));
+      cyc('FPS の上限', 'fpsCap', FPS_CAPS, (v) => (v ? `${v} fps` : 'なし（画面に合わせる）'));
+      list.appendChild(el('div', { class: 'hint' }, '下げると、描く回数が減って発熱と負荷が下がります。速さがばらつくときは、余裕をもって保てる値に固定すると操作しやすくなります'));
+      cyc('解像度', 'resScale', RES_SCALES, (v) => `${Math.round(v * 100)}%`);
+      cyc('遠くの景色', 'viewDist', VIEW_DISTS, (v) => VIEW_NAMES_D[v]);
+      cyc('煙・火花・タイヤの跡', 'fxLevel', FX_LEVELS, (v) => FX_NAMES[v]);
+      cyc('輪郭のなめらかさ', 'antialias', [true, false], (v) => `${v ? 'ON' : 'OFF'}（次に起動したときから）`);
+      list.appendChild(el('div', { class: 'hint' }, 'いちばん効くのは「解像度」です（文字や計器の細かさは変わりません）。バックミラーを消すのも効きます'));
+      opt('FPS の表示', () => (s.showFps ? 'ON' : 'OFF'), () => { s.showFps = !s.showFps; game.applyPerf(); });
+      const log = el('div', { class: 'hint perf-log' }, '');
+      opt('固まりの記録', () => `${game.perf?.list.length || 0}回（Enter で内容を表示してコピー）`, () => { const t = (game.perf?.report() || []).join('\n'); log.textContent = t; navigator.clipboard?.writeText(t).catch(() => {}); });
+      list.appendChild(log);
+      list.appendChild(el('div', { class: 'hint' }, '走行中に画面が 0.12秒より長く止まったときを、理由の手がかりと一緒に残しています（ゲームを閉じると消えます。外へは送りません）。止まることが続くときは、この内容を伝えてもらえると原因を絞れます'));
+    }
     list.appendChild(el('div', { class: 'key-sep' }, '画面'));
     {
       const lbl = el('span', { class: 'key-val' }, `${Math.round(s.brightness * 100)}%`);

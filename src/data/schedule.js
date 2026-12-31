@@ -107,8 +107,8 @@ export const FIXED = {
 // 選べる行動。where：jp（日本）/ de（ドイツ）。drive：実際に走る（週を終えるのは自分で。race は1戦で終わる）
 export const ACTIONS = [
   { id: 'race', where: ['jp'], drive: true, name: '公式レースに出る', sub: 'サーキットレース・耐久レースに1戦（レース仕様の 86）。スポンサーの支援金・クラウドファンディングの支援者・賞金。レースが終わると週が終わる（チームのドライバー：バトル +1・安定性 +1）' },
-  { id: 'license', where: ['jp'], drive: true, name: 'ライセンス試験（国内）', sub: '国際C-C・耐久レース模擬訓練（国内）の試験をこの週のあいだ何度でも。ポーズメニューの「スケジュール」で週を終える（チームのドライバー：安定性 +1・管理能力 +1）', stages: ['B', 'A', 'IC', 'E'] },
-  { id: 'license_de', where: ['de'], drive: true, name: 'ライセンス試験（ニュル）', sub: 'ニュル走行適性試験・DMSB Permit の試験をこの週のあいだ何度でも（チームのドライバー：安定性 +1・管理能力 +1）', stages: ['N', 'DPN'] },
+  { id: 'license', where: ['jp'], drive: true, name: 'ライセンス試験（国内）', sub: '国際C-C・耐久レース模擬訓練（国内）の試験を受ける。1つの試験に挑戦できるのは週に6回まで（難易度スタンダード。リアルは3回、ビギナーは何度でも。筆記は限りなし）。ポーズメニューの「スケジュール」で週を終える（チームのドライバー：安定性 +1・管理能力 +1）', stages: ['B', 'A', 'IC', 'E'] },
+  { id: 'license_de', where: ['de'], drive: true, name: 'ライセンス試験（ニュル）', sub: 'ニュル走行適性試験・DMSB Permit の試験を受ける。1つの試験に挑戦できるのは週に6回まで（難易度スタンダード。リアルは3回、ビギナーは何度でも。筆記は限りなし）（チームのドライバー：安定性 +1・管理能力 +1）', stages: ['N', 'DPN'] },
   { id: 'practice', where: ['de'], drive: true, name: '北コースで練習走行', sub: 'ツーリステンファーテンで北コースを流す（ドイツ人ドライバーと SP バトル）。ノアも一緒に走る（ノアの練習 +0.5）（チームのドライバー：スピード +2）' },
   { id: 'sales', where: ['jp'], name: 'スポンサー営業', sub: `契約中のスポンサーを回ってイベント出演（1社ごとに1戦ぶんの支援金の ${SALES_K * 100}%。契約の残りも1戦ぶん減る）。新しいオファーが来ることも` },
   { id: 'cf', where: ['jp', 'de'], name: 'クラウドファンディングの広報', sub: '動画・SNS・イベントで支援を募る（ドイツからの現地レポートは反響が大きい）。4週ぶん広報すると、その弾を締めて参戦資金へ（3弾とも終えた後は、グッズ・ファンイベントの収入）' },
@@ -399,6 +399,13 @@ export function scheduleTestLock(st, test) {
   const lim = weekTries(st, test);
   if (lim.max !== Infinity && lim.used >= lim.max) return `この週の挑戦は ${lim.max}回まで（難易度：${diffOf(st).name}）。次の週にもう一度`;
   return false;
+}
+// 画面に出す挑戦回数：{ used, max, left }。限りが無いとき（シーズンの外・筆記・ビギナー・タイトルからの再挑戦）は null
+export function triesInfo(st, test) {
+  const S = st?.sched;
+  if (!S || S.state !== 'season' || st._ch || test.kind === 'quiz' || scheduleTestLock0(st, test)) return null;
+  const { max, used } = weekTries(st, test);
+  return max === Infinity ? null : { max, used, left: Math.max(0, max - used) };
 }
 export function weekTries(st, test) {
   const S = st.sched, D = diffOf(st), max = ['NLS', '24H'].includes(test.stage) ? D.tries.long : D.tries.short;

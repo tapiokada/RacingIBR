@@ -33,6 +33,8 @@ export const DEFAULT_SETTINGS = {
   keySteer: 'smooth', // キーのハンドル（smooth なめらか：押している間に少しずつ切れる / quick すばやい：押すとすぐ上限まで）
   defaultsRev: 2,
   keysRev: 1,
+  // 処理の軽減（perf.js の PERF_KEYS。標準はすべて「軽くしない」）
+  fpsCap: 0, resScale: 1, viewDist: 0, fxLevel: 'full', antialias: true, showFps: false,
   brightness: 1.0,
   hudScale: 1.3, // HUD の大きさ（1.0 / 1.15 / 1.3 / 1.5 / 1.7）
   raceRules: 'std', // 本編のレース規則（off オフ / std 標準 / strict 厳格。A5）
@@ -221,7 +223,8 @@ export class Input {
       if (!this.down.has(e.code)) this.pressed.add(e.code);
       this.down.add(e.code);
       for (const l of this.listeners) l(e);
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+      // 走行に使うキーで、ブラウザの機能（ページ内検索・スクロールなど）へ移って操作が効かなくなるのを防ぐ
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code) || (!e.ctrlKey && !e.altKey && !e.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') && this.isMapped(e.code))) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => { this.down.delete(e.code); });
     window.addEventListener('blur', () => this.down.clear());
@@ -348,6 +351,7 @@ export class Input {
     setTimeout(() => d.remove(), 4200);
   }
   onKey(fn) { this.listeners.push(fn); return () => { this.listeners = this.listeners.filter((x) => x !== fn); }; }
+  isMapped(code) { const s = this.settings; return Object.values(s.keys || {}).includes(code) || Object.values(s.keys2 || {}).includes(code); }
   key(action) { return this.settings.keys[action]; }
   key2(action) { return this.settings.keys2?.[action] || ''; }
   held(action) { const k2 = this.key2(action); return this.down.has(this.key(action)) || (!!k2 && this.down.has(k2)) || this.padHeld.has(action); }

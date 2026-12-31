@@ -243,7 +243,9 @@ export class DriveSession {
     const p = this.player;
     if (p?.fxDv && !p.sleep) this.game.rig?.bump?.(p.fxDv);
     const fx = carFxOf(this.game.world);
-    if (fx) fx.update(dt, this.entries, this.game.rig?.camera);
+    const lv = this.game.settings.fxLevel; // 処理の軽減：煙・火花（low：自分の車だけ、off：出さない）
+    if (fx && fx.enabled !== (lv !== 'off')) fx.setEnabled(lv !== 'off');
+    if (fx) fx.update(dt, lv === 'low' ? this.entries.filter((e) => e.isPlayer) : this.entries, this.game.rig?.camera);
   }
 
   // 走行ラインのアシスト（共通設定 lineAssist）：コースのある走行（path）だけ。設定を切り替えたらその場で出し入れ

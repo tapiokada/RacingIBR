@@ -34,12 +34,25 @@ export function rivalMapColor(st, id) {
   return MAP_COLORS.fresh;
 }
 
+// 文字の枠（左上・右上）：同じ中身なら作り直さず、変わるときも 1/20 秒に1回まで。毎フレーム作り直すと、
+// 文字の並べ直しとメモリのごみで、長い走行（N-11 など）で引っかかる元になる
+const HTML_MS = 50;
+export function cachedHtml(node) {
+  const D = typeof Element !== 'undefined' && Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  if (!D) return () => {};
+  let last = null, want = null, at = 0;
+  const put = (now) => { last = want; at = now; D.set.call(node, want); };
+  Object.defineProperty(node, 'innerHTML', { configurable: true, get: () => D.get.call(node), set: (v) => { v = String(v); if (v === want && v === last) return; want = v; const now = performance.now(); if (v === '' || last === null || last === '' || now - at >= HTML_MS) put(now); } });
+  return () => { if (want !== last) { const now = performance.now(); if (now - at >= HTML_MS) put(now); } };
+}
+
 export class Hud {
   constructor(parent) {
     this.root = el('div', { class: 'hud' });
     this.tl = el('div', { class: 'hud-tl' });
     this.tc = el('div', { class: 'hud-tc' });
     this.tr = el('div', { class: 'hud-tr' });
+    this.flushHtml = [this.tl, this.tc, this.tr].map(cachedHtml);
     this.msg = el('div', { class: 'hud-msg' });
     this.sub = el('div', { class: 'hud-submsg' });
     this.prompt = el('div', { class: 'hud-prompt' });
@@ -93,6 +106,7 @@ export class Hud {
   }
 
   update(dt) {
+    for (const f of this.flushHtml) f();
     this.updateLegend(dt);
     if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) { this.msg.textContent = ''; this.sub.textContent = ''; } }
   }
@@ -269,6 +283,22 @@ export class Hud {
     const px = centered ? self.x : this.mapBounds.cx, pz = centered ? self.z : this.mapBounds.cz; // 画面の中心に来る点
     const cr = Math.cos(rot), sr = Math.sin(rot);
     const P = (x, z) => { const dx = (x - px) * sc, dy = (z - pz) * sc; return [W / 2 + dx * cr - dy * sr, H / 2 + dx * sr + dy * cr]; };
+    // コースの線：画面で 1.5px 進むごとに1点、見えている所だけ。全部の点（ニュルは 25km で 1万点あまり）を毎フレーム描くと重い
+    const line = (C, from = -1, to = 1e9) => {
+      const st = Math.max(1, Math.round(1.5 / (sc * (C.length / C.n)))), M = 40;
+      c.beginPath();
+      let pen = false;
+      for (let q = 0; ; q += st) {
+        const end = q >= C.n, i = end ? (C.open ? C.n - 1 : 0) : q;
+        if (C.open && (C.s[i] < from || C.s[i] > to)) { if (end) break; continue; }
+        const dx = (C.x[i] - px) * sc, dy = (C.z[i] - pz) * sc, x = W / 2 + dx * cr - dy * sr, y = H / 2 + dx * sr + dy * cr;
+        if (x < -M || x > W + M || y < -M || y > H + M) pen = false;
+        else if (pen) c.lineTo(x, y);
+        else { c.moveTo(x, y); pen = true; }
+        if (end) break;
+      }
+      c.stroke();
+    };
     c.save();
     c.beginPath(); c.roundRect(0, 0, W, H, 14); c.clip();
     const lw = centered ? Math.max(4, 9 * sc) : 4; // 拡大時は実際の道幅に近い太さ
@@ -305,12 +335,7 @@ export class Hud {
     } else if (this.course && this.course.open) {
       // 片道の峠コース：道全体を薄く、計測区間を明るく。■スタート ◆ゴール
       const C = this.course;
-      const seg = (from, to, style, w) => {
-        c.strokeStyle = style; c.lineWidth = w; c.beginPath();
-        let first = true;
-        for (let i = 0; i < C.n; i += 3) { if (C.s[i] < from || C.s[i] > to) continue; const [x, y] = P(C.x[i], C.z[i]); first ? c.moveTo(x, y) : c.lineTo(x, y); first = false; }
-        c.stroke();
-      };
+      const seg = (from, to, style, w) => { c.strokeStyle = style; c.lineWidth = w; line(C, from, to); };
       seg(0, C.length, 'rgba(140,160,200,0.45)', lw * 0.75);
       seg(C.startS, C.finishS, 'rgba(200,220,255,0.95)', lw);
       const a = C.posAt(C.startS), b = C.posAt(C.finishS);
@@ -319,9 +344,7 @@ export class Hud {
       c.fillStyle = '#ffd23f'; c.beginPath(); c.moveTo(fx, fy - 6); c.lineTo(fx + 6, fy); c.lineTo(fx, fy + 6); c.lineTo(fx - 6, fy); c.closePath(); c.fill();
     } else if (this.course) {
       c.strokeStyle = 'rgba(200,220,255,0.85)'; c.lineWidth = lw;
-      c.beginPath();
-      for (let i = 0; i <= this.course.n; i++) { const k = i % this.course.n; const [x, y] = P(this.course.x[k], this.course.z[k]); i ? c.lineTo(x, y) : c.moveTo(x, y); }
-      c.stroke();
+      line(this.course);
       if (this.mapWide) { // 狭いコース：追い抜ける広い所を黄色で
         const C = this.course; c.strokeStyle = '#ffe14a'; c.lineWidth = lw * 1.5;
         for (const Z of this.mapWide) { c.beginPath(); let first = true; for (let d = 0; d <= Z.len; d += 6) { const q = C.posAt((Z.s + d) % C.length), [x, y] = P(q.x, q.z); first ? c.moveTo(x, y) : c.lineTo(x, y); first = false; } c.stroke(); }

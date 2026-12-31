@@ -5,7 +5,8 @@
 // 記録は story.licenses（セーブは各エリアの GS。ほかの記録と同じ）
 import { tuneSpecFn, tuneTest } from '../data/tune86.js';
 import { newCond, drainStamina, restStamina, fatigueFilter, hitDamage, repairDamage, applyDamage, condText } from '../physics/driver.js';
-import { scheduleTestLock } from '../data/schedule.js';
+import { scheduleTestLock, triesInfo } from '../data/schedule.js';
+import { triesText, triesBox } from '../ui/tries.js';
 import { h24EvoResult } from './scheduleui.js';
 import { evoTimeline, evoAwards, evoResume } from '../data/schedule.js';
 import { noaRemark } from '../data/storyparts.js';
@@ -224,7 +225,7 @@ export function openLicenseCenter(g, ctx) {
       const r = testRec(st, t.id);
       return {
         label: `${t.id}　${t.name}　${medalText(r?.medal, r?.exempt)}`,
-        sub: `${KIND_NAME[t.kind]}：${t.pass}${r?.best != null ? `　自己ベスト ${fmtBest(t, r)}` : ''}${r?.tries ? `　挑戦${r.tries}回` : ''}`,
+        sub: `${KIND_NAME[t.kind]}：${t.pass}${r?.best != null ? `　自己ベスト ${fmtBest(t, r)}` : ''}${r?.tries ? `　挑戦 通算${r.tries}回` : ''}${ctx.challenge || !triesText(st, t) ? '' : `　【${triesText(st, t)}】`}`,
         action: () => brief(t.id),
       };
     });
@@ -245,6 +246,7 @@ export function openLicenseCenter(g, ctx) {
         t.gridFrom ? el('tr', {}, el('th', {}, 'グリッド'), el('td', {}, testRec(st, t.gridFrom)?.medal ? `クラス ${gridOf(st, t)}番手（${t.gridFrom} 予選の自己ベスト ${fmtBest(TEST_BY_ID[t.gridFrom], testRec(st, t.gridFrom))}）` : `クラス ${t.grid.me}番手（${t.gridFrom} 予選に合格すると、そのタイムで決まります）`)) : null,
         el('tr', {}, el('th', {}, '記録'), el('td', {}, r?.exempt && !r.medal ? '免除（走行会・レースの記録）　' : '', r?.best != null ? `自己ベスト ${fmtBest(t, r)}${r.oldBest != null && !bestOld(t, r) ? `（旧ルールの記録 ${fmtMedalValue(t, r.oldBest)}）` : ''}　` : '', r?.medal ? medalBadge(r.medal) : '', r?.tries ? `　挑戦 ${r.tries}回・合格 ${r.passes}回` : r?.exempt ? '' : '未挑戦')),
         t.exemptBy ? el('tr', {}, el('th', {}, '免除'), el('td', {}, `走行会・サーキットレースでノーマル ${CARS[LICENSE_CAR].name} の筑波のベストが ${fmtMedalValue(t, t.medal.bronze)} 以内なら免除`)) : null),
+      ctx.challenge ? null : triesBox(st, t),
       t.kind === 'race' ? el('div', { class: 'hint' }, 'ペナルティ：フライング・走路外走行（4輪とも白線の外。3回までは警告）・自分から当てた接触。ペナルティが1つでもあれば、その時点で失格（不合格）') : t.raceRules ? el('div', { class: 'hint' }, `失格：重大な接触（自分の責任で強く当てた）・壁に強く当たった・規則違反（Code 60・黄旗・青旗）・リセット。軽い接触・壁に触れた・走路外走行は警告（${t.warnMax ?? 4}回まで）。ピットロードの入口はコース右側（給油・タイヤ・ドライバー交代）`) : t.pits ? el('div', { class: 'hint' }, '失格になる行為：コースアウト（4輪とも白線の外）・壁や他車との接触・リセット。ピットロードの入口はコース右側（最終コーナーの先）。ボックスで止まると作業を選べます') : t.kind !== 'quiz' ? el('div', { class: 'hint' }, '失格になる行為：コースアウト（4輪とも白線の外）・壁や他車との接触・リセット。いつでもポーズメニューからやり直せます') : null,
     ];
     const items = [];
@@ -494,7 +496,8 @@ export class LicenseTestMode {
     this.t = 0; this.state = 'count';
     // スタンディングスタート：3・2・1 の代わりにスタートシグナル（試験の中で 5つの赤ランプ）
     this.countdown = T.kind === 'start' ? { t: 0, update: (dt) => { if ((this.countdown.t += dt) > 1.2 && this.state === 'count') this.go(); } } : new Countdown(g, this.hud, () => this.go());
-    this.hud.flash(`${T.id} ${T.name}`, 2.6, T.pass);
+    { const I = triesInfo(g.story, T); this.triesTxt = I ? `　今週 ${Math.min(I.max, I.used + 1)}/${I.max}回目の挑戦` : ''; }
+    this.hud.flash(`${T.id} ${T.name}`, 2.6, `${T.pass}${this.triesTxt}`);
   }
 
   // パイロン・停止枠・看板・ピットボックス・旗の位置
@@ -819,9 +822,10 @@ export class LicenseTestMode {
     if (car.rt && T.tireMin != null && T.kind !== 'endu' && T.kind !== 'nls') info += carDiagram(car, T, run);
     if (T.kind === 'laps' && (car.fuel || car.rt)) info += `<div class="laps">${run.laps.map((l, i) => `<div>L${i + 1} ${fmtTime(l)}</div>`).join('')}</div>`;
     if (run.cond) info += `<div class="lbl">${condText(run.cond)}</div>`;
+    if (T.kind === 'section' && T.offWarn != null) info = `<div class="lbl">コースアウトの警告</div><div class="big ${run.offN ? 'neg' : ''}">${Math.min(run.offN || 0, T.offWarn)}/${T.offWarn}</div><div class="lbl">${(run.offN || 0) >= T.offWarn ? '<b class="neg">次は失格</b>' : '4回目で失格・壁は1回で失格'}</div>` + info;
     hud.tr.innerHTML = info ? `<div class="lic-tr">${info}</div>` : ''; // 暗い下地の上に（空・建物の明るい背景でも読める）
     const gh = this.ghostKind !== 'none' ? `　ゴースト：${GHOST_NAMES[this.ghostKind]}` : '';
-    hud.tl.innerHTML = `<div class="who">ライセンス試験　<span>${this.def.name}${T.wet ? '・雨' : T.rainZones ? '・ところにより雨' : ''}${T.night || run.nightK > 0.5 ? '・夜' : ''}</span></div><div>${T.short || T.pass}</div><div class="hint">${SUSPENDABLE[T.kind] ? 'Escでメニュー' : 'R長押しですぐやり直し・Escでメニュー'}　リセット・接触${T.offWarn != null ? `は失格・コースアウトは ${T.offWarn} 回まで警告` : '・コースアウトは失格'}${gh}</div>`;
+    hud.tl.innerHTML = `<div class="who">ライセンス試験　<span>${this.def.name}${T.wet ? '・雨' : T.rainZones ? '・ところにより雨' : ''}${T.night || run.nightK > 0.5 ? '・夜' : ''}</span>${this.triesTxt}</div><div>${T.short || T.pass}</div><div class="hint">${SUSPENDABLE[T.kind] ? 'Escでメニュー' : 'R長押しですぐやり直し・Escでメニュー'}　リセット・${T.kind === 'section' && T.offWarn != null ? '壁への' : ''}接触${T.offWarn != null ? `は失格・コースアウトは ${T.offWarn} 回まで警告` : '・コースアウトは失格'}${gh}</div>`;
     const cars = this.others.filter((o) => !o.parkedNow).map((o) => { if (o.active === false) { const p = this.path.posAt(o.sAbs); return { x: p.x, z: p.z, h: p.h, color: ROLE_MAP[o.role] || '#4aa3ff' }; } return { x: o.car.x, z: o.car.z, h: o.car.h, color: ROLE_MAP[o.role] || '#4aa3ff' }; });
     if (this.ghostModel && this.ghostModel.visible) { const gc = this.demo ? this.demo.car : this.ghostCar; if (gc) cars.push({ x: gc.x, z: gc.z, h: gc.h, color: 'rgba(255,255,255,0.6)', ghost: true }); }
     cars.push({ x: car.x, z: car.z, h: car.h, self: true });
@@ -845,7 +849,7 @@ export class LicenseTestMode {
     const isBest = out.medal && testRec(st, T.id).best === res.value && (prevBest == null || res.value !== prevBest);
     if (isBest) { putReplay('lic_' + T.id, replay).then((ok) => { if (ok) testRec(st, T.id).replay = true; }); }
     g.audio.beep(res.pass ? 1200 : 300, 0.3, 0.2);
-    this.hud.flash(res.pass ? (out.medal ? MEDAL_NAME[out.medal] : '合格') : '不合格', 2, res.pass ? fmtMedalValue(T, res.value) : res.reasons[0]);
+    this.hud.flash(res.pass ? (out.medal ? MEDAL_NAME[out.medal] : '合格') : res.short ? '失格' : '不合格', 2, res.pass ? fmtMedalValue(T, res.value) : res.reasons[0]);
     setTimeout(() => { if (g.mode === this) this.showResult(res, out, prevBest, isBest, prevOld); }, 1400);
   }
 
@@ -865,7 +869,8 @@ export class LicenseTestMode {
       }
       if (prevBest != null) row('自己ベスト', `${fmtMedalValue(T, prevBest)}${prevOld ? '（旧ルール）' : ''}${isBest ? (prevOld ? '　→ 今のルールの記録に' : '　→ 更新！') : ''}`);
     } else {
-      row('不合格の理由', res.reasons.join(' / '));
+      if (res.short && res.value != null) { row('記録', fmtMedalValue(T, res.value)); row('合格まで', T.medal.type === 'time' ? `あと ${(res.value - T.medal.bronze).toFixed(3)}秒` : `ブロンズ ${fmtMedalValue(T, T.medal.bronze)}`); }
+      row(res.short ? '失格の理由' : '不合格の理由', res.reasons.join(' / '));
       row('アドバイス', advice(T, res.reasons[0] || ''));
     }
     row('走行時間', fmtTime(d.t));
@@ -882,15 +887,16 @@ export class LicenseTestMode {
     res.finisher = this.run.stint ? (this.run.stintWho || 'ゼロ') : null; // チェッカーを受けたのが交代したドライバー
     if (res.finisher && T.kind === 'nls') row('チェッカー', `${res.finisher}（ドライバー交代の周回中にゴール）`);
     const box = panel(`${T.id}　${T.name}`,
-      el('div', { class: 'lic-result ' + (res.pass ? 'ok' : 'ng') }, res.pass ? '合格' : '不合格', out.medal ? medalBadge(out.medal) : null),
+      el('div', { class: 'lic-result ' + (res.pass ? 'ok' : 'ng') }, res.pass ? '合格' : res.short ? `失格（${res.short}）` : '不合格', out.medal ? medalBadge(out.medal) : null),
       el('table', { class: 'lic-table' }, ...rows),
+      triesBox(st, T),
       ...grantEls(out, st, res.pass),
       T.kind === 'nls' && res.pass && res.value === 1 ? zeroCheer(st, finishKind(T, res.finisher)) : null);
     const dlg = attachSpeaker(el('div', { class: 'screen dialog result license' }, box));
     const close = () => { menu.destroy(); dlg.remove(); };
     const menu = new Menu(g, [
       ...(!res.pass && this.cp && !this.opts.cpUsed ? [{ label: `${this.cp.run.lapN + 1}周目の頭から再開`, sub: '1レースに1回だけ。+60秒（ほかの車は60秒先へ）・メダルはシルバーまで', action: () => { close(); this.resumeCp(); } }] : []),
-      { label: 'もう一度（リトライ）', sub: `${SUSPENDABLE[T.kind] ? '最初から' : 'R 長押しでも走行中にすぐやり直せます'}　ゴースト：${GHOST_NAMES[this.ghostKind]}`, action: () => { close(); this.retry(); } },
+      triesInfo(st, T)?.left === 0 ? { label: 'もう一度（リトライ）', disabled: true, sub: `この週の挑戦は ${triesInfo(st, T).max}回まで。次の週にもう一度`, action: () => {} } : { label: 'もう一度（リトライ）', sub: `${SUSPENDABLE[T.kind] ? '最初から' : 'R 長押しでも走行中にすぐやり直せます'}　ゴースト：${GHOST_NAMES[this.ghostKind]}`, action: () => { close(); this.retry(); } },
       { label: 'この走りのリプレイを見る', action: () => { close(); this.watchReplay(); } },
       { label: 'ライセンスセンターへ', sub: '試験の一覧・ブリーフィング（ゴーストの選択）', action: () => { close(); this.leave({ test: T.id }); } },
       { label: '街へ戻る', action: () => { close(); this.leave(null); } },
@@ -981,7 +987,8 @@ export class LicenseTestMode {
 
 // 不合格の理由ごとのひとこと
 function advice(T, why) {
-  if (/コースアウト/.test(why)) return '進入速度を落とし、早めに向きを変えて立ち上がりで踏む。4輪とも白線の外に出たら失格';
+  if (/未達/.test(why)) return '最後まで走れているので、あとは速さ。お手本のゴーストと比べて、離される所（立ち上がりのアクセル・ブレーキの始め）から直す';
+  if (/コースアウト/.test(why)) return T.offWarn != null ? `進入速度を落とし、早めに向きを変えて立ち上がりで踏む。4輪とも白線の外に出るのは ${T.offWarn}回まで（警告）` : '進入速度を落とし、早めに向きを変えて立ち上がりで踏む。4輪とも白線の外に出たら失格';
   if (/接触/.test(why)) return T.kind === 'overtake' ? '並んだら相手の幅を残す。抜けない区間では無理に並ばず、次の直線を待つ' : 'ライン取りに余裕を持って、壁・車から離れて走る';
   if (/パイロン/.test(why)) return 'パイロンの手前で減速を終え、向きを変えてからアクセル。車の幅を意識する';
   if (/停止|枠/.test(why)) return 'ブレーキは早めに強く踏み、止まる直前に少し抜いて距離を合わせる';
