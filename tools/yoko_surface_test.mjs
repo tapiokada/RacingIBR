@@ -15,8 +15,6 @@ const { getCoursePath, resolveWalls } = await import('../src/physics/track.js'),
 let bad = 0; const check = (ok, name, info = '') => { if (!ok) bad++; console.log(`${ok ? 'ok' : 'NG'} ${name}${info ? '：' + info : ''}`); };
 const G = new YokoGround(), at = (x, z, r) => { G.refY = r; return G.h(x, z); }, F = LAYOUTS.filter((l) => /^yk_.*_f$/.test(l.key)), pct = (v) => (v * 100).toFixed(0) + '%';
 const spots = (L, r) => { const O = []; for (const b of [...L].sort((a, c) => Math.abs(c[2]) - Math.abs(a[2]))) if (!O.some((o) => Math.hypot(o[0] - b[0], o[1] - b[1]) < r)) O.push(b); return O; }, show = (O, f) => O.slice(0, 6).map((o) => `(${o[0] | 0},${o[1] | 0}) ${f(o[2])}`).join(' ');
-// 理由があって残す所 [x, z, 半径, 上限]：どれも実物が急な坂の細い道・坂の途中の交差点で、0.25m で 6〜7cm の斜面そのもの（1cm ごとの飛びは 4mm 以下）
-const KEEP = [[-9222, 26156, 8, 0.072], [-8185, 27453, 10, 0.062]], kept = ([x, z, d]) => KEEP.some(([a, b, r, m]) => Math.hypot(a - x, b - z) < r && Math.abs(d) <= m);
 
 if (want[0] === 'surf') {
   const ST = 0.25, LIM = 0.06;
@@ -25,12 +23,12 @@ if (want[0] === 'surf') {
     const p = getCoursePath(L), A = [], B = []; let y = p.y[0];
     for (let s = 0; s < p.length; s += 0.5) { const q = p.posAt(s, 0), [nx, nz] = p.normal(q.i); y = at(q.x, q.z, y + 0.05); cross(A, q.x, q.z, nx, nz, p.hw[q.i], y + 0.05); }
     for (const f of [-0.8, -0.4, 0, 0.4, 0.8]) for (let s = 0; s < p.length; s += 0.5) { const i = p.posAt(s, 0).i, a = p.posAt(s, f * p.hw[i]), u = Math.sin(a.h) / 2, v = Math.cos(a.h) / 2, h = at(a.x, a.z, p.y[i] + 0.05), g = (at(a.x + u, a.z + v, h + 0.05) + at(a.x - u, a.z - v, h + 0.05) - 2 * h) * 2; if (Math.abs(g) > LIM) B.push([a.x, a.z, g]); }
-    const a = spots(A.filter((o) => !kept(o)), 6), b = spots(B.filter((o) => !kept(o)), 6);
+    const a = spots(A, 6), b = spots(B, 6);
     check(!a.length, `${L.key} 横の段差 6cm超 ${a.length} か所`, show(a, (d) => d.toFixed(2) + 'm')); check(!b.length, `${L.key} 勾配の急変 6%超 ${b.length} か所`, show(b, pct));
   }
   const C = yokohamaCorridor(), T = [], W = [], out = (x, z, y) => { C.levelY = y; return C.query(x, z).d > 0; };
   for (const s of C.segs) { const dx = s.bx - s.ax, dz = s.bz - s.az, l = Math.hypot(dx, dz); if (l < 0.1) continue; const nx = -dz / l, nz = dx / l; for (let t = 0; t < l; t += 1) { const x = s.ax + (dx * t) / l, z = s.az + (dz * t) / l; cross(T, x, z, nx, nz, s.hw, s.y ?? at(x, z, null), out); } }
-  const a = spots(T.filter((o) => !kept(o)), 10); check(!a.length, `街ぜんぶ 横の段差 6cm超 ${a.length} か所`, show(a, (d) => d.toFixed(2) + 'm'));
+  const a = spots(T, 10); check(!a.length, `街ぜんぶ 横の段差 6cm超 ${a.length} か所`, show(a, (d) => d.toFixed(2) + 'm'));
   // 出入口の坂：街路から持ち上がった所では、街路の走れる範囲と重ならない（間に擁壁が入る）
   const st = C.segs.filter((s) => s.road !== 'ramp' && Math.min(s.ax, s.bx) < -8150 && Math.max(s.ax, s.bx) > -8700 && Math.min(s.az, s.bz) < 25950 && Math.max(s.az, s.bz) > 25400);
   for (const s of C.segs) if (s.road === 'ramp') { G.refY = null; const g = G.h(s.ax, s.az), r = s.y - g; if (r < 0.03 || r > 3) continue; for (const o of st) { const dx = o.bx - o.ax, dz = o.bz - o.az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((s.ax - o.ax) * dx + (s.az - o.az) * dz) / l2)), d = Math.hypot(s.ax - o.ax - dx * t, s.az - o.az - dz * t) - o.hw - s.hw; if (d < 0.5) W.push([s.ax, s.az, d]); } }
