@@ -150,7 +150,7 @@ export class CityKit {
     }
     // 交差点の円も車道（線だけだと、角の切れた所に車・資材・木を置いてしまう）
     for (const [x, z, r] of o.discs) for (let a = -r - 1; a <= r + 1; a += 1.5) for (let b = -r - 1; b <= r + 1; b += 1.5) if (a * a + b * b < (r + 1) ** 2) this.mark(x + a, z + b, 18);
-    this.gndL = o.gnd; if (o.wet) { this.gnd = this.fastGround(o.gnd, 16); this.gndL = this.fastGround(o.gnd, 0); } // gndL：路面の上でも格子で引く（光だまり用）
+    this.gndL = o.gnd; if (o.wet) { this.gnd = this.fastGround(o.road || o.gnd, 16); this.gndL = this.fastGround(o.gnd, 0); } // gndL：路面の上でも格子で引く（光だまり用）
     this.clear = new Drivable(o.corridor, this.gndL, !o.wet); // 走れる範囲の上の物の判定（render/cityClear.js）
     if (o.area === 'yokohama') this.medY = o.medians;
     for (const P of o.medians || []) for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az)) || 1; for (let q = 0; q <= n; q++) for (const d of [-1, 1]) for (const e of [-1, 1]) this.mark(ax + ((bx - ax) * q) / n + d, az + ((bz - az) * q) / n + e, 32); } // 32：中央分離帯（中央線を引かない）
@@ -237,7 +237,7 @@ export class CityKit {
     for (let k = 0; k <= 24; k++) { const a = (k / 24) * Math.PI * 2, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; v(g, X, y(X, Z), Z); } for (let k = 0; k < 24; k++) g.i3(c0, c0 + 2 + k, c0 + 1 + k); this.rim(x, z, r, y, Q[e][4]);
   }
   // 南横浜の隅切りの小さい円：ほかの面 1 つの中にすっぽり入る扇形は描かない（道の区間と、先に描いた円だけを見る。互いに相手まかせにして穴が開かないように）
-  fan(g, x, z, r, yAt, N, U) {
+  fan(g, x, z, r, yAt, N, U, twice) {
     const c = this.corridor, key = (a, b, q) => a + ',' + b + ',' + q; if (!this.dOrd) { this.onAny(x, z, 0, null); this.dOrd = new Map(); this.discs.forEach((d, i) => { const k = key(d[0], d[1], d[2]); if (!d[3] && !this.dOrd.has(k)) this.dOrd.set(k, i); }); this.sOrd = Float64Array.from(c.segs, (s) => (s.ax === s.bx && s.az === s.bz ? this.dOrd.get(key(s.ax, s.az, s.hw)) ?? 1e9 : -1)); }
     const me = this.dOrd.get(key(x, z, r)) ?? 0, hide = new Uint8Array(N), CS = 10, cy = yAt(x, z), P = []; for (let k = 0; k < N; k++) { const a = (k / N) * Math.PI * 2; P.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); }
     for (const i of this.sg.get(Math.floor(x / CS) * 65536 + Math.floor(z / CS)) || []) {
@@ -245,7 +245,7 @@ export class CityKit {
       const hw = s.hw - 0.03, inn = (a, b) => { const t = l2 > 0 ? ((a - s.ax) * dx + (b - s.az) * dz) / l2 : 0; if (t < 0 || t > 1) return false; /* 描いた面は区間の四角形だけ（端の丸みは描いていない） */ return hw > 0 && (a - s.ax - dx * t) ** 2 + (b - s.az - dz * t) ** 2 < hw * hw; }; if (!inn(x, z)) continue;
       let p = inn(...P[N - 1]); for (let k = 0; k < N; k++) { const q = inn(...P[k]); if (p && q) hide[(k + N - 1) % N] = 1; p = q; }
     }
-    let m = 0; for (const h of hide) m += !h; if (!m) return; const RY = P.map((p, k) => (hide[k] && hide[(k + N - 1) % N] ? cy : yAt(p[0], p[1]))), nr = r < 0.8 ? 1 : this.rings(x, z, r, yAt, cy, RY);
+    let m = 0; for (const h of hide) m += !h; if (!m) return; const RY = P.map((p, k) => (hide[k] && hide[(k + N - 1) % N] ? cy : yAt(p[0], p[1]))), nr = r < 0.8 ? 1 : Math.max(twice || 0, this.rings(x, z, r, yAt, cy, RY)); if (nr > 2 && !twice) return this.fan(g, x, z, r, yAt, N * 2, U, nr); // うねりの強い所は角も 2 倍に
     if (nr > 1) { g.need(1 + m * 2 * nr, m * (nr * 6 - 3)); const v = (a, b) => g.v(a, yAt(a, b) + 0.029, b, 0, 1, 0, a * U, b * U), c0 = v(x, z), ray = (k) => { const s = g.n, p = P[k % N]; for (let q = 1; q <= nr; q++) v(x + ((p[0] - x) * q) / nr, z + ((p[1] - z) * q) / nr); return s; }; let last = 0, lk = -1; for (let k = 0; k < N; k++) if (!hide[k]) { const a = lk === k ? last : ray(k), b = ray(k + 1); g.i3(c0, b, a); for (let q = 1; q < nr; q++) { g.i3(a + q - 1, b + q - 1, a + q); g.i3(b + q - 1, b + q, a + q); } last = b; lk = k + 1; } return; }
     g.need(m * 2 + 1, m * 3); const v = (a, b, y) => g.v(a, y + 0.029, b, 0, 1, 0, a * U, b * U), c0 = v(x, z, cy); let last = 0, lk = -1; for (let k = 0; k < N; k++) if (!hide[k]) { const p = P[k], q = P[(k + 1) % N], a = lk === k ? last : v(p[0], p[1], RY[k]), b = v(q[0], q[1], RY[(k + 1) % N]); g.i3(c0, b, a); last = b; lk = k + 1; }
   }
@@ -257,13 +257,13 @@ export class CityKit {
     // 横の並び：点 i の 9 点の高さ。段 0＝左・中・右だけ、1＝4 等分、2＝8 等分（間はまっすぐ）
     for (let i = 0; i < n; i++) {
       const l = L.hL[i], c = L.hC[i], r = L.hR[i]; if (L.up[i] || ((i === 0 || flat(i - 1)) && (i === n - 1 || flat(i)))) { Q[i] = 0; continue; }
-      const a = X(i, -0.5), b = X(i, 0.5); if (Math.abs(a - (l + c) / 2) <= TOL && Math.abs(b - (r + c) / 2) <= TOL) { Q[i] = 0; continue; }
+      const a = X(i, -0.5), b = X(i, 0.5); if (Math.abs(a - (l + c) / 2) <= TOL && Math.abs(b - (r + c) / 2) <= TOL && Math.abs(l - c) < 0.12 && Math.abs(r - c) < 0.12) { Q[i] = 0; continue; }
       const q = [X(i, -0.75), X(i, -0.25), X(i, 0.25), X(i, 0.75)], e = Math.max(Math.abs(q[0] - (l + a) / 2), Math.abs(q[1] - (a + c) / 2), Math.abs(q[2] - (c + b) / 2), Math.abs(q[3] - (b + r) / 2)); Q[i] = e > 0.02 ? [l, q[0], a, q[1], c, q[2], b, q[3], r, 2] : [l, (l + a) / 2, a, (a + c) / 2, c, (c + b) / 2, b, (b + r) / 2, r, 1];
     }
     const row = (i) => { if (Q[i]) return Q[i]; const l = L.hL[i], c = L.hC[i], r = L.hR[i]; return [l, l * 0.75 + c * 0.25, (l + c) / 2, l * 0.25 + c * 0.75, c, c * 0.75 + r * 0.25, (c + r) / 2, c * 0.25 + r * 0.75, r, 0]; };
     L.fn = new Uint8Array(n); // 印：線（paint）も実際の路面の高さで引く区間
     return (i) => {
-      let m = 1, wide = 0; if (!L.up[i] && !L.up[i + 1] && !flat(i)) { let e = 0; const A = row(i), B = row(i + 1); if (!Q[i] && !Q[i + 1]) { for (let c = 0; c < 9; c += 4) { const p = at(i, 0.5, c / 4 - 1); e = Math.max(e, Math.abs(gnd(p[0], p[1]) - (A[c] + B[c]) / 2)); } if (e < TOL * 0.5) return false; } for (let c = 0; c < 8; c++) { const p = at(i, 0.5, c / 4 - 1), q = c & 1 ? at(i, 0.5, c / 4 - 0.75) : null, d = Math.abs(gnd(p[0], p[1]) - (A[c] + B[c]) / 2); if (d > e) e = d; if ((c & 1) && d > 0.02) wide = 1; if (q) { const d2 = Math.abs(gnd((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) - (A[c + 1] + B[c]) / 2); if (d2 > e) e = d2; } } m = e < TOL ? 1 : e < 0.04 ? 2 : 4; } // up：橋の面はまっすぐ
+      let m = 1, wide = 0; if (!L.up[i] && !L.up[i + 1] && !flat(i)) { let e = 0; const A = row(i), B = row(i + 1); if (!Q[i] && !Q[i + 1]) { for (let c = 0; c < 9; c += 4) { const p = at(i, 0.5, c / 4 - 1); e = Math.max(e, Math.abs(gnd(p[0], p[1]) - (A[c] + B[c]) / 2)); } if (e < TOL * 0.5) return false; } for (let c = 0; c < 8; c++) { const p = at(i, 0.5, c / 4 - 1), q = c & 1 ? at(i, 0.5, c / 4 - 0.75) : null, d = Math.abs(gnd(p[0], p[1]) - (A[c] + B[c]) / 2); if (d > e) e = d; if ((c & 1) && d > 0.012) wide = 1; if (q) { const d2 = Math.abs(gnd((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) - (A[c + 1] + B[c]) / 2); if (d2 > e) e = d2; } } m = e < TOL ? 1 : e < 0.03 ? 2 : 4; } // up：橋の面はまっすぐ
       if (m === 1 && !Q[i] && !Q[i + 1]) return false; L.fn[i] = 1;
       const g = this.C.at('road', P[i][0], P[i][1]), A = row(i), B = row(i + 1), N = wide || A[9] === 2 || B[9] === 2 ? 8 : 4, f = 8 / N; g.rgb(ROAD); g.need((m + 1) * (N + 1), m * N * 6); const k0 = g.n;
       for (let j = 0; j <= m; j++) for (let c = 0; c <= N; c++) { const p = at(i, j / m, (c / N) * 2 - 1), y = j === 0 ? A[c * f] : j === m ? B[c * f] : gnd(p[0], p[1]); g.v(p[0], y + 0.03, p[1], 0, 1, 0, p[0] * U, p[1] * U); }
@@ -272,7 +272,7 @@ export class CityKit {
     };
   }
   // 円の中が曲がっている（中心と縁をまっすぐ結ぶと 1.5cm より離れる）ときの、輪の数
-  rings(x, z, r, yAt, c, H) { let e = 0; if (H) for (const h of H) e = Math.max(e, Math.abs(h - c)); else for (let k = 0; k < 3; k++) { const a = k * 2.0944 + 0.2; e = Math.max(e, Math.abs(yAt(x + Math.cos(a) * r, z + Math.sin(a) * r) - c)); } if (e < 0.02) return 1; e = 0; if (H) { const n = H.length; for (let q = 0; q < n; q += 2) { const a = (q / n) * Math.PI * 2; if (H[q] === c) continue; e = Math.max(e, Math.abs(yAt(x + (Math.cos(a) * r) / 2, z + (Math.sin(a) * r) / 2) - (c + H[q]) / 2)); } for (let q = 0; q < n; q++) { const u = H[q], v = H[(q + 1) % n]; if (u !== c && v !== c && Math.abs(u - v) > 0.2) e = Math.max(e, 0.013); } } else for (let k = 0; k < 6; k++) { const a = k * 1.0472 + 0.4, X = Math.cos(a) * r, Z = Math.sin(a) * r; e = Math.max(e, Math.abs(yAt(x + X / 2, z + Z / 2) - (c + yAt(x + X, z + Z)) / 2)); } return e < 0.012 ? 1 : e < 0.04 ? 2 : e < 0.1 ? 3 : 5; }
+  rings(x, z, r, yAt, c, H) { let e = 0; if (!H && r > 6) { H = []; for (let k = 0; k < 12; k++) H.push(yAt(x + Math.cos(k * 0.5236) * r, z + Math.sin(k * 0.5236) * r)); } if (H) for (const h of H) e = Math.max(e, Math.abs(h - c)); else for (let k = 0; k < 3; k++) { const a = k * 2.0944 + 0.2; e = Math.max(e, Math.abs(yAt(x + Math.cos(a) * r, z + Math.sin(a) * r) - c)); } if (e < 0.02) return 1; e = 0; if (H) { const n = H.length, st = n < 16 ? 1 : 2; for (let q = 0; q < n; q += st) { const a = (q / n) * Math.PI * 2; if (H[q] === c) continue; e = Math.max(e, Math.abs(yAt(x + (Math.cos(a) * r) / 2, z + (Math.sin(a) * r) / 2) - (c + H[q]) / 2)); } for (let q = 0; q < n; q++) { const u = H[q], v = H[(q + 1) % n]; if (u !== c && v !== c && Math.abs(u - v) > 0.12) e = Math.max(e, 0.013); } } else for (let k = 0; k < 6; k++) { const a = k * 1.0472 + 0.4, X = Math.cos(a) * r, Z = Math.sin(a) * r; e = Math.max(e, Math.abs(yAt(x + X / 2, z + Z / 2) - (c + yAt(x + X, z + Z)) / 2)); } return e < 0.012 ? 1 : e < 0.04 ? 2 : e < 0.1 ? 3 : 5; }
   // 縁石 1 区間（道側の面と上の面。n は道から外へ向く向き）
   curb(g, ax, ay, az, bx, by, bz, nx, nz, h = 0.15) { g.quad(ax, ay, az, bx, by, bz, bx, by + h, bz, ax, ay + h, az, -nx, 0, -nz); g.quad(ax, ay + h, az, bx, by + h, bz, bx + nx * 0.18, by + h, bz + nz * 0.18, ax + nx * 0.18, ay + h, az + nz * 0.18, 0, 1, 0); }
   // 道の縁の点（線 L の点 i と i+1 の間の t、横 sd 側）
@@ -547,7 +547,7 @@ export class CityKit {
   }
   // 帯の四角形 1 枚（a0・a1 が手前の左右、b0・b1 が先の左右）。路面を細かく張った区間では約 1.8m ごとに分け、路面の高さ＋4.5cm にそろえる
   band(g, a0, a1, b0, b1, L, p, q, zebra) {
-    const sm = (L.s[p.i] + (L.s[p.i + 1] - L.s[p.i]) * p.t + L.s[q.i] + (L.s[q.i + 1] - L.s[q.i]) * q.t) / 2; if (this.mid(L, sm) || (zebra && (this.mid(L, sm - 1.6) || this.mid(L, sm + 1.6))) || ((this.mid(L, sm - 0.7) || this.mid(L, sm + 0.7)) && this.midAt((a0[0] + b1[0]) / 2, (a0[2] + b1[2]) / 2, a0[1])) || (zebra && (this.midAt((a0[0] + b1[0]) / 2, (a0[2] + b1[2]) / 2, a0[1]) || this.midAt(a0[0], a0[2], a0[1]) || this.midAt(b1[0], b1[2], b1[1])))) return; // 交差点のまん中
+    const sm = (L.s[p.i] + (L.s[p.i + 1] - L.s[p.i]) * p.t + L.s[q.i] + (L.s[q.i + 1] - L.s[q.i]) * q.t) / 2; if (this.mid(L, sm) || (zebra && (this.mid(L, sm - 1.6) || this.mid(L, sm + 1.6) || this.mid(L, sm - 0.55) || this.mid(L, sm + 0.55))) || ((this.mid(L, sm - 0.7) || this.mid(L, sm + 0.7) || Math.abs(L.s[q.i] + (L.s[q.i + 1] - L.s[q.i]) * q.t - L.s[p.i] - (L.s[p.i + 1] - L.s[p.i]) * p.t) < 1.6) && this.midAt((a0[0] + b1[0]) / 2, (a0[2] + b1[2]) / 2, a0[1])) || (zebra && (this.midAt((a0[0] + b1[0]) / 2, (a0[2] + b1[2]) / 2, a0[1]) || this.midAt(a0[0], a0[2], a0[1]) || this.midAt(b1[0], b1[2], b1[1])))) return; // 交差点のまん中
     let fine = false; if (L.fn) for (let i = p.i; i <= q.i; i++) if (L.fn[i]) { fine = true; break; }
     if (!L.up[p.i] && !L.up[q.i]) { const x = (a0[0] + b1[0]) / 2, z = (a0[2] + b1[2]) / 2; if (fine || this.nearDisc(x, z, 0)) { const e = this.gnd(x, z) + 0.045 - (a0[1] + b1[1]) / 2; fine = fine ? e > 0.008 || e < -0.012 : e > 0.01; } } // 路面が帯より上に出る・離れる所だけ細かく（円の面も）
     if (!fine) return g.quad(...a0, ...a1, ...b1, ...b0, 0, 1, 0);

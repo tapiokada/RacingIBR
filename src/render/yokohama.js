@@ -548,6 +548,12 @@ export class YokoGround {
     return yokoH(x, z);
   }
 }
+// 路面を描く高さ：地面の道のうち、橋のすそのすり付け（YokoGround の sk）が地面を 5mm より持ち上げる 5m のます目だけは、車が乗る高さで描く
+const toeH = (G) => {
+  const M = new Set(), key = (a, b) => a * 65536 + b, at = (x, z) => { const g = yokoH(x, z), r = G.refY, l = G.lastSurf; G.refY = g; const h = G.h(x, z); G.refY = r; G.lastSurf = l; return h > g && h < g + SKIRT_H ? h : g; };
+  for (const s of G.segs) { if (s.ramp || (s.ya - yokoH(s.ax, s.az) > SKIRT_H + 0.3 && s.yb - yokoH(s.bx, s.bz) > SKIRT_H + 0.3)) continue; const e = s.hw + SKIRT; for (let a = Math.floor((Math.min(s.ax, s.bx) - e) / 5); a <= (Math.max(s.ax, s.bx) + e) / 5; a++) for (let b = Math.floor((Math.min(s.az, s.bz) - e) / 5); b <= (Math.max(s.az, s.bz) + e) / 5; b++) if (!M.has(key(a, b))) for (let q = 0; q < 9; q++) { const x = (a + (q % 3) / 2) * 5, z = (b + Math.floor(q / 3) / 2) * 5; if (at(x, z) - yokoH(x, z) > 0.005) { M.add(key(a, b)); break; } } }
+  return (x, z) => (M.has(key(Math.floor(x / 5), Math.floor(z / 5))) ? at(x, z) : yokoH(x, z));
+};
 // コースの点の高さを、車が乗る路面（ならした後）にそろえる：前の点から続けてたどる。データの高さと 1.5m 以上違う所は、別の高さの路面なのでそのまま
 {
   const G = new YokoGround();
@@ -662,7 +668,7 @@ export class YokohamaWorld {
 
   build() {
     const S = this.scene, K = this.kit = new CityKit({
-      scene: S, area: 'yokohama', roads: YK.roads, box: YK.box, gnd: yokoH, lifted: isBridge, corridor: this.corridor, wet: wetAt, skipRoad: (R) => R.pm, medians: YK.medians, discs: this.junctionDiscs(), glowDir: [-0.7, 0, -0.7],
+      scene: S, area: 'yokohama', roads: YK.roads, box: YK.box, gnd: yokoH, road: toeH(this.ground), lifted: isBridge, corridor: this.corridor, wet: wetAt, skipRoad: (R) => R.pm, medians: YK.medians, discs: this.junctionDiscs(), glowDir: [-0.7, 0, -0.7],
       seaNear: (x, z) => { for (const d of [30, 75, 130]) for (let k = 0; k < 8; k++) if (wetAt(x + Math.cos(k * 0.785) * d, z + Math.sin(k * 0.785) * d)) return true; return false; },
     });
     K.red = (x, y, z) => this.blink.push(this.redLight(x, y, z));
@@ -684,7 +690,7 @@ export class YokohamaWorld {
     K.markRails(YK.rails);
     this.buildRoads();
     this.buildTerrain(); // 描いた路面の下へ収めるので、路面の後
-    K.paint(); K.signals();
+    K.paint(); K.gnd = K.fastGround(yokoH, 16); K.signals(); // ここから先の置く物は、地面の高さで
     this.buildBuildings();
     this.buildStreets();
     K.medianHedge(); K.lights(); this.buildPlaza(); R.trees(topH); K.utility(); R.street((x, z) => topH(x, z) + 0.02, vending); R.parking((x, z) => yokoH(x, z) + 0.02);
