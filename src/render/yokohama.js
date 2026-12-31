@@ -676,7 +676,7 @@ export class YokohamaWorld {
     K.onLot = (p, rot, n, q) => this.lotSign(p, rot, n, q);
     S.add(new THREE.HemisphereLight(0xb2b4be, 0x5a5248, 2.1));
     const moon = new THREE.DirectionalLight(0xc4ccdf, 0.42); moon.position.set(-300, 500, -200); S.add(moon);
-    K.C.kinds.leaf.far = K.C.kinds.leafF.near = 70; K.C.kinds.leafF.far = 850; K.C.kinds.tree.far = 380; K.C.kinds.prop.far = 420; K.C.kinds.two.far = 340; K.C.kinds.walk.far = 520; K.C.kinds.pool.far = 520; K.C.kinds.glow.far = 900; // 木と建物が多い街なので、細かい木は少し近くまで
+    K.C.kinds.leaf.far = K.C.kinds.leafF.near = 70; K.C.kinds.leafF.far = 850; K.C.kinds.tree.far = 365; K.C.kinds.prop.far = 405; K.C.kinds.two.far = 340; K.C.kinds.walk.far = 520; K.C.kinds.pool.far = 520; K.C.kinds.glow.far = 900; // 木と建物が多い街なので、細かい木は少し近くまで
     K.surf = (x, z, y) => { const G = this.ground, r = G.refY, l = G.lastSurf; G.refY = y; const h = G.h(x, z); G.refY = r; G.lastSurf = l; return h; }; // 車輪が乗る路面の高さ（路面すれすれの物の切り取り・護岸の上端）
     K.stream = !globalThis.__noStream; // 仕上げは近い区画から、残りは走りながら（cityDetail.js の pump）
     const R = (this.real = new RealCity(K, REAL)); R.water(COAST); initPlaza(); R.paint([-10085.2,24095.7,-10026.8,24112.7,-9990.5,24285.5,-9949.2,24428.9,-10018.9,24428.9,-9990.5,24374.5,-9990.5,24294.0,-10005.8,24260.0,-10041.5,24247.5,-10058.5,24211.8,-10073.8,24146.7,-10099.3,24125.1], 'tiles', 'asphalt'); for (const p of [[-10208.8,24287.0,-10065.0,24256.2,-10060.0,24267.5,-10054.5,24287.5,-10128.8,24304.5,-10127.5,24325.0,-10122.0,24349.5,-10188.8,24363.8,-10202.0,24350.0,-10210.0,24310.0], [-10037.5,24250.0,-10005.0,24258.8,-10001.2,24290.0,-10032.5,24297.5]]) R.paint(p, 'pale', 'asphalt'); /* 倉庫2棟の間と東の広場：薄い桃色の舗装（写真） */ for (const a of REAL.areas) if (a.k === 'pool') R.paint(a.p, 'pool'); R.shade(); for (const a of R.areas) if (a.k === 'parking') for (const k of ['grass', 'trees']) R.paint(a.p, 'asphalt', k); /* 地図の駐車場の中で緑に写る所は、枝の下の舗装 */ { const t = performance.now(); R.roadsideGrass(K.net.links, EDGE); R.stats.grassMs = performance.now() - t; } R.groundMaterial(YOKO_PARKS, COAST);
@@ -686,11 +686,12 @@ export class YokohamaWorld {
       R.ginkgo = near(seg, 17); const L = YOKO_PARKS.prom.line; R.noTree = near(L.slice(1).map((p, i) => [...L[i], ...p]), YOKO_PARKS.prom.w / 2 + 0.6);
     } // 実在のデータ（data/yokohama_real.js）
     K.ramps = [TR.SYI, TR.SYO].map((C) => { const P = []; for (let i = 0; i < C.n; i++) if (rampFlat(C, i)) P.push([C.x[i], C.z[i], C.hw[i], 0, C.y[i], 0, 0]); return { P, end: C === TR.SYO }; });
+    { const M = new Set(); for (const [k, C] of Object.entries(CIRCUITS)) if (/^yk_/.test(k)) for (let i = 0; i < C.n; i += 2) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) M.add((Math.floor(C.x[i] / 16) + a) * 65536 + Math.floor(C.z[i] / 16) + b); K.onCourse = (x, z) => M.has(Math.floor(x / 16) * 65536 + Math.floor(z / 16)); } // コースのまわり：路面を細かく（3cm 以内）描く。ほかの道は 5cm 以内
     K.surfaces(); K.junctions();
     K.markRails(YK.rails);
     this.buildRoads();
     this.buildTerrain(); // 描いた路面の下へ収めるので、路面の後
-    K.paint(); K.gnd = K.fastGround(yokoH, 16); K.signals(); // ここから先の置く物は、地面の高さで
+    K.paint(); K.gndR = K.gnd; K.gnd = K.fastGround(yokoH, 16); K.signals(); // ここから先の置く物は、地面の高さで
     this.buildBuildings();
     this.buildStreets();
     K.medianHedge(); K.lights(); this.buildPlaza(); R.trees(topH); K.utility(); R.street((x, z) => topH(x, z) + 0.02, vending); R.parking((x, z) => yokoH(x, z) + 0.02);
