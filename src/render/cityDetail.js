@@ -904,7 +904,10 @@ export class CityKit {
   work(g, end) {
     const T = g.tile; if (T) { while (T.at < T.length) { T[T.at++](); if (performance.now() > end) return false; } g.tile = null; }
     if (g.todo) { this.late = true; for (; g.at < g.todo.length; ) { this.pool(...g.todo[g.at++]); if (performance.now() > end) break; } this.late = false; if (g.at < g.todo.length) return false; g.todo = null; }
-    if (SWEEP.has(g.kind)) while (g.at < g.m) { const n = this.clear.sweep(g.pos, g.idx, g.m, g.at, g.at + 1200); if (this.surf && (g.kind === 'walk' || g.kind === 'prop')) this.trimmed = (this.trimmed || 0) + this.trim(g, g.at, Math.min(g.m, g.at + 1200)); if (n) this.swept[g.kind] = (this.swept[g.kind] || 0) + n; g.at += 1200; if (performance.now() > end) return false; }
+    if (SWEEP.has(g.kind)) while (g.at < g.m) {
+      if (g.cut == null) { const n = this.clear.sweep(g.pos, g.idx, g.m, g.at, g.at + 1200); if (n) this.swept[g.kind] = (this.swept[g.kind] || 0) + n; g.cut = g.at; g.end = Math.min(g.m, g.at + 1200); }
+      if (this.surf && (g.kind === 'walk' || g.kind === 'prop')) while (g.cut < g.end) { this.trimmed = (this.trimmed || 0) + this.trim(g, g.cut, Math.min(g.end, g.cut + 30)); g.cut += 30; if (performance.now() > end) return false; } // 切り取りは重いので 10 枚ずつ（1 コマを止めない）
+      g.cut = null; g.at += 1200; if (performance.now() > end) return false; }
     this.C.one(g); if (this.medOff?.size && this.medR && (g.kind === 'two' || g.kind === 'hedge' || g.kind === 'leaf')) for (const r of this.medR) if (r[0] === g) this.medianShow(r); return true;
   }
   // 南横浜だけ：となりの道の車道の上に、路面すれすれ（0.03〜0.35m）で重なる歩道・縁石を切り取る。三角形を車道にかかる所だけ細かく割って、かかる分を捨てる。this.surf(x, z, y)＝車輪が乗る路面の高さ
