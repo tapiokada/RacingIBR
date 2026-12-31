@@ -693,11 +693,11 @@ export class YokohamaWorld {
     K.ramps = [TR.SYI, TR.SYO].map((C) => { const P = []; for (let i = 0; i < C.n; i++) if (rampFlat(C, i)) P.push([C.x[i], C.z[i], C.hw[i], 0, C.y[i], 0, 0]); return { P, end: C === TR.SYO }; });
     { const M = new Set(); for (const [k, C] of Object.entries(CIRCUITS)) if (/^yk_/.test(k)) for (let i = 0; i < C.n; i += 2) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) M.add((Math.floor(C.x[i] / 16) + a) * 65536 + Math.floor(C.z[i] / 16) + b); K.onCourse = (x, z) => M.has(Math.floor(x / 16) * 65536 + Math.floor(z / 16)); } // コースのまわり：路面を細かく（3cm 以内）描く。ほかの道は 5cm 以内
     const key = shapeKey(K), REC = globalThis.__YK_TAPE, tape = REC ? new Tape() : SHAPE.key === key && !globalThis.__YK_NOTAPE ? new Tape(SHAPE.d) : null; K.tape = tape; // 計算済みの答え（道のデータ・当たりの形が作った時と同じ時だけ）
-    K.surfaces(); K.junctions(); this.tape = K.tapeBad ? null : tape;
+    K.surfaces(); K.tape = this.tape = K.tapeBad ? null : tape; K.junctions();
     K.markRails(YK.rails);
     this.buildRoads();
-    this.buildTerrain(); if (REC) globalThis.__YK_TAPE = { key, d: tape.text() }; this.shapeFrom = this.tape && !REC ? 'data' : 'solve'; this.tape = null; // 描いた路面の下へ収めるので、路面の後
-    K.paint(); K.gndR = K.gnd; K.gnd = K.fastGround(yokoH, 16); K.signals(); // ここから先の置く物は、地面の高さで
+    this.buildTerrain(); // 描いた路面の下へ収めるので、路面の後
+    K.paint(); if (REC) globalThis.__YK_TAPE = { key, d: tape.text() }; this.shapeFrom = this.tape && !this.tape.bad && !REC ? 'data' : 'solve'; this.tape = K.tape = null; K.gndR = K.gnd; K.gnd = K.fastGround(yokoH, 16); K.signals(); // ここから先の置く物は、地面の高さで
     this.buildBuildings();
     this.buildStreets();
     K.medianHedge(); K.lights(); this.buildPlaza(); R.trees(topH); K.utility(); R.street((x, z) => topH(x, z) + 0.02, vending); R.parking((x, z) => yokoH(x, z) + 0.02);
@@ -739,7 +739,7 @@ export class YokohamaWorld {
     }
     const COL = { port: [0.62, 0.60, 0.56], office: [0.56, 0.55, 0.54], waterfront: [0.54, 0.54, 0.51], china: [0.46, 0.45, 0.43], shopping: [0.51, 0.50, 0.47], historic: [0.53, 0.52, 0.50], residential: [0.51, 0.49, 0.44], hill: [0.45, 0.46, 0.36] };
     const B = 32, C = this.kit.C, floor = () => { const pts = [], GR = new YokoGround(); for (const R of YK.roads) if (R.pm) for (let i = 0; i < R.p.length - 1; i++) { const a = R.p[i], b = R.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; for (let t = 0; t < l; t += 1.5) for (let o = -1; o <= 1; o += 0.25) { const u = t / l, w = (a[2] + EDGE) * o, x = a[0] + (b[0] - a[0]) * u - ((b[1] - a[1]) / l) * w, z = a[1] + (b[1] - a[1]) * u + ((b[0] - a[0]) / l) * w; GR.refY = a[4] + (b[4] - a[4]) * u; pts.push(x, z, GR.h(x, z) + 0.02); } } return pts; }; // 汽車道の床
-    const fit = (tp) => fitGround(Y, nx, nz, T.x0, T.z0, T.cell, tp && !tp.w ? [] : [...C.map].filter((g) => g.kind === 'road'), tp && !tp.w ? [] : floor(), 0.06, tp); let FIT; try { FIT = fit(this.tape); } catch (e) { console.warn('地面の形の記録が使えないので計算し直す', e.message); this.tape = null; FIT = fit(null); } this.groundFit = FIT;
+    const fit = (tp) => fitGround(Y, nx, nz, T.x0, T.z0, T.cell, tp && !tp.w ? [] : [...C.map].filter((g) => g.kind === 'road'), tp && !tp.w ? [] : floor(), 0.06, tp); let FIT; try { FIT = fit(this.tape); } catch (e) { console.warn('地面の形の記録が使えないので計算し直す', e.message); this.tape = this.kit.tape = null; FIT = fit(null); } this.groundFit = FIT;
     const fine = (g, i, j, H) => { const n = SUB + 1, s = T.cell / SUB, f = 230 * (0.9 + 0.2 * hash(i, j)); g.need(n * n, SUB * SUB * 6); g.r = g.g = g.b = f; const k0 = g.n; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const h = (p, q) => H[Math.max(0, Math.min(SUB, q)) * n + Math.max(0, Math.min(SUB, p))], X = (h(a - 1, b) - h(a + 1, b)) / (s * (a % SUB ? 2 : 1)), Z = (h(a, b - 1) - h(a, b + 1)) / (s * (b % SUB ? 2 : 1)), l = Math.hypot(X, 1, Z), x = T.x0 + i * T.cell + a * s, z = T.z0 + j * T.cell + b * s; g.v(x, H[b * n + a], z, X / l, 1 / l, Z / l, x / 13, z / 13); } for (let b = 0; b < SUB; b++) for (let a = 0; a < SUB; a++) { const k = k0 + b * n + a; g.i3(k, k + n, k + 1); g.i3(k + 1, k + n, k + n + 1); } };
     for (let bj = 0; bj < nz - 1; bj += B) for (let bi = 0; bi < nx - 1; bi += B) {
       const w = Math.min(B, nx - 1 - bi), h = Math.min(B, nz - 1 - bj), st = COL[this.kit.style(T.x0 + (bi + w / 2) * T.cell, T.z0 + (bj + h / 2) * T.cell)] || COL.residential, map = new Int32Array((w + 1) * (h + 1)).fill(-1), g = C.at('terr', T.x0 + bi * 1e4, bj * 1e4);

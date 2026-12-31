@@ -14,8 +14,15 @@ export class Tape {
   // n ビット（16 まで）の値を 1 つ。上の 8 桁は上からの並びで、下の桁は位置だけで学ぶ
   put(v, n) { v = +v; if (!(v >= 0 && v < 2 ** n && Number.isInteger(v))) throw new Error(`Tape：${v} は ${n} ビットに入らない`); if (n === 1) { this.bitW(this.h, v); this.h = ((this.h << 1) | v) & 4095; return v; } let c = 1; for (let i = n - 1; i >= 0; i--) { const o = (v >> i) & 1; this.bitW(4096 + n * 512 + c, o); c = c < 128 ? c * 2 + o : 256 + i; } return v; }
   get(n) { if (n === 1) { const o = this.bitR(this.h); this.h = ((this.h << 1) | o) & 4095; return o; } if (this.n > this.b.length + 8) throw new Error('Tape：足りない'); let c = 1, v = 0; for (let i = n - 1; i >= 0; i--) { const o = this.bitR(4096 + n * 512 + c); v = v * 2 + o; c = c < 128 ? c * 2 + o : 256 + i; } return v; }
-  mark(v) { if (this.w) this.put(v, 12); else if (this.get(12) !== v) throw new Error(`Tape：${v} の所で記録と合わない`); }
+  mark(v) { if (this.bad) throw new Error('Tape：使えない'); if (this.w) this.put(v, 12); else if (this.get(12) !== v) throw new Error(`Tape：${v} の所で記録と合わない`); }
   f32(v) { F[0] = v; if (this.w) { this.put(U[0] >>> 16, 16); this.put(U[0] & 0xffff, 16); return F[0]; } const a = this.get(16); U[0] = ((a << 16) | this.get(16)) >>> 0; return F[0]; }
   text() { for (let i = 0; i < 5; i++) this.out(); let t = ''; for (const c of this.b) t += String.fromCharCode(c); return btoa(t); }
+}
+// 答えの並び：先に全部読んで確かめてから使う（途中で合わないと分かっても、描きかけにならない）。ask(f)：記録があれば次の答え、無ければ f() を計算
+export function answers(tp, bits) {
+  if (!tp || tp.bad) return { ask: (f) => f(), end() {} };
+  const A = []; if (tp.w) return { ask: (f) => { const v = +f(); A.push(v); return v; }, end() { tp.put(A.length >> 12, 12); tp.put(A.length & 4095, 12); for (const v of A) tp.put(v, bits); tp.mark(0x3c3); } };
+  try { const n = tp.get(12) * 4096 + tp.get(12); for (let i = 0; i < n; i++) A.push(tp.get(bits)); tp.mark(0x3c3); } catch (e) { console.warn('線の形の記録が使えないので計算し直す', e.message); tp.bad = true; return { ask: (f) => f(), end() {} }; }
+  let i = 0; return { ask: (f) => (i < A.length ? A[i++] : f()), end() { if (i !== A.length) console.warn('線の形の記録の数が合わない', i, A.length); } };
 }
 const F = new Float32Array(1), U = new Uint32Array(F.buffer);
