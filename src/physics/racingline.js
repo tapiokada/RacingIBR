@@ -35,6 +35,7 @@ const TIGHT = 0.5;
 export const narrow = (path, i) => path.smooth && (path.hw[i] < 3.5 || !!path.C?.careful?.some(([x, z, r]) => Math.hypot(path.x[i] - x, path.z[i] - z) < r));
 export function narrowCap(path, v) {
   const n = path.n; if (!path.smooth) return;
+  for (const [x, z, r, m] of path.C?.slow || []) for (let i = 0; i < n; i++) if (Math.hypot(path.x[i] - x, path.z[i] - z) < r) v[i] = Math.min(v[i], m); // コースの slow：[[x, z, 半径, 速さの上限 m/s], …]。直線の終わりの、半径の小さい角の入口（重い車はブレーキが間に合わず、外の壁に当たる）
   for (let i = 0; i < n; i++) {
     if (!narrow(path, i)) continue;
     const dk = Math.abs(path.curv[(i + 2) % n] - path.curv[(i - 1 + n) % n]) / 6, k = Math.abs(path.curv[i]);
