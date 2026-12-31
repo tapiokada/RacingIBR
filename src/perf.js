@@ -36,7 +36,32 @@ export const RECOVER_S = 0.5; // 固まったあと、この時間だけゆっ�
 export const recoverK = (left) => (left <= 0 ? 1 : 1 - 0.65 * Math.min(1, left / RECOVER_S));
 
 export class PerfMon {
-  constructor() { this.list = []; this.frames = 0; this.sum = 0; this.worst = 0; this.prev = null; this.fps = 0; this.fpsN = 0; this.fpsT = 0; this.long = []; this.watchLong(); }
+  constructor() { this.list = []; this.frames = 0; this.sum = 0; this.worst = 0; this.prev = null; this.fps = 0; this.fpsN = 0; this.fpsT = 0; this.long = []; this.mid = 0; this.keys = []; this.ticks = []; this.gpu = null; this.watchLong(); }
+  // ゲームの外で止まったとき、どこで止まったかを分ける手がかり（15ms ごと）
+  // ・時計（タイマー）も止まっていた → ブラウザか PC ごと。時計は動いていた → 描画の装置の処理待ちか、画面への表示待ち
+  // ・gpu：描画の命令を出してから装置が描き終えるまで（合図を置いて見るだけで、待たない）
+  startTick(gl) {
+    if (this.timer || typeof setInterval === 'undefined') return;
+    this.gl = gl?.fenceSync ? gl : null;
+    this.timer = setInterval(() => { this.ticks.push(performance.now()); if (this.ticks.length > 400) this.ticks.splice(0, 200); this.pollGpu(); }, 15);
+  }
+  pollGpu() {
+    const g = this.gpu; if (!g || g.done || !this.gl) return;
+    if (this.gl.getSyncParameter(g.sync, this.gl.SYNC_STATUS) === this.gl.SIGNALED) { g.done = performance.now(); this.gl.deleteSync(g.sync); }
+  }
+  // 描画の命令を出し終えたとき。前の合図がまだなら、それを待つ（1つだけ見張る）
+  drawn() {
+    if (!this.gl || (this.gpu && !this.gpu.done)) return;
+    const sync = this.gl.fenceSync(this.gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    this.gpu = sync ? { sync, at: performance.now(), done: 0 } : null;
+  }
+  // キーが効かなくなる原因の記録：届くまでに 80ms より長くかかった・走行中にほかの窓へ移った・日本語入力に取られた
+  key(kind, ms = 0) {
+    if (!this.running) return;
+    const now = performance.now(), l = this.keys[this.keys.length - 1];
+    if (l && l.kind === kind && now - l.at < 1000) { l.n++; l.at = now; l.ms = Math.max(l.ms, ms); return; }
+    this.keys.push({ kind, at: now, ms, n: 1 }); if (this.keys.length > 40) this.keys.shift();
+  }
   // ブラウザが「長い処理」と報告したもの（プログラム側の処理か、外（描画の装置・ほかのソフト）かを分ける手がかり）
   watchLong() {
     try {
@@ -47,23 +72,29 @@ export class PerfMon {
   // 前のフレームからの間隔 gap[ms] を記録。固まっていれば true
   frame(now, gap, active, info) {
     this.fpsN++; if (now - this.fpsT >= 500) { this.fps = this.fpsN * 1000 / (now - this.fpsT); this.fpsN = 0; this.fpsT = now; }
+    this.pollGpu(); this.running = active;
     const p = this.prev; this.prev = info;
     if (!active || gap > 5000) return false;
     this.frames++; this.sum += gap;
     // いつもの間隔の3倍より長いときだけ（ずっと遅い PC で、毎フレームを「固まった」と数えない）
     const usual = this.usual ?? gap; this.usual = usual + (Math.min(gap, 250) - usual) * 0.05;
+    if (gap >= Math.max(50, usual * 2.5) && gap < Math.max(STALL_MS, usual * 3)) this.mid++;
     if (gap < Math.max(STALL_MS, usual * 3) || !p) return false;
     this.worst = Math.max(this.worst, gap);
     const task = this.long.reduce((a, [t, d]) => (t + d > now - gap - 20 && t < now ? a + d : a), 0);
-    const r = { at: now, gap, js: p.js, draw: p.draw, tex: info.tex - p.tex, geo: info.geo - p.geo, prog: info.prog - p.prog, heap: info.heap != null && p.heap != null ? (info.heap - p.heap) / 1e6 : null, bgm: info.bgm, task, where: info.where };
+    const r = { at: now, gap, js: p.js, draw: p.draw, tex: info.tex - p.tex, geo: info.geo - p.geo, prog: info.prog - p.prog, heap: info.heap != null && p.heap != null ? (info.heap - p.heap) / 1e6 : null, bgm: info.bgm, task, where: info.where, pos: info.pos };
+    if (this.timer) { let a = now - gap, q = 0; for (const t of this.ticks) if (t > now - gap && t < now) { q = Math.max(q, t - a); a = t; } r.quiet = Math.max(q, now - a); }
+    if (this.gpu) r.gpu = (this.gpu.done || now) - this.gpu.at;
     r.why = whyStall(r);
     this.list.push(r); if (this.list.length > 60) this.list.shift();
     return true;
   }
   report() {
     const n = this.list.length, min = this.sum / 60000;
-    const head = `走行 ${min.toFixed(1)}分・平均 ${this.frames ? (1000 * this.frames / this.sum).toFixed(0) : '--'}fps・固まった回数 ${n}回${n ? `（最長 ${Math.round(this.worst)}ms）` : ''}`;
-    return [head, ...this.list.slice(-12).map((r) => `${(r.at / 60000).toFixed(1)}分 ${Math.round(r.gap)}ms ${r.why}｜計算${r.js.toFixed(0)} 描画${r.draw.toFixed(0)} 絵+${r.tex} 形+${r.geo} 描き方+${r.prog}${r.heap != null ? ` メモリ${r.heap.toFixed(0)}MB` : ''}${r.bgm != null ? ` 曲${r.bgm.toFixed(0)}s` : ''} 長い処理${r.task.toFixed(0)} ${r.where}`)];
+    const head = `走行 ${min.toFixed(1)}分・平均 ${this.frames ? (1000 * this.frames / this.sum).toFixed(0) : '--'}fps・固まった回数 ${n}回${n ? `（最長 ${Math.round(this.worst)}ms）` : ''}・小さな引っかかり（0.05〜0.12秒）${this.mid}回`;
+    const KN = { late: 'キーが遅れて届いた', blur: '走行中にほかの窓へ移った（押していたキーは離した扱い）', ime: '日本語入力がキーを受け取った' };
+    return [head, ...(this.env ? [this.env()] : []), ...this.list.slice(-12).map((r) => `${(r.at / 60000).toFixed(1)}分 ${Math.round(r.gap)}ms ${r.why}｜計算${r.js.toFixed(0)} 描画${r.draw.toFixed(0)} 絵+${r.tex} 形+${r.geo} 描き方+${r.prog}${r.heap != null ? ` メモリ${r.heap.toFixed(0)}MB` : ''}${r.bgm != null ? ` 曲${r.bgm.toFixed(0)}s` : ''} 長い処理${r.task.toFixed(0)}${r.quiet != null ? ` 時計の止まり${r.quiet.toFixed(0)}` : ''}${r.gpu != null ? ` 装置${r.gpu.toFixed(0)}` : ''} ${r.where}${r.pos ? ` ${r.pos}` : ''}`),
+      ...this.keys.slice(-8).map((k) => `${(k.at / 60000).toFixed(1)}分 ${KN[k.kind]}${k.ms ? ` 最大${Math.round(k.ms)}ms` : ''}${k.n > 1 ? `（${k.n}回）` : ''}`)];
   }
 }
 // 固まった理由の見立て（1行）
@@ -72,8 +103,11 @@ export function whyStall(r) {
   if (r.js > r.gap * 0.5) return '走行の計算';
   if (r.draw > r.gap * 0.5) return r.tex > 0 || r.geo > 3 ? '絵や形の読み込み' : '描画の命令';
   if (r.heap != null && r.heap < -15) return 'メモリの片付け';
-  if (r.bgm != null && r.bgm < 1.5) return '曲のくり返し';
+  if (r.bgm > 0 && r.bgm < 1.5) return '曲のくり返し';
   if (r.task > r.gap * 0.5) return 'ブラウザの処理';
+  if (r.quiet != null && r.quiet > r.gap * 0.6) return 'ブラウザか PC ごと止まった（ほかのソフトなど）';
+  if (r.gpu != null && r.gpu > r.gap * 0.6) return '描画の装置（GPU）の処理待ち';
+  if (r.quiet != null && r.gpu != null) return '画面への表示待ち（ブラウザ・OS）';
   return 'ゲームの外（描画の装置・ほかのソフト）';
 }
 

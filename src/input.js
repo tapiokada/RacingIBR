@@ -220,14 +220,15 @@ export class Input {
       // （十字キーの↑が副キーの↑＝アクセルにならないように）
       if (this.synth) { this.pressed.add(e.code); for (const l of this.listeners) l(e); return; }
       this.device = 'key';
+      this.watch(e);
       if (!this.down.has(e.code)) this.pressed.add(e.code);
       this.down.add(e.code);
       for (const l of this.listeners) l(e);
       // 走行に使うキーで、ブラウザの機能（ページ内検索・スクロールなど）へ移って操作が効かなくなるのを防ぐ
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code) || (!e.ctrlKey && !e.altKey && !e.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') && this.isMapped(e.code))) e.preventDefault();
     });
-    window.addEventListener('keyup', (e) => { this.down.delete(e.code); });
-    window.addEventListener('blur', () => this.down.clear());
+    window.addEventListener('keyup', (e) => { this.watch(e); this.down.delete(e.code); });
+    window.addEventListener('blur', () => { this.onTrouble?.('blur'); this.down.clear(); });
     // 別のタブ・ウィンドウへ移ったときも押したままにしない（離したキーの keyup が届かないことがある）
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.down.clear(); });
     // ゲームパッド
@@ -351,6 +352,13 @@ export class Input {
     setTimeout(() => d.remove(), 4200);
   }
   onKey(fn) { this.listeners.push(fn); return () => { this.listeners = this.listeners.filter((x) => x !== fn); }; }
+  // キーが効かなくなる原因の手がかり（perf.js の「固まりの記録」へ）
+  watch(e) {
+    if (!this.onTrouble || !e.isTrusted) return;
+    const ms = performance.now() - e.timeStamp;
+    if (e.isComposing || e.key === 'Process' || e.keyCode === 229) this.onTrouble('ime');
+    if (ms > 80 && ms < 5000) this.onTrouble('late', ms);
+  }
   isMapped(code) { const s = this.settings; return Object.values(s.keys || {}).includes(code) || Object.values(s.keys2 || {}).includes(code); }
   key(action) { return this.settings.keys[action]; }
   key2(action) { return this.settings.keys2?.[action] || ''; }
