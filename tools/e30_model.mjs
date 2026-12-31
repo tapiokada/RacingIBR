@@ -316,8 +316,8 @@ const wheel = new Part();
   }
   const HZ = -0.45, TY = 1.285;
   race.tube('cage', smooth3([[0.6, 0.3, HZ], [0.6, 0.86, HZ], [0.49, TY, HZ], [-0.49, TY, HZ], [-0.6, 0.86, HZ], [-0.6, 0.3, HZ]]), T); // メインフープ
-  both([[0.61, 0.3, 0.86], [0.645, 0.86, 0.8], [0.525, 1.265, 0.27], [0.49, TY, HZ]]); // Aピラー〜屋根の縁
-  race.tube('cage', [[0.52, 1.272, 0.25], [0, 1.3, 0.25], [-0.52, 1.272, 0.25]], T); // 窓の上
+  both([[0.61, 0.3, 0.86], [0.645, 0.86, 0.8], [0.525, 1.275, 0.25], [0.49, TY, HZ]]); // Aピラー〜屋根の縁
+  race.tube('cage', [[0.515, 1.284, 0.17], [0.25, 1.3, 0.17], [-0.25, 1.3, 0.17], [-0.515, 1.284, 0.17]], T * 0.85); // 窓の上
   both([[0.47, 1.24, HZ - 0.01], [0.47, 0.62, -1.36]]); // 後ろの支え
   race.tube('cage', [[0.46, 1.24, HZ], [-0.58, 0.36, HZ]], T);  // 斜め
   race.tube('cage', [[0.59, 0.8, HZ], [-0.59, 0.8, HZ]], T * 0.9); // ハーネスの横棒
@@ -369,12 +369,12 @@ doc.getRoot().getAsset().extras = { title: 'E30-325', basedOn: '"(Low-poly) BMW 
 const lin = (h) => [16, 8, 0].map((s) => { const c = ((h >> s) & 255) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const MATS = {
   paint: [0xb3121b, 0.25, 0.28, { ds: 1 }], black: [0x15161a, 0, 0.55, { ds: 1 }], shadow: [0x0b0c0e, 0.2, 0.32, { ds: 1 }], under: [0x08080a, 0, 0.9, { ds: 1 }], rubber: [0x0c0c0d, 0, 0.8, { ds: 1 }],
-  glass: [0x0c1216, 0.1, 0.05, { ds: 1, a: 0.3 }], mirror: [0xc8d0d6, 1, 0.05, { ds: 1 }], chrome: [0xe4e6e8, 1, 0.16, { ds: 1 }], steel: [0x8a8d90, 0.9, 0.35, { ds: 1 }],
+  glass: [0x0c1216, 0.1, 0.05, { ds: 1, a: 0.2 }], mirror: [0xc8d0d6, 1, 0.05, { ds: 1 }], chrome: [0xe4e6e8, 1, 0.16, { ds: 1 }], steel: [0x8a8d90, 0.9, 0.35, { ds: 1 }],
   head: [0xffffff, 0.2, 0.12, { tex: 'head' }], fog: [0xffffff, 0.2, 0.15, { tex: 'fog', ds: 1 }], tail: [0xffffff, 0, 0.18, { tex: 'tail', ds: 1 }], amber: [0xe06a08, 0, 0.2, {}],
   emblem: [0xffffff, 0.1, 0.35, { tex: 'emblem', ds: 1 }], plate: [0xffffff, 0, 0.5, { tex: 'plate' }],
   cabin: [0x25262a, 0, 0.9, { ds: 1 }], trim: [0x1d1d20, 0, 0.9, { ds: 1 }], seat: [0x2b2b2f, 0, 0.95, { ds: 1 }], dash: [0x131417, 0, 0.7, { ds: 1 }],
   tire: [0x141415, 0, 0.88, {}], rim: [0xb9bdc2, 0.75, 0.32, {}], lip: [0xd9dcdf, 1, 0.18, {}], barrel: [0x2a2c2f, 0.6, 0.65, { ds: 1 }], disc: [0x8d8f92, 0.85, 0.36, {}], caliper: [0x3c3f43, 0.5, 0.5, { ds: 1 }],
-  cage: [0xd9dbdc, 0.1, 0.4, {}], suede: [0x17171a, 0, 0.95, { ds: 1 }], shell: [0x111215, 0.2, 0.35, { ds: 1 }], harness: [0xb0131a, 0, 0.8, { ds: 1 }],
+  cage: [0x4a4d52, 0.1, 0.5, {}], suede: [0x17171a, 0, 0.95, { ds: 1 }], shell: [0x111215, 0.2, 0.35, { ds: 1 }], harness: [0xb0131a, 0, 0.8, { ds: 1 }],
 };
 const texs = {}, mats = {};
 const matOf = (k) => {
