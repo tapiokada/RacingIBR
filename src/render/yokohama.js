@@ -700,6 +700,7 @@ export class YokohamaWorld {
     K.paint(); if (REC) globalThis.__YK_TAPE = { key, d: tape.text() }; this.shapeFrom = this.tape && !this.tape.bad && !REC ? 'data' : 'solve'; this.tape = K.tape = null; K.gndR = K.gnd; K.gnd = K.fastGround(yokoH, 16); K.signals(); // ここから先の置く物は、地面の高さで
     this.buildBuildings();
     this.buildStreets();
+    K.greenIsland(-9149.5, 25354.4, 6.6, [[-9152, 25354.6, 6.6], [-9148.6, 25354.4, 7.4]], [[-9153.6, 25353.4], [-9150.4, 25353.3], [-9149.6, 25355.9], [-9147, 25354.2]]); // 山下の交差点の島（形は道のデータ、緑と木は航空写真）
     K.medianHedge(); K.lights(); this.buildPlaza(); R.trees(topH); K.utility(); R.street((x, z) => topH(x, z) + 0.02, vending); R.parking((x, z) => yokoH(x, z) + 0.02);
     K.tick('landmarks');
     this.buildExpressway();

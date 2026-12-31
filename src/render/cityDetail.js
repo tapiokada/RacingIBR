@@ -532,6 +532,8 @@ export class CityKit {
       if (signal) this.sig.push(J);
     }
     legs0.end(); this.big = big;
+    // 南横浜：短い道の両端に停止線があって、間が 13m（車 2 台ほど）も無い所は、大きい交差点の側の 1 本だけにする
+    this.lineOff = 0; if (this.area === 'yokohama') { const E = new Map(); for (const J of big) for (const l of J.legs) if (l.stop) { const o = E.get(l.L); if (!o) E.set(l.L, [J, l]); else if (o[1].e !== l.e && l.L.len - l.stop - o[1].stop < 13) { const v = (K, k) => (k.signal ? 100 : 0) + K.w + K.cross / 10 + (k.e ? 0.01 : 0); (v(J, l) < v(o[0], o[1]) ? l : o[1]).noLine = true; this.lineOff++; } } }
     for (const L of N.links) if (L.inner) L.trim = [L.len, L.len];
   }
   // 南横浜：道 L の s の所が、交差点の広い面のまん中か（道の両側とも、端から 1.2m 外までほかの向きの道・隅切りの面が続く）。そこには中央線・停止線などを引かない
@@ -638,9 +640,9 @@ export class CityKit {
     // 交差点へ向かう車の通る側（左側通行）：左＝link の右 n × −fwd
     const incoming = !L.one || (L.twin === fwd), lo = L.one ? -(p0.hw - 0.35) : 0.12, hi = p0.hw - 0.35, sL = -fwd;
     if (l.zebra) for (let w = -p0.hw + 0.35; w <= p0.hw - 0.6; w += 0.9) { const a = l.at(l.dz - 1.6), b = l.at(l.dz + 1.6); if (this.stream) { const v = (p, o) => [p.x + p.nx * o, this.yAt(L, p, o), p.z + p.nz * o], [c, d] = a.i <= b.i ? [a, b] : [b, a]; this.band(g, v(c, w), v(c, w + 0.45), v(d, w), v(d, w + 0.45), L, c, d, true); continue; } g.quad(a.x + a.nx * w, this.yAt(L, a, w), a.z + a.nz * w, a.x + a.nx * (w + 0.45), this.yAt(L, a, w + 0.45), a.z + a.nz * (w + 0.45), b.x + b.nx * (w + 0.45), this.yAt(L, b, w + 0.45), b.z + b.nz * (w + 0.45), b.x + b.nx * w, this.yAt(L, b, w), b.z + b.nz * w, 0, 1, 0); }
-    if (!incoming) return;
-    const a = S(l.stop), b = S(l.stop + 0.42); this.strip(g, L, Math.min(a, b), Math.max(a, b), Math.min(sL * lo, sL * hi), Math.max(sL * lo, sL * hi), 1);
-    if (l.tom && l.w >= 2.3) { const len = 4.2, d = l.stop + 1.4 + len / 2; if (L.len > d + 4) this.decal(L, S(d), L.one ? 0 : sL * p0.hw * 0.5, Math.min(1.7, p0.hw * 0.72), len, 5, fwd); }
+    if (!incoming || (l.noLine && !l.zebra)) return;
+    const a = S(l.stop), b = S(l.stop + 0.42); if (!l.noLine) this.strip(g, L, Math.min(a, b), Math.max(a, b), Math.min(sL * lo, sL * hi), Math.max(sL * lo, sL * hi), 1);
+    if (l.tom && !l.noLine && l.w >= 2.3) { const len = 4.2, d = l.stop + 1.4 + len / 2; if (L.len > d + 4) this.decal(L, S(d), L.one ? 0 : sL * p0.hw * 0.5, Math.min(1.7, p0.hw * 0.72), len, 5, fwd); }
     if (!l.zebra) return;
     // 曲がれる向き：ほかの足の向きから
     let left = 0, right = 0, go = 0; for (const m of J.legs) { if (m === l) continue; const vx = -m.ux, vz = -m.uz, c = l.ux * vx + l.uz * vz, s = l.ux * vz - l.uz * vx; if (c > 0.7) go = 1; else if (s < 0) left = 1; else right = 1; }
@@ -743,6 +745,15 @@ export class CityKit {
   }
 
   bush(x, z, y) { if (this.onAny(x, z, 1.4, null)) return; const g = this.C.at('leaf', x, z); g.rgb(0x7aa058, 0.8 + 0.3 * hash(x, z)); const q = 0.7 + 0.35 * hash(z, x); g.blob(x, y + 0.35, z, q, 0.6, q, 1.05, 0.8, 8, 4, 0.18, 1); g.blob(x + q, y + 0.25, z + 0.3, q * 0.7, 0.45, q * 0.7, 1, 0.75, 7, 4, 0.18, 1); }
+  // 交差点の中の植え込みの島：描いた縁石の線の内側（縁石の幅を残す）を芝にし、低い株と、写真で枝の見える所の木を置く
+  greenIsland(cx, cz, R, trees, bushes) {
+    const g = this.C.at('hedge', cx, cz), N = 40, U = 0.4, E = [], KB = []; let y0 = 0; for (const { V } of [...this.runs, ...this.arcs]) for (let i = 1; i < V.length; i++) { const a = V[i - 1], b = V[i]; if (Math.hypot(a.x - cx, a.z - cz) < R && Math.hypot(b.x - cx, b.z - cz) < R) KB.push([a.x - cx, a.z - cz, b.x - a.x, b.z - a.z]); }
+    for (let k = 0; k < N; k++) { const a = (k / N) * Math.PI * 2, X = Math.cos(a), Z = Math.sin(a); let r = R; for (const [x, z, u, v] of KB) { const D = X * v - Z * u; if (Math.abs(D) < 1e-6) continue; const t = (x * v - z * u) / D, s = (x * Z - z * X) / D; if (t > 0 && s > -0.02 && s < 1.02 && t < r) r = t; } r = Math.max(0.5, r - 0.24); const x = cx + X * r, z = cz + Z * r; E.push([x, this.gnd(x, z) + 0.19, z]); y0 += E[k][1] / N; }
+    g.rgb(0x7a9a56, 0.8); g.need(1 + N * 2, N * 9); const c = g.v(cx, y0 + 0.16, cz, 0, 1, 0, cx * U, cz * U); // まん中を少し盛る
+    for (const [f, h] of [[0.7, 0.1], [1, 0]]) for (const [x, y, z] of E) { const X = cx + (x - cx) * f, Z = cz + (z - cz) * f; g.v(X, y + (y0 - y) * (1 - f) + h, Z, 0, 1, 0, X * U, Z * U); }
+    for (let k = 0; k < N; k++) { const l = (k + 1) % N, a = c + 1 + k, b = c + 1 + l; g.i3(c, b, a); g.i3(a, b, a + N); g.i3(b, b + N, a + N); }
+    for (const [x, z] of bushes) this.bush(x, z, y0 + 0.05); for (const [x, z, h] of trees) this.tree(x, z, h, y0 + 0.1);
+  }
   // 線路の敷地には木・駐車場などを置かない（64：線路）
   markRails(A) { for (const R of A) for (let i = 0; i < R.length - 1; i++) { const [ax, az] = R[i], [bx, bz] = R[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 1.5) || 1; for (let q = 0; q <= n; q++) for (let a = -4; a <= 4; a += 2) for (let b = -4; b <= 4; b += 2) this.mark(ax + ((bx - ax) * q) / n + a, az + ((bz - az) * q) / n + b, 72); } }
   // 中央分離帯の植え込み（刈り込んだ低木。12m ごとに切れ目）
