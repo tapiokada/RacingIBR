@@ -6,7 +6,7 @@ import { BRAKE_SYSTEM, Vehicle, collideCars, carsOverlap } from '../physics/vehi
 import { resolveWalls } from '../physics/track.js';
 import { buildSpec } from '../physics/spec.js';
 import { CARS } from '../data/cars.js';
-import { testCar, carDef, licenseChassis } from '../data/licenses.js';
+import { testCar, carDef, licenseChassis, medalOf, higherBetter, fmtMedalValue } from '../data/licenses.js';
 import { AIPit } from '../modes/aipit.js';
 import { DRIVER_CHANGE_T, PIT_LIMIT_KMH } from '../data/pits.js';
 import { RaceTires } from '../physics/racetire.js';
@@ -370,6 +370,12 @@ export class LicenseRun {
     const pen = this.test.penalty ? this.hits * this.test.penalty : 0;
     this.result = { pass: true, value: value + pen, reasons: [], detail: this.detail(), incident: false, ...extra };
     if (pen) this.result.reasons.push(`パイロンタッチ ${this.hits}本（+${pen}秒）`);
+    // 最後まで走っても、ブロンズに届かなければ失格（タイム未達）
+    const T = this.test;
+    if (T.medal && !medalOf(T, this.result.value)) {
+      const what = T.medal.type === 'time' || !T.medal.type ? 'タイム未達' : '基準未達';
+      Object.assign(this.result, { pass: false, short: what, reasons: [`${what}：${fmtMedalValue(T, this.result.value)}（ブロンズ ${fmtMedalValue(T, T.medal.bronze)} ${higherBetter(T) ? '以上' : '以内'}が必要）`, ...this.result.reasons] });
+    }
   }
   detail() {
     return { t: +this.t.toFixed(3), maxV: Math.round(this.maxV), laps: this.laps.map((x) => +x.toFixed(3)), hits: this.hits };
@@ -431,8 +437,10 @@ export class LicenseRun {
         }
       }
       if (off && T.offWarn != null) { // 耐久の模擬訓練：offWarn 回までは警告（コースに戻れば続行）
-        if (!this.offWas) { this.offN = (this.offN || 0) + 1; if (this.offN > T.offWarn) return this.fail(`コースアウトが ${T.offWarn} 回を超えた`); this.msgs.push(`警告 ${this.offN}/${T.offWarn}：コースアウト（4輪とも白線の外）`); }
+        // 白線の上で出入りをくり返しても1回：コースに戻って1秒たつまでは同じコースアウトとして数える
+        if (!this.offWas && this.t - (this.offEnd ?? -9) > 1) { this.offN = (this.offN || 0) + 1; if (this.offN > T.offWarn) return this.fail(`コースアウトが ${T.offWarn} 回を超えた`); this.msgs.push(`警告 ${this.offN}/${T.offWarn}：コースアウト（4輪とも白線の外）`); }
       } else if (off) return this.fail('コースアウト（4輪とも白線の外）');
+      if (off) this.offEnd = this.t;
       this.offWas = off;
     }
     if (T.damage && this.checkDamage(dt, car)) return;
@@ -768,7 +776,6 @@ export class LicenseRun {
         const score = +(0.6 * lineScore + 0.4 * pace).toFixed(1);
         this.laps.push(lap);
         this.finish(score, { stats: { rms: +rms.toFixed(2), lap: +lap.toFixed(3), lineScore: +lineScore.toFixed(1), pace: +pace.toFixed(1) } });
-        if (score < T.medal.bronze) { this.result.pass = false; this.result.reasons.push(`走行評価 ${score}点（80点以上が必要）`); }
       }
     }
   }

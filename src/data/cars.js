@@ -237,7 +237,7 @@ export const CARS = {
     body: { style: 'coupe', hood: 0.38, cabin: 0.44, roof: 0.3, tail: 0.22, wing: 'none' },
     stock: { engine: 'eng_s4_16', boreup: null, muffler: 'muf_stock', intercooler: null, turbo: null, tire: 'tire_street', suspension: 'sus_stock', brake: 'brk_stock', transmission: 'tm_stock', aero: null },
   },
-  // ===== ニュルブルクリンク 北コースで登場するドイツ車・欧州車（3Dモデルは仮の簡易モデル） =====
+  // ===== ニュルブルクリンク 北コースで登場するドイツ車・欧州車（3Dモデル：メガーヌ・ゴルフは仮の簡易モデル、ほかは glbCars.js） =====
   'E30-325': {
     id: 'E30-325', name: 'E30-325', ref: 'BMW 325i (E30型 2ドア 後期 5MT)',
     drive: 'FR', mass: 1180, frontWeight: 0.52, cgHeight: 0.5,

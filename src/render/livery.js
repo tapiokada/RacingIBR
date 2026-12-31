@@ -14,8 +14,14 @@ const isPaint = (hit) => {
   return !!(m && m.userData && m.userData.paint);
 };
 
+// 車種ごとの貼り方の調整：
+//  side: [下端の高さ, 高さの幅]（ボンネットの低い車で、横のステッカーが上の面へ回り込まないように）
+//  jump: 1つの三角形の中の奥行きの差[m]の上限（グリルをまたいでバンパーまで伸びる・ボンネットの上へ流れるのを防ぐ）。あわせて、パネルの継ぎ目・ドアハンドルで抜けた所を隣の点から埋める
+//  grid: 横の格子の細かさ
+const FIT = { 'E30-325': { side: [0.27, 0.54], jump: 0.09, grid: [96, 24] } };
+
 // P(u,v) から dir へ光線を当てて格子を作る。当たらない・塗装以外の頂点を含む三角形は捨てる
-function conform(target, nu, nv, P, dir, eps = 0.008) {
+function conform(target, nu, nv, P, dir, eps = 0.008, jump = 0) {
   const pos = [], uv = [], ok = [];
   const o = new THREE.Vector3(), n = new THREE.Vector3(), d = dir.clone().normalize();
   for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
@@ -35,10 +41,27 @@ function conform(target, nu, nv, P, dir, eps = 0.008) {
   }
   const idx = [];
   const at = (i, j) => j * (nu + 1) + i;
+  const depth = (a) => pos[a * 3] * d.x + pos[a * 3 + 1] * d.y + pos[a * 3 + 2] * d.z;
+  if (jump) {
+    // 継ぎ目のすき間から奥の面に当たった点（左右 2 点先より 1.2cm 以上奥）は貼れなかったことにする
+    for (let j = 0; j <= nv; j++) { const deep = []; for (let i = 2; i + 2 <= nu; i++) { const a = at(i, j); if (ok[a] && ok[a - 2] && ok[a + 2] && depth(a) > Math.max(depth(a - 2), depth(a + 2)) + 0.012) deep.push(a); } for (const a of deep) ok[a] = 0; }
+    // 左右（だめなら上下）へ 3 点以内にある、貼れた点どうしの間を直線で埋める
+    const ok0 = ok.slice(), find = (a, step, n) => { for (let k = 1; k <= Math.min(3, n); k++) if (ok0[a + step * k]) return [a + step * k, k]; return null; };
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      const a = at(i, j); if (ok0[a]) continue;
+      for (const [p, q] of [[find(a, -1, i), find(a, 1, nu - i)], [find(a, -nu - 1, j), find(a, nu + 1, nv - j)]]) {
+        if (!p || !q || Math.abs(depth(p[0]) - depth(q[0])) > 0.03) continue;
+        const t = p[1] / (p[1] + q[1]);
+        for (let k = 0; k < 3; k++) pos[a * 3 + k] = pos[p[0] * 3 + k] * (1 - t) + pos[q[0] * 3 + k] * t;
+        ok[a] = 1; break;
+      }
+    }
+  }
+  const flat = (...v) => { if (!jump) return true; const q = v.map(depth); return Math.max(...q) - Math.min(...q) < jump; };
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
     const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), e = at(i, j + 1);
-    if (ok[a] && ok[b] && ok[c]) idx.push(a, b, c);
-    if (ok[a] && ok[c] && ok[e]) idx.push(a, c, e);
+    if (ok[a] && ok[b] && ok[c] && flat(a, b, c)) idx.push(a, b, c);
+    if (ok[a] && ok[c] && ok[e] && flat(a, c, e)) idx.push(a, c, e);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -127,10 +150,11 @@ export function applyLivery(root, carDef, livery) {
     // 光線を当てるのは車体のメッシュだけ（ブレーキランプの光などのスプライトは除く）
     const meshes = [];
     body.traverse((o) => { if (o.isMesh && o.visible && o.geometry?.attributes?.position) meshes.push(o); });
+    const fit = FIT[carDef.id] || {}, [sy, sh] = fit.side || [0.3, H * 0.42];
     // 上面：x は車幅の 0.6、z は全長の 0.98（前 → 後ろ）
-    const top = conform(meshes, 10, 70, (u, v, o) => o.set((0.5 - u) * W * 0.6, H + 2, (0.49 - v * 0.98) * Ln), new THREE.Vector3(0, -1, 0));
+    const top = conform(meshes, 10, 70, (u, v, o) => o.set((0.5 - u) * W * 0.6, H + 2, (0.49 - v * 0.98) * Ln), new THREE.Vector3(0, -1, 0), 0.008, fit.jump);
     // 横：ドアから前後フェンダー（全長の 0.86）、高さはタイヤの上から窓の下まで
-    const side = (s) => conform(meshes, 48, 12, (u, v, o) => o.set(s * (W + 1), 0.3 + v * (H * 0.42), s > 0 ? (0.43 - u * 0.86) * Ln : (u * 0.86 - 0.43) * Ln), new THREE.Vector3(-s, 0, 0));
+    const side = (s) => conform(meshes, ...(fit.grid || [48, 12]), (u, v, o) => o.set(s * (W + 1), sy + v * sh, s > 0 ? (0.43 - u * 0.86) * Ln : (u * 0.86 - 0.43) * Ln), new THREE.Vector3(-s, 0, 0), 0.008, fit.jump);
     g = { top, left: side(1), right: side(-1) };
     geoCache.set(carDef.id, g);
   }

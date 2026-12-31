@@ -23,6 +23,7 @@
 //  M3-E46："BMW 3-Series E46 1998-2006" by Mercedesiarz_2025（Sketchfab, CC BY 4.0）— 4ドアのセダン。付け替え用の候補部品を除き、色付け・ホイールの配置・タイヤの追加をして使用
 //  GT3-997："Porsche 911 GT3" by Outlaw Games（Sketchfab, CC BY-NC 4.0 — 非営利のみ）— 992型（2022）を 997 型の代わりに使用
 //  CAYMAN-S："Porsche 718 Cayman" by Mona x Supercars（Sketchfab, CC BY 4.0）— 982型を 987 型の代わりに使用
+//  E30-325："(Low-poly) BMW E30 (free download)" by KrStolorz（Sketchfab, CC BY 4.0）— 前期型の2ドア。バンパー・灯火・ホイール・レース用の室内を作り直して使用（tools/e30_model.mjs）
 // 新しい車種を追加するとき： tools/car_model.mjs で変換 → tools/car_slim.mjs・tools/glb_slim.mjs で軽くして assets/models/ に置き、GLB_CARS に追加する（data はファイル名）
 // モデルは dist/game.js に埋め込まず、npm run build（tools/pack_models.mjs）で dist/models/<名前>.js（GLB を base64 にした小さなスクリプト）にして、
 // 起動時に <script> タグで読み込む（index.html を file:// で開くと fetch() が使えないため、スクリプトとして読む）
@@ -35,6 +36,8 @@ import { PART_BY_ID } from '../data/parts.js';
 
 // paint: 塗装色を置き換えるマテリアル名、head/tail: ヘッドライト・テールランプのマテリアル名
 // glass: 不透明で作られている窓ガラスのマテリアル名（半透明にする）
+// kit: true＝車体に「street」（ふだんの車）と「race」（ロールケージなど）の2組の部品があり、カラーリング付き・レース用ウイング付きのときだけ race を出す
+// lip: [高さ, 前後]・skirtY: 後付けのリップ・サイドスカートの位置（省略時は全長と床の高さから。鼻先が短い車・床の高い車で離れて見えるとき）
 // driverX: 運転席の左右位置（+が左）、belt/wsBase: カメラ位置の基準（cameras.js）
 export const GLB_CARS = {
   '86-GR': {
@@ -141,6 +144,11 @@ export const GLB_CARS = {
     data: 'cayman', paint: /^Bonnetrefblend/, head: /^Puncheffnuminnernalphaalphaita/, tail: /(?!)/, driverX: 0.37, belt: 0.66, wsBase: 0.68, wingY: 0.9,
     credit: 'CAYMAN-Sの3Dモデル："Porsche 718 Cayman" by Mona x Supercars (Sketchfab) — CC BY 4.0',
   },
+  // 前期型の2ドアのモデルを後期型の外装に改変。左ハンドル（tools/e30_model.mjs）
+  'E30-325': {
+    data: 'e30', paint: /^E30_paint$/, head: /^E30_(head|fog)$/, tail: /^E30_tail$/, kit: true, driverX: 0.355, belt: 0.79, wsBase: 0.79, wingY: 0.9, lip: [0.215, 1.86], skirtY: 0.2,
+    credit: 'E30-325の3Dモデル："(Low-poly) BMW E30 (free download)" by KrStolorz (Sketchfab) — CC BY 4.0（バンパー・灯火・ホイール・レース用の室内などを作り直して改変）',
+  },
 };
 export const GLB_CREDITS = Object.values(GLB_CARS).map((c) => c.credit);
 const templates = {};
@@ -216,6 +224,7 @@ export function buildGlbCarModel(carDef, color, opts = {}) {
   };
   src.traverse((o) => { if (o.isMesh) { o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material); o.castShadow = false; } });
   const bodyNode = src.getObjectByName('body');
+  if (cfg.kit) bodyNode.getObjectByName(opts.livery || opts.wing === 'race' ? 'street' : 'race')?.removeFromParent(); // 使わない方の部品を外す
   body.add(bodyNode);
   for (const name of ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR']) {
     const n = src.getObjectByName(name);
@@ -248,10 +257,10 @@ export function buildGlbCarModel(carDef, color, opts = {}) {
   const AP = opts.aero ? PART_BY_ID[opts.aero] : null;
   if (AP?.lip) {
     const lip = new THREE.Mesh(new THREE.BoxGeometry(W * (AP.race ? 0.98 : 0.9), 0.035, AP.race ? 0.28 : 0.16), blackMat);
-    lip.position.set(0, 0.13, hl - 0.08); body.add(lip);
+    lip.position.set(0, cfg.lip?.[0] ?? 0.13, cfg.lip?.[1] ?? hl - 0.08); body.add(lip);
   }
   if (AP?.skirt) {
-    for (const sx of [-1, 1]) { const sk = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, L * 0.45), blackMat); sk.position.set(sx * (W / 2 - 0.06), 0.14, 0); body.add(sk); }
+    for (const sx of [-1, 1]) { const sk = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, L * 0.45), blackMat); sk.position.set(sx * (W / 2 - 0.06), cfg.skirtY ?? 0.14, 0); body.add(sk); }
   }
   // 影
   root.add(makeCarShadow(W, L)); // ぼかした楕円（共有。render/effects.js）

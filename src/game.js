@@ -14,6 +14,7 @@ import { Input, loadSettings, saveSettings } from './input.js';
 import { setMapZoomLevel, stepMapZoom, setCityZoomLevel, setMapUp, setLegendMode } from './ui/hud.js';
 import { AudioSys } from './audio.js';
 import { el } from './ui/ui.js';
+import { FrameCap, PerfMon, ViewCull, warmUp, recoverK, RECOVER_S } from './perf.js';
 
 const KEEP_WORLDS = 2;
 // ワールドの GPU の資源（形・素材・テクスチャ）を返す。共有の素材でも、次に使うときに作り直されるだけ
@@ -51,14 +52,16 @@ export class Game {
     setMapZoomLevel(this.settings.mapZoomLv || 0); setCityZoomLevel(this.settings.mapZoomCity || 0);
     setMapUp(this.settings.mapUp);
     setLegendMode(this.settings.mapLegend); // マップの凡例の出し方（B4）
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.antialias !== false, powerPreference: 'high-performance' });
+    this.cap = new FrameCap(); this.perf = new PerfMon(); this.cull = new ViewCull(); this.recover = 0; // 処理の軽減・固まったときの記録（perf.js）
+    this.renderer.setPixelRatio(this.pixelRatio());
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.applyBrightness();
     this.applyHudScale();
     container.appendChild(this.renderer.domElement);
+    this.applyPerf();
     this.ui = el('div', { class: 'ui-root' });
     container.appendChild(this.ui);
     this.overlayTip = el('div', { class: 'load-tip' });
@@ -95,7 +98,18 @@ export class Game {
     this.renderer.toneMappingExposure = 1.4 * (this.settings.brightness || 1);
   }
 
+  // 解像度（共通設定の「処理の軽減」）：画面の細かさ（上限 1.75）× 設定の倍率
+  pixelRatio() { return Math.min(window.devicePixelRatio || 1, 1.75) * (this.settings.resScale || 1); }
+  // 「処理の軽減」の変更をその場で反映（輪郭のなめらかさだけは次に起動したときから）
+  applyPerf() {
+    const r = this.pixelRatio();
+    if (Math.abs(this.renderer.getPixelRatio() - r) > 1e-3) this.renderer.setPixelRatio(r);
+    this.fpsBox?.remove(); this.fpsBox = null;
+    if (this.settings.showFps) { this.fpsBox = el('div', { class: 'fps-box' }); this.container.appendChild(this.fpsBox); }
+  }
+
   resize() {
+    this.renderer.setPixelRatio(this.pixelRatio());
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.rig.camera.aspect = window.innerWidth / window.innerHeight;
     this.rig.camera.updateProjectionMatrix();
@@ -110,7 +124,7 @@ export class Game {
     // 直近2つのワールドだけ残し、それより前のものは GPU のメモリを返す（A3a。戻ったときは作り直す）
     this.worldOrder = (this.worldOrder || []).filter((k) => k !== wkey);
     this.worldOrder.push(wkey);
-    while (this.worldOrder.length > KEEP_WORLDS) { const k = this.worldOrder.shift(); disposeWorld(this.worlds[k]); delete this.worlds[k]; }
+    while (this.worldOrder.length > (this.settings.viewDist ? 1 : KEEP_WORLDS)) { const k = this.worldOrder.shift(); disposeWorld(this.worlds[k]); delete this.worlds[k]; }
     return this.world;
   }
 
@@ -133,15 +147,24 @@ export class Game {
     this.overlay.classList.add('loading');
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 40))));
     await fn();
+    try { this.rig.camera.updateMatrixWorld(); await warmUp(this.renderer, this.world, this.rig.camera); } catch (e) { console.error(e); } // 走り出してから初めて見える物で引っかからないように
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60)))); // 最初の 1 コマ（絵の転送・近くの仕上げで重い）を、暗転の間に描き終える
     this.overlay.classList.remove('on', 'loading');
   }
 
   loop() {
     const now = performance.now();
-    const dt = Math.min(0.05, (now - this.clock) / 1000);
+    if (!this.cap.due(now, this.settings.fpsCap)) { requestAnimationFrame(() => this.loop()); return; } // FPS の上限
+    const gap = now - this.clock;
     this.clock = now;
+    // 固まったときの記録。固まったあとは少しの間ゆっくり動かす（止まっている間に押した・離したキーに、車が追いつく前に立て直せるように）
+    const run = !!this.mode?.hud && !this.mode.paused && !document.hidden && !this.overlay.classList.contains('on') && !this.mode.resultShown;
+    if (this.perf.frame(now, gap, run && this.wasRun, this.perfInfo(run))) this.recover = RECOVER_S;
+    this.wasRun = run;
+    let dt = Math.min(0.05, gap / 1000);
+    if (this.recover > 0) { const left = this.recover; this.recover -= dt; if (run) dt *= recoverK(left); }
     this.t += dt;
+    let t1 = now, t2 = now;
     try {
       this.input.poll(now); // ゲームパッド（A2b）
       // 左下のマップの拡大率（走行画面でキーを押すたびに ×1（全体）→ ×2 → ×4 → ×8（広いマップはさらに）→ ×1。設定に保存）
@@ -149,13 +172,25 @@ export class Game {
       if (this.mode?.hud && !this.mode.paused && this.input.hit('mapUp')) { this.settings.mapUp = setMapUp(this.settings.mapUp === 'heading' ? 'north' : 'heading'); saveSettings(this.settings); this.mode.hud.flash?.('', 1.0, this.settings.mapUp === 'heading' ? 'マップ：進行方向が上' : 'マップ：北が上'); }
       if (this.mode && this.mode.update) this.mode.update(dt);
       this.audio.setEnginesPaused(!!this.mode?.paused); // ポーズ中・セッティング画面ではエンジン音を止める
+      this.audio.update?.();
       this.world.update(this.t);
+      this.cull.update(this.world.scene, this.rig.camera, this.settings.viewDist, now);
+      t1 = performance.now();
       this.render();
+      t2 = performance.now();
     } catch (e) {
       console.error(e);
     }
     this.input.endFrame();
+    if (this.perf.prev) { this.perf.prev.js = t1 - now; this.perf.prev.draw = t2 - t1; }
+    if (this.fpsBox && now > (this.fpsAt || 0)) { this.fpsAt = now + 500; this.fpsBox.textContent = `${this.perf.fps.toFixed(0)} fps　計算 ${(t1 - now).toFixed(1)}ms　描画 ${(t2 - t1).toFixed(1)}ms　固まり ${this.perf.list.length}回`; }
     requestAnimationFrame(() => this.loop());
+  }
+
+  // 固まった理由の手がかり（このフレームの始めの値）
+  perfInfo(run) {
+    const i = this.renderer.info, m = performance.memory;
+    return { js: 0, draw: 0, tex: i.memory.textures, geo: i.memory.geometries, prog: i.programs?.length || 0, heap: m ? m.usedJSHeapSize : null, bgm: this.audio.bgmTime?.() ?? null, where: run ? this.mode.test?.id || this.mode.constructor.name : '' };
   }
 
   // テスト用：描画せずにシミュレーションを進める

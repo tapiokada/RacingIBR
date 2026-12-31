@@ -243,9 +243,9 @@ export const TESTS = [
     ['N-10', 'デッティンガー・ヘーエ〜ティーアガルテン', 21650, 120, 21700, 24760, '長い直線から高速コーナー。最終区間へのブレーキング判断', '2km の全開のあと、アントニウスブーヘの高速の左、そしてティーアガルテン。最高速からどこで踏むか。'],
   ].map(([id, name, s, v, from, to, pass, brief]) => ({ id, stage: 'N', name, kind: 'section', layout: NR, car: 'nring', pass: `${pass}（コースアウト・壁への接触なし。タイムでメダル）`,
     start: { s, lat: 'line', v }, from, to, noOff: true, medal: NSEC[id], ghost: 'ai', brief })),
-  { id: 'N-11', stage: 'N', name: '北コース1周（最終試験）', kind: 'section', layout: NR, car: 'nring', afterAll: true, pass: 'ルーカスの BMW・単独で北コース1周（約20.8km）。コースアウト・壁への接触なし',
-    start: { s: 4000, lat: 'line', v: 80 }, from: 4066, to: 24763, noOff: true, medal: NSEC['N-11'], ghost: 'ai', final: true,
-    brief: '区間の全部をつなげる。20.8km、170以上のコーナー。一度でも壁に触れたら、その周回は終わりだ。' },
+  { id: 'N-11', stage: 'N', name: '北コース1周（最終試験）', kind: 'section', layout: NR, car: 'nring', afterAll: true, pass: 'ルーカスの BMW・単独で北コース1周（約20.8km）。コースアウトは3回まで警告（4回目で失格）。壁に当たったら1回で失格',
+    start: { s: 4000, lat: 'line', v: 80 }, from: 4066, to: 24763, offWarn: 3, medal: NSEC['N-11'], ghost: 'ai', final: true,
+    brief: '区間の全部をつなげる。20.8km、170以上のコーナー。はみ出しは3回まで見逃す。だが、一度でも壁に触れたら、その周回は終わりだ。' },
   // ---------------- DMSB Permit Nordschleife（ニュル24時間耐久コース・GR86 レース仕様。Permit C → B → A） ----------------
   { id: 'DPN-01', stage: 'DPN', name: 'ニュル専用競技規則', kind: 'quiz', bank: 'nring', count: 10, needAll: true, pass: '10問全問正解（解答時間でメダル）',
     medal: T(70, 110, 900), brief: '北コースには北コースの決まりがある。Code 60、混走、夜と雨。走る前に頭に入れておくこと。' },

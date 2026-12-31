@@ -712,8 +712,8 @@ export class YokohamaWorld {
   set parkedVisible(v) { this.kit.parked = !!v; }
   // 交差点の円（汽車道どうしのつなぎ目は除く）。橋の近くは橋の高さで平らに
   junctionDiscs() {
-    const pm = YK.roads.filter((R) => R.pm).flatMap((R) => R.p.flatMap((a, i) => { const b = R.p[i + 1], n = b ? Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4) : 1, o = []; for (let k = 0; k < n; k++) o.push(k ? [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n] : a); return o; })), ot = YK.roads.filter((R) => !R.pm).flatMap((R) => [R.p[0], R.p.at(-1)]), /* 汽車道の途中の継ぎ目（まわりにほかの道の端が無い円）は、舗装の円を描かない（床は1本の帯） */ bq = YK.roads.flatMap((R) => R.p.filter(isBridge)), near = (A, x, z, r) => A.some((q) => Math.abs(q[0] - x) < r && Math.hypot(q[0] - x, q[1] - z) < r);
-    return [...YK.junctions, ...(YK.pads || []).filter(([x, z]) => !isMulti(x, z))].filter(([x, z, r]) => !(near(pm, x, z, r + 1) && !near(ot, x, z, r + 1))).map(([x, z, r, y]) => [x, z, r, near(bq, x, z, r + 3) ? y : null]);
+    const pm = YK.roads.filter((R) => R.pm).flatMap((R) => R.p.flatMap((a, i) => { const b = R.p[i + 1], n = b ? Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4) : 1, o = []; for (let k = 0; k < n; k++) o.push(k ? [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n] : a); return o; })), on = (x, z) => YK.roads.some((R) => !R.pm && R.p.some((a, i) => { const b = R.p[i + 1]; if (!b || Math.abs(a[0] - x) > 90 || Math.abs(a[1] - z) > 90) return false; const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < Math.max(a[2], b[2]) + 1; })), /* 汽車道の途中の継ぎ目（普通の道の上に無い円）は、舗装の円を描かない（床は1本の帯） */ bq = YK.roads.flatMap((R) => R.p.filter(isBridge)), near = (A, x, z, r) => A.some((q) => Math.abs(q[0] - x) < r && Math.hypot(q[0] - x, q[1] - z) < r);
+    return [...YK.junctions, ...(YK.pads || []).filter(([x, z]) => !isMulti(x, z))].filter(([x, z, r]) => !(near(pm, x, z, r + 1) && !on(x, z))).map(([x, z, r, y]) => [x, z, r, near(bq, x, z, r + 3) ? y : null]);
   }
   lotSign() {}
 

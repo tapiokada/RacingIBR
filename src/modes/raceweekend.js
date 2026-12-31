@@ -42,6 +42,7 @@ import { newCond, drainStamina, restStamina, fatigueFilter, hitDamage, repairDam
 import { raceCar, raceLivery, RACE_CAR_NAME, RIVAL_RACE_KIT, RIVAL_RACE_K } from '../data/racecar.js';
 import { recordRaceFinish, grantInfo, recordResult, testRec, bestOld, MEDAL_NAME, HIDDEN_TITLE, teamRatings } from '../data/licenses.js';
 import { prepLicenseCar, teammateAIOpts, teammateMistakeRate } from '../license/engine.js';
+import { triesBox } from '../ui/tries.js';
 import { FIELD_BY_ID, fieldColor, RacePenalty, RACE_RULES, offTrack, suspendRace, restoreRace, clearSuspend, licenseTest } from '../license/race.js';
 // 安定性（白熱しやすさ。rivals.js の calm）の札：標準の人には付けない
 const calmTag = (c = 0.5) => (calmLabel(c) ? el('span', { class: `calm ${c <= 0.3 ? 'hot' : 'cool'}` }, calmLabel(c)) : '');
@@ -818,7 +819,7 @@ export class RaceWeekendMode {
     if (out.title) grants.push(el('div', { class: 'lic-grant' }, `隠し称号「${HIDDEN_TITLE}」を獲得！`));
     const table = el('table', { class: 'rec-table' }, el('tr', {}, el('th', {}, '#'), el('th', {}, 'ドライバー'), el('th', {}, 'タイム'), el('th', {}, 'ベストラップ')),
       ...rank.map((x, i) => el('tr', { class: x.e === this.P ? 'me' : '' }, el('td', {}, String(i + 1)), el('td', {}, this.nameOf(x.e.id)), el('td', {}, this.dqT != null ? (x.e === this.P ? 'DSQ' : '--') : x.o.finish != null && !(retired && x.e === this.P) ? `${fmtTime(x.o.finish)}${x.o.estimated ? '*' : ''}` : 'DNF'), el('td', {}, x.o.laps.length ? fmtTime(Math.min(...x.o.laps)) : '--'))));
-    const box = panel(`${T.id}　${T.name}`, el('div', { class: 'lic-result ' + (pass ? 'ok' : 'ng') }, pass ? '合格' : '不合格'), el('table', { class: 'lic-table' }, ...rows), ...grants, table);
+    const box = panel(`${T.id}　${T.name}`, el('div', { class: 'lic-result ' + (pass ? 'ok' : 'ng') }, pass ? '合格' : '不合格'), el('table', { class: 'lic-table' }, ...rows), triesBox(st, T), ...grants, table);
     const dlg = el('div', { class: 'screen dialog result license' }, box);
     const close = () => { menu.destroy(); dlg.remove(); };
     const menu = new Menu(g, [
