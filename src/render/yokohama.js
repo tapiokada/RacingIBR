@@ -15,6 +15,8 @@ import { citySpot } from '../physics/cityspot.js';
 import { Merge } from './amagasaki.js';
 import { easeGrades } from './cityGrade.js';
 import GPRE from '../data/yokohama_grades.js';
+import SHAPE from '../data/city_shape.js';
+import { Tape } from './cityTape.js';
 import { easeJoints } from './cityJoints.js';
 import { CityKit } from './cityDetail.js';
 import { buildCity, vending, obb } from './cityBuild.js';
@@ -548,6 +550,9 @@ export class YokoGround {
     return yokoH(x, z);
   }
 }
+// 街の形の記録（data/city_shape.js）を作った時と、道・当たりの形・高さが同じかを見る番号
+const shapeKey = (K) => { let h = GKEY; const f = (v) => { h = Math.imul(h ^ Math.round((v ?? -9) * 1000), 16777619); }; for (let i = 0; i < GPRE.d.length; i += 3) h = Math.imul(h ^ (GPRE.d.charCodeAt(i) * 65536 + GPRE.d.charCodeAt(i + 1) * 256 + GPRE.d.charCodeAt(i + 2)), 16777619);
+  for (const s of [...K.corridor.segs, ...K.corridor.obs]) { f(s.ax); f(s.az); f(s.bx); f(s.bz); f(s.hw); f(s.y); } for (const d of K.discs) for (const v of d) f(v); for (const R of YK.roads) for (const q of R.p) for (const v of q) f(+v); for (const C of K.ramps) for (const q of C.P) for (const v of q) f(+v); return h >>> 0; };
 // 路面を描く高さ：地面の道のうち、橋のすそのすり付け（YokoGround の sk）が地面を 5mm より持ち上げる 5m のます目だけは、車が乗る高さで描く
 const toeH = (G) => {
   const M = new Set(), key = (a, b) => a * 65536 + b, at = (x, z) => { const g = yokoH(x, z), r = G.refY, l = G.lastSurf; G.refY = g; const h = G.h(x, z); G.refY = r; G.lastSurf = l; return h > g && h < g + SKIRT_H ? h : g; };
@@ -687,10 +692,11 @@ export class YokohamaWorld {
     } // 実在のデータ（data/yokohama_real.js）
     K.ramps = [TR.SYI, TR.SYO].map((C) => { const P = []; for (let i = 0; i < C.n; i++) if (rampFlat(C, i)) P.push([C.x[i], C.z[i], C.hw[i], 0, C.y[i], 0, 0]); return { P, end: C === TR.SYO }; });
     { const M = new Set(); for (const [k, C] of Object.entries(CIRCUITS)) if (/^yk_/.test(k)) for (let i = 0; i < C.n; i += 2) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) M.add((Math.floor(C.x[i] / 16) + a) * 65536 + Math.floor(C.z[i] / 16) + b); K.onCourse = (x, z) => M.has(Math.floor(x / 16) * 65536 + Math.floor(z / 16)); } // コースのまわり：路面を細かく（3cm 以内）描く。ほかの道は 5cm 以内
-    K.surfaces(); K.junctions();
+    const key = shapeKey(K), REC = globalThis.__YK_TAPE, tape = REC ? new Tape() : SHAPE.key === key && !globalThis.__YK_NOTAPE ? new Tape(SHAPE.d) : null; K.tape = tape; // 計算済みの答え（道のデータ・当たりの形が作った時と同じ時だけ）
+    K.surfaces(); K.junctions(); this.tape = K.tapeBad ? null : tape;
     K.markRails(YK.rails);
     this.buildRoads();
-    this.buildTerrain(); // 描いた路面の下へ収めるので、路面の後
+    this.buildTerrain(); if (REC) globalThis.__YK_TAPE = { key, d: tape.text() }; this.shapeFrom = this.tape && !REC ? 'data' : 'solve'; this.tape = null; // 描いた路面の下へ収めるので、路面の後
     K.paint(); K.gndR = K.gnd; K.gnd = K.fastGround(yokoH, 16); K.signals(); // ここから先の置く物は、地面の高さで
     this.buildBuildings();
     this.buildStreets();
@@ -713,8 +719,9 @@ export class YokohamaWorld {
   set parkedVisible(v) { this.kit.parked = !!v; }
   // 交差点の円（汽車道どうしのつなぎ目は除く）。橋の近くは橋の高さで平らに
   junctionDiscs() {
-    const pm = YK.roads.filter((R) => R.pm).flatMap((R) => R.p.flatMap((a, i) => { const b = R.p[i + 1], n = b ? Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4) : 1, o = []; for (let k = 0; k < n; k++) o.push(k ? [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n] : a); return o; })), on = (x, z) => YK.roads.some((R) => !R.pm && R.p.some((a, i) => { const b = R.p[i + 1]; if (!b || Math.abs(a[0] - x) > 90 || Math.abs(a[1] - z) > 90) return false; const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < Math.max(a[2], b[2]) + 1; })), /* 汽車道の途中の継ぎ目（普通の道の上に無い円）は、舗装の円を描かない（床は1本の帯） */ bq = YK.roads.flatMap((R) => R.p.filter(isBridge)), near = (A, x, z, r) => A.some((q) => Math.abs(q[0] - x) < r && Math.hypot(q[0] - x, q[1] - z) < r);
-    return [...YK.junctions, ...(YK.pads || []).filter(([x, z]) => !isMulti(x, z))].filter(([x, z, r]) => !(near(pm, x, z, r + 1) && !on(x, z))).map(([x, z, r, y]) => [x, z, r, near(bq, x, z, r + 3) ? y : null]);
+    const grid = (A) => { const G = new Map(); for (const q of A) { const k = Math.floor(q[0] / 90) * 65536 + Math.floor(q[1] / 90); (G.get(k) || G.set(k, []).get(k)).push(q); } return (x, z, f) => { const i = Math.floor(x / 90), j = Math.floor(z / 90); for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const L = G.get(a * 65536 + b); if (L && L.some(f)) return true; } return false; }; }; // 90m のます目で近くの点だけ調べる
+    const pm = YK.roads.filter((R) => R.pm).flatMap((R) => R.p.flatMap((a, i) => { const b = R.p[i + 1], n = b ? Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4) : 1, o = []; for (let k = 0; k < n; k++) o.push(k ? [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n] : a); return o; })), RS = grid(YK.roads.flatMap((R) => (R.pm ? [] : R.p.slice(0, -1).map((a, i) => [a[0], a[1], a, R.p[i + 1]])))), on = (x, z) => RS(x, z, ([, , a, b]) => { if (Math.abs(a[0] - x) > 90 || Math.abs(a[1] - z) > 90) return false; const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < Math.max(a[2], b[2]) + 1; }), /* 汽車道の途中の継ぎ目（普通の道の上に無い円）は、舗装の円を描かない（床は1本の帯） */ bq = grid(YK.roads.flatMap((R) => R.p.filter(isBridge))), pg = grid(pm), near = (A, x, z, r) => A(x, z, (q) => Math.abs(q[0] - x) < r && Math.hypot(q[0] - x, q[1] - z) < r);
+    return [...YK.junctions, ...(YK.pads || []).filter(([x, z]) => !isMulti(x, z))].filter(([x, z, r]) => !(near(pg, x, z, r + 1) && !on(x, z))).map(([x, z, r, y]) => [x, z, r, near(bq, x, z, r + 3) ? y : null]);
   }
   lotSign() {}
 
@@ -731,9 +738,8 @@ export class YokohamaWorld {
       Y[k] = nearProm(x, z) ? hy - 0.9 : hy - (Math.abs(hy - h) > 0.05 ? 0.3 : 0.12); // 切土・盛土の所は格子の面が路面の上に出ないよう少し下げる。汽車道の下は地面を下げる
     }
     const COL = { port: [0.62, 0.60, 0.56], office: [0.56, 0.55, 0.54], waterfront: [0.54, 0.54, 0.51], china: [0.46, 0.45, 0.43], shopping: [0.51, 0.50, 0.47], historic: [0.53, 0.52, 0.50], residential: [0.51, 0.49, 0.44], hill: [0.45, 0.46, 0.36] };
-    const B = 32, C = this.kit.C, pts = [], GR = new YokoGround();
-    for (const R of YK.roads) if (R.pm) for (let i = 0; i < R.p.length - 1; i++) { const a = R.p[i], b = R.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; for (let t = 0; t < l; t += 1.5) for (let o = -1; o <= 1; o += 0.25) { const u = t / l, w = (a[2] + EDGE) * o, x = a[0] + (b[0] - a[0]) * u - ((b[1] - a[1]) / l) * w, z = a[1] + (b[1] - a[1]) * u + ((b[0] - a[0]) / l) * w; GR.refY = a[4] + (b[4] - a[4]) * u; pts.push(x, z, GR.h(x, z) + 0.02); } } // 汽車道の床
-    const FIT = (this.groundFit = fitGround(Y, nx, nz, T.x0, T.z0, T.cell, [...C.map].filter((g) => g.kind === 'road'), pts));
+    const B = 32, C = this.kit.C, floor = () => { const pts = [], GR = new YokoGround(); for (const R of YK.roads) if (R.pm) for (let i = 0; i < R.p.length - 1; i++) { const a = R.p[i], b = R.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; for (let t = 0; t < l; t += 1.5) for (let o = -1; o <= 1; o += 0.25) { const u = t / l, w = (a[2] + EDGE) * o, x = a[0] + (b[0] - a[0]) * u - ((b[1] - a[1]) / l) * w, z = a[1] + (b[1] - a[1]) * u + ((b[0] - a[0]) / l) * w; GR.refY = a[4] + (b[4] - a[4]) * u; pts.push(x, z, GR.h(x, z) + 0.02); } } return pts; }; // 汽車道の床
+    const fit = (tp) => fitGround(Y, nx, nz, T.x0, T.z0, T.cell, tp && !tp.w ? [] : [...C.map].filter((g) => g.kind === 'road'), tp && !tp.w ? [] : floor(), 0.06, tp); let FIT; try { FIT = fit(this.tape); } catch (e) { console.warn('地面の形の記録が使えないので計算し直す', e.message); this.tape = null; FIT = fit(null); } this.groundFit = FIT;
     const fine = (g, i, j, H) => { const n = SUB + 1, s = T.cell / SUB, f = 230 * (0.9 + 0.2 * hash(i, j)); g.need(n * n, SUB * SUB * 6); g.r = g.g = g.b = f; const k0 = g.n; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const h = (p, q) => H[Math.max(0, Math.min(SUB, q)) * n + Math.max(0, Math.min(SUB, p))], X = (h(a - 1, b) - h(a + 1, b)) / (s * (a % SUB ? 2 : 1)), Z = (h(a, b - 1) - h(a, b + 1)) / (s * (b % SUB ? 2 : 1)), l = Math.hypot(X, 1, Z), x = T.x0 + i * T.cell + a * s, z = T.z0 + j * T.cell + b * s; g.v(x, H[b * n + a], z, X / l, 1 / l, Z / l, x / 13, z / 13); } for (let b = 0; b < SUB; b++) for (let a = 0; a < SUB; a++) { const k = k0 + b * n + a; g.i3(k, k + n, k + 1); g.i3(k + 1, k + n, k + n + 1); } };
     for (let bj = 0; bj < nz - 1; bj += B) for (let bi = 0; bi < nx - 1; bi += B) {
       const w = Math.min(B, nx - 1 - bi), h = Math.min(B, nz - 1 - bj), st = COL[this.kit.style(T.x0 + (bi + w / 2) * T.cell, T.z0 + (bj + h / 2) * T.cell)] || COL.residential, map = new Int32Array((w + 1) * (h + 1)).fill(-1), g = C.at('terr', T.x0 + bi * 1e4, bj * 1e4);
