@@ -412,7 +412,8 @@ const roadY = (q, x, z) => (isBridge(q) ? q[4] : yokoH(x, z));
 // 新山下の出入口（新環状の連絡路）。タウンで走れる範囲：出口は下の方、入口は上の方の途中まで（その先で新環状へ切り替え）
 // 南横浜で使う坂は写し（TR）：首都高エリアの線・高さは変えない。切り替えの位置（入口 0.6・出口 0.55）より先は、同じ線・同じ高さ
 const TR = Object.fromEntries(['SYO', 'SYI'].map((k) => { const C = SHINKAN[k]; return [k, { ...C, x: C.x.slice(), z: C.z.slice(), y: C.y.slice(), tx: C.tx.slice(), tz: C.tz.slice() }]; }));
-export const YOKO_EXIT = { C: TR.SYO, s0: 0.42, switchAt: null };
+// 出口を街から逆に上ると s0 の防護柵で止まる（新環状から降りて来る車は 0.55 でこの街に入るので、柵に当たらない）
+export const YOKO_EXIT = { C: TR.SYO, s0: 0.5, switchAt: null };
 export const YOKO_ENTRY = { C: TR.SYI, s1: 0.72, switchAt: 0.6 };
 // 出入口の坂を街路からなめらかに分ける：車線の幅が重なっている間は街路と同じ高さ（路面は街路の地面そのもの）、離れてから坂になる。
 // C.rise＝地面からの持ち上がり（0＝街路と同じ面）。街路の線・幅が変わっても、その場で計算し直す
@@ -438,6 +439,7 @@ function settleRamp(C, end, away) {
 settleRamp(TR.SYI, false, [[8, 0], [47, -4.8], [71, -3.7], [96, -3.2], [120, -2.95], [144, -2.75], [168, -2.7], [192, -2.75], [216, -2.9], [240, -3.05], [252, -3.1], [306, 0]]); settleRamp(TR.SYO, true);
 // 坂の路面：持ち上がりが小さい間（BLEND 未満）は街路の地面の傾きから坂の水平な面へ少しずつ移る（始まりに段を作らない）
 const BLEND = 0.4, rampY = (y, rise, x, z) => { if (rise >= BLEND) return y; const g = yokoH(x, z); return g + (y - g) * (rise / BLEND); };
+const SYO_SIGNS = [[520, [-3.7, 3.7]]]; // 進入禁止の標識 [坂の始めからの距離, 横へ（走れる範囲の端から約 0.9m 外）]
 const rampRange = (R, a, b) => { const C = R.C, out = []; for (let i = 0; i < C.n; i++) if (C.s[i] >= a * C.length && C.s[i] <= b * C.length) out.push(i); return out; };
 const RAMPS = [{ ...YOKO_EXIT, idx: rampRange(YOKO_EXIT, YOKO_EXIT.s0, 1) }, { ...YOKO_ENTRY, idx: rampRange(YOKO_ENTRY, 0, YOKO_ENTRY.s1) }];
 
@@ -643,13 +645,13 @@ class DMerge extends Merge {
 }
 
 // 長くつながった大きな形（高架）を 1.2km の区画に分け、視野の外と遠い所を描かないようにする
-function tiles(C, mesh, far, sz = 1200) {
+function tiles(C, mesh, far, sz = 1200, floor = false) { // floor：路面（車道の上に出た面を消す仕上げから外す）
   const G = mesh.geometry, I = G.index.array, P = G.attributes.position.array, T = new Map();
   for (let i = 0; i < I.length; i += 3) { const k = Math.floor(P[I[i] * 3] / sz) * 4096 + Math.floor(P[I[i] * 3 + 2] / sz); (T.get(k) || T.set(k, []).get(k)).push(I[i], I[i + 1], I[i + 2]); }
   for (const L of T.values()) {
     const m = new Map(), J = new Uint32Array(L.length), src = []; L.forEach((v, i) => { let q = m.get(v); if (q == null) { m.set(v, (q = src.length)); src.push(v); } J[i] = q; });
     const g = new THREE.BufferGeometry(); for (const [n, A] of Object.entries(G.attributes)) { const w = A.itemSize, a = new A.array.constructor(src.length * w); src.forEach((v, i) => { for (let c = 0; c < w; c++) a[i * w + c] = A.array[v * w + c]; }); g.setAttribute(n, new THREE.BufferAttribute(a, w, A.normalized)); }
-    g.setIndex(new THREE.BufferAttribute(src.length < 65536 ? new Uint16Array(J) : J, 1)); C.add(new THREE.Mesh(g, mesh.material), far);
+    g.setIndex(new THREE.BufferAttribute(src.length < 65536 ? new Uint16Array(J) : J, 1)); const o = new THREE.Mesh(g, mesh.material); o.userData.floor = floor; C.add(o, far);
   }
 }
 
@@ -1001,7 +1003,7 @@ export class YokohamaWorld {
     for (const C of lanes) {
       const runs = []; let cur = null;
       for (let i = 0; i < C.n; i++) {
-        const ok = C.x[i] > X0 - M && C.x[i] < X1 + M && C.z[i] > Z0 - M && C.z[i] < Z1 + M && C.kind[i] === 0;
+        const ok = C.x[i] > X0 - M && C.x[i] < X1 + M && C.z[i] > Z0 - M && C.z[i] < Z1 + M && (C.kind[i] === 0 || C.rise); // 出入口の坂は全部（本線のわきの壁に囲まれた区間も、街からは橋桁が見える）
         if (ok) { if (!cur) runs.push((cur = [])); cur.push(i); } else cur = null;
       }
       for (const run of runs) {
@@ -1010,7 +1012,8 @@ export class YokohamaWorld {
         const elev = (k) => Y(k) - gnd(k) > 1.2;
         // 出入口の連絡路の地上の区間（街路と同じ高さ・街路の上）には壁を立てない（物理の擁壁と同じく、地面から 0.3m 以上の所だけ）
         const atGrade = C.rise ? (k) => rampFlat(C, run[k]) : null;
-        deck.ribbon(P, HW, (k) => Y(k) + 0.02, { skip: atGrade });
+        const seam = atGrade && ((k) => atGrade(k) && atGrade(Math.max(0, k - 1)) && atGrade(Math.min(P.length - 1, k + 1))); // 街路の舗装の終わりの点から床版を始める（間に 1 区間の穴を作らない）
+        deck.ribbon(P, HW, (k) => Y(k) + 0.02, { skip: seam });
         deck.ribbon(P, HW, (k) => (elev(k) ? Y(k) - 1.6 : gnd(k)), { skip: atGrade });
         for (const sd of [-1, 1]) {
           wall.wall(P, (k) => sd * HW(k), (k) => (elev(k) ? Y(k) - 1.6 : gnd(k)), (k) => Y(k) + 1.1, atGrade);
@@ -1029,11 +1032,11 @@ export class YokohamaWorld {
         }
       }
     }
-    tiles(this.kit.C, deck.mesh(new THREE.MeshLambertMaterial({ color: 0x6e7178 })), 2600);
+    tiles(this.kit.C, deck.mesh(new THREE.MeshLambertMaterial({ color: 0x6e7178 })), 2600, 1200, true);
     tiles(this.kit.C, wall.mesh(new THREE.MeshLambertMaterial({ color: 0x9a9ea6, emissive: 0x16181c })), 2200);
     tiles(this.kit.C, pier.mesh(new THREE.MeshLambertMaterial({ color: 0x8a8d94 })), 2200);
     tiles(this.kit.C, lamp.mesh(new THREE.MeshBasicMaterial({ color: 0xffd59a })), 2200);
-    tiles(this.kit.C, line.mesh(new THREE.MeshBasicMaterial({ color: 0xcfd0c8 })), 900);
+    tiles(this.kit.C, line.mesh(new THREE.MeshBasicMaterial({ color: 0xcfd0c8 })), 900, 1200, true);
     // 港の斜張橋（本牧の北。B湾岸線の一番高い所の前後に H 形の主塔 2 基と斜めのケーブル。夜は白くライトアップ）
     const C = SHINKAN.CW;
     let pk = -1;
@@ -1116,6 +1119,17 @@ export class YokohamaWorld {
       for (const o of [-5, 9]) { const [a, b] = at(o); m.box(a, yokoH(a, b) - 0.2, b, 0.3, y + 6.6 - yokoH(a, b), 0.3, rot); } m.box(x + C.tx[i] * 0.2, y + 6, z + C.tz[i] * 0.2, 14.3, 0.25, 0.25, rot); // 門型の支柱（走れる範囲の端から 1.5m 外）
       this.scene.add(m.mesh(new THREE.MeshLambertMaterial({ color: 0x9a9ea6, emissive: 0x16181c })));
       this.sign('首都高 新山下入口 ↑  湾岸線・横羽線 東京方面', x, y + 5.5, z, Math.atan2(C.tx[i], C.tz[i]) + Math.PI, 12, 1.6, '#fff', 'rgba(0,110,60,0.97)', '#6bff9a');
+    }
+    // 新山下出口（街からは進入禁止）：坂の下の両わきに進入禁止の標識、走れる範囲の終わり（YOKO_EXIT.s0）に赤白の防護柵
+    {
+      const C = TR.SYO, at = (i, o) => [C.x[i] + C.tz[i] * o, C.z[i] - C.tx[i] * o], rot = (i) => Math.atan2(C.tx[i], C.tz[i]), pole = new Merge(), red = new Merge(), white = new Merge();
+      const face = new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, (g) => { for (const [r, k] of [[64, '#f4f4f4'], [59, '#c8141e']]) { g.fillStyle = k; g.beginPath(); g.arc(64, 64, r, 0, 7); g.fill(); } g.fillStyle = '#f4f4f4'; g.fillRect(20, 52, 88, 24); }, false) }), disc = new THREE.CircleGeometry(0.45, 24);
+      const mark = (x, y, z, r) => { const m = new THREE.Mesh(disc, face); m.position.set(x + Math.sin(r) * 0.06, y, z + Math.cos(r) * 0.06); m.rotation.y = r; this.scene.add(m); };
+      for (const [s, sides] of SYO_SIGNS) { const i = C.s.findIndex((v) => v >= s); for (const o of sides) { const [x, z] = at(i, o), y = yokoH(x, z); pole.box(x, y - 0.3, z, 0.08, 3.2, 0.08, rot(i)); mark(x, y + 2.45, z, rot(i)); } }
+      const e = RAMPS[0].idx[0], w = C.hw[e] + 0.5, n = 4, y = C.y[e], r = rot(e); // 当たり（yokohamaCorridor の端の壁）と同じ所
+      for (let k = 0; k < n; k++) { const [x, z] = at(e, (((k + 0.5) / n) * 2 - 1) * w); red.box(x, y, z, ((2 * w) / n) * 0.96, 0.95, 0.9, r); white.box(x, y + 0.36, z, ((2 * w) / n) * 0.965, 0.3, 0.93, r); if (k % 3 === 0) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffa020 })); m.position.set(x, y + 1.08, z); this.scene.add(m); } }
+      { const [x, z] = at(e, 0); pole.box(x, y + 0.9, z, 0.08, 1.1, 0.08, r); mark(x, y + 1.75, z, r); }
+      for (const [m, color, emissive] of [[pole, 0x9a9ea6, 0x16181c], [red, 0xd8282a, 0x401010], [white, 0xe4e4e4, 0x2a2a2a]]) { const o = m.mesh(new THREE.MeshLambertMaterial({ color, emissive })); this.scene.add(o); }
     }
   }
 

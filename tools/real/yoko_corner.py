@@ -20,6 +20,10 @@ for R in N['roads']:
 SL = [LineString([(s[0], s[1]), (s[3], s[4])]) if H(s[0] - s[3], s[1] - s[4]) > .01 else Point(s[0], s[1]) for s in SG]; TS = STRtree(SL); UL = [LineString([(s[0], s[1]), (s[3], s[4] + .001)]).buffer(max(s[2], s[5])) for s in up]; TU = STRtree(UL) if UL else None
 cap = lambda s: unary_union([Point(s[0], s[1]).buffer(s[2], quad_segs=Q), Point(s[3], s[4]).buffer(s[5], quad_segs=Q)]).convex_hull
 CP = [LineString([q[:2] for q in c + c[:1]]) for c in N['courses'].values()]  # バトルコース：近くの隅切りは細かく（でこぼこ 8cm 以内）、ほかの街路は 13cm 以内
+for j in N['junctions']:  # 桟橋の遊歩道（汽車道）どうしの継ぎ目：円は床の幅まで（床の外は海で、描いた路面が無い）
+    E = [(R.get('pm'), q[2]) for R in N['roads'] for q in (R['p'][0], R['p'][-1]) if H(q[0] - j[0], q[1] - j[1]) < 1.5]
+    near = any(LineString([q[:2] for q in R['p']]).distance(Point(j[0], j[1])) < j[2] + max(q[2] for q in R['p']) for R in N['roads'] if not R.get('pm') and len(R['p']) > 1)  # 街路につながる端の円はそのまま
+    if E and not near and all(e[0] for e in E): j[2] = min(j[2], round(max(e[1] for e in E) + .6, 2))
 J = [j for j in N['junctions']]; EL = [p for p in N['pads']]; C = {}
 # 近い交差点をまとめる
 P = [(j[0], j[1]) for j in J] + [(p[0], p[1]) for p in EL]; par = list(range(len(P))); tr = STRtree([Point(p) for p in P])
@@ -73,5 +77,10 @@ for ids in C.values():
         rest = hole(ds)
         left += rest.area; out += ds
 N['pads'] = EL + [[round(x, 2), round(z, 2), round(r, 2)] for x, z, r in out]
+PL = [(LineString([q[:2] for q in R['p']]), R['p'][0][2] + .6) for R in N['roads'] if R.get('pm')]; OT = [(LineString([q[:2] for q in R['p']]), max(q[2] for q in R['p']) + .6) for R in N['roads'] if not R.get('pm') and len(R['p']) > 1]
+for p in N['pads']:  # 遊歩道の床の上だけの円は、床の幅からはみ出さない大きさに
+    c = Point(p[:2]); w = max((w - g.distance(c) for g, w in PL), default=-9)
+    if w > 0 and w < p[2] and not any(g.distance(c) < w1 + p[2] for g, w1 in OT): p[2] = round(w, 2)
+N['pads'] = [p for p in N['pads'] if p[2] > .3]
 open(F, 'w', encoding='utf8').write(t[:k0] + json.dumps(N, ensure_ascii=False, separators=(',', ':')) + ';\n')
 print('隅切り', sum(cnt.values()), 'か所', dict(sorted(cnt.items())), '面積', round(area), '円', len(out), '埋め残し㎡', round(left, 1), 'まとまり', len(C))
