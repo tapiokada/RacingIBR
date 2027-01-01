@@ -606,7 +606,7 @@ export class CityKit {
     let fine = false; if (L.fn) for (let i = p.i; i <= q.i; i++) if (L.fn[i]) { fine = true; break; }
     if (!L.up[p.i] && !L.up[q.i]) { const x = (a0[0] + b1[0]) / 2, z = (a0[2] + b1[2]) / 2; if (fine || this.nearDisc(x, z, 0)) { const e = this.gnd(x, z) + 0.045 - (a0[1] + b1[1]) / 2; fine = fine ? e > 0.008 || e < -0.012 : e > 0.01; } } // 路面が帯より上に出る・離れる所だけ細かく（円の面も）
     if (!fine) return g.quad(...a0, ...a1, ...b1, ...b0, 0, 1, 0);
-    const w = Math.hypot(a1[0] - a0[0], a1[2] - a0[2]), ln = Math.hypot(b0[0] - a0[0], b0[2] - a0[2]), m = Math.max(ln > 0.9 ? 2 : 1, Math.ceil(ln / 1.8)), c = Math.max(1, Math.ceil(w / 1.5)); // c：停止線のように横に長い帯
+    const w = Math.hypot(a1[0] - a0[0], a1[2] - a0[2]), ln = Math.hypot(b0[0] - a0[0], b0[2] - a0[2]), m = Math.max(1, Math.ceil(ln / 1.8)), c = Math.max(1, Math.ceil(w / 1.5)); // c：停止線のように横に長い帯
     const at = (u, v) => { const x = (a0[0] + (a1[0] - a0[0]) * v) * (1 - u) + (b0[0] + (b1[0] - b0[0]) * v) * u, z = (a0[2] + (a1[2] - a0[2]) * v) * (1 - u) + (b0[2] + (b1[2] - b0[2]) * v) * u; return [x, L.up[p.i] || L.up[q.i] ? (a0[1] + (a1[1] - a0[1]) * v) * (1 - u) + (b0[1] + (b1[1] - b0[1]) * v) * u : Y(u, x, z, v), z]; }, Y = (u, x, z, v) => { const h = this.gnd(x, z) + 0.045; if (u > 0 && u < 1) return h; const e = u ? b0[1] + (b1[1] - b0[1]) * v : a0[1] + (a1[1] - a0[1]) * v; return e > h - 0.02 && e < h + 0.05 ? e : h; }; // 区切りの高さは、となりの帯と同じ（そのままの）高さにそろえる（低い目線で細い切れ目に見えないように）
     for (let j = 0; j < c; j++) { let A = at(0, j / c), B = at(0, (j + 1) / c); for (let i = 1; i <= m; i++) { const C = at(i / m, j / c), D = at(i / m, (j + 1) / c); g.quad(...A, ...B, ...D, ...C, 0, 1, 0); A = C; B = D; } }
   }
