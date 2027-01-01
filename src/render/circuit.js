@@ -2,6 +2,7 @@
 // コース・縁石・ランオフ（芝／グラベル／舗装）・タイヤバリア・ガードレール・ピットウォール、
 // ピットビル・コントロールタワー・グランドスタンド・コーナー看板、立体交差の橋（鈴鹿）、
 // 筑波のブリッジ・隣接コース、鈴鹿の観覧車、富士の富士山など（施設名はすべて架空）
+import { splitLarge } from './chunks.js';
 import { PIT_WALL_NOSE } from '../data/pits.js';
 import * as THREE from 'three';
 import { AREAS } from '../data/map.js';
@@ -145,6 +146,7 @@ export class CircuitWorld {
     this.courseGroup = null;
     this.lamps = [];
     this.build();
+    splitLarge(this.scene); // 広いコース（ニュル）：見えている升目だけ描く
   }
 
   build() {

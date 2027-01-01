@@ -36,6 +36,9 @@ setGuideGame(game);
 for (const [M, ctx] of [[RaceWeekendMode, 'race'], [LicenseTestMode, 'race'], [TrackDayMode, 'free'], [TownFreeMode, 'free'], [AmaFreeMode, 'free'], [YokoFreeMode, 'free'], [ReplayMode, 'none']]) {
   if (!Object.getOwnPropertyDescriptor(M.prototype, 'guideCtx')) Object.defineProperty(M.prototype, 'guideCtx', { value: ctx, configurable: true });
 }
+// 固まりの記録に出す画面の名前（クラス名は圧縮で消えるので、ここで決める）
+const MODE_NAMES = new Map([[RaceWeekendMode, 'レース'], [PracticeMode, '練習'], [TownMode, '街（ストーリー）'], [TownFreeMode, '街（フリー）'], [ShutoFreeMode, '首都高'], [AmaFreeMode, '尼崎'], [YokoFreeMode, '南横浜'], [BattleMode, 'バトル'], [ReplayMode, 'リプレイ'], [TrackDayMode, '走行会'], [NringFreeMode, 'ニュル（ストーリー）']]);
+game.modeName = (m) => MODE_NAMES.get(m.constructor);
 // ウィンドウから離れたら自動でポーズ（第6段階 H2）：走行画面（HUD がある）で、ポーズ中・ダイアログ・暗転中でなければ、
 // 次のフレームで Esc を押したことにする（ポーズの開き方・開けない状態（ゴール後など）はモードごとの Esc の扱いのまま）
 function autoPause() {

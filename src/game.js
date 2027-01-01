@@ -14,7 +14,8 @@ import { Input, loadSettings, saveSettings } from './input.js';
 import { setMapZoomLevel, stepMapZoom, setCityZoomLevel, setMapUp, setLegendMode } from './ui/hud.js';
 import { AudioSys } from './audio.js';
 import { el } from './ui/ui.js';
-import { FrameCap, PerfMon, ViewCull, warmUp, recoverK, RECOVER_S } from './perf.js';
+import { carFxOf } from './render/effects.js';
+import { FrameCap, PerfMon, ViewCull, warmUp, gpuDone, recoverK, RECOVER_S } from './perf.js';
 
 const KEEP_WORLDS = 2;
 // ワールドの GPU の資源（形・素材・テクスチャ）を返す。共有の素材でも、次に使うときに作り直されるだけ
@@ -149,8 +150,11 @@ export class Game {
     this.overlay.classList.add('loading');
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 40))));
     await fn();
+    carFxOf(this.world); // 煙・火花・タイヤ跡の入れ物も先に作る（走り出してから作ると、その描き方の準備で引っかかる）
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); // 近くの街並みなど、最初のコマで作られる物ができてから準備する
     try { this.rig.camera.updateMatrixWorld(); await warmUp(this.renderer, this.world, this.rig.camera); } catch (e) { console.error(e); } // 走り出してから初めて見える物で引っかからないように
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60)))); // 最初の 1 コマ（絵の転送・近くの仕上げで重い）を、暗転の間に描き終える
+    await gpuDone(this.renderer.getContext());
     this.overlay.classList.remove('on', 'loading');
   }
 
@@ -178,10 +182,12 @@ export class Game {
       this.world.update(this.t);
       this.cull.update(this.world.scene, this.rig.camera, this.settings.viewDist, now);
       t1 = performance.now();
+      if (run) this.perf.beginGpu();
       this.render();
+      this.perf.endGpu();
       t2 = performance.now();
     } catch (e) {
-      console.error(e);
+      console.error(e); this.perf.endGpu();
     }
     this.input.endFrame();
     if (run) this.perf.drawn();
@@ -199,7 +205,7 @@ export class Game {
   // 固まった理由の手がかり（このフレームの始めの値）
   perfInfo(run) {
     const i = this.renderer.info, m = performance.memory;
-    return { js: 0, draw: 0, tex: i.memory.textures, geo: i.memory.geometries, prog: i.programs?.length || 0, heap: m ? m.usedJSHeapSize : null, bgm: this.audio.bgmTime?.() ?? null, pos: run ? `(${Math.round(this.rig.camera.position.x)},${Math.round(this.rig.camera.position.z)})` : '', where: run ? this.mode.test?.id || this.mode.constructor.name : '' };
+    return { js: 0, draw: 0, tex: i.memory.textures, geo: i.memory.geometries, prog: i.programs?.length || 0, heap: m ? m.usedJSHeapSize : null, bgm: this.audio.bgmTime?.() ?? null, pos: run ? `(${Math.round(this.rig.camera.position.x)},${Math.round(this.rig.camera.position.z)})` : '', where: run ? this.mode.test?.id || this.modeName?.(this.mode) || '走行' : '', ui: () => `${this.ui.querySelector('.screen') ? '画面を開いている' : ''}${document.hasFocus() ? '' : ' ほかの窓が前にある'}`.trim() };
   }
 
   // テスト用：描画せずにシミュレーションを進める
