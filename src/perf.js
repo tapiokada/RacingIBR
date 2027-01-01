@@ -127,15 +127,19 @@ export class ViewCull {
   scan() {
     const old = new Map(this.items.map((i) => [i.o, i]));
     this.items = [];
+    this.scene.updateMatrixWorld(true); // 最初の描画の前は、物の位置がまだ (0,0) のまま（近くの目印や海まで消えていた）
     this.scene.traverse((o) => {
       if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || o.frustumCulled === false || !o.geometry) return;
       const k = old.get(o);
-      if (k) { old.delete(o); this.items.push(k); return; }
       if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); _s.copy(o.boundingSphere); }
       else { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); _s.copy(o.geometry.boundingSphere); }
       let q = o; while (q) { if (q.userData.wheels || q.userData.tailMat) return; q = q.parent; } // 車は動くので数えない
       _s.applyMatrix4(o.matrixWorld);
-      if (Number.isFinite(_s.radius)) this.items.push({ o, x: _s.center.x, z: _s.center.z, r: _s.radius, off: false, mask: o.layers.mask });
+      if (!Number.isFinite(_s.radius)) return;
+      const it = k || { o, off: false, mask: o.layers.mask }; // 位置は毎回読み直す（動く物・あとから形が変わる物）
+      it.x = _s.center.x; it.z = _s.center.z; it.r = _s.radius;
+      if (k) old.delete(o);
+      this.items.push(it);
     });
     for (const k of old.values()) k.o.layers.mask = k.mask;
   }

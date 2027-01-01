@@ -62,4 +62,16 @@ ok(true, '全部の試験：ブロンズちょうどは合格・届かなけれ�
   for (let t = 0; t < 100; t += 1 / 60) { for (const a of all) if (!a.paused) a.currentTime = Math.min(a.duration, a.currentTime + 1 / 60); A.update(); const n = all.filter((a) => !a.paused && !a.ended).length; if (!n) gapT += 1 / 60; if (n > 1) both++; if (Math.round(t * 60) % 600 === 0) await new Promise((r) => setTimeout(r, 420)); }
   ok(all.length === 2 && gapT < 0.05, `曲は2つで回り、切れ目なし（${all.length}つ・無音 ${gapT.toFixed(2)}秒）`);
 }
+{ // 遠くの景色：最初の描画の前に調べても、近い物・大きな海は消さない。動いた物も読み直す
+  const T = await import('three'), { ViewCull } = await import('../src/perf.js');
+  const sc = new T.Scene(), cam = new T.PerspectiveCamera(); cam.position.set(-9000, 5, 25000);
+  const g = new T.Group(); g.position.set(-9000, 0, 25000); sc.add(g);
+  const box = (x, z, r = 2) => { const m = new T.Mesh(new T.BoxGeometry(r, r, r), new T.MeshBasicMaterial()); m.position.set(x, 0, z); g.add(m); return m; };
+  const near = box(28, 0), far = box(3000, 0), sea = box(2000, 2000, 14000), C = new ViewCull(), on = (o) => o.layers.mask !== 0;
+  C.update(sc, cam, 600, 1000);
+  ok(on(near) && on(sea) && !on(far), '遠くの景色：近い目印と海は残り、遠い物だけ消える');
+  far.position.x = 100; near.position.x = 4000; C.update(sc, cam, 600, 9000);
+  ok(on(far) && !on(near), '遠くの景色：動いた物の位置を読み直す');
+  C.update(sc, cam, 0, 9300); ok(on(far) && on(near), '遠くの景色：標準に戻すと全部出る');
+}
 console.log(ng ? `NG ${ng}件` : 'すべて OK'); process.exit(ng ? 1 : 0);
