@@ -753,37 +753,22 @@ export class YokohamaWorld {
   // ---- 道路：車道（地面に沿う）・区画線・歩道・縁石・ガードレール、跨線橋の桁・高欄・橋脚、中央分離帯 ----
   buildRoads() { // 路面・縁石・歩道・柵・区画線は CityKit。ここは橋（桁・高欄・欄干・橋脚）・中央分離帯・鉄道
     this.kit.tick('bridges');
-    const bridge = new DMerge(), rail = new DMerge(), parapet = new DMerge(), bank = new DMerge(), fence = new Merge(), medianDeck = new Merge(), curbB = new Merge(), prom = [];
+    const bridge = new DMerge(), rail = new DMerge(), parapet = new DMerge(), bank = new DMerge(), fence = new Merge(), walkD = new DMerge(), prom = [];
     for (const R of YK.roads) {
       if (R.pm) { prom.push(R); continue; } // 汽車道は別に（タイル敷きの遊歩道）
       const P = R.p, N = P.length, HW = (i) => P[i][2];
       // 運河・川に架かる地上の橋：歩道の外にコンクリートの欄干（上に黒い鉄柵）、路面の下に桁、長い橋は中ほどに橋脚
       if (R.wb && P.some((q) => wetAt(q[0], q[1]))) {
-        const Yg = (i) => yokoH(P[i][0], P[i][1]), outer = (i) => HW(i) + EDGE + (P[i][5] ? Math.max(1.2, Math.min(5, P[i][3])) : 0.3);
-        // 上り・下りで別の線になっている橋（並んだ橋）：間の側は欄干を付けず、間を中央分離帯（植え込み）の床でつなぐ
-        const mid = P[Math.floor(N / 2)], ta = P.at(-1), tb = P[0], tl = Math.hypot(ta[0] - tb[0], ta[1] - tb[1]) || 1, tx = (ta[0] - tb[0]) / tl, tz = (ta[1] - tb[1]) / tl;
-        let pairSide = 0, gap = 0;
-        for (const S2 of YK.roads) {
-          if (S2 === R || !S2.wb) continue;
-          const ua = S2.p.at(-1), ub = S2.p[0], ul = Math.hypot(ua[0] - ub[0], ua[1] - ub[1]) || 1;
-          if (Math.abs(((ua[0] - ub[0]) * tx + (ua[1] - ub[1]) * tz) / ul) < 0.95) continue;
-          let bq = null, bd = 1e9; for (const q of S2.p) { const d = Math.hypot(q[0] - mid[0], q[1] - mid[1]); if (d < bd) { bd = d; bq = q; } }
-          const lat = (bq[0] - mid[0]) * -tz + (bq[1] - mid[1]) * tx; // 右の法線（ribbon の off の正の向き）＝(-tz, tx) の向きの距離
-          if (bd > 45 || Math.abs(lat) < 6 || Math.abs(lat) < bd * 0.8) continue; // 同じ道の続き（前後につながる線）は除く
-          if (!pairSide || Math.abs(lat) < gap) { pairSide = Math.sign(lat); gap = Math.abs(lat); }
-        }
-        if (pairSide) {
-          const half = (i) => Math.max(0, gap / 2 - outer(i)) / 2 + 0.05;
-          bridge.ribbon(P, half, (i) => Yg(i) - 1.4, { off: (i) => pairSide * (outer(i) + half(i)) });
-          medianDeck.ribbon(P, half, (i) => Yg(i) + 0.12, { off: (i) => pairSide * (outer(i) + half(i)) });
-        }
+        // 車道が地面より上がっている橋（国際橋など）は、上がった車道の高さで作る。歩道の無い側は、下の高欄だけ（対面通行の広い橋は、写真のとおり両側に歩道）。並んだ橋の間は水面のまま
+        const Yg = (i) => (isBridge(P[i]) ? Math.max(P[i][4], yokoH(P[i][0], P[i][1])) : yokoH(P[i][0], P[i][1])), inn = (i) => HW(i) + EDGE, wide = HW(N >> 1) > 6 && P.some((q) => q[5]) && P.some(isBridge), walk = (i, sd) => (wide || P[i][5] & (sd < 0 ? 1 : 2) ? Math.max(1.2, Math.min(5, P[i][3])) : 0.3), lift = P.some((q, i) => isBridge(q) && Yg(i) - yokoH(q[0], q[1]) > 0.3), M = N >> 1;
         for (const sd of [-1, 1]) {
-          if (sd === pairSide) { curbB.wall(P, (i) => sd * outer(i), (i) => Yg(i), (i) => Yg(i) + 0.15); continue; }
+          if (lift && walk(M, sd) < 1) continue; const outer = (i) => inn(i) + walk(i, sd), half = (i) => walk(i, sd) / 2 + 0.15, off = (i) => sd * (inn(i) + half(i));
           for (const o of [0, 0.3]) parapet.mwall(P, (i) => sd * (outer(i) + o), (i) => Yg(i) - 1.4, (i) => Yg(i) + 0.95);
           parapet.ribbon(P, 0.15, (i) => Yg(i) + 0.95, { off: (i) => sd * (outer(i) + 0.15) });
           fence.wall(P, (i) => sd * (outer(i) + 0.15), (i) => Yg(i) + 0.95, (i) => Yg(i) + 1.25);
+          bridge.ribbon(P, half, (i) => Yg(i) - 1.4, { off }); if (lift) walkD.dribbon(P, (i) => half(i) - 0.05, (i, x, z) => Math.max(Yg(i) + 0.14, yokoH(x, z) + 0.05), { off }); // 歩道の床
         }
-        bridge.ribbon(P, (i) => outer(i) + 0.3, (i) => Yg(i) - 1.4);
+        if (!lift) bridge.ribbon(P, inn, (i) => Yg(i) - 1.4); const outer = (i) => inn(i) + Math.min(walk(i, -1), walk(i, 1));
         let L = 0; for (let i = 0; i < N - 1; i++) L += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
         if (L > 40) { const i = Math.floor(N / 2), a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)]; bridge.box(P[i][0], -3, P[i][1], 2 * outer(i), Yg(i) - 1.4 + 3, 1.4, Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI / 2); }
       }
@@ -818,8 +803,7 @@ export class YokohamaWorld {
       g.fillStyle = '#c9c7c0'; g.fillRect(0, 0, w, 10); g.fillStyle = 'rgba(40,38,34,0.5)'; g.fillRect(0, 10, w, 3); });
     S.add(rail.mesh(new THREE.MeshLambertMaterial({ map: conc, color: 0xd6d4ce, emissive: 0x171613 })));
     S.add(bank.mesh(new THREE.MeshLambertMaterial({ map: conc, color: 0xb6b4ae, emissive: 0x100f0d })));
-    S.add(medianDeck.mesh(new THREE.MeshLambertMaterial({ color: 0x2e4a2c, emissive: 0x0a140a })));
-    S.add(curbB.mesh(new THREE.MeshLambertMaterial({ color: 0xb4b6ba, emissive: 0x1c1d20 })));
+    for (let i = 0; i < walkD.pos.length / 3; i++) { walkD.uv[i * 2] = walkD.pos[i * 3] * 0.5; walkD.uv[i * 2 + 1] = walkD.pos[i * 3 + 2] * 0.5; } S.add(walkD.mesh(new THREE.MeshLambertMaterial({ map: this.kit.mat.walk.map, color: 0xd0ccc2 })));
     S.add(parapet.mesh(new THREE.MeshLambertMaterial({ map: conc, color: 0xe2e0da, emissive: 0x1c1b18 })));
     { const ft = canvasTex(64, 16, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#141416'; g.fillRect(0, 0, w, 3); for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 2, h); }, false); ft.wrapS = THREE.RepeatWrapping; S.add(fence.mesh(new THREE.MeshLambertMaterial({ map: ft, transparent: true, alphaTest: 0.5 }))); }
     // 鉄道：根岸線（桜木町〜石川町。丘の下はトンネル）は高架、本牧の貨物線などは地上と踏切（render/cityRail.js）
