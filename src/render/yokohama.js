@@ -766,7 +766,10 @@ export class YokohamaWorld {
           for (const o of [0, 0.3]) parapet.mwall(P, (i) => sd * (outer(i) + o), (i) => Yg(i) - 1.4, (i) => Yg(i) + 0.95);
           parapet.ribbon(P, 0.15, (i) => Yg(i) + 0.95, { off: (i) => sd * (outer(i) + 0.15) });
           fence.wall(P, (i) => sd * (outer(i) + 0.15), (i) => Yg(i) + 0.95, (i) => Yg(i) + 1.25);
-          bridge.ribbon(P, half, (i) => Yg(i) - 1.4, { off }); if (lift) walkD.dribbon(P, (i) => half(i) - 0.05, (i, x, z) => Math.max(Yg(i) + 0.14, yokoH(x, z) + 0.05), { off }); // 歩道の床
+          bridge.ribbon(P, half, (i) => Yg(i) - 1.4, { off }); if (!lift) continue;
+          const Q = [], W = []; for (let i = 0; i < N; i++) { const a = P[i], b = P[i + 1], m = b ? Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]))) : 1, f = (v, k) => v(i) + (b ? (v(i + 1) - v(i)) * k : 0); for (let j = 0; j < m; j++) { const k = j / m; Q.push(b ? [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k] : [a[0], a[1]]); W.push([f(half, k) - 0.05, f(off, k), f(Yg, k)]); } } // 歩道の床（1m ごと。たもとで交わる道の車道にかかる所は張らない）
+          const over = (i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, [h, c, y] = W[i]; this.corridor.levelY = y; for (const o of [0.5 - h, 0, h / 2, h]) { const d = c + sd * o; if (this.corridor.query(Q[i][0] - ((b[1] - a[1]) / l) * d, Q[i][1] + ((b[0] - a[0]) / l) * d).d < 0.25) return true; } return false; };
+          walkD.dribbon(Q, (i) => W[i][0], (i, x, z) => Math.max(W[i][2] + 0.14, yokoH(x, z) + 0.05), { off: (i) => W[i][1], skip: over });
         }
         if (!lift) bridge.ribbon(P, inn, (i) => Yg(i) - 1.4); const outer = (i) => inn(i) + Math.min(walk(i, -1), walk(i, 1));
         let L = 0; for (let i = 0; i < N - 1; i++) L += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
