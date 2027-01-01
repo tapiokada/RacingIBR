@@ -981,6 +981,7 @@ export class YokohamaWorld {
     for (const B of list) { const t = Math.abs(B.cx + 10220) < 90 && TOWERS.find(([x, z]) => Math.hypot(B.cx - x, B.cz - z) < 1.5); if (t) B.kind = t[2]; }
     for (const B of list) for (const f of KIND_FIX.get(Math.floor(B.cx / 100)) || []) if (Math.hypot(B.cx - f[0], B.cz - f[1]) < 2) { B.kind = f[2]; B.fix = true; B.wall = f[3]; B.tint = f[4]; B.lit = f[5]; }
     this.kit.tick('lanes'); for (const B of list) if (B.kind !== 'deck') this.kit.rasterPoly(B.pts, 1); for (const B of list) B.noOcc = true;
+    this.kit.setWalls(list); // 縁石を建物の壁の所で止める
     this.lagoonB = list.filter((B) => Math.hypot(B.cx - LAGOON.x, B.cz - LAGOON.z) < 3 && B.h > 25);
     this.tall = []; for (const B of list) if (B.h > 24) { let near = false; for (let k = 0; k < 8 && !near; k++) near = wetAt(B.cx + Math.cos(k * 0.785) * 170, B.cz + Math.sin(k * 0.785) * 170); if (near) this.tall.push([B.cx, B.cz, B.h, hash(B.cx, B.cz)]); }
     this.buildingCount = buildCity(this.kit, list);
