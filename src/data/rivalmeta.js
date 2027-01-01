@@ -39,7 +39,8 @@ export const gridLat = (hw, key) => Math.max(1.02, Math.min(2.4, hw - 1.4)) * (G
 export const CHASE_START = 12, CHASE_GAP = 40, CHASE_GAPS = { yk_motomachi_f: 65, yk_motomachi_r: 58 };
 export const chaseGapOf = (layout) => CHASE_GAPS[layout?.key] ?? CHASE_GAP;
 export const chaseWin = (gap, layout) => gap >= -chaseGapOf(layout);
-// 狭いコースの先着勝負は抜きにくいので、賞金を上乗せ（modes/cityStory.js → battle.js の opts.bonus）
+// 狭いコースは追走勝負の賞金を上乗せ（modes/cityStory.js → battle.js の opts.bonus）。同じ腕前の AI どうし（元町の順走・逆走、各16戦）の勝ちは、
+//   先着勝負 30/32（最初の角の内側から出るので前に出やすい）・追走勝負 18/32 で、追走のほうが難しい
 export const TIGHT_BONUS = 1.15;
 export const bonusPrize = (st, r, k = 1) => Math.round(rematchReward(st, r) * k / 1000) * 1000;
 // gap：本の終わりの差（+ = 自分が前）。戻り値 { score: +1|0|-1, why }

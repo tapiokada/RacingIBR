@@ -111,8 +111,8 @@ export const CITY_BATTLE = {
     const dlg = el('div', { class: 'screen dialog encounter' }, box);
     const close = () => { g.input.pressed.clear(); menu.destroy(); dlg.remove(); this.dialog = null; };
     const menu = new Menu(g, [
-      ...(tight ? [{ label: '追走勝負（おすすめ）', sub: `相手が先に出る。ゴールまで離されず、${chaseGapOf(layout)}m 以内にいれば勝ち（抜いても勝ち）`, action: () => { close(); this.startRace(e, layout, null, { chase: true }); } }] : []),
-      { label: tight ? '先着勝負（難しい）' : 'バトル開始', sub: tight ? `先にゴールで勝ち。ほとんど抜けないので、出だしが勝負。賞金 ${fmtMoney(bonusPrize(this.game.story, r, TIGHT_BONUS))}（+${Math.round((TIGHT_BONUS - 1) * 100)}%）` : `${layout.name}のスタート地点へ移動`, action: () => { close(); this.startRace(e, layout, null, tight ? { bonus: TIGHT_BONUS } : {}); } },
+      ...(tight ? [{ label: '追走勝負（おすすめ）', sub: `相手が先に出る。ゴールまで離されず、${chaseGapOf(layout)}m 以内にいれば勝ち（抜いても勝ち）。賞金 ${fmtMoney(bonusPrize(this.game.story, r, TIGHT_BONUS))}（+${Math.round((TIGHT_BONUS - 1) * 100)}%）`, action: () => { close(); this.startRace(e, layout, null, { chase: true, bonus: TIGHT_BONUS }); } }] : []),
+      { label: tight ? '先着勝負' : 'バトル開始', sub: tight ? `先にゴールで勝ち。自分は最初の角の内側から出るので、出だしで前に出れば守りやすい。賞金 ${fmtMoney(bonusPrize(this.game.story, r))}` : `${layout.name}のスタート地点へ移動`, action: () => { close(); this.startRace(e, layout); } },
       { label: 'やめておく', action: () => { close(); this.cancelBattle(); } },
     ], { onBack: () => { close(); this.cancelBattle(); } });
     box.appendChild(menu.root);
@@ -320,6 +320,7 @@ export class CityLife {
       const R = this.route(q);
       limit = questLimit(R.dist, q);
       info = [q.stops ? `まわる場所：${q.stops.map((s) => s.label).join(' → ')}（約${(R.dist / 1000).toFixed(1)}km）` : `目的地：${q.goal.label}（約${(R.dist / 1000).toFixed(1)}km）`, `制限時間：${fmtTime(limit)}`, `報酬：${fmtMoney(q.reward)}〜`];
+      if (q.start.fixed) info.push('引き受けると、店の前に、目的地のほうを向いて車を置いて始まります');
       if (q.type === 'delivery') info.push('壁に当たると荷物が傷みます');
       if (q.type === 'taxi') info.push('早く着くほどチップが増えます（接触で減額）');
       if (q.type === 'tour') info.push('急ハンドル・急ブレーキ・接触で、お客様のごきげんが下がります');
@@ -331,6 +332,7 @@ export class CityLife {
   startQuest(q, limit) {
     const h = this.h, g = h.game;
     if (q.type === 'battle') { h.startRace({ rival: { ...QUEST_RIVALS[q.rival], reward: q.reward } }, LAYOUTS.find((l) => l.key === q.layout), q); return; }
+    if (q.start.fixed) this.placeAtStart(q);
     const stops = q.stops || [q.goal], rq = { ...q, goal: { ...stops[0] } }; // rq：画面に出す今の目的地
     let k = 0, from = q.start;
     const setGoal = () => {
@@ -359,6 +361,14 @@ export class CityLife {
     h.quest = { q: rq, src: q, runner, goal: rq.goal };
     this.buildQuests();
     h.hud.flash(QUEST_TYPES[q.type].name, 1.8, q.title);
+  }
+
+  // 引き受けたら、決まった場所・向きに車を置いて始める（受けた時の向きで道のりが変わり、制限時間が厳しくなる依頼。data/quests.js の start.fixed）
+  placeAtStart(q) {
+    const s = this.h.session, keep = s.resetPose, on = s.onReset;
+    s.resetPose = () => citySpot(this.area, q.start); s.onReset = null; // リセットと同じ置き方（止まった状態・1速・ほかの車とは少しの間ぶつからない）
+    s.resetPlayer();
+    s.resetPose = keep; s.onReset = on;
   }
 
   // 途中でやめる。戻り値：やめた依頼の名前（無ければ ''）

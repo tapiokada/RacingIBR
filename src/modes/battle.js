@@ -307,7 +307,7 @@ export class BattleMode {
       g.transition(() => g.setMode(this.opts.backMode ? this.opts.backMode(this.endPos(), msg) : new TownMode(g, { returnPos: this.endPos(), message: msg })));
     };
     if (win) {
-      box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(this.prize)} 獲得！${this.opts.bonus > 1 ? '（狭いコースの先着：上乗せ込み）' : ''}${this.rematch ? '（再戦：撃破数は増えない）' : ''}`));
+      box.appendChild(el('div', { class: 'reward' }, `賞金 ${fmtMoney(this.prize)} 獲得！${this.opts.bonus > 1 ? '（追走勝負：上乗せ込み）' : ''}${this.rematch ? '（再戦：撃破数は増えない）' : ''}`));
       box.appendChild(el('div', { class: 'hint' }, '戦利品：ライバルのマシンからパーツを1つ選んで持ち帰れます'));
       const parts = Object.entries(r.parts).filter(([, id]) => id).map(([cat, id]) => ({ cat, p: PART_BY_ID[id] }));
       const menu = new Menu(g, parts.map(({ cat, p }) => ({

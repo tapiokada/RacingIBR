@@ -96,6 +96,21 @@ for (const a of AREAS2) {
   for (const q of L.filter((x) => x.type !== 'battle')) { const w = Q.questReward(q, { ok: true, remain: 15, gauge: 80, hits: 0 }).money, f = Q.questReward(q, { ok: false, reason: '時間切れ' }).money; ok(f === 0 && w >= q.reward * 0.6 && w <= q.reward * 1.4, `${q.id}：報酬 ¥${w.toLocaleString()}`); }
 }
 
+// ---- 依頼の始めの位置：向きで道のりが大きく変わる依頼は、決まった場所・向きから始める ----
+{
+  const { cityGraph } = await import('../src/ui/cityNav.js');
+  const len = (q, flip) => { const p = citySpot(q.area, { ...q.start, flip }); return cityGraph(q.area).route({ x: p.x, z: p.z, y: p.y, h: p.h }, citySpot(q.area, (q.stops || [q.goal])[0])).len; };
+  for (const q of QUESTS.filter((x) => AREAS2.includes(x.area) && x.type !== 'battle')) {
+    const a = len(q, !!q.start.flip), b = len(q, !q.start.flip);
+    if (q.start.fixed) ok(a < b, `${q.id}：決まった向きのほうが近い（${a.toFixed(0)}m。逆向きは ${b.toFixed(0)}m）`);
+    else ok(q.type === 'tour' || Math.max(a, b) < Math.min(a, b) * 1.25, `${q.id}：どちらを向いていても道のりはあまり変わらない（${a.toFixed(0)}m・${b.toFixed(0)}m）`);
+  }
+  const q = QUESTS.find((x) => x.id === 'a_deliv_tako'), car = { x: 190, z: -230, h: 3, vu: 9 }, on = () => { throw new Error('RESET の表示は出さない'); };
+  const s = { resetPose: null, onReset: on, resetPlayer() { const p = this.resetPose(); this.onReset && this.onReset(); Object.assign(car, { x: p.x, z: p.z, h: p.h, vu: 0 }); } };
+  CityLife.prototype.placeAtStart.call({ h: { session: s }, area: 'amagasaki' }, q); const p = citySpot('amagasaki', q.start);
+  ok(car.x === p.x && car.z === p.z && car.h === p.h && car.vu === 0 && s.onReset === on && s.resetPose === null, `${q.id}：引き受けると決まった場所に置く（${car.x.toFixed(0)}, ${car.z.toFixed(0)}）。リセットの動きは元のまま`);
+}
+
 // ---- 名所めぐり（D4） ----
 {
   mem.clear(); CS.resetSights();
