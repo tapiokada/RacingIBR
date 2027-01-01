@@ -136,6 +136,8 @@ export class Net {
 }
 
 // ===== 街並み =====
+// 縁石の区間の鍵（中点、10cm 単位）
+export const segKey = (a, b) => Math.round((a.x + b.x) * 5) + ',' + Math.round((a.z + b.z) * 5);
 export class CityKit {
   // o: { scene, area, roads, box, gnd(x,z), lifted(q), corridor, wet(x,z), discs:[[x,z,r,yAt?]], medians, skipRoad(R) }
   constructor(o) {
@@ -452,6 +454,7 @@ export class CityKit {
   }
   // 縁石 1 区間（南横浜）：車道側の面まで建物の中に入った所は描かない（壁に沿う縁石は残す）。壁へ折れて入る 1.2m 未満の端は描かず、切り口をふさぐ
   curbW(g, a, b, X, Z) {
+    if (this.wallBits?.has(segKey(a, b))) return; // 壁で切った後に残るかけら（作る時に調べた表、city_shape.js の bits）
     const inw = (t, o) => this.walled(a.x + (b.x - a.x) * t + X * o, a.z + (b.z - a.z) * t + Z * o), l = Math.hypot(b.x - a.x, b.z - a.z) || 1, A = inw(0, 0.03), B = inw(1, 0.03); if (A && B) return; let t0 = 0, t1 = 1;
     const a1 = A || inw(0, 0.17), b1 = B || inw(1, 0.17);
     if (l < 1.2 && a1 !== b1 && inw(a1 ? -0.6 / l : 1 + 0.6 / l, 0.03)) { const e = a1 ? b : a, d = a1 ? -1 : 1, x = e.x, z = e.z, y = e.y; g.quad(x, y, z, x + X * 0.18, y, z + Z * 0.18, x + X * 0.18, y + 0.15, z + Z * 0.18, x, y + 0.15, z, ((b.x - a.x) / l) * d, 0, ((b.z - a.z) / l) * d); return; }
@@ -459,7 +462,7 @@ export class CityKit {
     const at = (t) => [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t]; this.curb(g, ...at(t0), ...at(t1), X, Z);
   }
   drawSides() {
-    const C = this.C, U = 1 / 9.5, bits = this.stream ? this.crumbs() : null;
+    const C = this.C, U = 1 / 9.5, bits = (this.edgeBits = this.stream ? this.crumbs() : null);
     for (const { L, V, r } of [...this.runs, ...this.arcs]) { if (bits?.has(V)) continue;
       const dy = L ? (L.id % 4) * 0.004 : 0.012; for (const e of V) { if (e.w) { const x = e.x + e.X * e.w, z = e.z + e.Z * e.w; e.o = [x, this.gnd(x, z) + 0.17 + dy, z]; } else e.o = [e.x + e.X * 0.18, e.y + 0.15 + dy, e.z + e.Z * 0.18]; } // 高さは今（道のほかの印が付く前の地面で）、面は後で
       for (let k = 0; k < V.length - 1; k++) { const a = V[k], b = V[k + 1], g = C.at('prop', a.x, a.z); if (Math.abs(a.x - b.x) + Math.abs(a.z - b.z) < 0.01) continue; this.job(g, () => { g.rgb(0xb2b2ae); if (this.stream) return this.curbW(g, a, b, (a.X + b.X) / 2, (a.Z + b.Z) / 2); this.curb(g, a.x, a.y, a.z, b.x, b.y, b.z, (a.X + b.X) / 2, (a.Z + b.Z) / 2); });
@@ -542,7 +545,7 @@ export class CityKit {
     for (const J of big) {
       const near = done.some((K) => Math.hypot(K.cx - J.cx, K.cz - J.cz) < (this.real ? 26 : 45)); let zebra = J.w >= 7 && J.cross >= 6.6 && !near && !J.legs.every((l) => l.L.up[l.i0]), signal = zebra && J.w >= 9 && J.cross >= 6.8;
       const RD = this.real; if (RD) { // 実在のデータがある街：信号と横断歩道は、地図にある所だけ
-        const up = J.legs.every((l) => l.L.up[l.i0]); signal = !up && !near && J.w >= 4.8 && RD.hasPt('signal', J.cx, J.cz, 14 + J.w); for (const l of J.legs) { const p = l.at(l.d0 + 2.6); l.cross = RD.hasPt('cross', p.x, p.z, 5 + l.w); if (this.stream) for (const q of PHOTO_CROSS) for (let d = l.d0 + 1; d < Math.min(l.L.len - 12, l.d0 + 34); d++) { const a = l.at(d); if (Math.hypot(a.x - q[0], a.z - q[1]) < 2) { l.cross = true; l.d0 = d - 2.6; break; } } } zebra = !up && (signal || J.legs.some((l) => l.cross)); }
+        const up = J.legs.every((l) => l.L.up[l.i0]); signal = !up && !near && J.w >= 4.8 && RD.hasPt('signal', J.cx, J.cz, 14 + J.w); for (const l of J.legs) { const p = l.at(l.d0 + 2.6); l.cross = RD.hasPt('cross', p.x, p.z, 5 + l.w); if (this.stream) for (const q of PHOTO_CROSS) if (Math.abs(p.x - q[0]) < 60 && Math.abs(p.z - q[1]) < 60) for (let d = l.d0 + 1; d < Math.min(l.L.len - 12, l.d0 + 34); d++) { const a = l.at(d); if (Math.hypot(a.x - q[0], a.z - q[1]) < 2) { l.cross = true; l.d0 = d - 2.6; break; } } } zebra = !up && (signal || J.legs.some((l) => l.cross)); }
       if (zebra) done.push(J); this.jc.push([J.cx, J.cz, zebra, signal]);
       for (const l of J.legs) {
         const { L, e } = l, main = Math.abs(l.ux * J.axis.ux + l.uz * J.axis.uz) > 0.8 && l.w > J.axis.w * 0.6;

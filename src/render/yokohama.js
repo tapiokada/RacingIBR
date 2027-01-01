@@ -692,7 +692,7 @@ export class YokohamaWorld {
     } // 実在のデータ（data/yokohama_real.js）
     K.ramps = [TR.SYI, TR.SYO].map((C) => { const P = []; for (let i = 0; i < C.n; i++) if (rampFlat(C, i)) P.push([C.x[i], C.z[i], C.hw[i], 0, C.y[i], 0, 0]); return { P, end: C === TR.SYO }; });
     { const M = new Set(); for (const [k, C] of Object.entries(CIRCUITS)) if (/^yk_/.test(k)) for (let i = 0; i < C.n; i += 2) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) M.add((Math.floor(C.x[i] / 16) + a) * 65536 + Math.floor(C.z[i] / 16) + b); K.onCourse = (x, z) => M.has(Math.floor(x / 16) * 65536 + Math.floor(z / 16)); } // コースのまわり：路面を細かく（3cm 以内）描く。ほかの道は 5cm 以内
-    const key = shapeKey(K), REC = globalThis.__YK_TAPE, tape = REC ? new Tape() : SHAPE.key === key && !globalThis.__YK_NOTAPE ? new Tape(SHAPE.d) : null; K.tape = tape; // 計算済みの答え（道のデータ・当たりの形が作った時と同じ時だけ）
+    const key = shapeKey(K), REC = globalThis.__YK_TAPE, tape = REC ? new Tape() : SHAPE.key === key && !globalThis.__YK_NOTAPE ? new Tape(SHAPE.d) : null; K.tape = tape; K.wallBits = !REC && SHAPE.key === key && SHAPE.bits ? new Set(SHAPE.bits) : null; // 計算済みの答え（道のデータ・当たりの形が作った時と同じ時だけ）
     K.surfaces(); K.tape = this.tape = K.tapeBad ? null : tape; K.junctions();
     K.markRails(YK.rails);
     this.buildRoads();

@@ -1,7 +1,8 @@
-// 南横浜の路面の標示：重なる横断歩道・重なる（すぐ並ぶ）停止線・交差点の中に残る中央線の切れ端が無いか、街全体で数える
+// 南横浜の路面の標示：縁石のかけら・重なる横断歩道・重なる（すぐ並ぶ）停止線・交差点の中に残る中央線の切れ端が無いか、街全体で数える
 // （向きがほぼ同じで 2.2m も離れずに並ぶ 2 本も、重なりに数える）
 // usage: node tools/yoko_paint_test.mjs [list]
 import { buildWorld } from './lib/citymesh.mjs';
+import { kerbBits } from './lib/kerbbits.mjs';
 const list = process.argv.includes('list'), { W } = await buildWorld('yokohama'), K = W.kit, N = K.net, M = K.marks, at = (x, z, s = '') => `(${x.toFixed(0)},${z.toFixed(0)})${s}`, ang = (a, b) => Math.abs(a.ux * b.ux + a.uz * b.uz);
 const Z = M.filter((m) => m[0] === 'z').map(([, J, l]) => { const a = l.at(l.dz - 1.6), b = l.at(l.dz + 1.6), c = l.at(l.dz), hw = Math.min(a.hw, b.hw, c.hw), S = []; for (let w = -hw + 0.35; w <= hw - 0.6; w += 0.9) if (!(l.skip && [...l.skip].some((q) => Math.abs(q - w * 100) < 45))) S.push([c.x + c.nx * (w + 0.22), c.z + c.nz * (w + 0.22)]); return { l, c, S }; });
 const S = M.filter((m) => m[0] === 's').map(([, J, l, a, b]) => { const p = l.at(l.stop + 0.2), q = (o) => [p.x + p.nx * o, p.z + p.nz * o]; return { l, a: q(a), b: q(b), c: q((a + b) / 2) }; });
@@ -14,5 +15,6 @@ for (let i = 0; i < S.length; i++) { const a = S[i]; for (let j = i + 1; j < S.l
 // 中央線：4m 未満で、どちらの端も次の中央線（1.2m 以内）へ続かない物。並んだ 2 本線は 1 か所と数える
 const C = M.filter((m) => m[0] === 'c').map(([, L, s0, s1, o]) => { const e = (s) => { const p = N.at(L, s); return [p.x + p.nx * o, p.z + p.nz * o]; }; return { L, n: s1 - s0, o, e: [e(s0), e(s1)] }; }), seen = new Set();
 for (const c of C) { if (c.n >= 4) continue; const on = C.some((d) => d !== c && (d.L !== c.L) && d.e.some((q) => c.e.some((r) => Math.hypot(q[0] - r[0], q[1] - r[1]) < 1.2))); if (!on && !(seen.has(c.L.id) && c.o > 0)) { seen.add(c.L.id); out.中央線の切れ端.push(at(...c.e[0], ` ${c.n.toFixed(1)}m L${c.L.id}`)); } }
+out.縁石のかけら = kerbBits(K).map((s) => at(s.e[0][0], s.e[0][1], ` ${s.l.toFixed(2)}m`)); // 壁で切った後に残る物も数える
 let bad = 0; for (const [k, A] of Object.entries(out)) { bad += A.length; console.log(A.length ? 'NG' : 'ok', k, A.length, list ? A.join(' ') : A.slice(0, 6).join(' ')); }
 console.log('横断歩道', Z.length, '停止線', S.length); if (bad) process.exitCode = 1; else console.log('すべて OK');
