@@ -795,6 +795,11 @@ export class CityKit {
     for (let k = 0; k < N; k++) { const l = (k + 1) % N, a = c + 1 + k, b = c + 1 + l; g.i3(c, b, a); g.i3(a, b, a + N); g.i3(b, b + N, a + N); }
     for (const [x, z] of bushes) this.bush(x, z, y0 + 0.05); for (const [x, z, h] of trees) this.tree(x, z, h, y0 + 0.1);
   }
+  // 車道に囲まれた細い地面（四角 x0〜x1・z0〜z1 の中で、走れる範囲の外）を、低い植え込みで埋める：0.5m ごとの行で、車道の縁から縁まで
+  greenWedge(x0, z0, x1, z1) {
+    const g = this.C.at('hedge', (x0 + x1) / 2, (z0 + z1) / 2), c = this.corridor, U = 0.4, D = (x, z) => { c.levelY = this.gnd(x, z); return c.query(x, z).d; }; let last = null; g.rgb(0x7a9a56, 0.8);
+    for (let z = z0; z <= z1 + 1e-6; z += 0.5) { let a = null, b = null; for (let x = x0; x <= x1; x += 0.05) if (D(x, z) > 0.04) { a ??= x; b = x; } const R = a != null && b - a > 0.1 ? [a, b, z] : null; if (R && last) { const v = (x, q) => [x, this.gnd(x, q) + 0.15, q]; g.quad(...v(last[0], last[2]), ...v(last[1], last[2]), ...v(b, z), ...v(a, z), 0, 1, 0, last[0] * U, last[2] * U, b * U, z * U); } last = R; }
+  }
   // 線路の敷地には木・駐車場などを置かない（64：線路）
   markRails(A) { for (const R of A) for (let i = 0; i < R.length - 1; i++) { const [ax, az] = R[i], [bx, bz] = R[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 1.5) || 1; for (let q = 0; q <= n; q++) for (let a = -4; a <= 4; a += 2) for (let b = -4; b <= 4; b += 2) this.mark(ax + ((bx - ax) * q) / n + a, az + ((bz - az) * q) / n + b, 72); } }
   // 中央分離帯の植え込み（刈り込んだ低木。12m ごとに切れ目）

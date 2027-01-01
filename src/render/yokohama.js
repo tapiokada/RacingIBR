@@ -700,6 +700,7 @@ export class YokohamaWorld {
     K.paint(); if (REC) globalThis.__YK_TAPE = { key, d: tape.text() }; this.shapeFrom = this.tape && !this.tape.bad && !REC ? 'data' : 'solve'; this.tape = K.tape = null; K.gndR = K.gnd; K.gnd = K.fastGround(yokoH, 16); K.signals(); // ここから先の置く物は、地面の高さで
     this.buildBuildings();
     this.buildStreets();
+    K.greenWedge(-11109.5, 24798, -11100, 24810.5); // 大岡川の橋の合流の三角（写真では植え込みのある地面）
     K.greenIsland(-9149.5, 25354.4, 6.6, [[-9146.95, 25354.6, 7.4]], [[-9153.6, 25353.4], [-9151.2, 25354.6], [-9149, 25353.4]]); // 山下の交差点の島（形は道のデータ、緑は航空写真、木は実測の 1 本。実物は高さ 10m で枝が道の上へ張り出すので、小さめの形で）
     K.medianHedge(); K.lights(); this.buildPlaza(); R.trees(topH); K.utility(); R.street((x, z) => topH(x, z) + 0.02, vending); R.parking((x, z) => yokoH(x, z) + 0.02);
     K.tick('landmarks');
@@ -763,9 +764,11 @@ export class YokohamaWorld {
         const Yg = (i) => (isBridge(P[i]) ? Math.max(P[i][4], yokoH(P[i][0], P[i][1])) : yokoH(P[i][0], P[i][1])), inn = (i) => HW(i) + EDGE, wide = HW(N >> 1) > 6 && P.some((q) => q[5]) && P.some(isBridge), walk = (i, sd) => (wide || P[i][5] & (sd < 0 ? 1 : 2) ? Math.max(1.2, Math.min(5, P[i][3])) : 0.3), lift = P.some((q, i) => isBridge(q) && Yg(i) - yokoH(q[0], q[1]) > 0.3), M = N >> 1;
         for (const sd of [-1, 1]) {
           if (lift && walk(M, sd) < 1) continue; const outer = (i) => inn(i) + walk(i, sd), half = (i) => walk(i, sd) / 2 + 0.15, off = (i) => sd * (inn(i) + half(i));
-          for (const o of [0, 0.3]) parapet.mwall(P, (i) => sd * (outer(i) + o), (i) => Yg(i) - 1.4, (i) => Yg(i) + 0.95);
-          parapet.ribbon(P, 0.15, (i) => Yg(i) + 0.95, { off: (i) => sd * (outer(i) + 0.15) });
-          fence.wall(P, (i) => sd * (outer(i) + 0.15), (i) => Yg(i) + 0.95, (i) => Yg(i) + 1.25);
+          // 外側 2m の内に別の車道がある所（合流の細い三角）には、欄干を立てない
+          const shut = P.map((q, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = sd * (outer(i) + 2), c = this.corridor; c.levelY = Yg(i); return walk(i, sd) < 1 && c.query(q[0] - ((b[1] - a[1]) / l) * o, q[1] + ((b[0] - a[0]) / l) * o).d < 1; }), runs = []; for (let i = 0; i < N; i++) if (!shut[i]) { if (!i || shut[i - 1]) runs.push([]); runs.at(-1).push(i); }
+          for (const o of [0, 0.3]) parapet.mwall(P, (i) => sd * (outer(i) + o), (i) => Yg(i) - 1.4, (i) => Yg(i) + 0.95, (i) => shut[i]);
+          for (const I of runs) { if (I.length < 2) continue; const F = (v) => (k) => v(I[k]), D = I.map((i) => P[i]); parapet.ribbon(D, 0.15, F((i) => Yg(i) + 0.95), { off: F((i) => sd * (outer(i) + 0.15)) }); fence.wall(D, F((i) => sd * (outer(i) + 0.15)), F((i) => Yg(i) + 0.95), F((i) => Yg(i) + 1.25)); }
+          if (shut.some(Boolean)) (this.shutN = this.shutN || []).push([R.n, shut.filter(Boolean).length, N]);
           bridge.ribbon(P, half, (i) => Yg(i) - 1.4, { off }); if (!lift) continue;
           const Q = [], W = []; for (let i = 0; i < N; i++) { const a = P[i], b = P[i + 1], m = b ? Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]))) : 1, f = (v, k) => v(i) + (b ? (v(i + 1) - v(i)) * k : 0); for (let j = 0; j < m; j++) { const k = j / m; Q.push(b ? [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k] : [a[0], a[1]]); W.push([f(half, k) - 0.05, f(off, k), f(Yg, k)]); } } // 歩道の床（1m ごと。たもとで交わる道の車道にかかる所は張らない）
           const over = (i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, [h, c, y] = W[i]; this.corridor.levelY = y; for (const o of [0.5 - h, 0, h / 2, h]) { const d = c + sd * o; if (this.corridor.query(Q[i][0] - ((b[1] - a[1]) / l) * d, Q[i][1] + ((b[0] - a[0]) / l) * d).d < 0.25) return true; } return false; };
