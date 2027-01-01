@@ -11,6 +11,8 @@ import { rng } from './world.js';
 import { Drivable } from './cityClear.js';
 
 export const EDGE = 0.6; // 車道の半幅の外の路肩（走れる範囲の端）
+// 地図の点に無いが、航空写真で確かめた南横浜の横断歩道 [x, z]：小港の交差点の北西の口（2 本の道のデータが重なる）・北東の口
+const PHOTO_CROSS = [[-8094, 26012], [-8099, 26019], [-8060, 26020]];
 const ROAD = 0xe2dfda, WHITE = 0xe4e2d8, YELLOW = 0xe0a83a, SOIL = 0xc9ad84, RUT = 0xa98d68, LIME = 0xe8e4d8;
 export const SKY = { horizon: 0x241f2c, mid: 0x10131f, zenith: 0x05070e, glow: 0x6a4a3a };
 
@@ -519,7 +521,7 @@ export class CityKit {
     for (const J of big) {
       const near = done.some((K) => Math.hypot(K.cx - J.cx, K.cz - J.cz) < (this.real ? 26 : 45)); let zebra = J.w >= 7 && J.cross >= 6.6 && !near && !J.legs.every((l) => l.L.up[l.i0]), signal = zebra && J.w >= 9 && J.cross >= 6.8;
       const RD = this.real; if (RD) { // 実在のデータがある街：信号と横断歩道は、地図にある所だけ
-        const up = J.legs.every((l) => l.L.up[l.i0]); signal = !up && !near && J.w >= 4.8 && RD.hasPt('signal', J.cx, J.cz, 14 + J.w); for (const l of J.legs) { const p = l.at(l.d0 + 2.6); l.cross = RD.hasPt('cross', p.x, p.z, 5 + l.w); } zebra = !up && (signal || J.legs.some((l) => l.cross)); }
+        const up = J.legs.every((l) => l.L.up[l.i0]); signal = !up && !near && J.w >= 4.8 && RD.hasPt('signal', J.cx, J.cz, 14 + J.w); for (const l of J.legs) { const p = l.at(l.d0 + 2.6); l.cross = RD.hasPt('cross', p.x, p.z, 5 + l.w); if (this.stream) for (const q of PHOTO_CROSS) for (let d = l.d0 + 1; d < Math.min(l.L.len - 12, l.d0 + 34); d++) { const a = l.at(d); if (Math.hypot(a.x - q[0], a.z - q[1]) < 2) { l.cross = true; l.d0 = d - 2.6; break; } } } zebra = !up && (signal || J.legs.some((l) => l.cross)); }
       if (zebra) done.push(J); this.jc.push([J.cx, J.cz, zebra, signal]);
       for (const l of J.legs) {
         const { L, e } = l, main = Math.abs(l.ux * J.axis.ux + l.uz * J.axis.uz) > 0.8 && l.w > J.axis.w * 0.6;
@@ -602,14 +604,14 @@ export class CityKit {
     const j = Math.min(p.i + 1, L.n - 1); return H[p.i] + (H[j] - H[p.i]) * p.t;
   }
   paint() {
-    this.tick('paint'); const seen = (this.seen = answers(this.tape, 1)); const N = this.net, C = this.C, yk = this.area === 'yokohama';
+    const log = (this.marks = []); /* 検査用：中央線 c・停止線 s・横断歩道 z（tools/yoko_paint_test.mjs） */ this.tick('paint'); const seen = (this.seen = answers(this.tape, 1)); const N = this.net, C = this.C, yk = this.area === 'yokohama';
     for (const L of N.links) {
       const s0 = L.trim[0], s1 = L.len - L.trim[1]; if (s1 - s0 < 1 || L.inner || L.soil) continue;
       const n = Math.max(1, Math.round((s1 - s0) / 3)), wide = L.lanes > 1 || L.hw >= 5.2, tw = L.twin, ph = (s) => { const v = L.phase + L.dir * s; return ((v % 10) + 10) % 10; };
       const minor = 0.62 * L.hw, bends = []; for (let i = 1; i < L.n - 1; i++) { const [a, b, c] = [L.P[i - 1], L.P[i], L.P[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1]); if (l > 0.1 && ((b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])) / l < 0.88) bends.push(L.s[i]); } // 急に折れる所（中央線はここで切る）
       const lineTo = (o, w, col, kind) => { // kind: 0 外側線 1 中央線・車線（細い脇道の口では切らない）
-        const fo = typeof o === 'function' ? o : () => o; let run = null; const flush = (s) => { if (run != null && s - run > 0.4) { const g = C.at('paint', L.mx, L.mz); g.rgb(col); if (kind === 2) { for (let a = run; a < s; a += 0.5) { const v = ph(a); if (v < 5) { let b = a; while (b < s && ph(b) < 5) b += 0.5; this.strip(g, L, a, Math.min(b, s), (p) => fo(p) - w / 2, (p) => fo(p) + w / 2, yk ? 9 : 2.6 /* 南横浜：1 本ごとにまっすぐ引く（途中で折れて見えないように） */); a = b; } } } else this.strip(g, L, run, s, (p) => fo(p) - w / 2, (p) => fo(p) + w / 2, 3.2); } run = null; };
-        for (let k = 0; k <= n; k++) { const s = s0 + ((s1 - s0) * k) / n, p = N.at(L, s), q = fo(p); const hide = seen.ask(() => { const x = p.x + p.nx * q, z = p.z + p.nz * q, h = N.inside(L, x, z, p.nz, -p.nx, p.y, kind > 0, kind ? 0 : 0.15), par = N.par; const ope = kind === 0 && !p.up && (q < 0 ? L.openL : L.openR); return (yk && this.mid(L, s)) || (fo.off && fo.off(p, q)) || (kind === 0 && !p.up) || (kind && bends.some((b) => Math.abs(b - s) < 5)) ? true : kind === 1 && this.look(x, z) & 32 ? true : kind ? h > minor || (par && k > 0 && k < n) : h > 0 || par > 0 || (ope && ope[p.t < 0.5 ? p.i : p.i + 1]); }); if (hide) flush(s - (s1 - s0) / n / 2); else if (run == null) run = k ? s - (s1 - s0) / n / 2 : s; }
+        const fo = typeof o === 'function' ? o : () => o; let run = null, cut = false; const flush = (s, hid) => { /* 南横浜：隠れた所の間や交差点の口に残る 4m 未満の切れ端は引かない（次の道へ続く端は残す） */ if (run != null && s - run > 0.4 && !(this.stream && kind && s - run < 4 && (hid || cut) && (hid && cut || (hid ? L.trim[0] > 0 || L.a.l.length !== 2 : L.trim[1] > 0 || L.b.l.length !== 2)))) { const g = C.at('paint', L.mx, L.mz); g.rgb(col); if (kind === 1) log.push(['c', L, run, s, fo(N.at(L, run))]); if (kind === 2) { for (let a = run; a < s; a += 0.5) { const v = ph(a); if (v < 5) { let b = a; while (b < s && ph(b) < 5) b += 0.5; this.strip(g, L, a, Math.min(b, s), (p) => fo(p) - w / 2, (p) => fo(p) + w / 2, yk ? 9 : 2.6 /* 南横浜：1 本ごとにまっすぐ引く（途中で折れて見えないように） */); a = b; } } } else this.strip(g, L, run, s, (p) => fo(p) - w / 2, (p) => fo(p) + w / 2, 3.2); } run = null; };
+        for (let k = 0; k <= n; k++) { const s = s0 + ((s1 - s0) * k) / n, p = N.at(L, s), q = fo(p); const hide = seen.ask(() => { const x = p.x + p.nx * q, z = p.z + p.nz * q, h = N.inside(L, x, z, p.nz, -p.nx, p.y, kind > 0, kind ? 0 : 0.15), par = N.par; const ope = kind === 0 && !p.up && (q < 0 ? L.openL : L.openR); return (yk && this.mid(L, s)) || (fo.off && fo.off(p, q)) || (kind === 0 && !p.up) || (kind && bends.some((b) => Math.abs(b - s) < 5)) ? true : kind === 1 && this.look(x, z) & 32 ? true : kind ? h > minor || (par && k > 0 && k < n) : h > 0 || par > 0 || (ope && ope[p.t < 0.5 ? p.i : p.i + 1]); }); if (hide) { flush(s - (s1 - s0) / n / 2, true); cut = true; } else if (run == null) run = k ? s - (s1 - s0) / n / 2 : s; }
         flush(s1);
       };
       const lane = (f) => { const o = (p) => f(this.laneHw(L, p)); if (yk) o.off = (p, q) => { if (Math.abs(q) > p.hw - 1.7) return true; const a = Math.max(0, p.i - 1), b = Math.min(L.n - 1, p.i + 2); return 1 + (q * ((L.nx[b] - L.nx[a]) * p.nz - (L.nz[b] - L.nz[a]) * p.nx)) / (L.s[b] - L.s[a] || 1) < 0.35; }; return o; }; // 車線の線：ならした幅で引く。道がせばまって車線が足りない所と、きつい角の内側で線が折れ返る所は引かない
@@ -619,7 +621,7 @@ export class CityKit {
       if (wide) { lineTo(-0.16, 0.13, YELLOW, 1); lineTo(0.16, 0.13, YELLOW, 1); } else if (L.hw >= 3.4 && hash(L.id, 5) < 0.35) lineTo(0, 0.14, YELLOW, 1); else lineTo(0, 0.13, WHITE, 2);
       for (let k = 1; k < L.lanes; k++) for (const sd of [-1, 1]) lineTo(lane((h) => sd * (0.2 + ((h - 0.5) * k) / L.lanes)), 0.12, WHITE, 2);
     }
-    this.edgeLines(); seen.end(); for (const J of this.big) for (const l of J.legs) this.legPaint(J, l);
+    this.edgeLines(); seen.end(); if (this.stream) this.oneMark(); for (const J of this.big) for (const l of J.legs) this.legPaint(J, l);
     // 中央分離帯のない広い道の導流帯などは省く
   }
   // 外側線：縁石の線から 0.85m 内側に引く（曲がりは縁石と同じなめらかな線）。交差点の円の中・ほかの道の中では引かない
@@ -634,14 +636,29 @@ export class CityKit {
       for (let i = 0; i < V.length; i++) { const e = V[i], f = V[i + 1], x = e.x - e.X * 0.85, z = e.z - e.Z * 0.85; put(x, z, e.X, e.Z, e.s, e.cy); if (!f) break; const x1 = f.x - f.X * 0.85, z1 = f.z - f.Z * 0.85, m = Math.floor(Math.hypot(x1 - x, z1 - z) / 3); for (let k = 1; k <= m; k++) { const t = k / (m + 1), X = e.X + (f.X - e.X) * t, Z = e.Z + (f.Z - e.Z) * t, l = Math.hypot(X, Z) || 1; put(x + (x1 - x) * t, z + (z1 - z) * t, X / l, Z / l, e.s + (f.s - e.s) * t, e.cy); } } flush();
     }
   }
+  // 南横浜：道のデータが重なる交差点の口では、横断歩道・停止線を 1 組だけにする（信号のある足・広い足を残す）。向きの違う足とは、重なる縞・重なる停止線だけを省く
+  oneMark() {
+    const A = []; this.markOff = [0, 0, 0];
+    for (const J of this.big) for (const l of J.legs) { const { L, e } = l, sd = (d) => (e ? L.len - d : d); if (!l.stop || this.mid(L, sd(l.stop))) continue; const fwd = e ? 1 : -1, c0 = l.zebra ? l.at(l.dz) : null; let p = l.at(l.stop + 0.21); if (c0) for (let k = 0; k < 5; k++) { const w = p.hw - 0.35; if (![-w, w].some((o) => { const dx = p.x + p.nx * o - c0.x, dz = p.z + p.nz * o - c0.z; return Math.abs(dx * c0.nz - dz * c0.nx) < 2.1; })) break; l.stop += 0.6; p = l.at(l.stop + 0.21); } /* 曲がった道で自分の横断歩道に触れる停止線は、少し手前へ */ const lo = L.one ? -(p.hw - 0.35) : 0.12, hi = p.hw - 0.35, c = c0; A.push({ l, p, c, a: Math.min(-fwd * lo, -fwd * hi), b: Math.max(-fwd * lo, -fwd * hi), stop: !l.noLine && (!L.one || L.twin === fwd), v: (l.signal ? 100 : 0) + (l.zebra ? 50 : 0) + l.w + (L.id % 97) / 1e4 }); }
+    A.sort((a, b) => b.v - a.v); const near = (q, x, z, m) => { const dx = x - q.c.x, dz = z - q.c.z; return Math.abs(dx * q.c.nz - dz * q.c.nx) < 1.6 + m && Math.abs(dx * q.c.nx + dz * q.c.nz) < q.c.hw - 0.1; }, G = new Map(), key = (x, z) => Math.floor(x / 32) * 65536 + Math.floor(z / 32);
+    for (const q of A) { const { l, p, c } = q, B = []; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) B.push(...(G.get(key(p.x + i * 32, p.z + j * 32)) || []));
+      for (const o of B) { const same = l.ux * o.l.ux + l.uz * o.l.uz > 0.8, X = (w) => p.x + p.nx * w, Z = (w) => p.z + p.nz * w;
+        if (c && o.c && !o.l.noZ && !l.noZ) { const S = []; let n = 0; const par = Math.abs(c.nx * o.c.nx + c.nz * o.c.nz) > 0.9; for (let w = -c.hw + 0.35; w <= c.hw - 0.6; w += 0.9) { n++; if (par && near(o, c.x + c.nx * (w + 0.22), c.z + c.nz * (w + 0.22), 3.4)) S.push(Math.round(w * 100)); else if ([-1.6, 0, 1.6].some((d) => near(o, c.x + c.nx * (w + 0.22) - c.nz * d, c.z + c.nz * (w + 0.22) + c.nx * d, 0.2))) S.push(Math.round(w * 100)); } if (S.length > n * 0.5 || (same && S.length > 1)) { l.noZ = true; this.markOff[0]++; if (same) { q.stop = false; l.noLine = true; this.markOff[1]++; } } else for (const w of S) { (l.skip || (l.skip = new Set())).add(w); this.markOff[2]++; } }
+        if (c && !l.noZ && o.stop) for (let w = o.a; w <= o.b; w += 0.4) if (near(q, o.p.x + o.p.nx * w, o.p.z + o.p.nz * w, 0.1)) { o.stop = false; o.l.noLine = true; this.markOff[1]++; break; } // 止まる線がほかの足の横断歩道の上にある所は、横断歩道を残す
+        if (!q.stop) continue; let hit = false;
+        for (let w = q.a; w <= q.b && !hit; w += 0.4) { if (o.c && !o.l.noZ && near(o, X(w), Z(w), 0.1)) hit = true; if (o.stop) { const dx = X(w) - o.p.x, dz = Z(w) - o.p.z, u = dx * o.p.nx + dz * o.p.nz, v = Math.abs(dx * o.p.nz - dz * o.p.nx); if (u > o.a && u < o.b && v < (same ? 5.5 : 0.5)) hit = true; } }
+        if (hit) { q.stop = false; l.noLine = true; this.markOff[1]++; } }
+      const k = key(p.x, p.z); (G.get(k) || G.set(k, []).get(k)).push(q); }
+  }
   legPaint(J, l) {
     const { L, e } = l, N = this.net, C = this.C, S = (d) => (e ? L.len - d : d), fwd = e ? 1 : -1; // fwd：交差点へ向かう向きが link の向きと同じか
     if (!l.stop || this.mid(L, S(l.stop))) return; const p0 = l.at(l.stop), g = C.at('paint', p0.x, p0.z); g.rgb(WHITE);
     // 交差点へ向かう車の通る側（左側通行）：左＝link の右 n × −fwd
     const incoming = !L.one || (L.twin === fwd), lo = L.one ? -(p0.hw - 0.35) : 0.12, hi = p0.hw - 0.35, sL = -fwd;
-    if (l.zebra) for (let w = -p0.hw + 0.35; w <= p0.hw - 0.6; w += 0.9) { const a = l.at(l.dz - 1.6), b = l.at(l.dz + 1.6); if (this.stream) { const v = (p, o) => [p.x + p.nx * o, this.yAt(L, p, o), p.z + p.nz * o], [c, d] = a.i <= b.i ? [a, b] : [b, a]; this.band(g, v(c, w), v(c, w + 0.45), v(d, w), v(d, w + 0.45), L, c, d, true); continue; } g.quad(a.x + a.nx * w, this.yAt(L, a, w), a.z + a.nz * w, a.x + a.nx * (w + 0.45), this.yAt(L, a, w + 0.45), a.z + a.nz * (w + 0.45), b.x + b.nx * (w + 0.45), this.yAt(L, b, w + 0.45), b.z + b.nz * (w + 0.45), b.x + b.nx * w, this.yAt(L, b, w), b.z + b.nz * w, 0, 1, 0); }
+    if (l.zebra && !l.noZ) this.marks.push(['z', J, l]);
+    if (l.zebra && !l.noZ) for (let w = -p0.hw + 0.35; w <= p0.hw - 0.6; w += 0.9) { if (l.skip && [...l.skip].some((q) => Math.abs(q - w * 100) < 45)) continue; const a = l.at(l.dz - 1.6), b = l.at(l.dz + 1.6); if (this.stream) { const v = (p, o) => [p.x + p.nx * o, this.yAt(L, p, o), p.z + p.nz * o], [c, d] = a.i <= b.i ? [a, b] : [b, a]; this.band(g, v(c, w), v(c, w + 0.45), v(d, w), v(d, w + 0.45), L, c, d, true); continue; } g.quad(a.x + a.nx * w, this.yAt(L, a, w), a.z + a.nz * w, a.x + a.nx * (w + 0.45), this.yAt(L, a, w + 0.45), a.z + a.nz * (w + 0.45), b.x + b.nx * (w + 0.45), this.yAt(L, b, w + 0.45), b.z + b.nz * (w + 0.45), b.x + b.nx * w, this.yAt(L, b, w), b.z + b.nz * w, 0, 1, 0); }
     if (!incoming || (l.noLine && !l.zebra)) return;
-    const a = S(l.stop), b = S(l.stop + 0.42); if (!l.noLine) this.strip(g, L, Math.min(a, b), Math.max(a, b), Math.min(sL * lo, sL * hi), Math.max(sL * lo, sL * hi), 1);
+    const a = S(l.stop), b = S(l.stop + 0.42); if (!l.noLine) this.marks.push(['s', J, l, sL * lo, sL * hi]); if (!l.noLine) this.strip(g, L, Math.min(a, b), Math.max(a, b), Math.min(sL * lo, sL * hi), Math.max(sL * lo, sL * hi), 1);
     if (l.tom && !l.noLine && l.w >= 2.3) { const len = 4.2, d = l.stop + 1.4 + len / 2; if (L.len > d + 4) this.decal(L, S(d), L.one ? 0 : sL * p0.hw * 0.5, Math.min(1.7, p0.hw * 0.72), len, 5, fwd); }
     if (!l.zebra) return;
     // 曲がれる向き：ほかの足の向きから
