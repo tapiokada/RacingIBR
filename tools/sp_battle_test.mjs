@@ -4,6 +4,7 @@
 //   node tools/sp_battle_test.mjs --quick    … C1 外回りだけ（短い確認用）
 //   node tools/sp_battle_test.mjs --pass     … 抜き返しの確認：プレイヤーの代わりの AI がライバルを抜いた直後（3m 前・入れ替わり 1回）から始める。
 //                                              ライバルが抜き返した（入れ替わり 2回以上）割合を見る。--nocraft で抜き返しなしと比べる
+//   CIRCUIT=tsukuba_2000,fuji_gp node tools/sp_battle_test.mjs … サーキット走行会のバトル（ライバルは trackdayRivals と同じ選び方）
 //   （AI 同士では、後ろの車が同じ車の前の車を抜けない：RaceAI の中級に追い抜きの判断が無いため。人が抜いた場面は --pass で作る）
 //   --pass の成功：抜き返しの割合が全体で 15〜40%（目安 20〜35%）で 0% のコースが無い、時間の中央値 45〜90秒・45〜90秒が 55% 以上
 // プレイヤーの代わりの AI（同じ車・腕前 ±0.02）が、ライバルの斜め後ろ 8m（パッシングのあとの並走）からバトルを始める。
@@ -17,7 +18,7 @@ import { updateDraft } from '../src/physics/draft.js';
 import { RaceAI } from '../src/ai.js';
 import { HUNT } from '../src/ai_race.js';
 import { lanePose, LanePath, SHINKAN, shinkanNet, CircuitGround, circuitCorridor } from '../src/physics/circuit.js';
-import { C1_OUTER_RIVALS, C1_INNER_RIVALS, SHINKAN_RIVALS } from '../src/data/rivals.js';
+import { C1_OUTER_RIVALS, C1_INNER_RIVALS, SHINKAN_RIVALS, ALL_RIVALS, isBoss } from '../src/data/rivals.js';
 import { spBattleAI, applyCraft, spStep, spCraft, SP_GAP, SP_WALL, SP_CRAFT } from '../src/modes/rivalbattle.js';
 
 if (process.env.HUNT) { const h = JSON.parse(process.env.HUNT); Object.assign(HUNT, h); Object.assign(SP_CRAFT.plan, h.sp || {}); } // 試験用：HUNT='{"margin":0.3,"sp":{"attackT":5}}'
@@ -32,6 +33,12 @@ const TRACKS = [
   { name: 'C1内回り', ...c1('c1_inner'), rivals: C1_INNER_RIVALS, s0: [300, 2200] },
   ...['CW', 'CCW'].map((m) => ({ name: `新環状${m}`, path: new LanePath(SHINKAN[m], skCorr), corr: skCorr, ground: skGround, rivals: SHINKAN_RIVALS, s0: [400, 6000] })),
 ];
+if (process.env.CIRCUIT) { // 走行会（modes/trackday.js）
+  const { trackdayRivals } = await import('../src/data/trackday.js'), { YokoGround } = await import('../src/render/yokohama.js');
+  TRACKS.length = 0;
+  const st = { defeated: Object.fromEntries(['west', 'east'].flatMap((a) => ALL_RIVALS.filter((r) => r.area === a && !isBoss(r.id)).map((r) => [r.id, 1]))), wins: 20 };
+  for (const key of process.env.CIRCUIT.split(',')) { const l = LAYOUTS.find((x) => x.key === key), path = getCoursePath(l), C = path.C; TRACKS.push({ name: key, path, corr: path.corridor, ground: /^yk_/.test(key) ? new YokoGround() : C?.py ? new CircuitGround(C) : null, rivals: trackdayRivals(st, key, 900).slice(0, +(process.env.NR || 4)), s0: [path.length * 0.1, path.length * 0.55] }); }
+}
 const wrap = (path, d) => { if (path.open) return d; const L = path.length; if (d > L / 2) d -= L; if (d < -L / 2) d += L; return d; };
 
 function battle(T, r, dSkill, s0, side = 1) {

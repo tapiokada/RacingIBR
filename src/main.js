@@ -33,7 +33,7 @@ import { setGuideGame, guideCtxOf } from './ui/guide.js';
 const game = new Game(document.getElementById('app'));
 // 画面の下の操作ガイドの種類（第6段階 H4。ui/guide.js の GUIDE_ROWS）。街のモード（バトル・入店がある）は既定の 'town'
 setGuideGame(game);
-for (const [M, ctx] of [[RaceWeekendMode, 'race'], [LicenseTestMode, 'race'], [TrackDayMode, 'free'], [TownFreeMode, 'free'], [AmaFreeMode, 'free'], [YokoFreeMode, 'free'], [ReplayMode, 'none']]) {
+for (const [M, ctx] of [[RaceWeekendMode, 'race'], [LicenseTestMode, 'race'], [TownFreeMode, 'free'], [AmaFreeMode, 'free'], [YokoFreeMode, 'free'], [ReplayMode, 'none']]) {
   if (!Object.getOwnPropertyDescriptor(M.prototype, 'guideCtx')) Object.defineProperty(M.prototype, 'guideCtx', { value: ctx, configurable: true });
 }
 // 固まりの記録に出す画面の名前（クラス名は圧縮で消えるので、ここで決める）

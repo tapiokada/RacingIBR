@@ -655,7 +655,7 @@ export class TownMode {
         action: () => { closeMain(); this.openRaces(); },
       },
       subMenuItem(g, {
-        label: 'サーキット走行会', sub: `今のマシンでサーキットを${SESSION_TIME / 60}分間走ってタイム計測（参加費が必要）`, reopen, beforeOpen: closeMain,
+        label: 'サーキット走行会', sub: `今のマシンでサーキットを${SESSION_TIME / 60}分間走ってタイム計測。一緒に走るライバルにパッシングで SP バトル（参加費が必要）`, reopen, beforeOpen: closeMain,
         items: STORY_RACE_LAYOUTS.map((L) => {
         const best = st.trackday?.[L.key]?.best;
         const fee = trackdayFee(L), poor = st.money < fee;

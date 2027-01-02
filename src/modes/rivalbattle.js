@@ -10,6 +10,8 @@
 //   battleCheck(bt)   … SP の判定のあとのエリアごとの判定（分岐・コースアウトで引き分けなど）
 //   autoV             … パッシング後の自動走行の速度（省略時 AUTO_V）
 //   cruiseRange       … ライバルの巡航速度[km/h]（省略時 CRUISE）
+//   rivalParts(r)     … （省略可）ライバルの車に付けるパーツ（走行会のレース仕様車の相手。戦利品は r.parts のまま）
+//   keepRivals・spawnOk(pos) … （省略可）離れても消さない・途中から現れてよい場所か（見通しのよい短いサーキット）
 //   laneCruise        … （省略可）true：ライバルは車線の中央を流す（首都高。バトル中の相手だけライン取りどおり）
 import { partDelta, deltaText } from '../ui/shop.js';
 import { rivalInfo, rematchReward, recordRivalWin } from '../data/rivalmeta.js';
@@ -192,9 +194,9 @@ const v3 = new THREE.Vector3();
 // 一方通行の車線の距離 s（範囲外は端に寄せる）。周回路は折り返す
 const wrapD = (path, d) => { if (path.open) return d; const L = path.length; if (d > L / 2) d -= L; if (d < -L / 2) d += L; return d; };
 
-export function rivalTag(e) {
+export function rivalTag(e, parts = e.rival.parts) {
   const r = e.rival;
-  e.rating = buildSpec(r.car, r.parts, r.setup || null).rating;
+  e.rating = buildSpec(r.car, parts, r.setup || null).rating;
   e.label = el('div', { class: 'rival-tag' }, el('b', {}, r.name), el('span', {}, `${CARS[r.car].name}　戦闘力 ${e.rating}`));
   return e.label;
 }
@@ -223,14 +225,15 @@ export const RIVAL_METHODS = {
       const lat = laneK != null ? -laneLat(track.hw[track.project(lp.x, lp.z, -1).i], laneK) : (Math.random() - 0.5) * 3; // pos の lat は + が左（laneLat は + が右） // 路面の高さ（立体交差で別の高さの道に置かない）
       const pos = { x: lp.x + Math.cos(lp.h) * lat, z: lp.z - Math.sin(lp.h) * lat, h: lp.h, y: lp.y };
       if (s.entries.some((e) => Math.hypot(e.car.x - pos.x, e.car.z - pos.z) < 40)) continue;
+      if (!initial && this.spawnOk && !this.spawnOk(pos)) continue;
       const cruise = (c0 + Math.random() * (c1 - c0)) / 3.6;
-      const e = s.addCar({ carId: r.car, equipped: r.parts, setup: r.setup || null, color: r.color, name: r.name, fuel: { liters: rivalFuel(CARS[r.car].tank || 50, tries), tank: CARS[r.car].tank || 50 } });
+      const e = s.addCar({ carId: r.car, equipped: this.rivalParts?.(r) || r.parts, setup: r.setup || null, color: r.color, name: r.name, fuel: { liters: rivalFuel(CARS[r.car].tank || 50, tries), tank: CARS[r.car].tank || 50 } });
       e.car.fuelRate = 0; // ライバルの燃料は重さだけ（減らない）
       e.car.place(pos.x, pos.z, pos.h, cruise, pos.y);
       e.ai = this.cruiseAI ? this.cruiseAI(e, track, r, cruise) : new RaceAI(e.car, track, r.skill, { margin: r.margin, vmax: cruise }); // cruiseAI：街（cityStory.js）は流す線が別
       if (this.laneCruise) setCruise(e.ai, true, r);
       e.track = track; e.cruise = cruise; e.rival = r; e.cool = 0; e.laneK = laneK; e.ai.laneK = laneK;
-      this.labels.appendChild(rivalTag(e));
+      this.labels.appendChild(rivalTag(e, this.rivalParts?.(r)));
       return;
     }
   },
@@ -418,7 +421,7 @@ export const RIVAL_METHODS = {
       // 車線を流す（バトルのカウントダウン・バトルの間の相手はライン取りどおり。分岐で AI を作り直しても毎フレーム指定）
       if (e.ai) e.ai.laneK = this.bt && this.bt.e === e && (this.bt.phase === 'count' || this.bt.phase === 'race') ? null : e.laneK ?? null;
       if (this.bt && this.bt.e === e) continue;
-      const far = Math.hypot(e.car.x - P.x, e.car.z - P.z) > 1000 || (e.track && Math.abs(this.dsOf(P, e.car, e.track)) > 950);
+      const far = !this.keepRivals && (Math.hypot(e.car.x - P.x, e.car.z - P.z) > 1000 || (e.track && Math.abs(this.dsOf(P, e.car, e.track)) > 950));
       const end = e.track && e.track.open && e.track.project(e.car.x, e.car.z, -1).s > e.track.length - 250; // 車線の終わり（JCT・出口）
       if (far || end) this.removeRival(e);
     }

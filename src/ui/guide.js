@@ -20,6 +20,7 @@ export const GUIDE_ROWS = {
   town: [...DRIVE, ['パッシング（バトルを申し込む）', ['flash']], ['決定・入店（止まって）', ['interact']], ['視点', ['view']]], // 街（バトルの相手がいる所）
   ta: [...DRIVE.filter(([, ids]) => ids[0] !== 'reverse'), ['リスタート', ['restart']], ['ゴースト表示', ['ghost']], ['車両リセット', ['reset']], ['視点', ['view']]], // TIME ATTACK
   free: [...DRIVE, ['車両リセット', ['reset']], ['視点', ['view']], ['バックミラー', ['mirror']]], // FREE RUN・走行会・本編の走行
+  trackday: [...DRIVE, ['パッシング（SP バトルを申し込む）', ['flash']], ['車両リセット', ['reset']], ['視点', ['view']], ['バックミラー', ['mirror']]], // 走行会（ライバルと走るとき）
   race: [...DRIVE, ['視点', ['view']], ['バックミラー', ['mirror']], ['車両リセット', ['reset']]], // レース・ライセンス試験・ARCADE
   battle: [...DRIVE, ['視点', ['view']], ['バックミラー', ['mirror']], ['車両リセット（10km/h 以下）', ['reset']]], // 街のバトル
 };
