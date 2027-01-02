@@ -766,6 +766,8 @@ export class RaceAI {
     const hold = this.laneK != null ? laneLat(hwNow, this.laneK) : this.holdLat;
     const holdOn = hold != null && (!conflict || (this.spAttack && this.laneK == null && !passing)); // spAttack：SP バトルの抜き返しは、並びにいく横の位置（holdLat）を外（rivalbattle.js の spCraft）が決める
     const holdAbs = holdOn && this.laneK == null; // holdLat：コースの中心から測った位置で止まる（下の lsh）
+    // diveLat（ai_race.js の突っ込み）：コーナーのイン側の、コースの中心から測った横の位置。ブレーキは diveK 倍まで遅らせる
+    if (this.diveLat != null) { atkLat = this.diveLat; atkAbs = true; conflict = true; want = clamp(atkLat, -(hwNow - W / 2 - 0.4), hwNow - W / 2 - 0.4) - path.lineOff[pr.i]; }
     if (holdOn) want = clamp(hold, -(hwNow - W / 2 - 0.4), hwNow - W / 2 - 0.4) - path.lineOff[pr.i];
     {
       let d = (want - this.offTarget) * Math.min(1, dt * (passing || sbsAbs || atkAbs ? 6 : conflict ? 3 : 1.2)); // 止まった車を避けるとき・並んで曲がるとき（B5）は早く寄せる
@@ -880,9 +882,9 @@ export class RaceAI {
       // 頂点の手前のきつい半径を見落として、遅らせたブレーキで速すぎるまま入っていた）
       const off = this.offTarget, eW = W / 2 + 0.1;
       const offAt = passing ? (j) => passTgt - path.lineOff[j] : atkLat != null ? (j) => clamp(atkLat, -(path.hw[j] - eW), path.hw[j] - eW) - path.lineOff[j] : () => off;
-      const D = (v * v) / (2 * Math.max(3, aB)) + 20, lk = this.lateOn ? this.lateK() : 1;
+      const D = (v * v) / (2 * Math.max(3, aB)) + 20, lk = this.diveLat != null ? this.diveK : this.lateOn ? this.lateK() : 1;
       const e1 = offsetEnvelope(this.P, path, pr.i, offAt, D, lk), e0 = offsetEnvelope(this.P, path, pr.i, () => 0, D);
-      this.offK = clamp(e1 / Math.max(1, e0), 0.5, this.lateOn ? 1.6 : 1.05);
+      this.offK = clamp(e1 / Math.max(1, e0), 0.5, this.lateOn || this.diveLat != null ? 1.6 : 1.05);
       this.offAt = offAt;
       vt *= this.offK;
     }

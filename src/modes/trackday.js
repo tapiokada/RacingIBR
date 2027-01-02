@@ -121,6 +121,8 @@ export class TrackDayMode {
     }
     this.session.update(dt);
     if (!this.solo && (this.state === 'run' || this.bt)) this.updateRivalBattle(dt);
+    // 自分の自動走行は、相手の後ろ 8m より前へ出ない（相手がコーナーで止まりかけていると追い越して、26〜83m 前から始まっていた）
+    if (this.P.ai && this.bt && ['auto', 'dialog', 'count'].includes(this.bt.phase)) { const o = this.bt.e.car, ds = this.dsOf(this.P.car, o); if (ds < 25) this.P.ai.vmax = Math.max(0, Math.min(this.autoV + 5, o.speed + (ds - 8) * 0.6)); }
     if (this.P.ai) this.autoLap = true;
     const tr = this.tracker;
     const ev = tr.update(this.P.car, this.t);

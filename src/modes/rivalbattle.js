@@ -231,6 +231,8 @@ export const RIVAL_METHODS = {
       e.car.fuelRate = 0; // ライバルの燃料は重さだけ（減らない）
       e.car.place(pos.x, pos.z, pos.h, cruise, pos.y);
       e.ai = this.cruiseAI ? this.cruiseAI(e, track, r, cruise) : new RaceAI(e.car, track, r.skill, { margin: r.margin, vmax: cruise }); // cruiseAI：街（cityStory.js）は流す線が別
+      // 現れた所がコーナーなら、曲がれる速さから（巡航の速さのまま現れて、サーキットのコーナーで外へ飛び出していた）
+      if (e.ai.profile && laneK == null) { const q = (e.ai.path || track).project(pos.x, pos.z, -1), v0 = (e.ai.profile[q.i] ?? 99) * 0.9; if (v0 < cruise) e.car.place(pos.x, pos.z, pos.h, v0, pos.y); }
       if (this.laneCruise) setCruise(e.ai, true, r);
       e.track = track; e.cruise = cruise; e.rival = r; e.cool = 0; e.laneK = laneK; e.ai.laneK = laneK;
       this.labels.appendChild(rivalTag(e, this.rivalParts?.(r)));
